@@ -106,8 +106,10 @@ HEAD_READS = ["ov_R", "ov_R_z", "ov_R_neg", "ov_R_neg_z", "ov_S", "ov_S_z", "ov_
 DELTA_READS = [f"{g}_{l}{s}" for g in ("beta", "decay") for l in ("S", "R") for s in ("", "_z", "_neg", "_neg_z")]
 SHARED_READS = [f"shared_{l}{s}" for l in ("R", "S") for s in ("", "_z", "_neg", "_neg_z")]
 ORTH_READS = ["write_orth_R", "write_orth_R_z", "write_orth_S", "write_orth_S_z"]
-# What the stream holds at a pole's firings (the `firings` table).
+# What the stream holds at a pole's or head's firings (the `firings` table).
 STREAM_READS = ["before_R_z", "before_R", "before_S_z", "before_S", "mlp_R_z", "mlp_R", "mlp_S_z", "mlp_S", "pred_z", "pred"]
+HEAD_STREAM_READS = ["before_R_z", "before_R", "before_S_z", "before_S", "src_R_z", "src_R", "src_S_z", "src_S",
+                     "attn_R_z", "attn_R", "attn_S_z", "attn_S", "pred_z", "pred"]
 WEIGHT_READ_OF = {"before_R": "read_R", "before_S": "read_S", "mlp_R": "write_R", "mlp_S": "write_S",
                   "write_orth_R": "write_R", "write_orth_S": "write_S"}
 # Head roles, at the thresholds of neuron-lens's attention patterns (findings §10), and Gemma 4's in
@@ -249,6 +251,19 @@ def shared_header(L):
     r_fams = ["shared_R", "shared_R_neg"]
     main, alt = (s_fams, r_fams) if L <= PLAN["s_last"] else (r_fams, s_fams)
     return read_header([c for f in main + alt for c in (f, f"{f}_z")], set(), set(main), by_family=True)
+
+
+def head_stream_header(L):
+    """A head file's stream reads (``heads/firings.parquet``): ``before`` and ``src`` at L − 1's output (S only at L0,
+    then depth's input lens), ``attn`` at where heads write (``ov``'s lens), and ``pred`` (primary)."""
+    in_s = L <= PLAN["s_last"] or L == 0
+    in_fams = (["before_S", "src_S"] + ([] if L == 0 else ["before_R", "src_R"])) if in_s else ["before_R", "src_R", "before_S", "src_S"]
+    in_trusted = {"before_S", "src_S"} if in_s else {"before_R", "src_R"}
+    ov = PLAN["heads_early_read"] if L <= PLAN["heads_early"] else "ov_R"
+    attn_fams = ["attn_S", "attn_R"] if ov == "ov_S" else ["attn_R", "attn_S"]
+    attn_trusted = {"attn_S"} if ov == "ov_S" else {"attn_R"}
+    order = [c for f in [*in_fams, *attn_fams, "pred"] for c in (f"{f}_z", f)]
+    return read_header(order, {"pred"}, in_trusted | attn_trusted | {"pred"}, by_family=True)
 
 
 def band(L):
@@ -777,8 +792,10 @@ def heads():
     media_t = {m: x for m in P["media"] if (x := table_or_none(f"{catalog}/heads/{m}.parquet")) is not None}
     sources = table_or_none(f"{catalog}/heads/sources.parquet")
     edges = table_or_none(f"{catalog}/heads/edges.parquet")
+    firings = table_or_none(f"{catalog}/heads/firings.parquet")
     layer, head = col(t["reads"], "layer").astype(int), col(t["reads"], "head").astype(int)
-    for x in [*t.values(), *media_t.values(), *([sources] if sources is not None else []), *([edges] if edges is not None else [])]:
+    for x in [*t.values(), *media_t.values(), *([sources] if sources is not None else []), *([edges] if edges is not None else []),
+              *([firings] if firings is not None else [])]:
         assert (col(x, "layer") == layer).all() and (col(x, "head") == head).all(), "head tables out of order"
     n = len(layer)
     delta_cols = [c for c in DELTA_READS if f"{c}_ids" in t["reads"].column_names]
@@ -798,11 +815,30 @@ def heads():
         has_row = ids[c][:, 0] >= 0
         hubs[c] = np.zeros(VOCAB, bool) if (c.endswith("_z") or not has_row.any()) else hubs_of(ids[c][has_row])
     layer_headers = {}
+    stream_headers = {}
     for L in range(LAYERS):
         mask = layer == L
         has_ds = "beta_S" in delta_cols and bool((ids["beta_S"][mask, 0] >= 0).any())
         has_dr = "beta_R" in delta_cols and bool((ids["beta_R"][mask, 0] >= 0).any())
         layer_headers[L] = head_header(L, has_ds, has_dr)
+        if firings is not None:
+            stream_headers[L] = head_stream_header(L)
+    f_ids, f_pct, f_hubs, n_firings = {}, {}, {}, None
+    if firings is not None:
+        n_firings = col(firings, "n_firings").astype(int)
+        for c in HEAD_STREAM_READS:
+            f_ids[c] = mat(firings, f"{c}_ids", np.int32)
+            v = mat(firings, f"{c}_val")
+            with np.errstate(all="ignore"):
+                m = np.nanmean(v[:, :8], axis=1)
+            valid = ~np.isnan(m)
+            p = np.zeros(n, np.int64)
+            if valid.any():
+                s = np.sort(m[valid])
+                p[valid] = np.searchsorted(s, m[valid]) * 100 // len(s)
+            f_pct[c] = p
+            has_row = f_ids[c][:, 0] >= 0
+            f_hubs[c] = np.zeros(VOCAB, bool) if (c.endswith("_z") or not has_row.any()) else hubs_of(f_ids[c][has_row])
     a, r = (t[k].to_pylist() for k in ("acts", "reads"))
     lab = t["labels"].to_pylist() if LABELLED else [None] * n
     med = {m: x.to_pylist() for m, x in media_t.items()}
@@ -857,6 +893,14 @@ def heads():
             "modes": [round(m, 3) for m in modes], "score": round(score, 3)}
         if hm:
             detail["media"] = hm
+        if firings is not None:
+            srd = []
+            for hd in stream_headers[L]:
+                c = hd["col"]
+                toks = merged([int(x) for x in f_ids[c][i] if x >= 0 and not f_hubs[c][x]], limit=LIMIT[hd["trust"]])
+                srd.append([int(f_pct[c][i]), encoded(toks)])
+            detail["stream"] = srd
+            detail["firings"] = int(n_firings[i])
         details[L].append(detail)
         rows.append([L, h, int(A["kv_head"]), shorten(B["fires"], 72), shorten(B["attends"], 72), shorten(B["writes"], 72),
                      *[int(round(c * 100)) for c in conf], roles, round(score, 3), pattern])
@@ -895,7 +939,10 @@ def heads():
             wires[relation]["id"], wires[relation]["v"] = DRIVES["head", target][0], DRIVES["head", target][1].astype("<f2")
     wires.tofile(f"{out}/heads/graph.bin")
     for L, hs in details.items():
-        json.dump({"layer": L, "reads": layer_headers[L], "heads": hs}, open(f"{out}/heads/L{L:02d}.json", "w"), ensure_ascii=False, separators=(",", ":"))
+        obj = {"layer": L, "reads": layer_headers[L], "heads": hs}
+        if firings is not None:
+            obj["stream"] = stream_headers[L]
+        json.dump(obj, open(f"{out}/heads/L{L:02d}.json", "w"), ensure_ascii=False, separators=(",", ":"))
     json.dump({"heads": rows}, open(f"{out}/heads/index.json", "w"), ensure_ascii=False, separators=(",", ":"))
     print(f"heads: {n}", flush=True)
     return rows, postings.packed()

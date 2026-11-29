@@ -51,10 +51,12 @@ export type SharedColumn =
   | "shared_S" | "shared_S_z" | "shared_S_neg" | "shared_S_neg_z";
 /** What a pole adds beyond what it reads: the write's reads with its gate and up rows removed (findings §6). */
 export type OrthColumn = "write_orth_R" | "write_orth_R_z" | "write_orth_S" | "write_orth_S_z";
-/** What the stream holds at a pole's firings: entering its MLP, written by its layer, and the model's next word. */
+/** What the stream holds at a pole's or head's firings: entering its sublayer, at the attended token, written by its layer, and the model's next word. */
 export type StreamColumn =
   | "before_R" | "before_R_z" | "before_S" | "before_S_z"
+  | "src_R" | "src_R_z" | "src_S" | "src_S_z"
   | "mlp_R" | "mlp_R_z" | "mlp_S" | "mlp_S_z"
+  | "attn_R" | "attn_R_z" | "attn_S" | "attn_S_z"
   | "pred" | "pred_z";
 export type ReadColumn = NeuronColumn | HeadColumn | SharedColumn | OrthColumn | StreamColumn;
 
@@ -135,6 +137,10 @@ export interface HeadDetail {
   /** Copying scores of its OV map; its QK diagonal's median with the query through the S-lens and (from L1) the R-lens; how well QK·S ranks what it attends to in real text, and what OV·R copies. */
   copy: { ovR: number | null; ovS: number | null; selfS: number | null; selfR: number | null; qkOv: number | null; qkCtx: number | null };
   reads: LensRead[];
+  /** What the stream holds at its top firings (before, at the attended token, full attention layer write, next prediction); absent without `heads/firings.parquet`. */
+  stream?: LensRead[];
+  /** How many top firings `stream` averages over. */
+  firings?: number;
   /** What its firings write in context (the R-lens read of its actual output, layer-contrastive). */
   outRz: LensToken[];
   /** As the query: tokens that make its output largest. */
@@ -280,7 +286,7 @@ type RawRead = [number, RawToken[]];
 type RawPairs = [number, number][];
 type RawMedia = Omit<PoleMedia, "write" | "writeZ"> & { write: RawToken[]; writeZ: RawToken[] };
 type RawPole = Omit<Pole, "reads" | "orth" | "stream" | "drivers" | "media"> & { reads: RawRead[]; orth: RawRead[]; stream?: RawRead[]; drivers: RawPairs; media?: Partial<Record<Modality, RawMedia>> };
-type RawHead = Omit<HeadDetail, "reads" | "drivers" | "keys" | "outRz"> & { reads: RawRead[]; drivers: RawPairs; keys: RawPairs; outRz: RawToken[] };
+type RawHead = Omit<HeadDetail, "reads" | "stream" | "drivers" | "keys" | "outRz"> & { reads: RawRead[]; stream?: RawRead[]; drivers: RawPairs; keys: RawPairs; outRz: RawToken[] };
 
 // Details name tokens by id; vocab.json decodes every id once.
 const loadVocab = (model: ModelId) => load<string[]>(model, "vocab.json");
@@ -670,7 +676,7 @@ const ownNeuron = async (model: ModelId, layer: number, neuron: number): Promise
     })) as [Pole] | [Pole, Pole],
   };
 };
-type HeadFile = { layer: number; reads: ReadInfo[]; heads: RawHead[] };
+type HeadFile = { layer: number; reads: ReadInfo[]; stream?: ReadInfo[]; heads: RawHead[] };
 /** A layer's heads in detail; a borrower's with its lender's labels and scores. */
 export const loadHeadLayer = (model: ModelId, layer: number) => details(`${model}/heads:${layer}`, async () => {
   const from = lender(model);
@@ -680,6 +686,7 @@ export const loadHeadLayer = (model: ModelId, layer: number) => details(`${model
     ...head,
     ...(theirs.has(head.h) ? { label: theirs.get(head.h)!.label, score: theirs.get(head.h)!.score } : {}),
     reads: readsOf(file.reads, head.reads, vocab),
+    stream: file.stream && head.stream ? readsOf(file.stream, head.stream, vocab) : undefined,
     outRz: tokensOf(head.outRz, vocab),
     drivers: pairsOf(head.drivers, vocab),
     keys: pairsOf(head.keys, vocab),
@@ -792,11 +799,19 @@ export const LENSES: Record<ReadColumn, LensInfo> = {
   before_R: { short: "before·R", name: "Ideas in the stream", side: "input", describe: "What the model is about to say where it fires." },
   before_R_z: { short: "before·R z", name: "Distinctive ideas in the stream", side: "input", describe: "The same, against the layer's other sides." },
   before_S: { short: "before·S", name: "Words that put them there", side: "input", describe: "Input tokens the stream looks like where it fires." },
-  before_S_z: { short: "before·S z", name: "Distinctive words that put them there", side: "input", describe: "The same, against the layer's other sides." },
+  before_S_z: { short: "before·S z", name: "Distinctive words that put them there", side: "input", describe: "The same, against the layer's other units." },
+  src_R: { short: "src·R", name: "Ideas where it looks", side: "input", describe: "What the model is about to say at the attended position." },
+  src_R_z: { short: "src·R z", name: "Distinctive ideas where it looks", side: "input", describe: "The same, against the layer's other heads." },
+  src_S: { short: "src·S", name: "Words where it looks", side: "input", describe: "Input tokens the stream looks like at the attended position." },
+  src_S_z: { short: "src·S z", name: "Distinctive words where it looks", side: "input", describe: "The same, against the layer's other heads." },
   mlp_R: { short: "mlp·R", name: "Its layer writes", side: "output", describe: "What its whole layer writes where it fires." },
   mlp_R_z: { short: "mlp·R z", name: "Its layer distinctively writes", side: "output", describe: "The same, against the layer's other sides." },
   mlp_S: { short: "mlp·S", name: "Footprints its layer writes", side: "output", describe: "Input tokens its layer's output imitates there." },
   mlp_S_z: { short: "mlp·S z", name: "Distinctive footprints its layer writes", side: "output", describe: "The same, against the layer's other sides." },
+  attn_R: { short: "attn·R", name: "Its attention layer writes", side: "output", describe: "What the whole attention layer writes where this head fires." },
+  attn_R_z: { short: "attn·R z", name: "Its attention layer distinctively writes", side: "output", describe: "The same, against the layer's other heads." },
+  attn_S: { short: "attn·S", name: "Footprints its attention layer writes", side: "output", describe: "Input tokens the whole attention layer's output imitates there." },
+  attn_S_z: { short: "attn·S z", name: "Distinctive footprints its attention layer writes", side: "output", describe: "The same, against the layer's other heads." },
   pred: { short: "pred", name: "The model says next", side: "output", describe: "What the model guesses next where it fires." },
   pred_z: { short: "pred z", name: "The model distinctively says next", side: "output", describe: "The same, against the layer's other sides." },
   ov_R: { short: "OV·R", name: "Copies", side: "output", describe: "What it makes the model say, reading each token." },

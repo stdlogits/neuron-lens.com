@@ -9,6 +9,7 @@
   import HeadColumns from "./HeadColumns.svelte";
   import HeadFigures from "./HeadFigures.svelte";
   import HeadRealText from "./HeadRealText.svelte";
+  import HeadStream from "./HeadStream.svelte";
   import RealTextGrid from "./RealTextGrid.svelte";
   import type { HeadDetail } from "../../lib/data";
   import { WEIGHTS_BASKET, headAgreement, primaryTokens, tokenCell } from "./evidence";
@@ -31,10 +32,11 @@
   const written = $derived(head.outRz.map(([token, count]) => ({ token, count, flags: agree.has(stem(token)) ? 1 : 0 })));
 
   const FIRINGS = "What it does in real text";
-  const STREAM = "What its output holds where it fires";
+  const STREAM = "The stream where it fires, before, where it looks, and after its attention layer";
+  const hasStream = $derived(written.length > 0 || (head.stream?.length ?? 0) > 0);
   const baskets = $derived([
     { value: "weights", label: "Weights", hint: WEIGHTS_BASKET },
-    ...(written.length ? [{ value: "stream", label: "Stream", hint: STREAM }] : []),
+    ...(hasStream ? [{ value: "stream", label: "Stream", hint: STREAM }] : []),
     { value: "firings", label: "Firings", hint: FIRINGS },
   ]);
 </script>
@@ -48,9 +50,13 @@
       <HeadColumns {head} {groupSize} measured={false} />
     </Basket>
 
-    {#if written.length}
+    {#if hasStream}
       <Basket id="stream" title="Stream" tip={STREAM}>
-        <Group title="Pushes the model to say" tip="What its output pushes the model to say" items={written} />
+        {#if head.stream?.length}
+          <HeadStream reads={head.stream} {written} {agree} firings={head.firings} />
+        {:else}
+          <Group title="Pushes the model to say" tip="What its output pushes the model to say" items={written} />
+        {/if}
       </Basket>
     {/if}
 
