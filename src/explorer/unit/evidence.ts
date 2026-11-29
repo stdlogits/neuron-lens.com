@@ -29,7 +29,9 @@ export const ORTH = "What it writes beyond what it reads";
 export const weightFacts = (pole: Pole): Fact[] => {
   const [gate, up] = pole.cos;
   return [
-    ...(gate === null ? [] : [{ k: "Toward its gate", v: signed(gate), tip: "Cosine of its write with its gate read" }]),
+    ...(gate === null ? [] : [up === null
+      ? { k: "Toward its read", v: signed(gate), tip: "Cosine of its write with its read" }
+      : { k: "Toward its gate", v: signed(gate), tip: "Cosine of its write with its gate read" }]),
     ...(up === null ? [] : [{ k: "Toward its up side", v: signed(up), tip: "Cosine of its write with its up read" }]),
   ];
 };

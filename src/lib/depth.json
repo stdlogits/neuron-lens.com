@@ -77,6 +77,897 @@
    }
   ]
  },
+ "olmo-3-1025-7b": {
+  "plan": {
+   "layers": 32,
+   "s_last": 8,
+   "assoc_last": 8,
+   "write_edge": 0,
+   "late": 19,
+   "heads_early": 7,
+   "heads_late": 23,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S"
+  },
+  "bands": [
+   {
+    "key": "q1",
+    "first": 0,
+    "last": 7,
+    "read_s": [
+     0.59,
+     0.91
+    ],
+    "read_r": [
+     0.0,
+     0.02
+    ],
+    "next_r": [
+     0.0,
+     0.01
+    ],
+    "write_r": [
+     0.16,
+     0.57
+    ]
+   },
+   {
+    "key": "q2",
+    "first": 8,
+    "last": 15,
+    "read_s": [
+     0.11,
+     0.47
+    ],
+    "read_r": [
+     0.01,
+     0.04
+    ],
+    "next_r": [
+     0.01,
+     0.03
+    ],
+    "write_r": [
+     0.51,
+     0.73
+    ]
+   },
+   {
+    "key": "q3",
+    "first": 16,
+    "last": 23,
+    "read_s": [
+     0.12,
+     0.21
+    ],
+    "read_r": [
+     0.05,
+     0.11
+    ],
+    "next_r": [
+     0.02,
+     0.2
+    ],
+    "write_r": [
+     0.8,
+     0.97
+    ]
+   },
+   {
+    "key": "q4",
+    "first": 24,
+    "last": 31,
+    "read_s": [
+     0.01,
+     0.07
+    ],
+    "read_r": [
+     0.02,
+     0.04
+    ],
+    "next_r": [
+     0.09,
+     0.16
+    ],
+    "write_r": [
+     0.97,
+     0.98
+    ]
+   }
+  ]
+ },
+ "pythia-1.4b": {
+  "plan": {
+   "layers": 24,
+   "s_last": 6,
+   "assoc_last": 6,
+   "write_edge": 0,
+   "late": 14,
+   "heads_early": 5,
+   "heads_late": 17,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S"
+  },
+  "bands": [
+   {
+    "key": "q1",
+    "first": 0,
+    "last": 5,
+    "read_s": [
+     0.15,
+     0.98
+    ],
+    "read_r": [
+     0.07,
+     0.23
+    ],
+    "next_r": [
+     0.0,
+     0.01
+    ],
+    "write_r": [
+     0.27,
+     0.67
+    ]
+   },
+   {
+    "key": "q2",
+    "first": 6,
+    "last": 11,
+    "read_s": [
+     0.06,
+     0.14
+    ],
+    "read_r": [
+     0.17,
+     0.36
+    ],
+    "next_r": [
+     0.01,
+     0.03
+    ],
+    "write_r": [
+     0.68,
+     0.82
+    ]
+   },
+   {
+    "key": "q3",
+    "first": 12,
+    "last": 17,
+    "read_s": [
+     0.06,
+     0.18
+    ],
+    "read_r": [
+     0.32,
+     0.4
+    ],
+    "next_r": [
+     0.05,
+     0.17
+    ],
+    "write_r": [
+     0.85,
+     0.95
+    ]
+   },
+   {
+    "key": "q4",
+    "first": 18,
+    "last": 23,
+    "read_s": [
+     0.01,
+     0.06
+    ],
+    "read_r": [
+     0.15,
+     0.28
+    ],
+    "next_r": [
+     0.05,
+     0.1
+    ],
+    "write_r": [
+     0.96,
+     1.0
+    ]
+   }
+  ]
+ },
+ "pythia-14m": {
+  "plan": {
+   "layers": 6,
+   "s_last": 1,
+   "assoc_last": 1,
+   "write_edge": 0,
+   "late": 3,
+   "heads_early": 0,
+   "heads_late": 4,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S"
+  },
+  "bands": [
+   {
+    "key": "q1",
+    "first": 0,
+    "last": 0,
+    "read_s": [
+     0.97,
+     0.97
+    ],
+    "read_r": [
+     0.3,
+     0.3
+    ],
+    "next_r": [
+     0.02,
+     0.02
+    ],
+    "write_r": [
+     0.88,
+     0.88
+    ]
+   },
+   {
+    "key": "q2",
+    "first": 1,
+    "last": 1,
+    "read_s": [
+     0.79,
+     0.79
+    ],
+    "read_r": [
+     0.31,
+     0.31
+    ],
+    "next_r": [
+     0.01,
+     0.01
+    ],
+    "write_r": [
+     0.87,
+     0.87
+    ]
+   },
+   {
+    "key": "q3",
+    "first": 2,
+    "last": 2,
+    "read_s": [
+     0.12,
+     0.12
+    ],
+    "read_r": [
+     0.26,
+     0.26
+    ],
+    "next_r": [
+     0.0,
+     0.0
+    ],
+    "write_r": [
+     0.91,
+     0.91
+    ]
+   },
+   {
+    "key": "q4",
+    "first": 3,
+    "last": 5,
+    "read_s": [
+     0.09,
+     0.21
+    ],
+    "read_r": [
+     0.11,
+     0.23
+    ],
+    "next_r": [
+     0.05,
+     0.08
+    ],
+    "write_r": [
+     0.92,
+     1.0
+    ]
+   }
+  ]
+ },
+ "pythia-160m": {
+  "plan": {
+   "layers": 12,
+   "s_last": 3,
+   "assoc_last": 3,
+   "write_edge": 0,
+   "late": 7,
+   "heads_early": 2,
+   "heads_late": 8,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S"
+  },
+  "bands": [
+   {
+    "key": "q1",
+    "first": 0,
+    "last": 2,
+    "read_s": [
+     0.38,
+     0.98
+    ],
+    "read_r": [
+     0.0,
+     0.0
+    ],
+    "next_r": [
+     0.0,
+     0.0
+    ],
+    "write_r": [
+     0.4,
+     0.54
+    ]
+   },
+   {
+    "key": "q2",
+    "first": 3,
+    "last": 5,
+    "read_s": [
+     0.12,
+     0.17
+    ],
+    "read_r": [
+     0.0,
+     0.0
+    ],
+    "next_r": [
+     0.0,
+     0.0
+    ],
+    "write_r": [
+     0.39,
+     0.51
+    ]
+   },
+   {
+    "key": "q3",
+    "first": 6,
+    "last": 8,
+    "read_s": [
+     0.14,
+     0.16
+    ],
+    "read_r": [
+     0.0,
+     0.0
+    ],
+    "next_r": [
+     -0.0,
+     0.0
+    ],
+    "write_r": [
+     0.42,
+     0.49
+    ]
+   },
+   {
+    "key": "q4",
+    "first": 9,
+    "last": 11,
+    "read_s": [
+     0.05,
+     0.15
+    ],
+    "read_r": [
+     0.0,
+     0.0
+    ],
+    "next_r": [
+     0.0,
+     0.0
+    ],
+    "write_r": [
+     0.64,
+     0.97
+    ]
+   }
+  ]
+ },
+ "pythia-1b": {
+  "plan": {
+   "layers": 16,
+   "s_last": 4,
+   "assoc_last": 4,
+   "write_edge": 0,
+   "late": 9,
+   "heads_early": 3,
+   "heads_late": 11,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S"
+  },
+  "bands": [
+   {
+    "key": "q1",
+    "first": 0,
+    "last": 3,
+    "read_s": [
+     0.35,
+     0.98
+    ],
+    "read_r": [
+     0.07,
+     0.42
+    ],
+    "next_r": [
+     0.0,
+     0.02
+    ],
+    "write_r": [
+     0.51,
+     0.65
+    ]
+   },
+   {
+    "key": "q2",
+    "first": 4,
+    "last": 7,
+    "read_s": [
+     0.08,
+     0.14
+    ],
+    "read_r": [
+     0.09,
+     0.48
+    ],
+    "next_r": [
+     0.01,
+     0.01
+    ],
+    "write_r": [
+     0.66,
+     0.8
+    ]
+   },
+   {
+    "key": "q3",
+    "first": 8,
+    "last": 11,
+    "read_s": [
+     0.09,
+     0.18
+    ],
+    "read_r": [
+     0.29,
+     0.57
+    ],
+    "next_r": [
+     0.02,
+     0.17
+    ],
+    "write_r": [
+     0.82,
+     0.94
+    ]
+   },
+   {
+    "key": "q4",
+    "first": 12,
+    "last": 15,
+    "read_s": [
+     0.03,
+     0.07
+    ],
+    "read_r": [
+     0.22,
+     0.29
+    ],
+    "next_r": [
+     0.09,
+     0.14
+    ],
+    "write_r": [
+     0.97,
+     1.0
+    ]
+   }
+  ]
+ },
+ "pythia-2.8b": {
+  "plan": {
+   "layers": 32,
+   "s_last": 8,
+   "assoc_last": 8,
+   "write_edge": 0,
+   "late": 19,
+   "heads_early": 7,
+   "heads_late": 23,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S"
+  },
+  "bands": [
+   {
+    "key": "q1",
+    "first": 0,
+    "last": 7,
+    "read_s": [
+     0.09,
+     0.98
+    ],
+    "read_r": [
+     0.0,
+     0.02
+    ],
+    "next_r": [
+     -0.0,
+     0.01
+    ],
+    "write_r": [
+     -0.0,
+     0.24
+    ]
+   },
+   {
+    "key": "q2",
+    "first": 8,
+    "last": 15,
+    "read_s": [
+     0.09,
+     0.21
+    ],
+    "read_r": [
+     0.02,
+     0.27
+    ],
+    "next_r": [
+     0.01,
+     0.04
+    ],
+    "write_r": [
+     0.58,
+     0.83
+    ]
+   },
+   {
+    "key": "q3",
+    "first": 16,
+    "last": 23,
+    "read_s": [
+     0.01,
+     0.18
+    ],
+    "read_r": [
+     0.19,
+     0.31
+    ],
+    "next_r": [
+     0.06,
+     0.11
+    ],
+    "write_r": [
+     0.86,
+     0.96
+    ]
+   },
+   {
+    "key": "q4",
+    "first": 24,
+    "last": 31,
+    "read_s": [
+     0.0,
+     0.0
+    ],
+    "read_r": [
+     0.15,
+     0.29
+    ],
+    "next_r": [
+     0.06,
+     0.1
+    ],
+    "write_r": [
+     0.96,
+     1.0
+    ]
+   }
+  ]
+ },
+ "pythia-410m": {
+  "plan": {
+   "layers": 24,
+   "s_last": 6,
+   "assoc_last": 6,
+   "write_edge": 0,
+   "late": 14,
+   "heads_early": 5,
+   "heads_late": 17,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S"
+  },
+  "bands": [
+   {
+    "key": "q1",
+    "first": 0,
+    "last": 5,
+    "read_s": [
+     0.25,
+     0.97
+    ],
+    "read_r": [
+     0.28,
+     0.44
+    ],
+    "next_r": [
+     0.0,
+     0.01
+    ],
+    "write_r": [
+     0.64,
+     0.78
+    ]
+   },
+   {
+    "key": "q2",
+    "first": 6,
+    "last": 11,
+    "read_s": [
+     0.08,
+     0.13
+    ],
+    "read_r": [
+     0.07,
+     0.2
+    ],
+    "next_r": [
+     0.0,
+     0.01
+    ],
+    "write_r": [
+     0.74,
+     0.82
+    ]
+   },
+   {
+    "key": "q3",
+    "first": 12,
+    "last": 17,
+    "read_s": [
+     0.15,
+     0.22
+    ],
+    "read_r": [
+     0.14,
+     0.26
+    ],
+    "next_r": [
+     0.01,
+     0.11
+    ],
+    "write_r": [
+     0.85,
+     0.94
+    ]
+   },
+   {
+    "key": "q4",
+    "first": 18,
+    "last": 23,
+    "read_s": [
+     0.03,
+     0.08
+    ],
+    "read_r": [
+     0.1,
+     0.26
+    ],
+    "next_r": [
+     0.04,
+     0.15
+    ],
+    "write_r": [
+     0.96,
+     1.0
+    ]
+   }
+  ]
+ },
+ "pythia-6.9b": {
+  "plan": {
+   "layers": 32,
+   "s_last": 8,
+   "assoc_last": 8,
+   "write_edge": 0,
+   "late": 19,
+   "heads_early": 7,
+   "heads_late": 23,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S"
+  },
+  "bands": [
+   {
+    "key": "q1",
+    "first": 0,
+    "last": 7,
+    "read_s": [
+     0.11,
+     0.98
+    ],
+    "read_r": [
+     -0.0,
+     0.0
+    ],
+    "next_r": [
+     -0.0,
+     0.0
+    ],
+    "write_r": [
+     -0.01,
+     0.04
+    ]
+   },
+   {
+    "key": "q2",
+    "first": 8,
+    "last": 15,
+    "read_s": [
+     0.0,
+     0.17
+    ],
+    "read_r": [
+     -0.0,
+     0.1
+    ],
+    "next_r": [
+     0.0,
+     0.02
+    ],
+    "write_r": [
+     0.04,
+     0.83
+    ]
+   },
+   {
+    "key": "q3",
+    "first": 16,
+    "last": 23,
+    "read_s": [
+     -0.0,
+     0.0
+    ],
+    "read_r": [
+     0.15,
+     0.23
+    ],
+    "next_r": [
+     0.04,
+     0.14
+    ],
+    "write_r": [
+     0.86,
+     0.96
+    ]
+   },
+   {
+    "key": "q4",
+    "first": 24,
+    "last": 31,
+    "read_s": [
+     -0.0,
+     0.0
+    ],
+    "read_r": [
+     0.07,
+     0.25
+    ],
+    "next_r": [
+     0.04,
+     0.1
+    ],
+    "write_r": [
+     0.96,
+     1.0
+    ]
+   }
+  ]
+ },
+ "pythia-70m": {
+  "plan": {
+   "layers": 6,
+   "s_last": 1,
+   "assoc_last": 1,
+   "write_edge": 0,
+   "late": 3,
+   "heads_early": 0,
+   "heads_late": 4,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S"
+  },
+  "bands": [
+   {
+    "key": "q1",
+    "first": 0,
+    "last": 0,
+    "read_s": [
+     0.98,
+     0.98
+    ],
+    "read_r": [
+     0.01,
+     0.01
+    ],
+    "next_r": [
+     0.0,
+     0.0
+    ],
+    "write_r": [
+     0.7,
+     0.7
+    ]
+   },
+   {
+    "key": "q2",
+    "first": 1,
+    "last": 1,
+    "read_s": [
+     0.35,
+     0.35
+    ],
+    "read_r": [
+     0.0,
+     0.0
+    ],
+    "next_r": [
+     0.0,
+     0.0
+    ],
+    "write_r": [
+     0.57,
+     0.57
+    ]
+   },
+   {
+    "key": "q3",
+    "first": 2,
+    "last": 2,
+    "read_s": [
+     0.12,
+     0.12
+    ],
+    "read_r": [
+     0.0,
+     0.0
+    ],
+    "next_r": [
+     -0.0,
+     -0.0
+    ],
+    "write_r": [
+     0.65,
+     0.65
+    ]
+   },
+   {
+    "key": "q4",
+    "first": 3,
+    "last": 5,
+    "read_s": [
+     0.15,
+     0.36
+    ],
+    "read_r": [
+     0.0,
+     0.0
+    ],
+    "next_r": [
+     0.0,
+     0.0
+    ],
+    "write_r": [
+     0.58,
+     0.9
+    ]
+   }
+  ]
+ },
  "qwen3-0.6b": {
   "plan": {
    "layers": 28,

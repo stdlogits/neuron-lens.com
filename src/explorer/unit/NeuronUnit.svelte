@@ -25,14 +25,14 @@
   let held: 0 | 1 = 0;
   const side = $derived.by<0 | 1>(() => {
     if (lens.neuronDetail === detail) held = lens.side;
-    return held;
+    return detail.poles.length === 1 ? 0 : held;
   });
-  const pole = $derived(detail.poles[side]);
+  const pole = $derived(detail.poles[side] ?? detail.poles[0]);
 
   const rows = $derived(detail.poles.map((p) => ({
-    sign: p.pole > 0 ? "+" : "−",
-    name: p.pole > 0 ? "Positive side" : "Negative side",
-    tip: `Where its activation is ${p.pole > 0 ? "positive" : "negative"}`,
+    sign: detail.poles.length > 1 ? (p.pole > 0 ? "+" : "−") : "",
+    name: detail.poles.length > 1 ? (p.pole > 0 ? "Positive side" : "Negative side") : "Neuron",
+    tip: detail.poles.length > 1 ? `Where its activation is ${p.pole > 0 ? "positive" : "negative"}` : undefined,
     // Unlabelled, its peak tokens and its write's primary read stand in.
     cells: labelled
       ? [{ label: p.label.fires, confidence: p.label.fc }, { label: p.label.writes, confidence: p.label.wc }]
@@ -52,7 +52,7 @@
   <Faces columns={["Fires on", "Writes"]} {rows} bind:selected={() => side, (next) => lens.setSide(next as 0 | 1)} {model} {labelled} note={pole.label.note} {panel} />
   <BasketBar {baskets} />
 
-  <div class="side" id={panel} role="tabpanel" aria-label={rows[side].name}>
+  <div class="side" id={panel} role={rows.length > 1 ? "tabpanel" : undefined} aria-label={rows.length > 1 ? rows[side].name : undefined}>
     <Swap key={side}>
       <div class="stack">
         <Basket id="weights" title="Weights" tip={WEIGHTS_BASKET}>

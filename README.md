@@ -1,7 +1,7 @@
 # Neuron Lens
 
 [neuron-lens.com](https://neuron-lens.com) shows what each neuron and attention head inside open
-language models (Qwen3 from 0.6B to 14B, post-trained and base, and Gemma 4 12B) responds to and what it makes the model say: the words and
+language models (Qwen3 from 0.6B to 14B, post-trained and base, Gemma 4 12B, OLMo 3 7B, and Pythia from 14M to 6.9B) responds to and what it makes the model say: the words and
 ideas that set it off, the examples where it fired hardest, what pushing it promotes, and, for Gemma 4,
 the images and sounds it responds to. Every unit has an address (`/qwen3-8b/L8/n344`,
 `/gemma-4-12b/L35/h14`).

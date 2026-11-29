@@ -6,7 +6,7 @@
   import Connections from "./graph/Connections.svelte";
   import UnitView from "./UnitView.svelte";
   import { Lens, provideLens } from "./lens.svelte";
-  import { DEFAULT_MODEL, MODELS, MODEL_ORDER, type ModelInfo } from "../lib/models";
+  import { DEFAULT_MODEL, MODELS, MODEL_ORDER, parseSize, type ModelInfo } from "../lib/models";
   import { formatCount, type Unit } from "../lib/data";
 
   // The explorer: the model and a search, then the atlas of every layer, then the chosen layer's
@@ -23,20 +23,21 @@
     ? [{ value: "post", label: "Post-trained", hint: "The model as released, trained to chat" }, { value: "base", label: "Base", hint: "The same model before post-training" }]
     : []);
   function setFamily(family: string) {
-    const first = MODELS[DEFAULT_MODEL].family === family ? DEFAULT_MODEL : listed.find((model) => model.family === family)?.id;
-    if (first) lens.setModel(first);
+    const group = listed.filter((model) => model.family === family);
+    const chosen = MODELS[DEFAULT_MODEL].family === family ? DEFAULT_MODEL : (family === "Pythia" ? group[group.length - 1] : group[0])?.id;
+    if (chosen) lens.setModel(chosen);
   }
   /** The other kind at the same size, or else at the nearest size there is. */
   function setKind(kind: string) {
-    const base = kind === "base", size = Math.log(parseFloat(lens.model.size));
+    const base = kind === "base", size = Math.log(parseSize(lens.model.size));
     const near = listed.filter((model) => model.family === lens.model.family && model.base === base)
-      .sort((a, b) => Math.abs(Math.log(parseFloat(a.size)) - size) - Math.abs(Math.log(parseFloat(b.size)) - size))[0];
+      .sort((a, b) => Math.abs(Math.log(parseSize(a.size)) - size) - Math.abs(Math.log(parseSize(b.size)) - size))[0];
     if (near) lens.setModel(near.id);
   }
-  const units: { value: Unit; label: string; hint: string }[] = [
-    { value: "neurons", label: "Neurons", hint: "MLP units, each with two sides" },
+  const units = $derived<{ value: Unit; label: string; hint: string }[]>([
+    { value: "neurons", label: "Neurons", hint: lens.model.poles === 1 ? "MLP units" : "MLP units, each with two sides" },
     { value: "heads", label: "Heads", hint: "What each looks back at, and carries forward" },
-  ];
+  ]);
   // Until the index says how many, the count holds a four-figure count's width (figure and punctuation spaces), so the
   // toolbar doesn't rewrap when it arrives.
   const WAITING = "\u2007\u2008\u2007\u2007\u2007";
@@ -65,9 +66,13 @@
   <section class="intro" aria-labelledby="title">
     <h1 id="title" class="rise">Explorer</h1>
     <div class="pick rise" style:--i="1">
-      <Segmented options={families} value={lens.model.family} onchange={setFamily} label="Model family" />
+      <div class="pick-scroll"><Segmented options={families} value={lens.model.family} onchange={setFamily} label="Model family" /></div>
       <div class="row">
-        <Segmented options={sizes} value={lens.modelId} onchange={lens.setModel} label="Size" />
+        {#if sizes.length > 5}
+          <div class="pick-tabs"><Tabs options={sizes} value={lens.modelId} onchange={lens.setModel} label="Size" scroll /></div>
+        {:else}
+          <Segmented options={sizes} value={lens.modelId} onchange={lens.setModel} label="Size" />
+        {/if}
         {#if kinds.length}<Segmented options={kinds} value={lens.model.base ? "base" : "post"} onchange={setKind} label="Post-trained or base" />{/if}
       </div>
     </div>
@@ -110,8 +115,11 @@
   /* A container, so the panes below can lay themselves out by the width they have (Connections.svelte). */
   .explorer { container: explorer / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s7); min-width: 0; transition: --tint var(--glide) var(--ease); }
   .intro { display: grid; justify-items: start; gap: var(--s5); }
-  .pick { display: grid; justify-items: start; gap: var(--s2); max-width: 100%; }
-  .row { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); max-width: 100%; }
+  .pick { display: grid; justify-items: start; gap: var(--s2); max-width: 100%; min-width: 0; }
+  .pick-scroll { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .pick-scroll::-webkit-scrollbar { display: none; }
+  .pick-tabs { min-width: 0; max-width: 100%; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); max-width: 100%; min-width: 0; }
   h1 { font: var(--type-title); letter-spacing: -0.04em; }
   .figures { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s5); color: var(--ink3); font: var(--type-small); }
   .figure { cursor: help; }

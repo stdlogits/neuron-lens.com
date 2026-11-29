@@ -83,7 +83,7 @@ LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../src/lib")
 LADDER = json.load(open(f"{LIB}/ladder.json", encoding="utf-8"))
 for model, m in LADDER.items():
     PROFILES.setdefault(model, {
-        "name": m["name"], "layers": m["layers"], "mlp": m["mlp"], "heads": m["heads"], "broken": [],
+        "name": m["name"], "layers": m["layers"], "mlp": m["mlp"], "heads": m["heads"], "poles": m.get("poles", 2), "broken": [],
         "self": [(m["self"], "S"), (m["layers"] - 1, "R")], "global": [], "media": [], "pinned": [],
     })
 # Every model's reading plan and depth bands (bands.py, from neuron-lens's arch.PLANS; findings §8): which read a label
@@ -144,7 +144,7 @@ P = PROFILES[MODEL]
 PLAN = DEPTH[MODEL]["plan"]
 P |= {"bands": [(b["last"], b["key"]) for b in DEPTH[MODEL]["bands"]],
       "late": PLAN["late"]}  # the layer from which a write's shape is read (§5): the plan's next-word line
-LAYERS, MLP, HEADS = P["layers"], P["mlp"], P["heads"]
+LAYERS, MLP, HEADS, POLES = P["layers"], P["mlp"], P["heads"], P.get("poles", 2)
 out = f"{out_root}/{MODEL}"
 ONLY = sorted({int(x) for x in os.environ.get("NEURON_LAYERS", "").split(",") if x}) or list(range(LAYERS))
 LABELLED = os.path.exists(f"{catalog}/heads/labels.parquet")
@@ -549,6 +549,7 @@ def neuron_layer(L):
     drivers = pq.read_table(path("drivers"), columns=["neuron", "pole", "drivers_ids", "drivers_val"])
     labels = table_or_none(path("labels"))
     n = reads.num_rows
+    assert n == POLES * MLP, f"L{L}: expected {POLES * MLP} rows, got {n}"
     neuron, pole = col(reads, "neuron").astype(int), col(reads, "pole").astype(int)
     for t in (acts, drivers, labels, firings, edges, sources):  # the tables mirror one another, row for row
         assert t is None or ((col(t, "neuron") == neuron).all() and (col(t, "pole") == pole).all()), f"L{L}: tables out of order"
@@ -580,8 +581,11 @@ def neuron_layer(L):
         fc, wc = np.zeros(n), np.zeros(n)
     # Easiest to read: how sure the labeller was, of the pole's title label first, then of its other label.
     pole_score = np.where(silent, -1.0, np.maximum(fc, wc) + np.minimum(fc, wc) / 3)
-    plus, minus = pole_score[:MLP], pole_score[MLP:]
-    neuron_score = np.maximum(plus, minus) + 0.25 * np.minimum(plus, minus)
+    if POLES == 2:
+        plus, minus = pole_score[:MLP], pole_score[MLP:]
+        neuron_score = np.maximum(plus, minus) + 0.25 * np.minimum(plus, minus)
+    else:
+        neuron_score = pole_score[:MLP]
 
     act_rows = acts.select(["act_top", "act_max", "rate", "rate_dclm", "rate_zh", "rate_code", "rate_chat", "pos_share",
                             "peak_tokens", "next_tokens", "contexts"]).to_pylist()
@@ -666,7 +670,7 @@ def neuron_layer(L):
 
     d_out = f"{out}/neurons/L{L:02d}"
     os.makedirs(d_out, exist_ok=True)
-    wires = blank_wires(2 * MLP, WIRE, RELATIONS)
+    wires = blank_wires(n, WIRE, RELATIONS)
     if edges is not None:
         for r in ("in", "out"):
             layer, neuron, sign = (mat(edges, f"{r}_{x}", np.int32) for x in ("layer", "neuron", "pole"))
@@ -685,7 +689,7 @@ def neuron_layer(L):
     for relation, target in (("drives", "pole"), ("drives_heads", "head")):
         if ("pole", target) in DRIVES:
             found, values = DRIVES["pole", target]
-            wires[relation]["id"], wires[relation]["v"] = found[L * 2 * MLP:(L + 1) * 2 * MLP], values[L * 2 * MLP:(L + 1) * 2 * MLP].astype("<f2")
+            wires[relation]["id"], wires[relation]["v"] = found[L * 2 * MLP:L * 2 * MLP + n], values[L * 2 * MLP:L * 2 * MLP + n].astype("<f2")
 
     # The easiest, by the labeller; an unlabelled model has none, and its search finds heads and addresses only.
     chosen = sorted(range(MLP), key=lambda k: -neuron_score[k])[:KEEP_PER_LAYER] if LABELLED else []
@@ -696,10 +700,10 @@ def neuron_layer(L):
     pack, written, stream = 0, 0, open(f"{d_out}/units-{0:02d}.bin", "wb")
     rows = []
     for nrn in range(MLP):
-        i_plus, i_minus = nrn, MLP + nrn
-        poles = [pole_detail(i_plus), pole_detail(i_minus)]
+        idxs = (nrn, MLP + nrn) if POLES == 2 else (nrn,)
+        poles = [pole_detail(i) for i in idxs]
         # Its words for search: every label word of each pole, and an easiest neuron's poles by all their words.
-        for i, p in zip((i_plus, i_minus), poles) if LABELLED else ():
+        for i, p in zip(idxs, poles) if LABELLED else ():
             texts = [fires[i], writes[i], *[m["label"] for m in (p.get("media") or {}).values() if m["reliable"]]]
             if nrn in easiest:
                 weights, shown = search_weights(header, p["reads"], p["peaks"], texts)
@@ -713,17 +717,18 @@ def neuron_layer(L):
             stream.close()
             pack, written, stream = pack + 1, 0, open(f"{d_out}/units-{pack + 1:02d}.bin", "wb")
         stream.write(record)
-        for i in (i_plus, i_minus):
+        for i in idxs:
             wires[i]["pack"], wires[i]["off"], wires[i]["len"] = pack, written, len(record)
         written += len(record)
-        (tp, wp, cp), (tm, wm, cm) = title(i_plus), title(i_minus)
+        tp, wp, cp = title(nrn)
+        tm, wm, cm = title(MLP + nrn) if POLES == 2 else ("", False, 0.0)
         flags = ((FLAG_DETECTOR if any(p["detector"] for p in poles) else 0)
                  | (FLAG_PREDICTS if any((p.get("shape") or {}).get("kind") == "predicts" for p in poles) else 0)
                  | (FLAG_SUPPRESSES if any((p.get("shape") or {}).get("kind") == "suppresses" for p in poles) else 0)
                  | (FLAG_PLUS_WRITES if wp else 0) | (FLAG_MINUS_WRITES if wm else 0)
                  | media_flags(poles))
         rows.append([nrn, tp, tm, round(float(max(neuron_score[nrn], 0)), 3), flags, int(round(cp * 100)), int(round(cm * 100))])
-        for i, (text, is_writes, conf) in ((i_plus, (tp, wp, cp)), (i_minus, (tm, wm, cm))):
+        for i, (text, is_writes, conf) in zip(idxs, ((tp, wp, cp), (tm, wm, cm))):
             wires[i]["title"] = utf8_fit(text, 110)
             wires[i]["conf"] = int(round(conf * 100))
             wires[i]["flags"] = (1 if is_writes else 0) | (2 if silent[i] else 0)
@@ -916,7 +921,7 @@ def invert_sources():
         t = table_or_none(f"{catalog}/neurons/sources/L{L:02d}.parquet", ["driven_layer", "driven_neuron", "driven_pole", "driven_share", "driven_head_layer", "driven_head", "driven_head_share"])
         if t is None:
             continue
-        target = L * 2 * MLP + np.arange(2 * MLP, dtype=np.uint32)
+        target = L * 2 * MLP + np.arange(t.num_rows, dtype=np.uint32)
         add(("pole", "pole"), pole_ids(*(mat(t, f"driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), target, mat(t, "driven_share"))
         add(("head", "pole"), head_ids(mat(t, "driven_head_layer", np.int32), mat(t, "driven_head", np.int32)), target, mat(t, "driven_head_share"))
     t = table_or_none(f"{catalog}/heads/sources.parquet")
