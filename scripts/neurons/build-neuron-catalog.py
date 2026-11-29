@@ -84,7 +84,7 @@ LADDER = json.load(open(f"{LIB}/ladder.json", encoding="utf-8"))
 for model, m in LADDER.items():
     PROFILES.setdefault(model, {
         "name": m["name"], "layers": m["layers"], "mlp": m["mlp"], "heads": m["heads"], "poles": m.get("poles", 2), "broken": [],
-        "self": [(m["self"], "S"), (m["layers"] - 1, "R")], "global": [], "media": [], "pinned": [],
+        "self": [(m["self"], "S"), (m["layers"] - 1, "R")], "global": m.get("global", []), "media": m.get("media", []), "pinned": [],
     })
 # Every model's reading plan and depth bands (bands.py, from neuron-lens's arch.PLANS; findings §8): which read a label
 # card shows at each depth, so which the page lights: the input read the card shows, the R-lens write read at every
@@ -825,25 +825,33 @@ def heads():
         weights, shown = search_weights(header, rd, peaks, [B["fires"], B["attends"], B["writes"]])
         postings.add(L * HEADS + h, True, dict(weights.most_common(40)), shown, (), score)
     os.makedirs(f"{out}/heads", exist_ok=True)
-    wires = blank_wires(n, HEAD_WIRE, (*HEAD_RELATIONS, *HEAD_WEIGHT_RELATIONS))
+    slots = (layer * HEADS + head).astype(np.int64)
+    wires = blank_wires(LAYERS * HEADS, HEAD_WIRE, (*HEAD_RELATIONS, *HEAD_WEIGHT_RELATIONS))
     for i in range(n):
         B = lab[i] or {}
-        wires[i]["title"] = utf8_fit(shorten(B.get("writes"), 110), 110)
-        wires[i]["conf"] = int(round(float(B.get("writes_conf") or 0) * 100))
+        wires[slots[i]]["title"] = utf8_fit(shorten(B.get("writes"), 110), 110)
+        wires[slots[i]]["conf"] = int(round(float(B.get("writes_conf") or 0) * 100))
     if sources is not None:
         for c, into, mix in (("v", "", "mix"), ("q", "q_", "mix_q"), ("k", "k_", "mix_k")):
-            put_wires(wires, f"{into}driven", pole_ids(*(mat(sources, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, f"{c}_driven_share"))
-            put_wires(wires, f"{into}heads", head_ids(mat(sources, f"{c}_driven_head_layer", np.int32), mat(sources, f"{c}_driven_head", np.int32)), mat(sources, f"{c}_driven_head_share"))
-            wires[mix] = np.nan_to_num(np.stack([col(sources, f"{c}_{k}").astype(float) for k in ("neurons_share", "heads_share", "emb_share")], 1)).astype("<f2")
-        put_wires(wires, "with", pole_ids(*(mat(sources, f"with_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, "with_co"))
+            wires[f"{into}driven"]["id"][slots] = pole_ids(*(mat(sources, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole")))[:, :K]
+            wires[f"{into}driven"]["v"][slots] = np.nan_to_num(mat(sources, f"{c}_driven_share")[:, :K]).astype("<f2")
+            wires[f"{into}heads"]["id"][slots] = head_ids(mat(sources, f"{c}_driven_head_layer", np.int32), mat(sources, f"{c}_driven_head", np.int32))[:, :K]
+            wires[f"{into}heads"]["v"][slots] = np.nan_to_num(mat(sources, f"{c}_driven_head_share")[:, :K]).astype("<f2")
+            wires[mix][slots] = np.nan_to_num(np.stack([col(sources, f"{c}_{k}").astype(float) for k in ("neurons_share", "heads_share", "emb_share")], 1)).astype("<f2")
+        wires["with"]["id"][slots] = pole_ids(*(mat(sources, f"with_{x}", np.int32) for x in ("layer", "neuron", "pole")))[:, :K]
+        wires["with"]["v"][slots] = np.nan_to_num(mat(sources, "with_co")[:, :K]).astype("<f2")
     if edges is not None:
         for c, into in (("v", ""), ("q", "q_"), ("k", "k_")):
-            put_wires(wires, f"{into}in", pole_ids(*(mat(edges, f"{c}_in_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(edges, f"{c}_in_push"))
-            put_wires(wires, f"{into}in_heads", head_ids(mat(edges, f"{c}_in_head_layer", np.int32), mat(edges, f"{c}_in_head", np.int32)), mat(edges, f"{c}_in_head_push"))
-        put_wires(wires, "out", pole_ids(*(mat(edges, f"out_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(edges, "out_push"))
+            wires[f"{into}in"]["id"][slots] = pole_ids(*(mat(edges, f"{c}_in_{x}", np.int32) for x in ("layer", "neuron", "pole")))[:, :K]
+            wires[f"{into}in"]["v"][slots] = np.nan_to_num(mat(edges, f"{c}_in_push")[:, :K]).astype("<f2")
+            wires[f"{into}in_heads"]["id"][slots] = head_ids(mat(edges, f"{c}_in_head_layer", np.int32), mat(edges, f"{c}_in_head", np.int32))[:, :K]
+            wires[f"{into}in_heads"]["v"][slots] = np.nan_to_num(mat(edges, f"{c}_in_head_push")[:, :K]).astype("<f2")
+        wires["out"]["id"][slots] = pole_ids(*(mat(edges, f"out_{x}", np.int32) for x in ("layer", "neuron", "pole")))[:, :K]
+        wires["out"]["v"][slots] = np.nan_to_num(mat(edges, "out_push")[:, :K]).astype("<f2")
         out_h = merge_channel_heads(edges, "out_head")
         if out_h is not None:
-            put_wires(wires, "out_heads", *out_h)
+            wires["out_heads"]["id"][slots] = out_h[0][:, :K]
+            wires["out_heads"]["v"][slots] = np.nan_to_num(out_h[1][:, :K]).astype("<f2")
     for relation, target in (("drives", "pole"), ("drives_heads", "head")):
         if ("head", target) in DRIVES:
             wires[relation]["id"], wires[relation]["v"] = DRIVES["head", target][0], DRIVES["head", target][1].astype("<f2")
@@ -926,9 +934,10 @@ def invert_sources():
         add(("head", "pole"), head_ids(mat(t, "driven_head_layer", np.int32), mat(t, "driven_head", np.int32)), target, mat(t, "driven_head_share"))
     t = table_or_none(f"{catalog}/heads/sources.parquet")
     if t is not None:
-        assert (col(t, "layer").astype(int) * HEADS + col(t, "head").astype(int) == np.arange(LAYERS * HEADS)).all(), "head sources out of order"
+        head_slot = (col(t, "layer").astype(int) * HEADS + col(t, "head").astype(int)).astype(np.uint32)
+        assert (head_slot < LAYERS * HEADS).all() and (np.diff(head_slot.astype(np.int64)) > 0).all(), "head sources out of order"
         for channel, c in enumerate("vqk"):
-            target = np.arange(LAYERS * HEADS, dtype=np.uint32) | channel << CHANNEL_SHIFT
+            target = head_slot | (np.uint32(channel) << np.uint32(CHANNEL_SHIFT))
             add(("pole", "head"), pole_ids(*(mat(t, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), target, mat(t, f"{c}_driven_share"))
             add(("head", "head"), head_ids(mat(t, f"{c}_driven_head_layer", np.int32), mat(t, f"{c}_driven_head", np.int32)), target, mat(t, f"{c}_driven_head_share"))
     for (source, target), lists in found.items():
@@ -978,7 +987,6 @@ def write_search(parts):
     holds each word's postings (uint32, ID_BITS and above) end to end in the words' order, a word's best first
     (by weight, then in its title, then by how surely the unit was labelled), so a search reads only the head of a
     long list. Returns how many words there are."""
-    assert LAYERS * 2 * MLP < 1 << ID_BITS, "pole ids outgrow the posting"
     where, written, chunks = {}, collections.defaultdict(collections.Counter), []
     for part in parts:
         remap = np.array([where.setdefault(k, len(where)) for k in part["forms"]], np.int64)
@@ -992,6 +1000,7 @@ def write_search(parts):
     place[[where[k] for k in words]] = np.arange(len(words))
     f = place[np.concatenate([c for c, _ in chunks])]
     rows = np.concatenate([r for _, r in chunks])
+    assert int(rows["id"].max(initial=0)) < 1 << ID_BITS, "unit ids outgrow the posting"
     assert rows["w"].max(initial=0) < 16
     order = np.lexsort((-rows["rank"], ~rows["said"], -rows["w"].astype(int), f))
     rows = rows[order]

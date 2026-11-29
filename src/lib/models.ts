@@ -34,7 +34,7 @@ export interface ModelInfo {
   id: ModelId;
   name: string;
   /** The picker's rows: the family, then its size and whether it is the base model. */
-  family: "Qwen3" | "Gemma 4" | "OLMo 3" | "Pythia";
+  family: "Qwen3" | "Qwen3.5" | "Gemma 4" | "OLMo 3" | "Pythia";
   size: string;
   base: boolean;
   /** Its Hugging Face id. */
@@ -48,6 +48,8 @@ export interface ModelInfo {
   layers: number;
   mlp: number;
   heads: number;
+  /** Actual total heads when layers vary in head count (Qwen3.5 DeltaNet vs full attention); defaults to layers * heads. */
+  totalHeads?: number;
   /** Poles per neuron: two for a gated MLP (SwiGLU, GEGLU), one for an ungated MLP (Pythia's GELU). */
   poles: 1 | 2;
   bands: BandInfo[];
@@ -146,7 +148,7 @@ export const MODELS: Record<ModelId, ModelInfo> = {
   "gemma-4-12b": {
     id: "gemma-4-12b",
     name: "Gemma 4 12B",
-    family: "Gemma 4", size: "12B", base: false, hub: "google/gemma-4-12B", labelled: true,
+    family: "Gemma 4", size: "12B", base: true, hub: "google/gemma-4-12B", labelled: true,
     layers: 48,
     mlp: 15360,
     heads: 16,
@@ -161,16 +163,16 @@ export const MODELS: Record<ModelId, ModelInfo> = {
 };
 
 /** A model's profile in ladder.json (bands.py). */
-interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size: string; base: boolean; labelled: boolean; layers: number; mlp: number; heads: number; self: number; poles?: 1 | 2 }
+interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size: string; base: boolean; labelled: boolean; layers: number; mlp: number; heads: number; totalHeads?: number; self: number; poles?: 1 | 2; global?: number[]; media?: Modality[] }
 
 function fromLadder(id: ModelId, m: Ladder): ModelInfo {
   const at = (share: number) => Math.round(share * (m.layers - 1));
   return {
     id, name: m.name, family: m.family, size: m.size, base: m.base, hub: m.hub, labelled: m.labelled,
-    layers: m.layers, mlp: m.mlp, heads: m.heads, poles: m.poles ?? 2, bands: bandsOf(id),
-    globalLayers: [], media: [], examples: [],
+    layers: m.layers, mlp: m.mlp, heads: m.heads, ...(m.totalHeads ? { totalHeads: m.totalHeads } : {}), poles: m.poles ?? 2, bands: bandsOf(id),
+    globalLayers: m.global ?? [], media: m.media ?? [], examples: [],
     start: { neurons: at(8 / 35), heads: at(20 / 35) },
-    headCard: ["attends", "writes"],
+    headCard: m.family === "Gemma 4" ? ["fires", "attends"] : ["attends", "writes"],
   };
 }
 for (const [id, m] of Object.entries(ladder as Record<string, Ladder>)) MODELS[id] ??= fromLadder(id, m);
@@ -195,10 +197,17 @@ export const traced = (a: ModelId, b: ModelId) => {
   return PRUNED.some(([child, parent]) => (x === child && y === parent) || (x === parent && y === child));
 };
 
-const FAMILIES: ModelInfo["family"][] = ["Qwen3", "Gemma 4", "OLMo 3", "Pythia"];
-/** Parameter count in billions ("14M" -> 0.014, "6.9B" -> 6.9). */
-export const parseSize = (size: string) => parseFloat(size) * (size.endsWith("M") ? 1e-3 : 1);
+const FAMILIES: ModelInfo["family"][] = ["Qwen3", "Qwen3.5", "Gemma 4", "OLMo 3", "Pythia"];
+const STAGE_ORDER: Record<string, number> = { Base: 0, "Instruct SFT": 1, "Instruct DPO": 2, Instruct: 3, "Think SFT": 4, "Think DPO": 5, Think: 6 };
+/** Parameter count in billions ("14M" -> 0.014, "6.9B" -> 6.9, "30B-A3B" -> 30), or stage rank for OLMo 3. */
+export const parseSize = (size: string) => {
+  if (size in STAGE_ORDER) return STAGE_ORDER[size];
+  const head = size.split("-")[0];
+  return parseFloat(head) * (head.endsWith("M") ? 1e-3 : 1);
+};
 const sizeOf = (model: ModelInfo) => parseSize(model.size);
+/** Total heads across all layers (equals layers * heads unless head count varies by layer). */
+export const totalHeads = (model: ModelInfo) => model.totalHeads ?? model.layers * model.heads;
 /** The models with a build up, by family, then base after post-trained, then size. */
 export const MODEL_ORDER: ModelId[] = Object.keys(catalog.builds).filter((id) => id in MODELS).sort((a, b) => {
   const [x, y] = [MODELS[a], MODELS[b]];
@@ -213,10 +222,12 @@ export const COVERAGE = (() => {
     const group = listed.filter((model) => model.family === family);
     if (!group.length) continue;
     if (group.length === 1) { phrases.push(group[0].name); continue; }
+    if (family === "OLMo 3") { phrases.push(`OLMo 3 7B (${group.length} stages)`); continue; }
     const sizes = group.map(sizeOf);
     const label = (n: number) => group.find((model) => sizeOf(model) === n)!.size;
     const both = group.some((model) => model.base) && group.some((model) => !model.base);
-    phrases.push(`${family} from ${label(Math.min(...sizes))} to ${label(Math.max(...sizes))}${both ? " (post-trained and base)" : ""}`);
+    const lo = label(Math.min(...sizes)), hi = label(Math.max(...sizes));
+    phrases.push(lo === hi ? `${family} ${lo}${both ? " (post-trained and base)" : ""}` : `${family} from ${lo} to ${hi}${both ? " (post-trained and base)" : ""}`);
   }
   return new Intl.ListFormat("en").format(phrases);
 })();

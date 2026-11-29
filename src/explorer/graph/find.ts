@@ -18,7 +18,7 @@ function idOf(text: string, model: ModelInfo): { layer?: number; kind?: "neuron"
   const ref = parseRef(text, model);
   if (ref) return { layer: ref.layer, kind: ref.unit === "heads" ? "head" : "neuron", index: ref.index };
   const bare = text.toLowerCase().replace(/[\s·.:,_/+\-−]/g, "");
-  const parts = bare.match(/^(?:l(\d{1,2}))?(?:([nh])(\d{1,5}))?$/);
+  const parts = bare.match(/^(?:l(\d{1,2}))?(?:([nh])(\d{1,6}))?$/);
   if (!parts || (!parts[1] && !parts[2])) return null;
   return {
     layer: parts[1] === undefined ? undefined : Number(parts[1]),

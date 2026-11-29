@@ -24,7 +24,7 @@
     : []);
   function setFamily(family: string) {
     const group = listed.filter((model) => model.family === family);
-    const chosen = MODELS[DEFAULT_MODEL].family === family ? DEFAULT_MODEL : (family === "Pythia" ? group[group.length - 1] : group[0])?.id;
+    const chosen = MODELS[DEFAULT_MODEL].family === family ? DEFAULT_MODEL : (group.find((model) => model.labelled) ?? (family === "Pythia" ? group[group.length - 1] : group[0]))?.id;
     if (chosen) lens.setModel(chosen);
   }
   /** The other kind at the same size, or else at the nearest size there is. */

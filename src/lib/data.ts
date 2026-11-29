@@ -848,7 +848,7 @@ export type UnitRef = ({ unit: "neurons"; layer: number; index: number } | { uni
 export function parseRef(query: string, model: ModelInfo): UnitRef | null {
   let text = query.trim();
   // A unit's address pasted whole (this site's, or any path ending /L8/n344 or /L8/h3), in the model it names.
-  const path = text.match(/(?:^|\/)([^/?#\s]+)\/L(\d{1,2})\/([nh]\d{1,5})(?:[?#].*)?$/i);
+  const path = text.match(/(?:^|\/)([^/?#\s]+)\/L(\d{1,2})\/([nh]\d{1,6})(?:[?#].*)?$/i);
   let named: ModelId | undefined;
   if (path) {
     text = `L${path[2]} ${path[3]}`;
@@ -862,7 +862,7 @@ export function parseRef(query: string, model: ModelInfo): UnitRef | null {
     return layer < model.layers && index < model.heads ? { unit: "heads", layer, index, ...(named ? { model: named } : {}) } : null;
   }
   // "L8 344", "L8·n344", "L8n344", and without the L only with the n ("8n344", "8.n344").
-  const neuron = text.match(/^l\s*(\d{1,2})\s*(?:[\s./·:,_-]\s*n?|n)\s*(\d{1,5})$/i) ?? text.match(/^(\d{1,2})\s*[\s./·:,_-]?\s*n\s*(\d{1,5})$/i);
+  const neuron = text.match(/^l\s*(\d{1,2})\s*(?:[\s./·:,_-]\s*n?|n)\s*(\d{1,6})$/i) ?? text.match(/^(\d{1,2})\s*[\s./·:,_-]?\s*n\s*(\d{1,6})$/i);
   if (!neuron) return null;
   const layer = Number(neuron[1]);
   const index = Number(neuron[2]);

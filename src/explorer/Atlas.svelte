@@ -28,7 +28,7 @@
 
   const last = $derived(lens.model.layers - 1);
   const indexReady = $derived(lens.index?.id === lens.modelId);
-  const headsReady = $derived(lens.heads?.length === lens.model.layers * lens.model.heads);
+  const headsReady = $derived(lens.heads?.length === lens.totals.heads);
   /** All mode: each confidence byte's strength, once every layer's scores and the model's top score are in. */
   const byteStrength = $derived<Float32Array | null>(lens.scores?.length === lens.model.layers && indexReady ? byteStrengths(lens.index!.neurons.reduce((top, row) => Math.max(top, row[4]), 0)) : null);
   /** The mode asked for, whether its units are in, and whether they failed (so there is nothing to wait for). */
