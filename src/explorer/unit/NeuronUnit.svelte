@@ -56,7 +56,7 @@
     <Swap key={side}>
       <div class="stack">
         <Basket id="weights" title="Weights" tip={WEIGHTS_BASKET}>
-          <NeuronColumns {pole} measured={false} />
+          <NeuronColumns {pole} sharedGate={detail.sharedGate} measured={false} />
         </Basket>
 
         {#if pole.stream}

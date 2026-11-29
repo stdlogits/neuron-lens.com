@@ -42,7 +42,13 @@ export type NeuronColumn =
   | "write_S" | "write_S_z" | "write_R" | "write_R_z";
 export type HeadColumn =
   | "ov_R" | "ov_R_z" | "ov_R_neg" | "ov_R_neg_z" | "ov_S" | "ov_S_z" | "ov_S_neg" | "ov_S_neg_z"
-  | "qk_S" | "qk_S_z" | "qk_S_neg" | "qk_S_neg_z" | "qk_self_S" | "qk_self_S_z" | "qk_self_R" | "qk_self_R_z";
+  | "qk_S" | "qk_S_z" | "qk_S_neg" | "qk_S_neg_z" | "qk_self_S" | "qk_self_S_z" | "qk_self_R" | "qk_self_R_z"
+  | "beta_S" | "beta_S_z" | "beta_S_neg" | "beta_S_neg_z" | "beta_R" | "beta_R_z" | "beta_R_neg" | "beta_R_neg_z"
+  | "decay_S" | "decay_S_z" | "decay_S_neg" | "decay_S_neg_z" | "decay_R" | "decay_R_z" | "decay_R_neg" | "decay_R_neg_z";
+/** A sparse layer's gated shared expert row (`mlp.shared_expert_gate`). */
+export type SharedColumn =
+  | "shared_R" | "shared_R_z" | "shared_R_neg" | "shared_R_neg_z"
+  | "shared_S" | "shared_S_z" | "shared_S_neg" | "shared_S_neg_z";
 /** What a pole adds beyond what it reads: the write's reads with its gate and up rows removed (findings §6). */
 export type OrthColumn = "write_orth_R" | "write_orth_R_z" | "write_orth_S" | "write_orth_S_z";
 /** What the stream holds at a pole's firings: entering its MLP, written by its layer, and the model's next word. */
@@ -50,7 +56,7 @@ export type StreamColumn =
   | "before_R" | "before_R_z" | "before_S" | "before_S_z"
   | "mlp_R" | "mlp_R_z" | "mlp_S" | "mlp_S_z"
   | "pred" | "pred_z";
-export type ReadColumn = NeuronColumn | HeadColumn | OrthColumn | StreamColumn;
+export type ReadColumn = NeuronColumn | HeadColumn | SharedColumn | OrthColumn | StreamColumn;
 
 /** [token, variants merged into it, flags: 1 another lens names it too, 2 confirmed by measurement]. */
 export type LensToken = [string, number, number];
@@ -115,7 +121,7 @@ export interface PoleMedia {
   ranks: [number | null, number | null, number | null] | null;
   opt?: Optimised;
 }
-export interface NeuronDetail { n: number; poles: [Pole] | [Pole, Pole] }
+export interface NeuronDetail { n: number; poles: [Pole] | [Pole, Pole]; sharedGate?: LensRead[] }
 
 export interface HeadLabel { fires: string; fc: number; attends: string; ac: number; writes: string; wc: number; note: string }
 export interface HeadDetail {
@@ -176,6 +182,8 @@ export interface LayerMeta {
   reads?: ReadInfo[];
   orth?: ReadInfo[];
   stream?: ReadInfo[];
+  /** A sparse layer's gated shared expert reads (`experts/shared.parquet`), decoded on shared-expert neurons. */
+  shared?: { header: ReadInfo[]; reads: RawRead[] };
 }
 
 export interface CatalogIndex {
@@ -187,6 +195,8 @@ export interface CatalogIndex {
   layers: number;
   neuronsPerLayer: number;
   headsPerLayer: number;
+  /** First neuron index of the shared expert in each layer, where one has a gate. */
+  sharedStart?: number;
   /** Bytes in a pole's record of a graph.bin file, and in a head's. */
   wire: number;
   headWire: number;
@@ -643,9 +653,13 @@ const rawNeuron = async (model: ModelId, layer: number, neuron: number): Promise
 const ownNeuron = async (model: ModelId, layer: number, neuron: number): Promise<NeuronDetail | null> => {
   const [index, raw, vocab] = await Promise.all([ownIndex(model), rawNeuron(model, layer, neuron), loadVocab(model)]);
   if (!raw) return null;
-  const { reads = [], orth = [], stream = [] } = index.layerMeta[layer];
+  const { reads = [], orth = [], stream = [], shared } = index.layerMeta[layer];
+  const sharedGate = shared && index.sharedStart !== undefined && raw.n >= index.sharedStart
+    ? readsOf(shared.header, shared.reads, vocab)
+    : undefined;
   return {
     n: raw.n,
+    ...(sharedGate ? { sharedGate } : {}),
     poles: raw.poles.map((pole) => ({
       ...pole,
       reads: readsOf(reads, pole.reads, vocab),
@@ -801,6 +815,30 @@ export const LENSES: Record<ReadColumn, LensInfo> = {
   qk_self_S_z: { short: "QK self·S z", name: "Distinctively seeks itself", side: "input", describe: "The same, against the layer's other heads." },
   qk_self_R: { short: "QK self·R", name: "Seeks what it's about to say", side: "input", describe: "Tokens it looks back for when about to say them." },
   qk_self_R_z: { short: "QK self·R z", name: "Distinctively seeks what it's about to say", side: "input", describe: "The same, against the layer's other heads." },
+  beta_R: { short: "β·R", name: "Writes harder when about to say", side: "input", describe: "What the model is about to say when this DeltaNet head writes harder into memory." },
+  beta_R_z: { short: "β·R z", name: "Distinctively writes harder when about to say", side: "input", describe: "The same, against the layer's other heads." },
+  beta_R_neg: { short: "β·R −", name: "Holds back writing when about to say", side: "input", describe: "What the model is about to say when this head writes less into memory." },
+  beta_R_neg_z: { short: "β·R − z", name: "Distinctively holds back writing when about to say", side: "input", describe: "The same, against the layer's other heads." },
+  beta_S: { short: "β·S", name: "Writes harder on", side: "input", describe: "Input tokens whose footprint makes this DeltaNet head write harder into memory." },
+  beta_S_z: { short: "β·S z", name: "Distinctively writes harder on", side: "input", describe: "The same, against the layer's other heads." },
+  beta_S_neg: { short: "β·S −", name: "Holds back writing on", side: "input", describe: "Input tokens whose footprint makes this head write less into memory." },
+  beta_S_neg_z: { short: "β·S − z", name: "Distinctively holds back writing on", side: "input", describe: "The same, against the layer's other heads." },
+  decay_R: { short: "decay·R", name: "Forgets faster when about to say", side: "input", describe: "What the model is about to say when this DeltaNet head forgets its state faster." },
+  decay_R_z: { short: "decay·R z", name: "Distinctively forgets faster when about to say", side: "input", describe: "The same, against the layer's other heads." },
+  decay_R_neg: { short: "decay·R −", name: "Keeps memory when about to say", side: "input", describe: "What the model is about to say when this head holds onto its memory." },
+  decay_R_neg_z: { short: "decay·R − z", name: "Distinctively keeps memory when about to say", side: "input", describe: "The same, against the layer's other heads." },
+  decay_S: { short: "decay·S", name: "Forgets faster on", side: "input", describe: "Input tokens whose footprint makes this DeltaNet head forget faster." },
+  decay_S_z: { short: "decay·S z", name: "Distinctively forgets faster on", side: "input", describe: "The same, against the layer's other heads." },
+  decay_S_neg: { short: "decay·S −", name: "Keeps memory on", side: "input", describe: "Input tokens whose footprint makes this head hold onto its memory." },
+  decay_S_neg_z: { short: "decay·S − z", name: "Distinctively keeps memory on", side: "input", describe: "The same, against the layer's other heads." },
+  shared_R: { short: "shared·R", name: "Opens when about to say", side: "input", describe: "What the model is about to say when this layer's shared expert gate opens." },
+  shared_R_z: { short: "shared·R z", name: "Distinctively opens when about to say", side: "input", describe: "The same, against the layer's routed experts." },
+  shared_R_neg: { short: "shared·R −", name: "Closes when about to say", side: "input", describe: "What the model is about to say when this layer's shared expert gate closes." },
+  shared_R_neg_z: { short: "shared·R − z", name: "Distinctively closes when about to say", side: "input", describe: "The same, against the layer's routed experts." },
+  shared_S: { short: "shared·S", name: "Opens on", side: "input", describe: "Input tokens whose footprint opens this layer's shared expert gate." },
+  shared_S_z: { short: "shared·S z", name: "Distinctively opens on", side: "input", describe: "The same, against the layer's routed experts." },
+  shared_S_neg: { short: "shared·S −", name: "Closes on", side: "input", describe: "Input tokens whose footprint closes this layer's shared expert gate." },
+  shared_S_neg_z: { short: "shared·S − z", name: "Distinctively closes on", side: "input", describe: "The same, against the layer's routed experts." },
 };
 
 // ---------- heads

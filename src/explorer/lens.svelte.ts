@@ -81,12 +81,18 @@ export class Lens {
       const present = (this.heads ?? []).reduce((bits, row) => bits | row[9], 0);
       return [{ value: "all", label: "All", hint: "Every head, whatever it does" }, ...ROLES.filter((role) => HEAD_ROLES.includes(role.bit) && (present & role.bit)).map((role) => ({ value: String(role.bit), label: role.short, heads: role.bit, hint: role.describe }))];
     }
-    return this.model.media.length ? [...NEURON_FILTERS, ...MEDIA_FILTERS] : NEURON_FILTERS;
+    const base = this.model.media.length ? [...NEURON_FILTERS, ...MEDIA_FILTERS] : NEURON_FILTERS;
+    return this.index?.id === this.modelId && this.index.sharedStart !== undefined
+      ? [...base, { value: "shared", label: "Shared expert", hint: "Neurons in the shared expert, gated by one row per layer" }]
+      : base;
   });
   readonly activeFilter = $derived(this.filters.find((filter) => filter.value === this.filter) ?? this.filters[0]);
 
   /** Whether a neuron row or head row passes the filter. */
-  passesNeuron = (row: IndexRow) => !this.activeFilter.neurons || (row[5] & this.activeFilter.neurons) !== 0;
+  passesNeuron = (row: IndexRow) =>
+    this.activeFilter.value === "shared"
+      ? this.index?.sharedStart !== undefined && row[1] >= this.index.sharedStart
+      : !this.activeFilter.neurons || (row[5] & this.activeFilter.neurons) !== 0;
   passesHead = (row: HeadRow) => !this.activeFilter.heads || (row[9] & this.activeFilter.heads) !== 0;
 
   /** The layer's easiest neurons (or, in All mode, all of them), most readable first. */
@@ -113,6 +119,12 @@ export class Lens {
   );
   readonly headDetail = $derived<HeadDetail | null>(
     this.unit === "heads" && this.selected !== null && this.headLayer?.model === this.modelId && this.headLayer.layer === this.layer ? this.headLayer.heads.find((head) => head.h === this.selected) ?? null : null,
+  );
+  readonly isSharedNeuron = $derived(
+    this.unit === "neurons" && this.selected !== null && this.index?.id === this.modelId && this.index.sharedStart !== undefined && this.selected >= this.index.sharedStart,
+  );
+  readonly isDeltaNetHead = $derived(
+    this.unit === "heads" && !!this.headDetail?.reads.some((r) => r.col.startsWith("beta_") || r.col.startsWith("decay_")),
   );
   /** The side of the selected neuron being read: the viewer's choice for this neuron, or else its clearer side. */
   private chosenSide = $state<{ key: string | null; side: 0 | 1 } | null>(null);

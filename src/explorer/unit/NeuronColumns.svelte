@@ -3,16 +3,17 @@
   import Reads from "./Reads.svelte";
   import RealText from "./RealText.svelte";
   import Facts from "./Facts.svelte";
-  import type { Pole } from "../../lib/data";
+  import type { LensRead, Pole } from "../../lib/data";
   import { reading } from "../../lib/reading.svelte";
   import { ORTH, WEIGHTS, oneOfEach, sideReads, weightFacts } from "./evidence";
 
   // A neuron side's evidence under its two columns: under Fires on every read of what it reads,
   // under Writes every read of what it writes and of what it adds beyond that. The About page draws it as is, naming its columns and, with `measured`, what it fires on in real text.
-  let { pole, named = false, measured = true }: { pole: Pole; named?: boolean; measured?: boolean } = $props();
+  let { pole, sharedGate, named = false, measured = true }: { pole: Pole; sharedGate?: LensRead[]; named?: boolean; measured?: boolean } = $props();
 
   const reads = $derived(oneOfEach(pole.reads, reading.distinctive));
   const orth = $derived(oneOfEach(pole.orth, reading.distinctive));
+  const sharedReads = $derived(sharedGate?.length ? oneOfEach(sharedGate, reading.distinctive) : []);
   const inputs = $derived(sideReads(reads, "input"));
   const outputs = $derived(sideReads(reads, "output"));
   const facts = $derived(weightFacts(pole));
@@ -23,6 +24,7 @@
   <div class="col">
     <h3 class="col-head head">Fires on</h3>
     {#if inputs.length}<Group title="From its weights" tip={WEIGHTS}><Reads reads={inputs} /></Group>{/if}
+    {#if !measured && sharedReads.length}<Group title="Shared expert gate" tip="What opens or closes this layer's shared expert"><Reads reads={sharedReads} scope="all layers" /></Group>{/if}
     {#if measured}<RealText {pole} next={false} />{/if}
     {#if !measured && facts.length}<Group title="Against what it reads" tip="How its write lines up with its read"><Facts {facts} /></Group>{/if}
   </div>

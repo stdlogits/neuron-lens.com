@@ -18,7 +18,7 @@ const path = (page: Page) => { const url = new URL(page.url()); return url.pathn
 test("the explorer opens on Qwen3-8B with its figures", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Explorer" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Model family" }).getByRole("button", { name: "Qwen3" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("group", { name: "Model family" }).getByRole("button", { name: "Qwen3", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("group", { name: "Size" }).getByRole("button", { name: "8B" })).toHaveAttribute("aria-pressed", "true");
   // 36 layers of 12,288 neurons and 32 heads.
   const main = page.locator("main");
@@ -37,7 +37,7 @@ test("switching model changes the address, the figures and the title", async ({ 
   await expect(page.locator("main")).toContainText("737,280");
   await expect(page).toHaveTitle("Gemma 4 12B · Neuron Lens");
 
-  await families.getByRole("button", { name: "Qwen3" }).click();
+  await families.getByRole("button", { name: "Qwen3", exact: true }).click();
   await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/gemma-4-12b$/);
@@ -46,7 +46,7 @@ test("switching model changes the address, the figures and the title", async ({ 
 test("switching model keeps the place, clipped to the new model's shape", async ({ page }) => {
   // Gemma 4 12B: 48 layers of 15,360 neurons and 16 heads; Qwen3-8B: 36 of 12,288 and 32.
   await page.goto("/gemma-4-12b/L40/n15000?all");
-  await page.getByRole("group", { name: "Model family" }).getByRole("button", { name: "Qwen3" }).click();
+  await page.getByRole("group", { name: "Model family" }).getByRole("button", { name: "Qwen3", exact: true }).click();
   await expect(page).toHaveURL(/\/qwen3-8b\/L35\/n12287\?all$/);
 
   await page.goto("/qwen3-8b/L8/h31");
@@ -54,7 +54,7 @@ test("switching model keeps the place, clipped to the new model's shape", async 
   await expect(page).toHaveURL(/\/gemma-4-12b\/L8\/h15$/);
 
   await page.goto("/gemma-4-12b/L33?all");
-  await page.getByRole("group", { name: "Model family" }).getByRole("button", { name: "Qwen3" }).click();
+  await page.getByRole("group", { name: "Model family" }).getByRole("button", { name: "Qwen3", exact: true }).click();
   await expect(page).toHaveURL(/\/qwen3-8b\/L33\?all$/);
 });
 

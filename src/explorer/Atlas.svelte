@@ -52,7 +52,7 @@
 
   // A filter or a search narrows the map: what is left keeps its place, everything else fades.
   const matches = $derived(lens.unit === "heads" ? lens.matches.heads : lens.matches.neurons);
-  const filtering = $derived(!!(lens.unit === "heads" ? lens.activeFilter.heads : lens.activeFilter.neurons));
+  const filtering = $derived(lens.activeFilter.value !== "all");
   function opacity(s: number, passes: boolean, matched: boolean) {
     // Search hits stand out at full strength; with only a filter, what passes keeps its strength
     // but never sinks near the faintest, which is left to what doesn't.

@@ -103,6 +103,8 @@ CROSS = 0.95  # a cross-modal rank past this passes (findings §17)
 NEURON_READS = ["read_S", "read_S_z", "read_R", "read_R_z", "write_S", "write_S_z", "write_R", "write_R_z"]
 HEAD_READS = ["ov_R", "ov_R_z", "ov_R_neg", "ov_R_neg_z", "ov_S", "ov_S_z", "ov_S_neg", "ov_S_neg_z",
               "qk_S", "qk_S_z", "qk_S_neg", "qk_S_neg_z", "qk_self_S", "qk_self_S_z", "qk_self_R", "qk_self_R_z"]
+DELTA_READS = [f"{g}_{l}{s}" for g in ("beta", "decay") for l in ("S", "R") for s in ("", "_z", "_neg", "_neg_z")]
+SHARED_READS = [f"shared_{l}{s}" for l in ("R", "S") for s in ("", "_z", "_neg", "_neg_z")]
 ORTH_READS = ["write_orth_R", "write_orth_R_z", "write_orth_S", "write_orth_S_z"]
 # What the stream holds at a pole's firings (the `firings` table).
 STREAM_READS = ["before_R_z", "before_R", "before_S_z", "before_S", "mlp_R_z", "mlp_R", "mlp_S_z", "mlp_S", "pred_z", "pred"]
@@ -218,17 +220,35 @@ def neuron_lit(L):
     return [f"read_{read}", "write_R", f"read_{read}_z", "write_R_z"]
 
 
-def head_header(L):
+def head_header(L, has_delta_s=False, has_delta_r=False):
     """A head file's reads: its OV map through the lens of its plan's head line, then QK: what it attends to (through
     the S-lens) and its diagonal with the query through the lens its depth reads it with (``self``), then
-    the OV map through the other lens and the other diagonal. ``qk_self_R`` starts at L1, reading L − 1's output."""
+    the OV map through the other lens and the other diagonal. ``qk_self_R`` starts at L1, reading L − 1's output.
+    On Gated DeltaNet layers, appends the memory gate reads (``beta``, ``decay``) with the depth's input lens trusted."""
     ov = PLAN["heads_early_read"] if L <= PLAN["heads_early"] else "ov_R"
     other = "ov_R" if ov == "ov_S" else "ov_S"
     seek = f"qk_self_{by_depth(P['self'], L)}"
     unseek = [c for c in ("qk_self_S", "qk_self_R") if c != seek and (L > 0 or c != "qk_self_R")]
     fams = [ov, f"{ov}_neg", "qk_S", "qk_S_neg", seek, other, f"{other}_neg", *unseek]
     trusted = {ov, f"{ov}_neg", "qk_S", "qk_S_neg", seek}
-    return read_header([c for f in fams for c in (f, f"{f}_z") if c in HEAD_READS], {ov, "qk_S"}, trusted, by_family=True)
+    allowed = set(HEAD_READS)
+    if has_delta_s or has_delta_r:
+        gate_s = ["beta_S", "beta_S_neg", "decay_S", "decay_S_neg"] if has_delta_s else []
+        gate_r = ["beta_R", "beta_R_neg", "decay_R", "decay_R_neg"] if (has_delta_r and L > 0) else []
+        prefer_s = L <= PLAN["s_last"] or not gate_r
+        main_g, alt_g = (gate_s, gate_r) if prefer_s else (gate_r, gate_s)
+        fams += main_g + alt_g
+        trusted |= set(main_g)
+        allowed |= set(DELTA_READS)
+    return read_header([c for f in fams for c in (f, f"{f}_z") if c in allowed], {ov, "qk_S"}, trusted, by_family=True)
+
+
+def shared_header(L):
+    """A sparse layer's shared expert gate reads (``shared_R``, ``shared_S`` and ``_neg``), trusting the depth's input lens."""
+    s_fams = ["shared_S", "shared_S_neg"]
+    r_fams = ["shared_R", "shared_R_neg"]
+    main, alt = (s_fams, r_fams) if L <= PLAN["s_last"] else (r_fams, s_fams)
+    return read_header([c for f in main + alt for c in (f, f"{f}_z")], set(), set(main), by_family=True)
 
 
 def band(L):
@@ -761,10 +781,28 @@ def heads():
     for x in [*t.values(), *media_t.values(), *([sources] if sources is not None else []), *([edges] if edges is not None else [])]:
         assert (col(x, "layer") == layer).all() and (col(x, "head") == head).all(), "head tables out of order"
     n = len(layer)
-    ids = {c: mat(t["reads"], f"{c}_ids", np.int32) for c in HEAD_READS}
-    vals = {c: mat(t["reads"], f"{c}_val") for c in HEAD_READS}
-    pct = {c: np.searchsorted(np.sort(vals[c][:, :8].mean(1)), vals[c][:, :8].mean(1)) * 100 // n for c in HEAD_READS}
-    hubs = {c: (np.zeros(VOCAB, bool) if c.endswith("_z") else hubs_of(ids[c])) for c in HEAD_READS}
+    delta_cols = [c for c in DELTA_READS if f"{c}_ids" in t["reads"].column_names]
+    all_cols = HEAD_READS + delta_cols
+    ids = {c: mat(t["reads"], f"{c}_ids", np.int32) for c in all_cols}
+    vals = {c: mat(t["reads"], f"{c}_val") for c in all_cols}
+    pct, hubs = {}, {}
+    for c in all_cols:
+        with np.errstate(all="ignore"):
+            m = np.nanmean(vals[c][:, :8], axis=1)
+        valid = ~np.isnan(m)
+        p = np.zeros(n, np.int64)
+        if valid.any():
+            s = np.sort(m[valid])
+            p[valid] = np.searchsorted(s, m[valid]) * 100 // len(s)
+        pct[c] = p
+        has_row = ids[c][:, 0] >= 0
+        hubs[c] = np.zeros(VOCAB, bool) if (c.endswith("_z") or not has_row.any()) else hubs_of(ids[c][has_row])
+    layer_headers = {}
+    for L in range(LAYERS):
+        mask = layer == L
+        has_ds = "beta_S" in delta_cols and bool((ids["beta_S"][mask, 0] >= 0).any())
+        has_dr = "beta_R" in delta_cols and bool((ids["beta_R"][mask, 0] >= 0).any())
+        layer_headers[L] = head_header(L, has_ds, has_dr)
     a, r = (t[k].to_pylist() for k in ("acts", "reads"))
     lab = t["labels"].to_pylist() if LABELLED else [None] * n
     med = {m: x.to_pylist() for m, x in media_t.items()}
@@ -783,11 +821,11 @@ def heads():
     for i in range(n):
         L, h = int(layer[i]), int(head[i])
         A, R, B = a[i], r[i], lab[i]
-        header = head_header(L)
+        header = layer_headers[L]
         rd = []
         for hd in header:
             c = hd["col"]
-            toks = merged([int(x) for x in ids[c][i] if not hubs[c][x]], limit=LIMIT[hd["trust"]])
+            toks = merged([int(x) for x in ids[c][i] if x >= 0 and not hubs[c][x]], limit=LIMIT[hd["trust"]])
             rd.append([int(pct[c][i]), encoded(toks)])
         hm = head_media(i)
         img = (hm or {}).get("image") or {}
@@ -857,10 +895,43 @@ def heads():
             wires[relation]["id"], wires[relation]["v"] = DRIVES["head", target][0], DRIVES["head", target][1].astype("<f2")
     wires.tofile(f"{out}/heads/graph.bin")
     for L, hs in details.items():
-        json.dump({"layer": L, "reads": head_header(L), "heads": hs}, open(f"{out}/heads/L{L:02d}.json", "w"), ensure_ascii=False, separators=(",", ":"))
+        json.dump({"layer": L, "reads": layer_headers[L], "heads": hs}, open(f"{out}/heads/L{L:02d}.json", "w"), ensure_ascii=False, separators=(",", ":"))
     json.dump({"heads": rows}, open(f"{out}/heads/index.json", "w"), ensure_ascii=False, separators=(",", ":"))
     print(f"heads: {n}", flush=True)
     return rows, postings.packed()
+
+
+def shared_gates():
+    """A sparse model's per-layer shared expert gate reads (``experts/shared.parquet``): ``(shared_start, {L: {header, reads}})``."""
+    tbl = table_or_none(f"{catalog}/experts/shared.parquet")
+    if tbl is None or len(tbl) == 0:
+        return None, {}
+    layers = col(tbl, "layer").astype(int)
+    shared_start = int(col(tbl, "shared_start")[0])
+    n = len(layers)
+    ids = {c: mat(tbl, f"{c}_ids", np.int32) for c in SHARED_READS}
+    vals = {c: mat(tbl, f"{c}_val") for c in SHARED_READS}
+    pct = {}
+    for c in SHARED_READS:
+        with np.errstate(all="ignore"):
+            m = np.nanmean(vals[c][:, :8], axis=1)
+        valid = ~np.isnan(m)
+        p = np.zeros(n, np.int64)
+        if valid.any():
+            s = np.sort(m[valid])
+            p[valid] = np.searchsorted(s, m[valid]) * 100 // len(s)
+        pct[c] = p
+    by_layer = {}
+    for i, L in enumerate(layers.tolist()):
+        header = shared_header(L)
+        rd = []
+        for hd in header:
+            c = hd["col"]
+            toks = merged([int(x) for x in ids[c][i] if x >= 0], limit=LIMIT[hd["trust"]])
+            rd.append([int(pct[c][i]), encoded(toks)])
+        by_layer[L] = {"header": header, "reads": rd}
+    print(f"shared gates: {len(by_layer)} layers (sharedStart={shared_start})", flush=True)
+    return shared_start, by_layer
 
 
 # ---------- Gemma 4's media documents
@@ -1028,6 +1099,7 @@ def main():
     os.makedirs(out, exist_ok=True)
     invert_sources()
     head_rows, head_postings = heads()
+    shared_start, shared_by_layer = shared_gates()
     media_docs()
     with multiprocessing.get_context("fork").Pool(min(6, len(ONLY))) as pool:
         layers = dict(zip(ONLY, pool.map(neuron_layer, ONLY)))
@@ -1035,7 +1107,10 @@ def main():
     metas, curated, scores = [], [], []
     for L in range(LAYERS):
         res = layers.get(L)
-        metas.append(res["meta"] if res else {"layer": L, "band": band(L), "missing": True, **({"global": True} if L in P["global"] else {})})
+        meta = res["meta"] if res else {"layer": L, "band": band(L), "missing": True, **({"global": True} if L in P["global"] else {})}
+        if L in shared_by_layer:
+            meta["shared"] = shared_by_layer[L]
+        metas.append(meta)
         if res:
             curated += res["curated"]
     top = max(float(res["scores"].max()) for res in layers.values() if res)
@@ -1050,6 +1125,7 @@ def main():
     json.dump(TOKS, open(f"{out}/vocab.json", "w"), ensure_ascii=False, separators=(",", ":"))
     json.dump({"model": P["name"], "id": MODEL, "layers": LAYERS, "neuronsPerLayer": MLP, "headsPerLayer": HEADS, "wire": WIRE.itemsize, "headWire": HEAD_WIRE.itemsize, "connections": K,
                "docBlock": DOC_BLOCK, "labelled": LABELLED, "media": P["media"],
+               **({"sharedStart": shared_start} if shared_start is not None else {}),
                "layerMeta": metas, "neurons": [c["row"] for c in curated],
                "columns": ["layer", "neuron", "titlePlus", "titleMinus", "score", "flags", "confPlus", "confMinus"]},
               open(f"{out}/index.json", "w"), ensure_ascii=False, separators=(",", ":"))
