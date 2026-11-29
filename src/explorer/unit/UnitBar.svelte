@@ -2,7 +2,7 @@
   import { onDestroy } from "svelte";
   import { IconButton, MorphText, Switch, fadeIn } from "@stdlogits/ledger";
   import { useLens } from "../lens.svelte";
-  import { formatCount, neuronId, rolesOf } from "../../lib/data";
+  import { formatCount, headId, neuronId, rolesOf } from "../../lib/data";
   import { reading, setDistinctive } from "../../lib/reading.svelte";
   import { setTranslate, translation } from "../../lib/translate.svelte";
   import { bandRange } from "../../lib/models";
@@ -33,13 +33,20 @@
       ? [{ label: "Shared expert", tip: "Always-on shared expert neuron, scaled by this layer's shared expert gate" }, ...nTags]
       : nTags;
   });
-  // Across a pruning (neuron-lens findings §20): a pruned model's neuron names its parent, a parent's its child or
-  // that it was cut. The match is shown as it stands, provisional or not (a9's call); the tip says how it is known.
+  // Across a pruning (neuron-lens findings §20): a pruned model's neuron or head names its parent, a parent's its child or
+  // that it was cut. Heads stayed one-for-one in the same layers and indices.
   const lineage = $derived.by(() => {
     const place = lens.lineagePlace;
     if (!place) return null;
     const [child, parent] = place.role === "parent" ? [lens.model.name, place.model.name] : [place.model.name, lens.model.name];
     const pruned = `${child} was pruned from ${parent}.`;
+    if (place.unit === "heads" && place.head !== null) {
+      const id = headId(lens.layer, place.head);
+      const tip = `${pruned} Heads stayed one-for-one in the same layers and indices.`;
+      return place.role === "parent"
+        ? { text: `From ${place.model.name} `, id, href: place.href, go: null, tip }
+        : { text: `Kept in ${place.model.name} as `, id, href: place.href, go: null, tip };
+    }
     const sure = place.status === "identified";
     const id = place.neuron === null ? "" : neuronId(lens.layer, place.neuron);
     if (place.status === "cut") return { text: `Cut from ${place.model.name}`, tip: `${pruned} It didn't keep this neuron.` };
@@ -80,7 +87,7 @@
     <p class="meta tags">
       <!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class="band" tabindex="0" data-tip={lens.band.summary} data-tip-title={bandRange(lens.band)}><MorphText text={lens.band.name} numbers={false} /></span>
       {#each tags as tag (tag.label)}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class="tag" tabindex="0" data-tip={tag.tip} in:fadeIn><span class="dot" aria-hidden="true">·</span>{tag.label}</span>{/each}
-      {#if lineage}<span class="tag lineage" data-tip={lineage.tip} in:fadeIn><span class="dot" aria-hidden="true">·</span>{lineage.text}{#if lineage.href && lineage.go}{@const [model, neuron] = lineage.go}<a href={lineage.href} onclick={() => neuron !== null && lens.carrySide(model, lens.layer, neuron)}>{lineage.id}</a>{/if}</span>{/if}
+      {#if lineage}<span class="tag lineage" data-tip={lineage.tip} in:fadeIn><span class="dot" aria-hidden="true">·</span>{lineage.text}{#if lineage.href}<a href={lineage.href} onclick={() => { if (lineage.go && lineage.go[1] !== null) lens.carrySide(lineage.go[0], lens.layer, lineage.go[1]); }}>{lineage.id}</a>{/if}</span>{/if}
     </p>
   </div>
   <div class="tools">

@@ -135,14 +135,23 @@ export class Lens {
     return poles?.length === 2 && poles[1].score > poles[0].score && !poles[1].silent ? 1 : 0;
   });
   setSide = (side: 0 | 1) => { this.chosenSide = { key: this.neuronKey, side }; };
-  /** The selected neuron across its model's pruning (neuron-lens findings §20): in a pruned model its parent, in a
-   * parent its child, with how it is known; the other model's address where one neuron is traced. */
+  /** The selected unit across its model's pruning (neuron-lens findings §20): in a pruned model its parent, in a
+   * parent its child, with how it is known; heads stayed one-for-one in the same layers and indices. */
   readonly lineagePlace = $derived.by(() => {
     const other = this.model.prunedFrom ?? this.model.prunedInto;
+    if (!other || !MODEL_ORDER.includes(other) || this.selected === null) return null;
+    const role = this.model.prunedFrom ? ("parent" as const) : ("child" as const);
+    if (this.unit === "heads") {
+      return {
+        model: MODELS[other], role, unit: "heads" as const, status: "identified" as const,
+        neuron: null as number | null, head: this.selected,
+        href: this.hrefFor({ model: other, unit: "heads", layer: this.layer, index: this.selected, all: false }),
+      };
+    }
     const link = this.lineage?.key === this.neuronKey ? this.lineage.link : null;
-    if (!other || !link || !MODEL_ORDER.includes(other)) return null;
+    if (!link) return null;
     return {
-      model: MODELS[other], role: this.model.prunedFrom ? ("parent" as const) : ("child" as const), ...link,
+      model: MODELS[other], role, unit: "neurons" as const, ...link, head: null as number | null,
       href: link.neuron === null ? null : this.hrefFor({ model: other, layer: this.layer, index: link.neuron, all: false }),
     };
   });
