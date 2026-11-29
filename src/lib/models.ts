@@ -17,7 +17,7 @@ export type Modality = "image" | "audio";
 export type BandRead = [read: string, shows: string];
 
 export interface BandInfo {
-  key: "sensory" | "association" | "workspace" | "motor";
+  key: "sensory" | "association" | "workspace" | "motor" | "q1" | "q2" | "q3" | "q4";
   first: number;
   last: number;
   name: string;
@@ -34,7 +34,7 @@ export interface ModelInfo {
   id: ModelId;
   name: string;
   /** The picker's rows: the family, then its size and whether it is the base model. */
-  family: "Qwen3" | "Gemma 4";
+  family: "Qwen3" | "Gemma 4" | "OLMo 3" | "Pythia";
   size: string;
   base: boolean;
   /** Its Hugging Face id. */
@@ -48,6 +48,8 @@ export interface ModelInfo {
   layers: number;
   mlp: number;
   heads: number;
+  /** Poles per neuron: two for a gated MLP (SwiGLU, GEGLU), one for an ungated MLP (Pythia's GELU). */
+  poles: 1 | 2;
   bands: BandInfo[];
   /** Every sixth layer of Gemma 4 attends globally; the others within a window. */
   globalLayers: number[];
@@ -96,6 +98,30 @@ const BAND_WORDS: Record<BandInfo["key"], (b: DepthBand) => Omit<BandInfo, "key"
     reading: `out·R names the next word for ${share(b.next_r)} of the poles that fire and predicts what pushing a neuron does (median r ${corr(b.write_r)}); in·R names an exact driver for ${share(b.read_r)}.`,
     drives: ["R-lens", "and the exact drivers"], writes: ["R-lens", "the next word"],
   }),
+  q1: (b) => ({
+    name: "Early layers", short: "Early",
+    summary: "First quarter of layers.",
+    reading: `in·S names the firing token for ${share(b.read_s)} of the poles that fire, in·R an exact driver for ${share(b.read_r)}, and out·R predicts what pushing a neuron does (median r ${corr(b.write_r)}).`,
+    drives: ["S-lens", "the literal token"], writes: ["R-lens", "what steering does"],
+  }),
+  q2: (b) => ({
+    name: "Early-mid layers", short: "Early-mid",
+    summary: "Second quarter of layers.",
+    reading: `in·S names the firing token for ${share(b.read_s)} of the poles that fire, in·R an exact driver for ${share(b.read_r)}, and out·R predicts what pushing a neuron does (median r ${corr(b.write_r)}).`,
+    drives: ["R-lens", "and the exact drivers"], writes: ["R-lens", "what steering does"],
+  }),
+  q3: (b) => ({
+    name: "Late-mid layers", short: "Late-mid",
+    summary: "Third quarter of layers.",
+    reading: `in·R names an exact driver for ${share(b.read_r)} of the poles that fire, in·S the firing token for ${share(b.read_s)}, and out·R predicts what pushing a neuron does (median r ${corr(b.write_r)}).`,
+    drives: ["R-lens", "and the exact drivers"], writes: ["R-lens", "what steering does"],
+  }),
+  q4: (b) => ({
+    name: "Late layers", short: "Late",
+    summary: "Final quarter of layers.",
+    reading: `out·R names the next word for ${share(b.next_r)} of the poles that fire and predicts what pushing a neuron does (median r ${corr(b.write_r)}); in·R names an exact driver for ${share(b.read_r)}.`,
+    drives: ["R-lens", "and the exact drivers"], writes: ["R-lens", "the next word"],
+  }),
 };
 const DEPTH = depth as Record<ModelId, { bands: DepthBand[] }>;
 /** A model's bands, from neuron-lens's reading plan, in words. */
@@ -109,6 +135,7 @@ export const MODELS: Record<ModelId, ModelInfo> = {
     layers: 36,
     mlp: 12288,
     heads: 32,
+    poles: 2,
     bands: bandsOf("qwen3-8b"),
     globalLayers: [],
     media: [],
@@ -123,6 +150,7 @@ export const MODELS: Record<ModelId, ModelInfo> = {
     layers: 48,
     mlp: 15360,
     heads: 16,
+    poles: 2,
     bands: bandsOf("gemma-4-12b"),
     globalLayers: [5, 11, 17, 23, 29, 35, 41, 47],
     media: ["image", "audio"],
@@ -132,14 +160,14 @@ export const MODELS: Record<ModelId, ModelInfo> = {
   },
 };
 
-/** A Qwen3 size's profile in ladder.json (bands.py). */
-interface Ladder { name: string; hub: string; size: string; base: boolean; labelled: boolean; layers: number; mlp: number; heads: number; self: number }
+/** A model's profile in ladder.json (bands.py). */
+interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size: string; base: boolean; labelled: boolean; layers: number; mlp: number; heads: number; self: number; poles?: 1 | 2 }
 
 function fromLadder(id: ModelId, m: Ladder): ModelInfo {
   const at = (share: number) => Math.round(share * (m.layers - 1));
   return {
-    id, name: m.name, family: "Qwen3", size: m.size, base: m.base, hub: m.hub, labelled: m.labelled,
-    layers: m.layers, mlp: m.mlp, heads: m.heads, bands: bandsOf(id),
+    id, name: m.name, family: m.family, size: m.size, base: m.base, hub: m.hub, labelled: m.labelled,
+    layers: m.layers, mlp: m.mlp, heads: m.heads, poles: m.poles ?? 2, bands: bandsOf(id),
     globalLayers: [], media: [], examples: [],
     start: { neurons: at(8 / 35), heads: at(20 / 35) },
     headCard: ["attends", "writes"],
@@ -167,25 +195,30 @@ export const traced = (a: ModelId, b: ModelId) => {
   return PRUNED.some(([child, parent]) => (x === child && y === parent) || (x === parent && y === child));
 };
 
-const FAMILIES: ModelInfo["family"][] = ["Qwen3", "Gemma 4"];
-const sizeOf = (model: ModelInfo) => parseFloat(model.size);
+const FAMILIES: ModelInfo["family"][] = ["Qwen3", "Gemma 4", "OLMo 3", "Pythia"];
+/** Parameter count in billions ("14M" -> 0.014, "6.9B" -> 6.9). */
+export const parseSize = (size: string) => parseFloat(size) * (size.endsWith("M") ? 1e-3 : 1);
+const sizeOf = (model: ModelInfo) => parseSize(model.size);
 /** The models with a build up, by family, then base after post-trained, then size. */
 export const MODEL_ORDER: ModelId[] = Object.keys(catalog.builds).filter((id) => id in MODELS).sort((a, b) => {
   const [x, y] = [MODELS[a], MODELS[b]];
   return FAMILIES.indexOf(x.family) - FAMILIES.indexOf(y.family) || Number(x.base) - Number(y.base) || sizeOf(x) - sizeOf(y);
 });
 export const DEFAULT_MODEL: ModelId = "qwen3-8b";
-/** The models listed, in words: "Qwen3-8B and Gemma 4 12B", or with more Qwen3 sizes up, "Qwen3 from 0.6B to 14B,
- * post-trained and base, and Gemma 4 12B". */
+/** The models listed, in words, grouped by family. */
 export const COVERAGE = (() => {
   const listed = MODEL_ORDER.map((id) => MODELS[id]);
-  const qwen = listed.filter((model) => model.family === "Qwen3");
-  if (qwen.length < 2) return new Intl.ListFormat("en").format(listed.map((model) => model.name));
-  const sizes = qwen.map(sizeOf);
-  const range = (n: number) => qwen.find((model) => sizeOf(model) === n)!.size;
-  const both = qwen.some((model) => model.base) && qwen.some((model) => !model.base);
-  const rest = listed.filter((model) => model.family !== "Qwen3").map((model) => model.name);
-  return `Qwen3 from ${range(Math.min(...sizes))} to ${range(Math.max(...sizes))}${both ? ", post-trained and base," : ""}${rest.length ? ` and ${rest.join(" and ")}` : ""}`;
+  const phrases: string[] = [];
+  for (const family of FAMILIES) {
+    const group = listed.filter((model) => model.family === family);
+    if (!group.length) continue;
+    if (group.length === 1) { phrases.push(group[0].name); continue; }
+    const sizes = group.map(sizeOf);
+    const label = (n: number) => group.find((model) => sizeOf(model) === n)!.size;
+    const both = group.some((model) => model.base) && group.some((model) => !model.base);
+    phrases.push(`${family} from ${label(Math.min(...sizes))} to ${label(Math.max(...sizes))}${both ? " (post-trained and base)" : ""}`);
+  }
+  return new Intl.ListFormat("en").format(phrases);
 })();
 
 export const isModelId = (value: string | null): value is ModelId => value !== null && MODEL_ORDER.includes(value);

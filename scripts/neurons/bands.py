@@ -46,8 +46,39 @@ def span(values, first, last, digits=2):
     return [round(min(picked), digits), round(max(picked), digits)]
 
 
+def size_key(size: str) -> float:
+    return float(size[:-1]) * (1e-3 if size.endswith("M") else 1.0)
+
+
+def fallback_depth(layers: int) -> dict:
+    """For models without a reading plan in arch.PLANS (Pythia, OLMo 3): quarters matching arch.depth_bands,
+    and a relative-depth plan for lighting reads (S-lens early, R-lens after; next-word writes from 60% depth)."""
+    q = layers // 4
+    quarters = [(f"q{i + 1}", i * q, (i + 1) * q - 1 if i < 3 else layers - 1) for i in range(4)]
+    s_last = round(0.25 * (layers - 1))
+    return {
+        "plan": {
+            "layers": layers,
+            "s_last": s_last,
+            "assoc_last": s_last,
+            "write_edge": 0,
+            "late": round(21 / 35 * (layers - 1)),
+            "heads_early": q - 1,
+            "heads_late": round(26 / 35 * (layers - 1)),
+            "s_read": "read_S",
+            "heads_early_read": "ov_S",
+        },
+        "bands": [{"role": key, "first": lo, "last": hi} for key, lo, hi in quarters],
+    }
+
+
 def depth(summary: Path, model: str, plans: dict) -> dict:
-    entry = plans[model.removesuffix("-base")]
+    base = model.removesuffix("-base")
+    if base in plans:
+        entry = plans[base]
+    else:
+        facts = json.loads((summary / f"release_{model}.json").read_text())
+        entry = fallback_depth(facts["layers"])
     nums = numbers(summary, model)
     assert len(nums["write_r"]) == entry["plan"]["layers"], f"{model}: summaries and plan disagree on its layers"
     return {"plan": entry["plan"], "bands": [{"key": b["role"], "first": b["first"], "last": b["last"],
@@ -55,17 +86,42 @@ def depth(summary: Path, model: str, plans: dict) -> dict:
                                              for b in entry["bands"]]}
 
 
+def model_identity(hub: str) -> tuple[str, str, str, bool]:
+    """(name, family, size, base) from a Hugging Face repo id."""
+    raw = hub.split("/")[-1]
+    if raw.startswith("Qwen3-"):
+        return raw, "Qwen3", raw.removeprefix("Qwen3-").removesuffix("-Base"), raw.endswith("-Base")
+    if raw.lower().startswith("pythia-"):
+        size = raw.lower().removeprefix("pythia-").upper()
+        return f"Pythia {size}", "Pythia", size, False
+    if raw.lower().startswith("olmo-3-"):
+        size = raw.split("-")[-1].upper()
+        return f"OLMo 3 {size}", "OLMo 3", size, False
+    raise ValueError(f"unknown model family for {hub}")
+
+
 def ladder(summary: Path, model: str, plan: dict) -> dict:
     """The model's profile, for ``src/lib/ladder.json``."""
     facts = json.loads((summary / f"release_{model}.json").read_text())
-    name, layers = facts["model"].split("/")[-1], facts["layers"]
+    name, family, size, base = model_identity(facts["model"])
+    layers, mlp = facts["layers"], facts["neurons"]
     assert layers == plan["layers"], f"{model}: release and plan disagree on its layers"
-    return {
-        "name": name, "hub": facts["model"], "family": "Qwen3", "size": name.removeprefix("Qwen3-").removesuffix("-Base"),
-        "base": name.endswith("-Base"), "layers": layers, "mlp": facts["neurons"], "heads": facts["heads"],
-        "labelled": {f"{model}-neurons-labels", f"{model}-heads-labels"} <= {c[0] for c in facts.get("configs", [])},
+    configs = {c[0]: c[3] for c in facts.get("configs", [])}
+    acts_rows = configs.get(f"{model}-neurons-acts")
+    poles = acts_rows // (layers * mlp) if acts_rows else 2
+    assert poles in (1, 2), f"{model}: unexpected poles count {poles}"
+    out = {
+        "name": name, "hub": facts["model"], "family": family, "size": size,
+        "base": base, "layers": layers, "mlp": mlp, "heads": facts["heads"],
+        "labelled": {f"{model}-neurons-labels", f"{model}-heads-labels"} <= set(configs),
         "self": round(SELF_8B / (LAYERS_8B - 1) * (layers - 1)),
     }
+    if poles != 2:
+        out["poles"] = poles
+    return out
+
+
+FAMILY_ORDER = {"Qwen3": 0, "Gemma 4": 1, "OLMo 3": 2, "Pythia": 3}
 
 
 def main():
@@ -79,7 +135,7 @@ def main():
     for m, d in out.items():
         print(f"{m}: " + ", ".join(f"{b['key']} L{b['first']}-{b['last']}" for b in d["bands"]))
     rungs = {m: ladder(summary, m, out[m]["plan"]) for m in sorted({*old_ladder, *named} - OWN_PROFILE)}
-    LADDER.write_text(json.dumps(dict(sorted(rungs.items(), key=lambda kv: (kv[1]["base"], float(kv[1]["size"][:-1])))),
+    LADDER.write_text(json.dumps(dict(sorted(rungs.items(), key=lambda kv: (FAMILY_ORDER.get(kv[1]["family"], 99), kv[1]["base"], size_key(kv[1]["size"])))),
                                  indent=1, ensure_ascii=False) + "\n")
     print(f"{DEPTH.relative_to(ROOT)}: {len(out)} models; {LADDER.relative_to(ROOT)}: {len(rungs)}")
 

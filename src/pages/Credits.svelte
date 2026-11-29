@@ -5,8 +5,10 @@
   import { loadMediaCredits, type MediaCredits } from "../lib/data";
   import { MODELS, MODEL_ORDER } from "../lib/models";
 
-  /** The other models with a build up (the Qwen3 sizes, post-trained and base), beside the two written out below. */
-  const ladder = MODEL_ORDER.map((id) => MODELS[id]).filter((model) => model.id !== "qwen3-8b" && model.id !== "gemma-4-12b");
+  /** The other models with a build up, grouped by family beside the two written out below. */
+  const qwenLadder = MODEL_ORDER.map((id) => MODELS[id]).filter((model) => model.family === "Qwen3" && model.id !== "qwen3-8b");
+  const olmoModels = MODEL_ORDER.map((id) => MODELS[id]).filter((model) => model.family === "OLMo 3");
+  const pythiaModels = MODEL_ORDER.map((id) => MODELS[id]).filter((model) => model.family === "Pythia");
 
   // Who made Neuron Lens and what it stands on, as a ledger: each line a name, who or what it is,
   // and its licence. The image and sound collections come from the catalog's own credits file, so
@@ -43,7 +45,9 @@
     lines: [
       { name: ext(MODELS["qwen3-8b"].name, "https://huggingface.co/Qwen/Qwen3-8B"), detail: [ext("Qwen team, Alibaba Cloud")], licence: ext("Apache 2.0", "https://www.apache.org/licenses/LICENSE-2.0") },
       { name: ext(MODELS["gemma-4-12b"].name, "https://huggingface.co/google/gemma-4-12B"), detail: [ext("Google")], licence: ext("Apache 2.0", "https://ai.google.dev/gemma/docs/gemma_4_license") },
-      ...(ladder.length ? [{ name: ext(`${new Intl.ListFormat("en").format(ladder.map((model) => model.name))}`, "https://huggingface.co/Qwen"), detail: [ext("Qwen team, Alibaba Cloud")], licence: ext("Apache 2.0", "https://www.apache.org/licenses/LICENSE-2.0") }] : []),
+      ...(qwenLadder.length ? [{ name: ext(`${new Intl.ListFormat("en").format(qwenLadder.map((model) => model.name))}`, "https://huggingface.co/Qwen"), detail: [ext("Qwen team, Alibaba Cloud")], licence: ext("Apache 2.0", "https://www.apache.org/licenses/LICENSE-2.0") }] : []),
+      ...(olmoModels.length ? [{ name: ext(`${new Intl.ListFormat("en").format(olmoModels.map((model) => model.name))}`, `https://huggingface.co/${olmoModels[0].hub}`), detail: [ext("Allen Institute for AI (Ai2)")], licence: ext("Apache 2.0", "https://www.apache.org/licenses/LICENSE-2.0") }] : []),
+      ...(pythiaModels.length ? [{ name: ext(pythiaModels.length > 1 ? `Pythia ${pythiaModels[0].size}–${pythiaModels[pythiaModels.length - 1].size}` : pythiaModels[0].name, "https://huggingface.co/EleutherAI"), detail: [ext("EleutherAI")], licence: ext("Apache 2.0", "https://www.apache.org/licenses/LICENSE-2.0") }] : []),
     ],
   };
 

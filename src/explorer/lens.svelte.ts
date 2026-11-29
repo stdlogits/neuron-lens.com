@@ -117,9 +117,10 @@ export class Lens {
   /** The side of the selected neuron being read: the viewer's choice for this neuron, or else its clearer side. */
   private chosenSide = $state<{ key: string | null; side: 0 | 1 } | null>(null);
   readonly side = $derived.by<0 | 1>(() => {
+    if (this.model.poles === 1) return 0;
     if (this.chosenSide && this.chosenSide.key === this.neuronKey) return this.chosenSide.side;
     const poles = this.neuronDetail?.poles;
-    return poles && poles[1].score > poles[0].score && !poles[1].silent ? 1 : 0;
+    return poles?.length === 2 && poles[1].score > poles[0].score && !poles[1].silent ? 1 : 0;
   });
   setSide = (side: 0 | 1) => { this.chosenSide = { key: this.neuronKey, side }; };
   /** The selected neuron across its model's pruning (neuron-lens findings §20): in a pruned model its parent, in a

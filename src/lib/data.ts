@@ -115,7 +115,7 @@ export interface PoleMedia {
   ranks: [number | null, number | null, number | null] | null;
   opt?: Optimised;
 }
-export interface NeuronDetail { n: number; poles: [Pole, Pole] }
+export interface NeuronDetail { n: number; poles: [Pole] | [Pole, Pole] }
 
 export interface HeadLabel { fires: string; fc: number; attends: string; ac: number; writes: string; wc: number; note: string }
 export interface HeadDetail {
@@ -630,9 +630,9 @@ export const loadNeuron = (model: ModelId, layer: number, neuron: number): Promi
   const from = lender(model);
   const [own, theirs] = await Promise.all([ownNeuron(model, layer, neuron), from ? rawNeuron(from, layer, neuron) : null]);
   if (!own || !theirs) return own;
-  return { ...own, poles: own.poles.map((pole, i) => ({ ...pole, label: theirs.poles[i].label, score: theirs.poles[i].score })) as [Pole, Pole] };
+  return { ...own, poles: own.poles.map((pole, i) => ({ ...pole, label: theirs.poles[i].label, score: theirs.poles[i].score })) as [Pole] | [Pole, Pole] };
 });
-type RawNeuron = { n: number; poles: [RawPole, RawPole] };
+type RawNeuron = { n: number; poles: [RawPole] | [RawPole, RawPole] };
 /** A neuron's detail as stored, its tokens still ids (a lender's is read only for its labels and scores). */
 const rawNeuron = async (model: ModelId, layer: number, neuron: number): Promise<RawNeuron | null> => {
   const index = await ownIndex(model);
@@ -653,7 +653,7 @@ const ownNeuron = async (model: ModelId, layer: number, neuron: number): Promise
       stream: pole.stream ? readsOf(stream, pole.stream, vocab) : undefined,
       drivers: pairsOf(pole.drivers, vocab),
       media: mediaOf(pole.media, vocab),
-    })) as [Pole, Pole],
+    })) as [Pole] | [Pole, Pole],
   };
 };
 type HeadFile = { layer: number; reads: ReadInfo[]; heads: RawHead[] };

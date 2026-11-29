@@ -263,7 +263,7 @@
     <span class="term">
       <span class="alpha">{lens.model.name}</span>
       <span>L{lens.layer}<i>·</i>{head ? "h" : "n"}{lens.selected}</span>
-      {#if !head && pole}<span class="sign">{lens.side ? "−" : "+"}</span>{/if}
+      {#if !head && pole && lens.model.poles > 1}<span class="sign">{lens.side ? "−" : "+"}</span>{/if}
     </span>
     <span class="wordmark">{SITE_NAME}</span>
   </header>

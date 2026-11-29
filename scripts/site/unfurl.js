@@ -236,20 +236,20 @@ async function describe({ id, model, layer, kind, index }, signal) {
     if (example) lines.push([`e.g. ${example}`, true]), body.push([`> ${firing(context, MARKS)}`, true]);
     if (label.writes) lines.push([`Writes: ${lower(label.writes)}`]), body.push([`**Writes** ${md(lower(label.writes))}`]);
   } else {
+    const nPoles = model.poles ?? 2, count = nPoles * model.mlp;
     const path = `neurons/L${pad(layer)}/graph.bin`;
-    const first = await readWire(source, path, index, 2 * model.mlp, WIRES, 992, signal);
-    const second = await readWire(source, path, index + model.mlp, 2 * model.mlp, WIRES, 992, signal);
-    const got = [first, second];
+    const first = await readWire(source, path, index, count, WIRES, 992, signal);
+    const got = nPoles > 1 ? [first, await readWire(source, path, index + model.mlp, count, WIRES, 992, signal)] : [first];
     const poles = got.map((pole) => record(pole.bytes));
     const [{ pack, offset, length }] = poles;
     // The names of its connections wait no longer than this from here, the detail that says which side is shown and all.
     const soon = AbortSignal.any([signal, AbortSignal.timeout(WIRED)]);
     const detail = length ? await range(await objectUrl(source, `neurons/L${pad(layer)}/units-${pad(pack)}.bin`, signal), offset, length, signal).then((packed) => inflate(packed.bytes)).then(JSON.parse) : null;
     // The explorer opens a neuron on its clearer side.
-    const at = detail && detail.poles[1].score > detail.poles[0].score && !detail.poles[1].silent ? 1 : 0;
-    const pole = detail?.poles[at], label = pole?.label ?? {}, shown = poles[at], other = poles[1 - at];
-    side = `${at ? "−" : "＋"} side`;
-    lines.push([`${where} · ${at ? "−" : "+"} side`]);
+    const at = detail && detail.poles.length > 1 && detail.poles[1].score > detail.poles[0].score && !detail.poles[1].silent ? 1 : 0;
+    const pole = detail?.poles[at], label = pole?.label ?? {}, shown = poles[at], other = nPoles > 1 ? poles[1 - at] : null;
+    side = nPoles > 1 ? `${at ? "−" : "＋"} side` : "neuron";
+    lines.push([nPoles > 1 ? `${where} · ${at ? "−" : "+"} side` : `${where} · neuron`]);
     // A near-silent neuron, or one its record links to nothing, has no circuit to draw.
     circuit = !(pole ? pole.silent : shown.silent) && [DRIVEN, DRIVES].some((list) => links(got[at].bytes, list, model).length > 0);
     if (pole ? pole.silent : shown.silent) {
@@ -269,7 +269,7 @@ async function describe({ id, model, layer, kind, index }, signal) {
       const lists = lent ? [] : await Promise.all([DRIVEN, DRIVES].map(async (list) => (await Promise.allSettled(links(got[at].bytes, list, model).slice(0, 2).map((link) => named(link, id, source, model, soon)))).filter((row) => row.status === "fulfilled" && row.value).map((row) => row.value)));
       wiring = [["Driven by", lists[0]], ["Drives", lists[1]]].filter(([, rows]) => rows?.length).map(([title, rows]) => `**${title}**\n${rows.join("\n")}`).join("\n");
     }
-    if (other.title && !other.silent) lines.push([`${at ? "+" : "−"} side: ${other.title}`, true]), foot = `${at ? "＋" : "−"} side: ${md(other.title)} · `;
+    if (other?.title && !other.silent) lines.push([`${at ? "+" : "−"} side: ${other.title}`, true]), foot = `${at ? "＋" : "−"} side: ${md(other.title)} · `;
   }
   lines.push([credit]);
   // What may go leaves, the example first, until the whole fits what a preview shows.
@@ -301,7 +301,7 @@ function links(bytes, list, model) {
 /** A linked pole as a line of Discord's Markdown: which way it pushes, its ID as a link to it, and its title. */
 async function named({ pole, against }, id, source, model, signal) {
   const layer = Math.floor(pole / (2 * model.mlp)), slot = pole % (2 * model.mlp);
-  const { title } = record((await readWire(source, `neurons/L${pad(layer)}/graph.bin`, slot, 2 * model.mlp, WIRES, 992, signal)).bytes);
+  const { title } = record((await readWire(source, `neurons/L${pad(layer)}/graph.bin`, slot, (model.poles ?? 2) * model.mlp, WIRES, 992, signal)).bytes);
   return `${against ? "−" : "＋"} [L${layer}·n${slot % model.mlp}](${SITE.origin}/${id}/L${layer}/n${slot % model.mlp})${title ? ` ${md(cut(title, 60))}` : ""}`;
 }
 

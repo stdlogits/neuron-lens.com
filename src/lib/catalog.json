@@ -11,7 +11,16 @@
     "qwen3-4b-base": "a4c1fdbf1617",
     "qwen3-8b-base": "cc67f2f6107a",
     "qwen3-14b": "5e7db1ab9348",
-    "qwen3-14b-base": "b87c64f01c4f"
+    "qwen3-14b-base": "b87c64f01c4f",
+    "pythia-14m": "87eb01e55509",
+    "pythia-70m": "68d89a1ceca9",
+    "pythia-160m": "d1f4634d94c8",
+    "pythia-410m": "f34b01ae36f1",
+    "pythia-1b": "f49c4d01a920",
+    "pythia-1.4b": "2f7eed85fcb0",
+    "pythia-2.8b": "63f9c0f73dd5",
+    "pythia-6.9b": "d62ca758aa06",
+    "olmo-3-1025-7b": "6c6ca284b9cf"
   },
   "lineage": "15c305d6ff70"
 }
