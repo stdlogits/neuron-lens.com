@@ -94,7 +94,12 @@ for model in "${models[@]}"; do
   build=$(shasum -a 256 < "$WRANGLER_SCRATCH/manifest.json" | cut -c1-12)
   total=$(wc -l < "$WRANGLER_SCRATCH/sums" | tr -d ' ')
   left=$(wc -l < "$WRANGLER_SCRATCH/left" | tr -d ' ')
-  bytes=$(cut -f2 "$WRANGLER_SCRATCH/left" | tr '\n' '\0' | xargs -0 stat -f %z 2>/dev/null | awk '{ s += $1 } END { printf "%.2f GB", s / 1e9 }')
+  bytes=$(node -e '
+    const fs = require("fs");
+    let s = 0;
+    for (const line of fs.readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean)) s += fs.statSync(line.split("\t")[1]).size;
+    console.log((s / 1e9).toFixed(2) + " GB");
+  ' "$WRANGLER_SCRATCH/left")
   echo "upload: $model build $build: $total files, $left objects to send ($bytes); the rest are up already"
   [[ "$dry_run" == 1 ]] && continue
 

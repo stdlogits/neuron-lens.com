@@ -25,7 +25,7 @@ const SITE = /*SITE*/null;
 // (992/1772) record widths are accepted, checked against the file's whole size.
 const WIRES = new Set([800, 992]), HEAD_WIRES = new Set([1004, 1772]);
 const wireCache = new Map();
-const UNIT = /^\/([a-z0-9.-]+)\/L(\d{1,2})\/([nh])(\d{1,5})\/?$/;
+const UNIT = /^\/([a-z0-9.-]+)\/L(\d{1,2})\/([nh])(\d{1,6})\/?$/;
 const WAIT = 2500;                    // ms for the catalog, after which the page goes out as it is
 const WIRED = 1200;                   // ms for the names of what a neuron is wired to, after which the embed goes without them
 const TITLE = 70, DESCRIPTION = 350;  // bytes: what Discord shows of each
@@ -33,7 +33,7 @@ const COMPONENT = 3000;               // bytes: the most Discord takes of a comp
 const EMBED = true;                   // every unit's page carries Discord's embed (false: only an address with ?discord, for trying a change to it)
 const LINKS = 128, PER = 16, ENTRY = 6, DRIVEN = 2, DRIVES = 3;   // a pole's record: where its links start, and which lists (src/lib/data.ts, wireOf)
 const SILENT = "near-silent neuron";
-const PICTURE = /^\/card(\/circuit)?(\/[a-z0-9.-]+\/L\d{1,2}\/[nh]\d{1,5})\.webp$/;
+const PICTURE = /^\/card(\/circuit)?(\/[a-z0-9.-]+\/L\d{1,2}\/[nh]\d{1,6})\.webp$/;
 const DRAWN = 3;                      // the card's look or encoding: raise it when either changes, and every card is drawn again
 const DRAW = 7500;                    // ms a picture's request waits to be drawn; past it the site's card goes out, this once
 const TAKES = 3000;                   // ms a drawing usually takes, for judging whether a busy browser's turn comes in time

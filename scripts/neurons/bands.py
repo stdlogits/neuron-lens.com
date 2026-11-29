@@ -32,13 +32,16 @@ OWN_PROFILE = {"qwen3-8b", "gemma-4-12b"}  # profiles written out in the builder
 
 def numbers(summary: Path, model: str) -> dict:
     """Per layer: the census's shares of firing poles, and steering's median r."""
-    rows = sorted(json.loads((summary / f"reads_at_firings_{model}.json").read_text())["neurons"]["layers"],
-                  key=lambda row: row["layer"])
     causal = json.loads((summary / f"causal_lens_{model}.json").read_text())["targets"]["steer 1x"]
     lens = next(k for k in causal if k not in ("logit", "J"))  # the R-lens, whatever the run named it
-    share = lambda key: [row[key] / max(1e-9, 1 - row["silent"]) for row in rows]  # of the poles that fire
-    return {"read_s": share("read_S_net"), "read_r": share("read_R_net"), "next_r": share("write_R_net"),
-            "write_r": causal[lens]["r_med"]}
+    write_r = causal[lens]["r_med"]
+    raf_path = summary / f"reads_at_firings_{model}.json"
+    if raf_path.exists():
+        rows = sorted(json.loads(raf_path.read_text())["neurons"]["layers"], key=lambda row: row["layer"])
+        share = lambda key: [row[key] / max(1e-9, 1 - row["silent"]) for row in rows]  # of the poles that fire
+        return {"read_s": share("read_S_net"), "read_r": share("read_R_net"), "next_r": share("write_R_net"), "write_r": write_r}
+    zeros = [0.0] * len(write_r)
+    return {"read_s": zeros, "read_r": zeros, "next_r": zeros, "write_r": write_r}
 
 
 def span(values, first, last, digits=2):
@@ -46,8 +49,14 @@ def span(values, first, last, digits=2):
     return [round(min(picked), digits), round(max(picked), digits)]
 
 
+STAGE_ORDER = {"Base": 0, "Instruct SFT": 1, "Instruct DPO": 2, "Instruct": 3, "Think SFT": 4, "Think DPO": 5, "Think": 6}
+
+
 def size_key(size: str) -> float:
-    return float(size[:-1]) * (1e-3 if size.endswith("M") else 1.0)
+    if size in STAGE_ORDER:
+        return float(STAGE_ORDER[size])
+    head = size.split("-")[0]
+    return float(head[:-1]) * (1e-3 if head.endswith("M") else 1.0)
 
 
 def fallback_depth(layers: int) -> dict:
@@ -89,14 +98,21 @@ def depth(summary: Path, model: str, plans: dict) -> dict:
 def model_identity(hub: str) -> tuple[str, str, str, bool]:
     """(name, family, size, base) from a Hugging Face repo id."""
     raw = hub.split("/")[-1]
+    if raw.startswith("Qwen3.5-"):
+        return raw, "Qwen3.5", raw.removeprefix("Qwen3.5-").removesuffix("-Base"), raw.endswith("-Base")
     if raw.startswith("Qwen3-"):
         return raw, "Qwen3", raw.removeprefix("Qwen3-").removesuffix("-Base"), raw.endswith("-Base")
+    if raw.lower() == "gemma-4-12b-it":
+        return "Gemma 4 12B IT", "Gemma 4", "12B", False
     if raw.lower().startswith("pythia-"):
         size = raw.lower().removeprefix("pythia-").upper()
         return f"Pythia {size}", "Pythia", size, False
-    if raw.lower().startswith("olmo-3-"):
+    if raw.lower().startswith("olmo-3-1025-"):
         size = raw.split("-")[-1].upper()
-        return f"OLMo 3 {size}", "OLMo 3", size, False
+        return f"OLMo 3 {size}", "OLMo 3", "Base", False
+    if raw.lower().startswith("olmo-3-7b-"):
+        stage = raw[len("Olmo-3-7B-"):].replace("-", " ")
+        return f"OLMo 3 7B {stage}", "OLMo 3", stage, False
     raise ValueError(f"unknown model family for {hub}")
 
 
@@ -104,7 +120,7 @@ def ladder(summary: Path, model: str, plan: dict) -> dict:
     """The model's profile, for ``src/lib/ladder.json``."""
     facts = json.loads((summary / f"release_{model}.json").read_text())
     name, family, size, base = model_identity(facts["model"])
-    layers, mlp = facts["layers"], facts["neurons"]
+    layers, mlp, heads = facts["layers"], facts["neurons"], facts["heads"]
     assert layers == plan["layers"], f"{model}: release and plan disagree on its layers"
     configs = {c[0]: c[3] for c in facts.get("configs", [])}
     acts_rows = configs.get(f"{model}-neurons-acts")
@@ -112,16 +128,22 @@ def ladder(summary: Path, model: str, plan: dict) -> dict:
     assert poles in (1, 2), f"{model}: unexpected poles count {poles}"
     out = {
         "name": name, "hub": facts["model"], "family": family, "size": size,
-        "base": base, "layers": layers, "mlp": mlp, "heads": facts["heads"],
+        "base": base, "layers": layers, "mlp": mlp, "heads": heads,
         "labelled": {f"{model}-neurons-labels", f"{model}-heads-labels"} <= set(configs),
         "self": round(SELF_8B / (LAYERS_8B - 1) * (layers - 1)),
     }
+    if facts.get("total_heads") and facts["total_heads"] != layers * heads:
+        out["totalHeads"] = facts["total_heads"]
     if poles != 2:
         out["poles"] = poles
+    if family == "Gemma 4":
+        out["global"] = list(range(5, layers, 6))
+        if (summary / f"media_tables_{model}.json").exists() or f"{model}-neurons-image" in configs:
+            out["media"] = ["image", "audio"]
     return out
 
 
-FAMILY_ORDER = {"Qwen3": 0, "Gemma 4": 1, "OLMo 3": 2, "Pythia": 3}
+FAMILY_ORDER = {"Qwen3": 0, "Qwen3.5": 1, "Gemma 4": 2, "OLMo 3": 3, "Pythia": 4}
 
 
 def main():

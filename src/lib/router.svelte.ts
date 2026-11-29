@@ -67,7 +67,7 @@ export function parse(pathname: string, search = ""): Route {
   if (!unit) return missing({ kind: "page", parts });
   const index = Number(unit[2]);
   if (index >= (unit[1] === "h" ? model.heads : model.mlp)) return missing({ kind: unit[1] === "h" ? "head" : "neuron", model: id, layer: route.layer, asked: index });
-  if (unit[2].length > 5) return missing({ kind: "page", parts });
+  if (unit[2].length > 6) return missing({ kind: "page", parts });
   const graph = query.has("graph");
   const card = query.get("card") === "circuit" ? "circuit" : query.has("card");
   if (unit[1] === "h") return { ...route, unit: "heads", index, all: false, graph, card };
@@ -88,7 +88,7 @@ function legacy(query: URLSearchParams): ExploreRoute {
     model: model.id,
     layer: query.has("layer") && Number.isInteger(layer) && layer >= 0 && layer < model.layers ? layer : null,
     unit,
-    index: unit === "heads" ? (validHead ? Number(head) : null) : neuron !== null && /^\d{1,5}$/.test(neuron) && Number(neuron) < model.mlp ? Number(neuron) : null,
+    index: unit === "heads" ? (validHead ? Number(head) : null) : neuron !== null && /^\d{1,6}$/.test(neuron) && Number(neuron) < model.mlp ? Number(neuron) : null,
     all: unit === "neurons" && (query.get("all") === "1" || query.has("all")),
   };
 }

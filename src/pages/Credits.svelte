@@ -7,6 +7,8 @@
 
   /** The other models with a build up, grouped by family beside the two written out below. */
   const qwenLadder = MODEL_ORDER.map((id) => MODELS[id]).filter((model) => model.family === "Qwen3" && model.id !== "qwen3-8b");
+  const qwen35Models = MODEL_ORDER.map((id) => MODELS[id]).filter((model) => model.family === "Qwen3.5");
+  const gemmaExtra = MODEL_ORDER.map((id) => MODELS[id]).filter((model) => model.family === "Gemma 4" && model.id !== "gemma-4-12b");
   const olmoModels = MODEL_ORDER.map((id) => MODELS[id]).filter((model) => model.family === "OLMo 3");
   const pythiaModels = MODEL_ORDER.map((id) => MODELS[id]).filter((model) => model.family === "Pythia");
 
@@ -46,6 +48,8 @@
       { name: ext(MODELS["qwen3-8b"].name, "https://huggingface.co/Qwen/Qwen3-8B"), detail: [ext("Qwen team, Alibaba Cloud")], licence: ext("Apache 2.0", "https://www.apache.org/licenses/LICENSE-2.0") },
       { name: ext(MODELS["gemma-4-12b"].name, "https://huggingface.co/google/gemma-4-12B"), detail: [ext("Google")], licence: ext("Apache 2.0", "https://ai.google.dev/gemma/docs/gemma_4_license") },
       ...(qwenLadder.length ? [{ name: ext(`${new Intl.ListFormat("en").format(qwenLadder.map((model) => model.name))}`, "https://huggingface.co/Qwen"), detail: [ext("Qwen team, Alibaba Cloud")], licence: ext("Apache 2.0", "https://www.apache.org/licenses/LICENSE-2.0") }] : []),
+      ...(qwen35Models.length ? [{ name: ext(`${new Intl.ListFormat("en").format(qwen35Models.map((model) => model.name))}`, "https://huggingface.co/Qwen"), detail: [ext("Qwen team, Alibaba Cloud")], licence: ext("Apache 2.0", "https://www.apache.org/licenses/LICENSE-2.0") }] : []),
+      ...(gemmaExtra.length ? [{ name: ext(`${new Intl.ListFormat("en").format(gemmaExtra.map((model) => model.name))}`, `https://huggingface.co/${gemmaExtra[0].hub}`), detail: [ext("Google")], licence: ext("Apache 2.0", "https://ai.google.dev/gemma/docs/gemma_4_license") }] : []),
       ...(olmoModels.length ? [{ name: ext(`${new Intl.ListFormat("en").format(olmoModels.map((model) => model.name))}`, `https://huggingface.co/${olmoModels[0].hub}`), detail: [ext("Allen Institute for AI (Ai2)")], licence: ext("Apache 2.0", "https://www.apache.org/licenses/LICENSE-2.0") }] : []),
       ...(pythiaModels.length ? [{ name: ext(pythiaModels.length > 1 ? `Pythia ${pythiaModels[0].size}–${pythiaModels[pythiaModels.length - 1].size}` : pythiaModels[0].name, "https://huggingface.co/EleutherAI"), detail: [ext("EleutherAI")], licence: ext("Apache 2.0", "https://www.apache.org/licenses/LICENSE-2.0") }] : []),
     ],

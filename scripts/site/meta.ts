@@ -32,7 +32,7 @@ const CARD = {
 
 const count = (n: number) => n.toLocaleString("en-US");
 const neurons = (id: ModelId) => MODELS[id].layers * MODELS[id].mlp;
-const heads = (id: ModelId) => MODELS[id].layers * MODELS[id].heads;
+const heads = (id: ModelId) => MODELS[id].totalHeads ?? MODELS[id].layers * MODELS[id].heads;
 
 // ---------- JSON-LD
 

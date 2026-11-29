@@ -21,7 +21,7 @@
   // the lenses that read the weights, the evidence in its columns, numbers. Then how far to trust it:
   // depth, and other languages. Each specimen opens in the explorer.
   const neurons = MODEL_ORDER.reduce((sum, id) => sum + MODELS[id].layers * MODELS[id].mlp, 0);
-  const heads = MODEL_ORDER.reduce((sum, id) => sum + MODELS[id].layers * MODELS[id].heads, 0);
+  const heads = MODEL_ORDER.reduce((sum, id) => sum + (MODELS[id].totalHeads ?? MODELS[id].layers * MODELS[id].heads), 0);
   const figures = [
     { value: formatCount(neurons), label: "neurons" },
     { value: formatCount(heads), label: "heads" },
