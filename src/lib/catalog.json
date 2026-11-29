@@ -20,7 +20,8 @@
     "pythia-1.4b": "2f7eed85fcb0",
     "pythia-2.8b": "63f9c0f73dd5",
     "pythia-6.9b": "d62ca758aa06",
-    "olmo-3-1025-7b": "6c6ca284b9cf"
+    "olmo-3-1025-7b": "6c6ca284b9cf",
+    "qwen3.5-0.8b": "c81c1a66cb0c"
   },
   "lineage": "15c305d6ff70"
 }

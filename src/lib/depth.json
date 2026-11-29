@@ -1915,5 +1915,104 @@
     ]
    }
   ]
+ },
+ "qwen3.5-0.8b": {
+  "plan": {
+   "layers": 24,
+   "s_last": 6,
+   "assoc_last": 6,
+   "write_edge": 0,
+   "late": 14,
+   "heads_early": 5,
+   "heads_late": 17,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S"
+  },
+  "bands": [
+   {
+    "key": "q1",
+    "first": 0,
+    "last": 5,
+    "read_s": [
+     0.0,
+     0.0
+    ],
+    "read_r": [
+     0.0,
+     0.0
+    ],
+    "next_r": [
+     0.0,
+     0.0
+    ],
+    "write_r": [
+     0.68,
+     0.76
+    ]
+   },
+   {
+    "key": "q2",
+    "first": 6,
+    "last": 11,
+    "read_s": [
+     0.0,
+     0.0
+    ],
+    "read_r": [
+     0.0,
+     0.0
+    ],
+    "next_r": [
+     0.0,
+     0.0
+    ],
+    "write_r": [
+     0.75,
+     0.8
+    ]
+   },
+   {
+    "key": "q3",
+    "first": 12,
+    "last": 17,
+    "read_s": [
+     0.0,
+     0.0
+    ],
+    "read_r": [
+     0.0,
+     0.0
+    ],
+    "next_r": [
+     0.0,
+     0.0
+    ],
+    "write_r": [
+     0.81,
+     0.94
+    ]
+   },
+   {
+    "key": "q4",
+    "first": 18,
+    "last": 23,
+    "read_s": [
+     0.0,
+     0.0
+    ],
+    "read_r": [
+     0.0,
+     0.0
+    ],
+    "next_r": [
+     0.0,
+     0.0
+    ],
+    "write_r": [
+     0.96,
+     1.0
+    ]
+   }
+  ]
  }
 }
