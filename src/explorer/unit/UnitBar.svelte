@@ -20,7 +20,7 @@
       const roles = row ? rolesOf(row[9]).map((role) => ({ label: role.short, tip: role.describe })) : [];
       const headTags = [
         ...(lens.globalLayer ? [{ label: "Global attention", tip: "Sees the whole text; other layers see the last 1,024 tokens" }] : []),
-        ...(lens.isDeltaNetHead ? [{ label: "DeltaNet", tip: "Gated linear attention head with per-position write strength and decay" }] : []),
+        ...(lens.isDeltaNetHead ? [{ label: "DeltaNet", tip: "Gated linear attention head with per-position write strength (β) and decay (α)" }] : []),
       ];
       return [...headTags, ...roles];
     }
