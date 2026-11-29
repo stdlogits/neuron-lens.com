@@ -50,6 +50,20 @@
       { value: "all", label: "All", count: formatCount(lens.totals.neurons), hint: "Every neuron of the model" },
     ]);
 
+  /** Keep the pressed pill in view when a picker scrolls horizontally on narrow screens. */
+  function revealPressed(node: HTMLElement, _value: string) {
+    const sync = () => {
+      if (node.scrollWidth <= node.clientWidth) return;
+      const active = node.querySelector<HTMLElement>("[aria-pressed='true']");
+      if (!active) return;
+      const box = node.getBoundingClientRect(), pill = active.getBoundingClientRect();
+      if (pill.left < box.left) node.scrollLeft += pill.left - box.left - 4;
+      else if (pill.right > box.right) node.scrollLeft += pill.right - box.right + 4;
+    };
+    requestAnimationFrame(sync);
+    return { update() { requestAnimationFrame(sync); } };
+  }
+
   // j and k step through the layer; / finds the search. Not while the connections are full screen, which stepping would close.
   function keys(event: KeyboardEvent) {
     const target = event.target as HTMLElement | null;
@@ -66,13 +80,9 @@
   <section class="intro" aria-labelledby="title">
     <h1 id="title" class="rise">Explorer</h1>
     <div class="pick rise" style:--i="1">
-      <div class="pick-scroll"><Segmented options={families} value={lens.model.family} onchange={setFamily} label="Model family" /></div>
+      <div class="pick-scroll" use:revealPressed={lens.model.family}><Segmented options={families} value={lens.model.family} onchange={setFamily} label="Model family" /></div>
       <div class="row">
-        {#if sizes.length > 5}
-          <div class="pick-tabs"><Tabs options={sizes} value={lens.modelId} onchange={lens.setModel} label="Size" scroll /></div>
-        {:else}
-          <Segmented options={sizes} value={lens.modelId} onchange={lens.setModel} label="Size" />
-        {/if}
+        <div class="pick-scroll" use:revealPressed={lens.modelId}><Segmented options={sizes} value={lens.modelId} onchange={lens.setModel} label="Size" /></div>
         {#if kinds.length}<Segmented options={kinds} value={lens.model.base ? "base" : "post"} onchange={setKind} label="Post-trained or base" />{/if}
       </div>
     </div>
@@ -118,7 +128,6 @@
   .pick { display: grid; justify-items: start; gap: var(--s2); max-width: 100%; min-width: 0; }
   .pick-scroll { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .pick-scroll::-webkit-scrollbar { display: none; }
-  .pick-tabs { min-width: 0; max-width: 100%; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); max-width: 100%; min-width: 0; }
   h1 { font: var(--type-title); letter-spacing: -0.04em; }
   .figures { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s5); color: var(--ink3); font: var(--type-small); }
