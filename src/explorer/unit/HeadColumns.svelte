@@ -19,6 +19,8 @@
   const lit = (token: string) => (agree.has(stem(token)) ? 1 : 0);
   const shown = $derived(oneOfEach(head.reads, reading.distinctive));
   const inputs = $derived(sideReads(shown, "input"));
+  const qkInputs = $derived(inputs.filter((r) => !r.col.startsWith("beta_") && !r.col.startsWith("decay_")));
+  const gateInputs = $derived(inputs.filter((r) => r.col.startsWith("beta_") || r.col.startsWith("decay_")));
   const outputs = $derived(sideReads(shown, "output"));
 </script>
 
@@ -33,7 +35,8 @@
   <div class="col">
     <h3 class="col-head head">Attends to</h3>
     {#if measured}<HeadRealText {head} input="key" />{/if}
-    {#if inputs.length}<Group title="From its weights" tip={WEIGHTS}><Reads reads={inputs} {agree} scope="all heads" /></Group>{/if}
+    {#if qkInputs.length}<Group title="From its weights" tip={WEIGHTS}><Reads reads={qkInputs} {agree} scope="all heads" /></Group>{/if}
+    {#if gateInputs.length}<Group title="Memory gates" tip="When this DeltaNet head writes into memory or forgets it"><Reads reads={gateInputs} {agree} scope="all heads" /></Group>{/if}
     {#if !measured}<Group title="How it attends" tip={ATTENDING}><Facts facts={headAttending(head, groupSize)} /></Group>{/if}
   </div>
   <div class="col">

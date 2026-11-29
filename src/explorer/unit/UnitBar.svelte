@@ -18,12 +18,20 @@
     if (lens.unit === "heads") {
       const row = lens.selectedHeadRow;
       const roles = row ? rolesOf(row[9]).map((role) => ({ label: role.short, tip: role.describe })) : [];
-      return lens.globalLayer ? [{ label: "Global attention", tip: "Sees the whole text; other layers see the last 1,024 tokens" }, ...roles] : roles;
+      const headTags = [
+        ...(lens.globalLayer ? [{ label: "Global attention", tip: "Sees the whole text; other layers see the last 1,024 tokens" }] : []),
+        ...(lens.isDeltaNetHead ? [{ label: "DeltaNet", tip: "Gated linear attention head with per-position write strength and decay" }] : []),
+      ];
+      return [...headTags, ...roles];
     }
     // A base model's listed rows carry its post-trained model's flags (lib/data.ts): its tags, which are
     // measurements and not labels, come from its own detail.
-    if (lens.model.labelsFrom) return lens.neuronDetail ? neuronTags(flagsOf(lens.neuronDetail)) : [];
-    return lens.selectedNeuronRow ? neuronTags(lens.selectedNeuronRow[5]) : [];
+    const nTags = lens.model.labelsFrom
+      ? (lens.neuronDetail ? neuronTags(flagsOf(lens.neuronDetail)) : [])
+      : (lens.selectedNeuronRow ? neuronTags(lens.selectedNeuronRow[5]) : []);
+    return lens.isSharedNeuron
+      ? [{ label: "Shared expert", tip: "Always-on shared expert neuron, scaled by this layer's shared expert gate" }, ...nTags]
+      : nTags;
   });
   // Across a pruning (neuron-lens findings §20): a pruned model's neuron names its parent, a parent's its child or
   // that it was cut. The match is shown as it stands, provisional or not (a9's call); the tip says how it is known.
