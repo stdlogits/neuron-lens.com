@@ -47,6 +47,18 @@
   "labelled": true,
   "self": 22
  },
+ "qwen3-30b-a3b": {
+  "name": "Qwen3-30B-A3B",
+  "hub": "Qwen/Qwen3-30B-A3B",
+  "family": "Qwen3",
+  "size": "30B-A3B",
+  "base": false,
+  "layers": 48,
+  "mlp": 98304,
+  "heads": 32,
+  "labelled": false,
+  "self": 27
+ },
  "qwen3-0.6b-base": {
   "name": "Qwen3-0.6B-Base",
   "hub": "Qwen/Qwen3-0.6B-Base",
