@@ -1520,6 +1520,105 @@
    }
   ]
  },
+ "qwen3-30b-a3b": {
+  "plan": {
+   "layers": 48,
+   "s_last": 12,
+   "assoc_last": 12,
+   "write_edge": 0,
+   "late": 28,
+   "heads_early": 11,
+   "heads_late": 35,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S"
+  },
+  "bands": [
+   {
+    "key": "q1",
+    "first": 0,
+    "last": 11,
+    "read_s": [
+     0.08,
+     0.63
+    ],
+    "read_r": [
+     0.01,
+     0.03
+    ],
+    "next_r": [
+     0.0,
+     0.04
+    ],
+    "write_r": [
+     0.24,
+     0.51
+    ]
+   },
+   {
+    "key": "q2",
+    "first": 12,
+    "last": 23,
+    "read_s": [
+     0.07,
+     0.2
+    ],
+    "read_r": [
+     0.01,
+     0.03
+    ],
+    "next_r": [
+     0.0,
+     0.02
+    ],
+    "write_r": [
+     0.55,
+     0.8
+    ]
+   },
+   {
+    "key": "q3",
+    "first": 24,
+    "last": 35,
+    "read_s": [
+     0.07,
+     0.17
+    ],
+    "read_r": [
+     0.02,
+     0.08
+    ],
+    "next_r": [
+     0.0,
+     0.02
+    ],
+    "write_r": [
+     0.78,
+     0.96
+    ]
+   },
+   {
+    "key": "q4",
+    "first": 36,
+    "last": 47,
+    "read_s": [
+     0.09,
+     0.16
+    ],
+    "read_r": [
+     0.02,
+     0.11
+    ],
+    "next_r": [
+     0.01,
+     0.2
+    ],
+    "write_r": [
+     0.96,
+     1.0
+    ]
+   }
+  ]
+ },
  "qwen3-4b": {
   "plan": {
    "layers": 36,
