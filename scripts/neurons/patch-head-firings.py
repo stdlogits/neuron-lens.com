@@ -90,7 +90,7 @@ def upload_r2(obj_key: str, file_path: Path) -> None:
         f'  [ "$try" = 3 ] || sleep 30; '
         f'done; exit 1'
     )
-    subprocess.run(["bash", "-euo", "pipefail", "-c", cmd], check=True)
+    subprocess.run(["bash", "-euo", "pipefail", "-c", cmd], cwd=ROOT, check=True)
 
 
 def main() -> None:
