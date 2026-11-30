@@ -120,8 +120,29 @@ export class Lens {
   readonly headDetail = $derived<HeadDetail | null>(
     this.unit === "heads" && this.selected !== null && this.headLayer?.model === this.modelId && this.headLayer.layer === this.layer ? this.headLayer.heads.find((head) => head.h === this.selected) ?? null : null,
   );
+  readonly selectedExpert = $derived.by(() => {
+    if (this.unit !== "neurons" || this.selected === null || !this.model.experts || !this.model.expertWidth) return null;
+    const routedEnd = this.model.experts * this.model.expertWidth;
+    if (this.selected < routedEnd) {
+      return {
+        kind: "routed" as const,
+        expert: Math.floor(this.selected / this.model.expertWidth),
+        local: this.selected % this.model.expertWidth,
+        total: this.model.experts,
+        width: this.model.expertWidth,
+      };
+    }
+    return {
+      kind: "shared" as const,
+      local: this.selected - routedEnd,
+      width: this.model.mlp - routedEnd,
+    };
+  });
   readonly isSharedNeuron = $derived(
-    this.unit === "neurons" && this.selected !== null && this.index?.id === this.modelId && this.index.sharedStart !== undefined && this.selected >= this.index.sharedStart,
+    this.unit === "neurons" && this.selected !== null && (
+      this.selectedExpert?.kind === "shared" ||
+      (this.index?.id === this.modelId && this.index.sharedStart !== undefined && this.selected >= this.index.sharedStart)
+    ),
   );
   readonly isDeltaNetHead = $derived(
     this.unit === "heads" && !!this.headDetail?.reads.some((r) => r.col.startsWith("beta_") || r.col.startsWith("decay_")),
@@ -159,8 +180,11 @@ export class Lens {
   carrySide = (model: ModelId, layer: number, index: number) => {
     if (this.unit === "neurons" && (this.neuronDetail || this.chosenSide?.key === this.neuronKey)) this.chosenSide = { key: `${model}/L${layer}/n${index}`, side: this.side };
   };
+  /** Key-value head read by the selected head, and every query head in this layer that shares it. */
+  readonly selectedKv = $derived(this.unit === "heads" ? (this.selectedHeadRow?.[2] ?? this.headDetail?.kv ?? null) : null);
+  readonly kvPeers = $derived(this.selectedKv === null ? [] : this.headRows.filter((row) => row[2] === this.selectedKv).map((row) => row[1]).sort((a, b) => a - b));
   /** Query heads sharing the selected head's key-value head (all 16 on Gemma 4's global layers). */
-  readonly groupSize = $derived(this.headDetail ? this.headRows.filter((row) => row[2] === this.headDetail!.kv).length : 1);
+  readonly groupSize = $derived(this.kvPeers.length || 1);
 
   readonly neuronKey = $derived(this.selected === null ? null : `${this.modelId}/L${this.layer}/n${this.selected}`);
   readonly rowsKey = $derived(`${this.modelId}/L${this.layer}/rows`);
@@ -381,7 +405,13 @@ export class Lens {
 
   /** Figures for the intro: neurons, heads, layers. */
   readonly figures = $derived([
-    { value: formatCount(this.totals.neurons), label: "neurons", tip: `${formatCount(this.model.mlp)} to a layer` },
+    {
+      value: formatCount(this.totals.neurons),
+      label: "neurons",
+      tip: this.model.experts && this.model.expertWidth
+        ? `${formatCount(this.model.mlp)} to a layer (${this.model.experts} experts × ${formatCount(this.model.expertWidth)}${this.model.mlp > this.model.experts * this.model.expertWidth ? ` + ${formatCount(this.model.mlp - this.model.experts * this.model.expertWidth)} shared` : ""})`
+        : `${formatCount(this.model.mlp)} to a layer`,
+    },
     { value: formatCount(this.totals.heads), label: "heads", tip: `${this.model.heads} to a layer` },
     { value: String(this.model.layers), label: "layers", tip: "Each: attention, then an MLP" },
   ]);

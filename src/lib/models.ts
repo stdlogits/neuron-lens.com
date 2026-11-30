@@ -50,6 +50,9 @@ export interface ModelInfo {
   heads: number;
   /** Actual total heads when layers vary in head count (Qwen3.5 DeltaNet vs full attention); defaults to layers * heads. */
   totalHeads?: number;
+  /** For sparse MoE layers: routed expert count and neurons per routed expert (any neurons past experts * expertWidth belong to the shared expert). */
+  experts?: number;
+  expertWidth?: number;
   /** Poles per neuron: two for a gated MLP (SwiGLU, GEGLU), one for an ungated MLP (Pythia's GELU). */
   poles: 1 | 2;
   bands: BandInfo[];
@@ -163,13 +166,14 @@ export const MODELS: Record<ModelId, ModelInfo> = {
 };
 
 /** A model's profile in ladder.json (bands.py). */
-interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size: string; base: boolean; labelled: boolean; layers: number; mlp: number; heads: number; totalHeads?: number; self: number; poles?: 1 | 2; global?: number[]; media?: Modality[] }
+interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size: string; base: boolean; labelled: boolean; layers: number; mlp: number; heads: number; totalHeads?: number; experts?: number; expertWidth?: number; self: number; poles?: 1 | 2; global?: number[]; media?: Modality[] }
 
 function fromLadder(id: ModelId, m: Ladder): ModelInfo {
   const at = (share: number) => Math.round(share * (m.layers - 1));
   return {
     id, name: m.name, family: m.family, size: m.size, base: m.base, hub: m.hub, labelled: m.labelled,
-    layers: m.layers, mlp: m.mlp, heads: m.heads, ...(m.totalHeads ? { totalHeads: m.totalHeads } : {}), poles: m.poles ?? 2, bands: bandsOf(id),
+    layers: m.layers, mlp: m.mlp, heads: m.heads, ...(m.totalHeads ? { totalHeads: m.totalHeads } : {}),
+    ...(m.experts && m.expertWidth ? { experts: m.experts, expertWidth: m.expertWidth } : {}), poles: m.poles ?? 2, bands: bandsOf(id),
     globalLayers: m.global ?? [], media: m.media ?? [], examples: [],
     start: { neurons: at(8 / 35), heads: at(20 / 35) },
     headCard: m.family === "Gemma 4" ? ["fires", "attends"] : ["attends", "writes"],

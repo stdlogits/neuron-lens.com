@@ -18,9 +18,18 @@
     if (lens.unit === "heads") {
       const row = lens.selectedHeadRow;
       const roles = row ? rolesOf(row[9]).map((role) => ({ label: role.short, tip: role.describe })) : [];
+      const kvTag = (() => {
+        if (lens.selectedKv === null || lens.groupSize <= 1) return [];
+        const others = lens.kvPeers.filter((h) => h !== lens.selected);
+        const shared = others.length === lens.headRows.length - 1
+          ? `all ${others.length} other heads in this layer`
+          : others.map((h) => `h${h}`).join(", ");
+        return [{ label: `KV head ${lens.selectedKv}`, tip: `Grouped-query attention: shares key-value head ${lens.selectedKv} with ${shared}` }];
+      })();
       const headTags = [
         ...(lens.globalLayer ? [{ label: "Global attention", tip: "Sees the whole text; other layers see the last 1,024 tokens" }] : []),
         ...(lens.isDeltaNetHead ? [{ label: "DeltaNet", tip: "Gated linear attention head with per-position write strength (β) and decay (α)" }] : []),
+        ...kvTag,
       ];
       return [...headTags, ...roles];
     }
@@ -29,6 +38,13 @@
     const nTags = lens.model.labelsFrom
       ? (lens.neuronDetail ? neuronTags(flagsOf(lens.neuronDetail)) : [])
       : (lens.selectedNeuronRow ? neuronTags(lens.selectedNeuronRow[5]) : []);
+    const expert = lens.selectedExpert;
+    if (expert?.kind === "routed") {
+      return [{ label: `Expert ${expert.expert}`, tip: `Routed expert ${expert.expert} of ${expert.total} (neuron ${expert.local} of ${expert.width} in this expert)` }, ...nTags];
+    }
+    if (expert?.kind === "shared") {
+      return [{ label: "Shared expert", tip: `Always-on shared expert (neuron ${expert.local} of ${expert.width}), scaled by this layer's shared expert gate` }, ...nTags];
+    }
     return lens.isSharedNeuron
       ? [{ label: "Shared expert", tip: "Always-on shared expert neuron, scaled by this layer's shared expert gate" }, ...nTags]
       : nTags;

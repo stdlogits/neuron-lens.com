@@ -57,7 +57,9 @@
   "mlp": 98304,
   "heads": 32,
   "labelled": false,
-  "self": 27
+  "self": 27,
+  "experts": 128,
+  "expertWidth": 768
  },
  "qwen3-0.6b-base": {
   "name": "Qwen3-0.6B-Base",

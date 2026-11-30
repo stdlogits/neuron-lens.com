@@ -134,6 +134,9 @@ def ladder(summary: Path, model: str, plan: dict) -> dict:
     }
     if facts.get("total_heads") and facts["total_heads"] != layers * heads:
         out["totalHeads"] = facts["total_heads"]
+    if facts.get("experts") and facts.get("expert_width"):
+        out["experts"] = facts["experts"]
+        out["expertWidth"] = facts["expert_width"]
     if poles != 2:
         out["poles"] = poles
     if family == "Gemma 4":

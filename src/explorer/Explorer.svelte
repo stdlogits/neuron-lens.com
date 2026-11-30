@@ -19,7 +19,7 @@
   const shape = ({ layers, mlp, heads, media }: ModelInfo) => `${layers} layers of ${formatCount(mlp)} neurons and ${heads} heads. ${media.length ? "Also images and sound." : "Text only."}`;
   const families = [...new Set(listed.map((model) => model.family))].map((family) => ({ value: family, label: family }));
   const sizes = $derived(listed.filter((model) => model.family === lens.model.family && model.base === lens.model.base).map((model) => ({ value: model.id, label: model.size, hint: shape(model) })));
-  const kinds = $derived(new Set(listed.filter((model) => model.family === lens.model.family).map((model) => model.base)).size > 1
+  const kinds = $derived(listed.some((model) => model.family === lens.model.family && model.size === lens.model.size && model.base !== lens.model.base)
     ? [{ value: "post", label: "Post-trained", hint: "The model as released, trained to chat" }, { value: "base", label: "Base", hint: "The same model before post-training" }]
     : []);
   function setFamily(family: string) {
@@ -29,7 +29,10 @@
   }
   /** The other kind at the same size, or else at the nearest size there is. */
   function setKind(kind: string) {
-    const base = kind === "base", size = Math.log(parseSize(lens.model.size));
+    const base = kind === "base";
+    const exact = listed.find((model) => model.family === lens.model.family && model.size === lens.model.size && model.base === base);
+    if (exact) { lens.setModel(exact.id); return; }
+    const size = Math.log(parseSize(lens.model.size));
     const near = listed.filter((model) => model.family === lens.model.family && model.base === base)
       .sort((a, b) => Math.abs(Math.log(parseSize(a.size)) - size) - Math.abs(Math.log(parseSize(b.size)) - size))[0];
     if (near) lens.setModel(near.id);
