@@ -51,7 +51,7 @@
 
 <style>
   .spec { display: grid; min-width: 0; }
-  .units { display: grid; gap: var(--s7); min-width: 0; }
+  .units { display: grid; gap: var(--space-section); min-width: 0; }
   .unit { display: grid; gap: var(--s3); min-width: 0; }
   .fires { display: grid; gap: var(--s3); min-width: 0; }
   .key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-weight: 400; }

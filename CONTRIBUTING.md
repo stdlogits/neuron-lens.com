@@ -34,6 +34,11 @@ CI runs `npm run check`, the build, and the e2e specs. It can't catch these:
   writes. Change both together, then regenerate the mock catalog (`npm run e2e:fixtures`) so the
   specs see the new shape.
 - **Narrow phones.** Every view must fit a screen 320 px wide without scrolling sideways.
+- **One spacing.** Gaps between blocks take one of the site's three steps in `src/styles/site.css`
+  (`--space-group`, `--space-item`, `--space-section`), on every page alike, never a raw `--sN` or a breakpoint of
+  their own; `DESIGN.md` says which relation takes which.
+- **Keys only with keys.** A hint or tip naming a keyboard shortcut shows only while `keys.on`
+  (`src/lib/keys.svelte.ts`), so phones and tablets never show keys they can't press.
 - **The worker.** `scripts/site/unfurl.js` (a unit's link-preview words and picture) runs only on Cloudflare Pages:
   neither the dev server nor the specs run it, and CI only checks that it parses. It reads the catalog's records
   as `src/lib/data.ts` does, so a change to their shape changes it too.

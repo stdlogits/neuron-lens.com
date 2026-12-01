@@ -2,9 +2,11 @@
 
 ## What this is
 
-The source of [neuron-lens.com](https://neuron-lens.com): the Neuron Lens explorer of Qwen3-8B's and
-Gemma 4 12B's neurons and attention heads, and of the other Qwen3 sizes (0.6B to 14B) and, unlabelled, the
-base models, with its About and Credits pages. A static single-page app
+The source of [neuron-lens.com](https://neuron-lens.com): the Neuron Lens explorer of the neurons and attention
+heads of Qwen3 from 0.6B to 30B-A3B (post-trained and base), Qwen3.5 0.8B and 2B, Gemma 4 12B, OLMo 3 7B and Pythia
+from 14M to 6.9B (`src/lib/catalog.json` names each build; Qwen3-8B and Gemma 4 12B
+carry labels, as do Qwen3 0.6B to 14B; the Qwen3 bases borrow their post-trained models'; Qwen3-30B-A3B, Qwen3.5, OLMo 3
+and Pythia are unlabelled), with its About and Credits pages. A static single-page app
 (Vite 8, Svelte 5 runes, TypeScript; no SvelteKit, and no server code but `scripts/site/unfurl.js`, below)
 over a prebuilt catalog of static files.
 It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redirects its old
@@ -20,17 +22,20 @@ It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redire
   are its parts: `Atlas` (and `atlas/`), `graph/` (the unit's connections: `trace.ts` walks them,
   `layout.ts` places them, `stage.ts` moves them, `Graph` draws them (its links on a canvas, `ink.ts`), `Connections` is the rail, `Navigator` the same graph full
   screen with its Find (`find.ts`), `Card` a tapped unit's card), `UnitView` (and `unit/`), `Search`
-  (and `search/`), `media/`, and `LinkCard`, a unit drawn as the picture its shared link carries.
+  (and `search/`), `media/`, `ModelPicker` (the model's three rows, each a `Picker` row on a phone), `hold.svelte.ts`
+  (a box keeping its height while what replaces it loads), and `LinkCard`, a unit drawn as the picture its shared link carries.
 - `src/pages/`: About, Credits, the missing page (`NotFound.svelte`, its kinds in `missing/`: below, "The missing
   page").
 - `src/lib/`: `data.ts` (the catalog's types and loaders), `models.ts` (each model's shape, its depth
   ramp and the words for its depth bands; the models listed are those with a build in `catalog.json`), `depth.json`
-  (every model's reading plan and bands, with the numbers their words cite) and `ladder.json` (the other Qwen3 sizes'
-  profiles), both written by `bands.py` (below), `router.svelte.ts` (every view is a path), `missing.ts` (why an
+  (every model's reading plan and bands, with the numbers their words cite) and `ladder.json` (every other
+  model's profile, beside Qwen3-8B's and Gemma 4 12B's own), both written by `bands.py` (below), `router.svelte.ts` (every view is a path), `missing.ts` (why an
   address has none), `site.ts` (the
   name and origin), `translate.svelte.ts` (the translations, and the site's `Translator` for Ledger),
-  `theme.ts` (the theme, from Ledger's `createTheme`), `media.ts`.
-- `src/styles/site.css`: the site's own rules over Ledger's (the no-script summary).
+  `theme.ts` (the theme, from Ledger's `createTheme`), `media.ts`, `keys.svelte.ts` (whether the viewer has keys,
+  so the page names shortcuts only then).
+- `src/styles/site.css`: the site's own rules over Ledger's: the spacing's three steps (below, "Design"), the tip
+  letting presses through, and the no-script summary.
 - `@stdlogits/ledger` (below, "Design"): the tokens, faces and base styles, motion, the tip, the
   theme and the shared pieces (`Segmented`, `Tabs`, `Token`, `Swap`, `MorphText`, `Icon`, …).
 - `public/`: copied into the build as is. `_headers` (CSP, security headers, caching), `robots.txt`,
@@ -104,10 +109,14 @@ hue is depth: a link that pushes against is grey and dashed. Full screen, the gr
 graph whatever its shape, and keeps its titles one size on screen, each placed where it covers no mark and no other
 title; one without room waits for a closer zoom. Its Find (`find.ts`) narrows it to the units an ID or a word finds.
 A touch has no hover, so a tap on a unit in either graph opens its card rather than going there.
-The model is picked in two rows: its family, then its size and, where both are up, post-trained or base (About's depth
-figure picks among the labelled ones the same way). Another model keeps the place (a9's call): the same layer and neuron or
+The model is picked in three rows, the same for every model (`ModelPicker.svelte`): its family, its size (always the
+parameter count), and how far it was trained (`kindOf` in `models.ts`: post-trained or base, or the stage where a family
+names its stages, as OLMo 3's Base, Instruct and Think do), a row with one option showing it as a single pill (Luna's
+call, 2026-12-01). Where every family's rows fit as Ledger's pills they are pills; where any would run off the row (a
+phone), all three stand as rows of one width and height, family and size as the system's menu and the training row as
+a segmented pill across the row (`Picker.svelte`). About's depth figure picks among the labelled ones as the pills do. Another model keeps the place (a9's call): the same layer and neuron or
 head number, clipped to its shape and never matched to a similar unit, Easiest or All as it was (a trip through a base model,
-which lists all, changes neither), the filter where it has one, and the side being read. The one exception is a pruning
+which lists all, changes neither), and the side being read. The one exception is a pruning
 (neuron-lens findings §20): Qwen3-4B and Qwen3-0.6B were pruned from Qwen3-8B and Qwen3-1.7B, so between a pruned model and
 its parent, post-trained or base, a neuron goes to its traced counterpart, provisional or not, and to the same number only
 where none is traced (a near-silent neuron, or one the pruning cut) (a9's call, 2026-11-16). Heads keep their numbers,
@@ -118,10 +127,19 @@ and search over its own evidence (a9's call: the two are empirically close enoug
 italic wherever they show, as lent (Ledger's `lent`; a9's call). Its build stays
 unlabelled; `src/lib/data.ts`'s loaders merge the lender's build into it (titles, scores and confidences in the rows,
 graph records and details; the Easiest list, the scores texture, the terms and the word index), so nothing above them
-knows, and a base unit's graph reads two records a node. Its Easiest filters use the lender's flags.
+knows, and a base unit's graph reads two records a node.
 An unlabelled model (a size whose labels aren't released yet, and its base) has no Easiest: its layers list every neuron, and its
-search finds heads and addresses only (a9's calls). Five sizes fill a 320 px row; a sixth needs another layout.
+search finds heads and addresses only (a9's calls).
 Phone widths down to 320 px must not scroll sideways.
+Spacing between blocks takes one of the site's three steps (`src/styles/site.css`; DESIGN.md), on every page alike
+(Luna's call, 2026-12-01): `--space-group` between a group's rows (a picker's, a field and its hint, a label and its
+tokens), `--space-item` between the things in a section, `--space-section` between sections (the header and a page's
+title, the explorer's intro, atlas and unit, a unit's baskets and the columns they stack into on a phone, a page's
+parts). Phones take the smaller steps on their own. A new block takes one of the three, never a raw `--sN` and never a
+breakpoint of its own for its gaps; Ledger's raw steps stay for gutters between columns side by side, a control's own
+padding and spacing within a line.
+Keys are named only where there are keys: a hint or tip that names a shortcut shows only while `keys.on`
+(`src/lib/keys.svelte.ts`: a fine pointer, or a key pressed outside a text field).
 The unit and its rail are laid out by the width the explorer has (container queries in `Explorer.svelte`'s panes, not
 the screen's width). Under 736 px (a phone, a narrow window, a tablet upright) the unit comes first, its number and
 labels in the first screen under the atlas, then its baskets, then the rail, and the basket bar then ends with a fourth
@@ -271,14 +289,17 @@ script's docstring has the full invocation):
    its reading plan and bands in `src/lib/depth.json`, which `scripts/neurons/bands.py <neuron-lens data/summary>
    [<model>]` copies from neuron-lens's `depth.json` (rerun `python -m neuron_lens.arch` there first if its plans
    changed) for every model with a build, with the spans of the census's and steering's numbers each band's words
-   cite in `models.ts`. A Qwen3 size beside the 8B takes the rest of its profile from `ladder.json`, which the same
+   cite in `models.ts`. Every model but Qwen3-8B and Gemma 4 12B takes the rest of its profile from `ladder.json`, which the same
    run writes (its QK switch is the 8B's at the same relative depth), after neuron-lens's catalog queue has run its
    reads-at-firings and steering checks. A change to a plan changes which reads are lit, so every build it covers
    needs rebuilding. It is
    labelled once its release record lists labels of both sides (`labelled` in `ladder.json`); its labels' terms
    get a translation run of their own (`.neuron-lens/<model>-lean-labels`), and Qwen3-8B's runs serve the rest (one
-   tokenizer; contexts the 8B never showed stay untranslated). `NEURON_LAYERS=8,21`
-   builds a subset for development.
+   tokenizer; contexts the 8B never showed stay untranslated). A profile's `size` is always the parameter count,
+   `base` whether the model was only pretrained (every Pythia, OLMo 3's 1025 release, a Qwen3 -Base), and `stage`
+   its training stage where a family names them (OLMo 3: Base, Instruct and Think, each SFT, DPO and final), all from
+   its Hub id (`model_identity` in `bands.py`); the picker's third row reads them (`kindOf` in `models.ts`).
+   `NEURON_LAYERS=8,21` builds a subset for development.
 4. `scripts/catalog/upload.sh <model>` puts the build on R2 and names it in `src/lib/catalog.json`;
    commit that and deploy (below, "On R2"). A new Qwen3-8B build also needs `node scripts/site/absent.mjs` rerun,
    since the missing page's 404 neurons carry that build's labels.
@@ -369,7 +390,10 @@ e2e specs on every push to `main` and every pull request to it, with its actions
 - `npm run test:e2e` runs the specs in `e2e/` against the dev server on port 5195, with every `/data`
   request answered from `e2e/fixtures/catalog` (`e2e/fixtures/catalog.mjs`, which also makes up
   `scores.json`, answers range requests and blanks the `graph.bin` records of units the mock doesn't keep). The mock's media bytes are made up, not the collections'.
-  Specs test the address and the shell through roles and names.
+  Specs test the address and the shell through roles and names. A local `.env.local` with `VITE_CATALOG=live` (for
+  developing against R2 without a local catalog) would point the spec server at R2 too: run them with
+  `VITE_CATALOG=local npm run test:e2e`, which overrides it, rather than moving the file, since a dev server already
+  running restarts when it changes and its rebuild of Vite's dependency cache takes the spec server down mid-run.
 - `node scripts/verify-deployment.mjs <origin>` checks a deployed site: status codes, the headers from
   `_headers`, the JSON-LD and the files the site serves about itself (icons, card, manifest, llms.txt,
   sitemap; byte for byte against `dist` when deploying), a unit's address carrying its own words and

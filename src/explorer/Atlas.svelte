@@ -2,7 +2,7 @@
   import { untrack } from "svelte";
   import Scale from "./atlas/Scale.svelte";
   import { matchKey, useLens, type Matches } from "./lens.svelte";
-  import { ALL_ROWS, FAINT, KEPT, byteStrengths, field, strength } from "./atlas/levels";
+  import { ALL_ROWS, FAINT, byteStrengths, field, strength } from "./atlas/levels";
   import { GLIDE, IN, ease, fadeOut, glide, hideTip, showTip, type TipContent } from "@stdlogits/ledger";
   import { headId, loadLayerIndex, neuronId, type HeadRow, type IndexRow } from "../lib/data";
   import { depthColor, type ModelId, type ModelInfo } from "../lib/models";
@@ -50,14 +50,10 @@
   const neuronColumns = $derived(byLayer(indexReady ? lens.index!.neurons : [], 4));
   const headColumns = $derived(byLayer(headsReady ? lens.heads! : [], 1, true));
 
-  // A filter or a search narrows the map: what is left keeps its place, everything else fades.
+  // A search narrows the map: what it finds keeps its place at full strength, everything else fades.
   const matches = $derived(lens.unit === "heads" ? lens.matches.heads : lens.matches.neurons);
-  const filtering = $derived(lens.activeFilter.value !== "all");
-  function opacity(s: number, passes: boolean, matched: boolean) {
-    // Search hits stand out at full strength; with only a filter, what passes keeps its strength
-    // but never sinks near the faintest, which is left to what doesn't.
-    if (matches.size) return passes && matched ? 1 : FAINT;
-    if (filtering) return passes ? KEPT + (1 - KEPT) * s : FAINT;
+  function opacity(s: number, matched: boolean) {
+    if (matches.size) return matched ? 1 : FAINT;
     return FAINT + (1 - FAINT) * s;
   }
 
@@ -115,11 +111,13 @@
   /** What there is to draw now, from what has loaded. */
   const fresh = $derived.by<View>(() => {
     let columns: Bar[][] = [];
-    if (ready && mode === "heads") columns = headColumns.map((column) => column.map((row) => ({ unit: row[1], o: opacity(strength("head", row[10]), lens.passesHead(row), matches.has(matchKey(row[0], row[1]))), body: row[3], sub: row[4] })));
-    else if (ready && mode === "easiest") columns = neuronColumns.map((column) => column.map((row) => ({ unit: row[1], o: opacity(strength("neuron", row[4]), lens.passesNeuron(row), matches.has(matchKey(row[0], row[1]))), body: row[2], sub: row[3] })));
+    if (ready && mode === "heads") columns = headColumns.map((column) => column.map((row) => ({ unit: row[1], o: opacity(strength("head", row[10]), matches.has(matchKey(row[0], row[1]))), body: row[3], sub: row[4] })));
+    else if (ready && mode === "easiest") columns = neuronColumns.map((column) => column.map((row) => ({ unit: row[1], o: opacity(strength("neuron", row[4]), matches.has(matchKey(row[0], row[1]))), body: row[2], sub: row[3] })));
     const unit = lens.selected;
     const slot = unit === null || mode === "all" ? -1 : columns[lens.layer]?.findIndex((item) => item.unit === unit) ?? -1;
-    const rows = mode === "all" ? ALL_ROWS : usual(columns);
+    // An unlabelled model has no easiest bars to show while its field loads: the plot stands at the field's height
+    // meanwhile, rather than growing under the reader when it arrives.
+    const rows = mode === "all" || (want === "all" && !lens.model.labelled) ? ALL_ROWS : usual(columns);
     return { modelId: lens.modelId, model: lens.model, mode, ready, columns, rows, layer: lens.layer, unit, slot };
   });
 
@@ -159,11 +157,11 @@
   const left = (L: number) => (L + (1 - share) / 2) * (width / count);
   /** A neuron's cell, in px from the plot's corner. */
   const cell = (L: number, i: number) => ({ x: left(L) + (i % grid.g) * grid.cw, y: PAD + Math.floor(i / grid.g) * grid.ch });
-  /** The neuron whose cell holds a point of the plot, if any. */
+  /** The neuron whose cell holds a point of the plot, if any. Across its column's width (as a bar is), the nearest
+   * cell of the row: the field fills only the middle of a column, and a point beside it is no less on that row. */
   function neuronAt(L: number, x: number, y: number): number | null {
-    const cx = Math.floor((x - left(L)) / grid.cw);
-    const cy = Math.floor((y - PAD) / grid.ch);
-    if (cx < 0 || cx >= grid.g || cy < 0) return null;
+    const cx = Math.max(0, Math.min(grid.g - 1, Math.floor((x - left(L)) / grid.cw)));
+    const cy = Math.max(0, Math.floor((y - PAD) / grid.ch));
     const i = cy * grid.g + cx;
     return i < view.model.mlp ? i : null;
   }
@@ -192,8 +190,7 @@
     return [r, g, b];
   }
 
-  // Each neuron's opacity, as the bars': lit by a search, narrowed by a filter where its layer's rows
-  // are in (the current layer and any pointed at); a cell takes the brightest neuron that falls in it.
+  // Each neuron's opacity, as the bars': lit by a search; a cell takes the brightest neuron that falls in it.
   $effect(() => {
     if (view.mode !== "all" || holding || !canvas || !probe || !byteStrength || !lens.scores || width === 0) return;
     void theme.mode;
@@ -215,11 +212,9 @@
       const bytes = lens.scores[L];
       const [r, gr, b] = rgb(depthColor(view.model, L));
       const lit = hits.get(L);
-      const rows = filtering ? known[L] : undefined;
       const x0 = left(L);
       for (let i = 0; i < bytes.length; i += 1) {
-        const row = rows?.[i];
-        const a = Math.round(255 * opacity(byteStrength[bytes[i]], row ? lens.passesNeuron(row) : true, lit?.has(i) ?? false));
+        const a = Math.round(255 * opacity(byteStrength[bytes[i]], lit?.has(i) ?? false));
         const cx = i % g;
         const cy = (i - cx) / g;
         const xa = Math.floor((x0 + cx * cw) * scale);
@@ -241,20 +236,20 @@
     canvas.getContext("2d")?.putImageData(image, 0, 0);
   });
 
-  // A search or a filter changing what is lit: the change spreads out across the layers from the best match's
+  // A search changing what is lit: the change spreads out across the layers from the best match's
   // layer (or the current one), 10 ms a layer, rather than every bar changing at once. Set before the page is,
   // so the bars' new strengths and their delays arrive together; a bar pointed at or looked at never waits.
   const SWEEP_MOST = 300;
   let sweeping = $state(false);
   let sweepTimer = 0;
   const any = (m: Matches) => m.neurons.size + m.heads.size > 0;
-  let litBy = untrack(() => ({ matches: lens.matches, filter: lens.activeFilter.value }));
+  let litBy = untrack(() => lens.matches);
   $effect.pre(() => {
-    const now = { matches: lens.matches, filter: lens.activeFilter.value };
+    const now = lens.matches;
     untrack(() => {
       const before = litBy;
       litBy = now;
-      if (now.filter === before.filter && (now.matches === before.matches || (!any(now.matches) && !any(before.matches)))) return;
+      if (now === before || (!any(now) && !any(before))) return;
       sweeping = true;
       clearTimeout(sweepTimer);
       sweepTimer = window.setTimeout(() => (sweeping = false), GLIDE + SWEEP_MOST + 40);
@@ -328,7 +323,7 @@
   let lit = $state<{ layer: number; slot: number } | null>(null);
   /** All mode: the pointed neuron's cell. */
   let spotted = $state<{ x: number; y: number } | null>(null);
-  let press = $state<{ from: number; moved: boolean } | null>(null);
+  let press = $state<{ from: number; moved: boolean; x: number; y: number; slop: number } | null>(null);
   // A run of layer changes (one drag, or keys while focused) adds one history entry, then replaces it.
   let pushed = false;
 
@@ -338,15 +333,15 @@
     pushed = true;
   }
 
-  function spot(event: PointerEvent) {
+  function spot({ clientX, clientY }: { clientX: number; clientY: number }) {
     const box = area!.getBoundingClientRect();
     const column = box.width / count;
-    const L = Math.max(0, Math.min(count - 1, Math.floor((event.clientX - box.left) / column)));
-    const x = event.clientX - box.left;
-    const y = event.clientY - box.top;
+    const L = Math.max(0, Math.min(count - 1, Math.floor((clientX - box.left) / column)));
+    const x = clientX - box.left;
+    const y = clientY - box.top;
     const step = pitchOf(L);
     const i = Math.floor((y - PAD + (step - bar) / 2) / step);
-    const slot = y - PAD + (step - bar) / 2 >= 0 && event.clientY < box.bottom && i < (view.columns[L]?.length ?? 0) ? i : null;
+    const slot = y - PAD + (step - bar) / 2 >= 0 && clientY < box.bottom && i < (view.columns[L]?.length ?? 0) ? i : null;
     const along = Math.max(0, Math.min(0.999, (x - L * column - column * 0.19) / (column * 0.62)));
     return { L, slot, along, x, y };
   }
@@ -354,7 +349,8 @@
   /** The unit under a point; none while the plot still shows the last model's or mode's. */
   function unitAt(L: number, slot: number | null, x: number, y: number): number | null {
     if (holding) return null;
-    if (view.mode === "all") return y < height ? neuronAt(L, x, y) : null;
+    // An unlabelled model's field draws nothing until its scores are in; a tap there still means the neuron under it.
+    if (view.mode === "all" || (want === "all" && !view.columns[L]?.length)) return y < height ? neuronAt(L, x, y) : null;
     return slot === null ? null : view.columns[L]?.[slot]?.unit ?? null;
   }
 
@@ -399,15 +395,17 @@
     hideTip();
   }
 
+  // How far a press may wander and still be a tap: a fingertip wobbles across a phone's 10 px columns.
+  const SLOP = { touch: 10, pen: 6, mouse: 3 } as Record<string, number>;
   function down(event: PointerEvent) {
     if (event.button !== 0) return;
     pushed = false;
-    press = { from: spot(event).L, moved: false };
+    press = { from: spot(event).L, moved: false, x: event.clientX, y: event.clientY, slop: SLOP[event.pointerType] ?? 3 };
     if (event.pointerType !== "touch") host!.setPointerCapture(event.pointerId);
   }
   function move(event: PointerEvent) {
     const at = spot(event);
-    if (press && (press.moved || at.L !== press.from)) {
+    if (press && (press.moved || (at.L !== press.from && Math.abs(event.clientX - press.x) > press.slop))) {
       press.moved = true;
       unpoint();
       goLayer(at.L);
@@ -418,11 +416,11 @@
   }
   function up(event: PointerEvent) {
     if (!press) return;
-    const { moved } = press;
+    const { moved, x, y } = press;
     press = null;
     if (moved) return;
-    // A click or tap opens the unit under it; off the bars, the layer.
-    const at = spot(event);
+    // A click or tap opens the unit under where it began (a wobble doesn't move it); off the bars, the layer.
+    const at = spot(event.pointerType === "touch" ? { clientX: x, clientY: y } : event);
     const unit = unitAt(at.L, at.slot, at.x, at.y);
     if (unit !== null) lens.open(lens.unit, at.L, unit);
     else goLayer(Math.min(last, at.L));

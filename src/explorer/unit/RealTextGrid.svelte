@@ -10,7 +10,7 @@
 <div class="grid">{@render children()}</div>
 
 <style>
-  .grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); grid-auto-columns: minmax(0, 1fr); gap: var(--s5) var(--s7); min-width: 0; }
+  .grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); grid-auto-columns: minmax(0, 1fr); gap: var(--space-item) var(--s7); min-width: 0; }
   @container unit (max-width: 600px) {
     .grid { grid-auto-flow: row; grid-template-rows: none; }
   }

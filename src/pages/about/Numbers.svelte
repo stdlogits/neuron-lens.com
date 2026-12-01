@@ -50,8 +50,8 @@
 </Part>
 
 <style>
-  .spec { display: grid; gap: var(--s4); min-width: 0; }
-  .body { display: grid; gap: var(--s6); min-width: 0; }
+  .spec { display: grid; gap: var(--space-item); min-width: 0; }
+  .body { display: grid; gap: var(--space-item); min-width: 0; }
   .roles { display: grid; align-content: start; gap: var(--s3); min-width: 0; }
   ul { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); }
   .role { display: inline-block; color: var(--ink3); font: var(--type-small); cursor: help; transition: color var(--fast) var(--ease); }

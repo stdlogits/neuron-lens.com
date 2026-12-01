@@ -58,7 +58,7 @@
 {/if}
 
 <style>
-  .media { display: grid; gap: var(--s4); min-width: 0; }
+  .media { display: grid; gap: var(--space-item); min-width: 0; }
   table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   thead td { width: 96px; }
   th, td { padding: var(--s1) 0; text-align: start; vertical-align: baseline; }

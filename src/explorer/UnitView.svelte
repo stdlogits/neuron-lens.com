@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { Swap } from "@stdlogits/ledger";
+  import { untrack } from "svelte";
+  import { Swap, reducedMotion } from "@stdlogits/ledger";
   import UnitBar from "./unit/UnitBar.svelte";
   import NeuronUnit from "./unit/NeuronUnit.svelte";
   import HeadUnit from "./unit/HeadUnit.svelte";
   import Pending from "./unit/Pending.svelte";
+  import { holdHeight } from "./hold.svelte";
   import { useLens } from "./lens.svelte";
 
   // The chosen neuron or head. Its header stays put (the ID morphs); below it one unit gives way to
@@ -33,6 +35,48 @@
   const showing = $derived(phase === "failed" ? "failed" : phase === "ready" || (held && !slow) ? "unit" : "pending");
   const key = $derived(showing === "unit" ? held!.key : showing);
 
+  // A unit chosen from below this one's top (its connections, under it on a phone): the page goes up to the new
+  // unit's start, rather than leaving the reader among the last one's connections.
+  let view = $state<HTMLElement>();
+  // While the next unit loads, the waiting state keeps the last one's height, so the page doesn't shorten under a reader below it.
+  const hold = holdHeight(() => view, () => showing === "pending" && !!held);
+  let stopReveal = () => {};
+  function reveal(node: HTMLElement) {
+    stopReveal();
+    const behavior = reducedMotion() ? "auto" : "smooth";
+    node.scrollIntoView({ behavior, block: "start" });
+    // What stands above it can still change height as the new place loads (the atlas, from neurons to heads), moving
+    // the start from under the scroll: once the scroll rests it is put right, for a moment, unless the reader scrolls.
+    const until = performance.now() + 1600;
+    let last = window.scrollY, still = 0, tries = 0, frame = 0;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      for (const type of ["wheel", "touchstart", "keydown"]) window.removeEventListener(type, stop);
+    };
+    const check = () => {
+      if (performance.now() > until || tries > 2) return stop();
+      still = window.scrollY === last ? still + 1 : 0;
+      last = window.scrollY;
+      if (still >= 6) {
+        const off = node.getBoundingClientRect().top - (parseFloat(getComputedStyle(node).scrollMarginTop) || 0);
+        if (Math.abs(off) > 8) { tries += 1; still = 0; node.scrollIntoView({ behavior, block: "start" }); }
+      }
+      frame = requestAnimationFrame(check);
+    };
+    for (const type of ["wheel", "touchstart", "keydown"]) window.addEventListener(type, stop, { passive: true });
+    frame = requestAnimationFrame(check);
+    stopReveal = stop;
+  }
+  $effect(() => () => stopReveal());
+  $effect(() => {
+    void unitKey;
+    untrack(() => {
+      if (!lens.revealing) return;
+      lens.revealing = false;
+      if (view && view.getBoundingClientRect().top < 0) reveal(view);
+    });
+  });
+
   // Which way the new unit moves in: by its place in the list against the last one's, within a list.
   let last = { unit: "", list: "", position: -1, direction: 1 as 1 | -1 };
   const direction = $derived.by<1 | -1>(() => {
@@ -49,7 +93,7 @@
   });
 </script>
 
-<article class="view" id="unit" aria-labelledby="unit-title">
+<article class="view" id="unit" aria-labelledby="unit-title" bind:this={view} style:min-height={hold.minHeight}>
   <UnitBar />
   <Swap {key} {direction}>
     {#if showing === "failed"}
@@ -72,7 +116,7 @@
     container: unit / inline-size;
     display: grid;
     align-content: start;
-    gap: var(--s6);
+    gap: var(--space-item);
     min-width: 0;
     scroll-margin-top: var(--s5);
   }

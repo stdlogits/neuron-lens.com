@@ -59,7 +59,7 @@
 </Part>
 
 <style>
-  .spec { display: grid; justify-items: stretch; gap: var(--s5); min-width: 0; }
+  .spec { display: grid; justify-items: stretch; gap: var(--space-item); min-width: 0; }
   .pick { justify-self: start; }
   .marks { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s3) var(--s5); margin: 0; padding: var(--s4) var(--s5); border-radius: var(--r-row); background: var(--wash); }
   .marks > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: var(--s3); }

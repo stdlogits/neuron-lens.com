@@ -15,7 +15,7 @@
 </dl>
 
 <style>
-  .facts { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s5); min-width: 0; }
+  .facts { display: flex; flex-wrap: wrap; gap: var(--space-group) var(--s5); min-width: 0; }
   .facts > div { display: grid; gap: 2px; align-content: start; }
   dt { color: var(--ink3); font: var(--type-meta); font-weight: 400; }
   dt[data-tip] { cursor: help; }

@@ -238,7 +238,7 @@
 </Part>
 
 <style>
-  .spec { display: grid; gap: var(--s7); min-width: 0; }
+  .spec { display: grid; gap: var(--space-section); min-width: 0; }
 
   /* ---------- the drawing: a gutter for depth, then five streams over their tokens */
   .layer { position: relative; display: grid; grid-template-columns: var(--g) repeat(5, minmax(0, 1fr)); grid-template-rows: var(--h) auto; row-gap: var(--s2); margin: 0; }
@@ -285,7 +285,7 @@
   @media (prefers-reduced-motion: reduce) { :global(.rv-in) :is(.lane, .bead, .node, .write, .ribbon, .copy) { animation: none; } }
 
   /* ---------- the two kinds of unit, each with its real specimen */
-  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s6) var(--s7); }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-item) var(--s7); }
   .kind { display: grid; align-content: start; justify-items: start; gap: var(--s3); min-width: 0; }
   h3 { font: var(--type-label); }
   dl { display: grid; grid-template-columns: auto minmax(0, 1fr); width: 100%; margin-bottom: var(--s2); color: var(--ink2); font: var(--type-small); }
@@ -299,7 +299,6 @@
   .says { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: baseline; gap: var(--s3); width: 100%; }
   .verb { color: var(--ink3); font: var(--type-meta); }
   @media (max-width: 760px) {
-    .spec { gap: var(--s6); }
     .pair { grid-template-columns: minmax(0, 1fr); }
   }
 </style>

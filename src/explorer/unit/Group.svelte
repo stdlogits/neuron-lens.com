@@ -41,8 +41,10 @@
 </div>
 
 <style>
-  .group { display: grid; gap: var(--s2); align-content: start; min-width: 0; }
+  .group { display: grid; gap: var(--space-group); align-content: start; min-width: 0; }
   .gh { display: flex; align-items: center; gap: var(--s2); min-height: 16px; }
+  /* Ledger's reset zeroes h1 to h4; a group one level down is an h5, which would keep the browser's 20 px margins. */
+  .head { margin: 0; }
   .head[data-tip] { cursor: help; }
   .meta { font-weight: 400; }
 </style>

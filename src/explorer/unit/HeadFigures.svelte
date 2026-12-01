@@ -22,6 +22,6 @@
 </div>
 
 <style>
-  .figures { display: flex; flex-wrap: wrap; align-items: start; gap: var(--s5) var(--s7); min-width: 0; }
+  .figures { display: flex; flex-wrap: wrap; align-items: start; gap: var(--space-item) var(--s7); min-width: 0; }
   .pattern { flex: 0 1 240px; min-width: 200px; }
 </style>

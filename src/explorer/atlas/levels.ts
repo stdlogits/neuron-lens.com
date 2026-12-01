@@ -6,10 +6,8 @@
 // draw near full. No test of a read enters a score. All mode draws every neuron of a layer as a cell of its
 // column, in neuron order.
 
-/** The faintest a unit draws: one with no confidence, or one a filter or a search leaves out. */
+/** The faintest a unit draws: one with no confidence, or one a search leaves out. */
 export const FAINT = 0.1;
-/** The faintest a unit a filter keeps draws, clear of what it leaves out. */
-export const KEPT = 0.3;
 /** A column's height in bars in All mode: as many as the easiest list, so both modes stand the same. */
 export const ALL_ROWS = 40;
 

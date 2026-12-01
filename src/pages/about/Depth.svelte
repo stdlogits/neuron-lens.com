@@ -97,7 +97,7 @@
 </Part>
 
 <style>
-  .spec { display: grid; justify-items: stretch; gap: var(--s5); min-width: 0; }
+  .spec { display: grid; justify-items: stretch; gap: var(--space-item); min-width: 0; }
   .pick { display: grid; justify-items: start; gap: var(--s2); max-width: 100%; }
   .figure { display: grid; gap: var(--s2); min-width: 0; }
   .ramp {

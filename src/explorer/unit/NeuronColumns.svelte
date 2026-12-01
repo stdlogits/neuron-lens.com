@@ -36,8 +36,8 @@
 </div>
 
 <style>
-  .ev { display: grid; grid-template-columns: 32px repeat(2, minmax(0, 1fr)); column-gap: var(--s5); row-gap: var(--s6); min-width: 0; }
-  .col { display: grid; gap: var(--s5); align-content: start; min-width: 0; }
+  .ev { display: grid; grid-template-columns: 32px repeat(2, minmax(0, 1fr)); column-gap: var(--space-item); row-gap: var(--space-section); min-width: 0; }
+  .col { display: grid; gap: var(--space-item); align-content: start; min-width: 0; }
   .col-head { display: none; }
   /* Without the faces table above (on the About page), the columns name themselves and need no gutter for its signs. */
   .named { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -47,6 +47,5 @@
     .ev { grid-template-columns: minmax(0, 1fr); }
     .ev > span { display: none; }
     .col-head { display: block; color: var(--ink); }
-    .col { gap: var(--s4); }
   }
 </style>

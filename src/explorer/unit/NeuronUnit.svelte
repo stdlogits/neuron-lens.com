@@ -82,9 +82,9 @@
 </div>
 
 <style>
-  .unit { display: grid; gap: var(--s4); min-width: 0; }
-  .stack { display: grid; gap: var(--s7); min-width: 0; }
-  .fires { display: grid; gap: var(--s3); min-width: 0; }
+  .unit { display: grid; gap: var(--space-item); min-width: 0; }
+  .stack { display: grid; gap: var(--space-section); min-width: 0; }
+  .fires { display: grid; gap: var(--space-item); min-width: 0; }
   .none { font-weight: 400; }
-  .figures { display: flex; flex-wrap: wrap; align-items: start; gap: var(--s5) var(--s7); min-width: 0; }
+  .figures { display: flex; flex-wrap: wrap; align-items: start; gap: var(--space-item) var(--s7); min-width: 0; }
 </style>

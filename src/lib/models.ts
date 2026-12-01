@@ -33,10 +33,14 @@ export interface BandInfo {
 export interface ModelInfo {
   id: ModelId;
   name: string;
-  /** The picker's rows: the family, then its size and whether it is the base model. */
+  /** The picker's rows: the family, then its size (always the parameter count), then how far it was trained (`kindOf`):
+   * post-trained or base, or the training stage where the family names its stages. */
   family: "Qwen3" | "Qwen3.5" | "Gemma 4" | "OLMo 3" | "Pythia";
   size: string;
+  /** Only pretrained, never post-trained (a Qwen3 -Base, Gemma 4 12B, OLMo 3's base, every Pythia). */
   base: boolean;
+  /** Its training stage, in a family that names them (OLMo 3: Base, then Instruct and Think, each SFT, DPO and final). */
+  stage?: string;
   /** Its Hugging Face id. */
   hub: string;
   /** Labelled by Claude Haiku (or, for a base model, shown with its post-trained model's labels); an unlabelled
@@ -166,12 +170,12 @@ export const MODELS: Record<ModelId, ModelInfo> = {
 };
 
 /** A model's profile in ladder.json (bands.py). */
-interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size: string; base: boolean; labelled: boolean; layers: number; mlp: number; heads: number; totalHeads?: number; experts?: number; expertWidth?: number; self: number; poles?: 1 | 2; global?: number[]; media?: Modality[] }
+interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size: string; base: boolean; stage?: string; labelled: boolean; layers: number; mlp: number; heads: number; totalHeads?: number; experts?: number; expertWidth?: number; self: number; poles?: 1 | 2; global?: number[]; media?: Modality[] }
 
 function fromLadder(id: ModelId, m: Ladder): ModelInfo {
   const at = (share: number) => Math.round(share * (m.layers - 1));
   return {
-    id, name: m.name, family: m.family, size: m.size, base: m.base, hub: m.hub, labelled: m.labelled,
+    id, name: m.name, family: m.family, size: m.size, base: m.base, ...(m.stage ? { stage: m.stage } : {}), hub: m.hub, labelled: m.labelled,
     layers: m.layers, mlp: m.mlp, heads: m.heads, ...(m.totalHeads ? { totalHeads: m.totalHeads } : {}),
     ...(m.experts && m.expertWidth ? { experts: m.experts, expertWidth: m.expertWidth } : {}), poles: m.poles ?? 2, bands: bandsOf(id),
     globalLayers: m.global ?? [], media: m.media ?? [], examples: [],
@@ -203,19 +207,23 @@ export const traced = (a: ModelId, b: ModelId) => {
 
 const FAMILIES: ModelInfo["family"][] = ["Qwen3", "Qwen3.5", "Gemma 4", "OLMo 3", "Pythia"];
 const STAGE_ORDER: Record<string, number> = { Base: 0, "Instruct SFT": 1, "Instruct DPO": 2, Instruct: 3, "Think SFT": 4, "Think DPO": 5, Think: 6 };
-/** Parameter count in billions ("14M" -> 0.014, "6.9B" -> 6.9, "30B-A3B" -> 30), or stage rank for OLMo 3. */
+/** Parameter count in billions ("14M" -> 0.014, "6.9B" -> 6.9, "30B-A3B" -> 30). */
 export const parseSize = (size: string) => {
-  if (size in STAGE_ORDER) return STAGE_ORDER[size];
   const head = size.split("-")[0];
   return parseFloat(head) * (head.endsWith("M") ? 1e-3 : 1);
 };
 const sizeOf = (model: ModelInfo) => parseSize(model.size);
+/** How far a model was trained, as the picker's third row names it: its stage where its family names them, else
+ * post-trained or base. Every model has one, so every model shows its size and this the same way. */
+export const kindOf = (model: ModelInfo) => model.stage ?? (model.base ? "Base" : "Post-trained");
+/** The order the third row lists them in: post-trained before base (the Qwen3 pairs), a family's stages as trained. */
+export const kindRank = (model: ModelInfo) => (model.stage ? STAGE_ORDER[model.stage] ?? 99 : model.base ? 1 : 0);
 /** Total heads across all layers (equals layers * heads unless head count varies by layer). */
 export const totalHeads = (model: ModelInfo) => model.totalHeads ?? model.layers * model.heads;
 /** The models with a build up, by family, then base after post-trained, then size. */
 export const MODEL_ORDER: ModelId[] = Object.keys(catalog.builds).filter((id) => id in MODELS).sort((a, b) => {
   const [x, y] = [MODELS[a], MODELS[b]];
-  return FAMILIES.indexOf(x.family) - FAMILIES.indexOf(y.family) || Number(x.base) - Number(y.base) || sizeOf(x) - sizeOf(y);
+  return FAMILIES.indexOf(x.family) - FAMILIES.indexOf(y.family) || Number(x.base) - Number(y.base) || sizeOf(x) - sizeOf(y) || kindRank(x) - kindRank(y);
 });
 export const DEFAULT_MODEL: ModelId = "qwen3-8b";
 /** The models listed, in words, grouped by family. */

@@ -8,6 +8,7 @@
   import { theme } from "./lib/theme";
   import { restoreDistinctive } from "./lib/reading.svelte";
   import { restoreTranslate } from "./lib/translate.svelte";
+  import { watchKeys } from "./lib/keys.svelte";
   import { tips } from "@stdlogits/ledger";
 
   // About and Credits load when first shown, so the explorer's first visit doesn't carry them; once the page is idle
@@ -19,12 +20,13 @@
   onMount(() => {
     const stopRouter = startRouter();
     const stopTheme = theme.start();
+    const stopKeys = watchKeys();
     restoreTranslate();
     restoreDistinctive();
     ready = true;
     const idle = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 2000));
     idle(() => { void about().catch(() => {}); void credits().catch(() => {}); }, { timeout: 5000 });
-    return () => { stopRouter(); stopTheme(); };
+    return () => { stopRouter(); stopTheme(); stopKeys(); };
   });
 
   const page = $derived(router.route.page);
@@ -66,11 +68,11 @@
 
 <style>
   .site { display: flex; flex-direction: column; min-height: 100svh; }
-  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; width: 100%; max-width: var(--page); margin: 0 auto; padding: var(--s7) var(--gutter) var(--s9); }
+  /* The header sits a section from the page's title (its own padding and this), and the footer a section and its own padding below. */
+  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; width: 100%; max-width: var(--page); margin: 0 auto; padding: calc(var(--space-section) - var(--space-item)) var(--gutter) var(--space-section); }
   main:focus { outline: none; }
   .skip { position: fixed; left: var(--s2); top: var(--s2); z-index: 60; padding: var(--s2) var(--s4); border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: var(--type-control); transform: translateY(-200%); }
   .skip:focus { transform: none; }
-  @media (max-width: 720px) { main { padding-top: var(--s5); } }
   .stale { color: var(--ink2); font: var(--type-body); }
   /* While a page's script arrives, the footer stays below the screen rather than jump down once it's in. */
   .hold { min-height: 100svh; }

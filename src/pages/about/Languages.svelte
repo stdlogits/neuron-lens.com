@@ -41,9 +41,9 @@
 </Part>
 
 <style>
-  .spec { display: grid; gap: var(--s4); min-width: 0; }
+  .spec { display: grid; gap: var(--space-item); min-width: 0; }
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3) var(--s5); }
-  .body { display: grid; gap: var(--s4); min-width: 0; }
+  .body { display: grid; gap: var(--space-item); min-width: 0; }
   .title { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: var(--s1) var(--s3); font: var(--type-lead); }
   .title .head { grid-column: 2; }
   .sign { font: 600 20px/28px var(--display); text-align: center; }

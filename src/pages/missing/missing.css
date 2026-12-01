@@ -3,15 +3,14 @@
 
 .ms {
   display: grid;
-  gap: var(--s6);
+  gap: var(--space-item);
   min-width: 0;
-  padding-top: var(--s5);
 }
 
 .ms-text {
   display: grid;
   justify-items: start;
-  gap: var(--s4);
+  gap: var(--space-item);
   min-width: 0;
 }
 

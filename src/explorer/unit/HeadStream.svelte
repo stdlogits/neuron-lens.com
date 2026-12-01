@@ -42,12 +42,11 @@
 </div>
 
 <style>
-  .ev { display: grid; grid-template-columns: 32px repeat(3, minmax(0, 1fr)); column-gap: var(--s5); row-gap: var(--s6); min-width: 0; }
-  .col { display: grid; gap: var(--s5); align-content: start; min-width: 0; }
+  .ev { display: grid; grid-template-columns: 32px repeat(3, minmax(0, 1fr)); column-gap: var(--space-item); row-gap: var(--space-section); min-width: 0; }
+  .col { display: grid; gap: var(--space-item); align-content: start; min-width: 0; }
   .col-head { color: var(--ink); }
   @container unit (max-width: 600px) {
     .ev { grid-template-columns: minmax(0, 1fr); }
     .ev > span { display: none; }
-    .col { gap: var(--s4); }
   }
 </style>
