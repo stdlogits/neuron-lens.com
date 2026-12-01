@@ -40,15 +40,15 @@
   const mode = $derived<Mode>(want === "all" && !byteStrength ? "easiest" : want);
   const ready = $derived(mode === "heads" ? headsReady : mode === "all" || indexReady);
 
-  function byLayer<T extends IndexRow | HeadRow>(rows: T[], score: number): T[][] {
+  function byLayer<T extends IndexRow | HeadRow>(rows: T[], col: number, asc = false): T[][] {
     const out: T[][] = Array.from({ length: lens.model.layers }, () => []);
     for (const row of rows) out[row[0]]?.push(row);
-    for (const column of out) column.sort((a, b) => (b[score] as number) - (a[score] as number));
+    for (const column of out) column.sort((a, b) => asc ? (a[col] as number) - (b[col] as number) : (b[col] as number) - (a[col] as number));
     return out;
   }
   // Sorted as the layer list sorts them, so a bar's place matches the list's.
   const neuronColumns = $derived(byLayer(indexReady ? lens.index!.neurons : [], 4));
-  const headColumns = $derived(byLayer(headsReady ? lens.heads! : [], 10));
+  const headColumns = $derived(byLayer(headsReady ? lens.heads! : [], 1, true));
 
   // A filter or a search narrows the map: what is left keeps its place, everything else fades.
   const matches = $derived(lens.unit === "heads" ? lens.matches.heads : lens.matches.neurons);

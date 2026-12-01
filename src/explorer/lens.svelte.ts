@@ -100,7 +100,8 @@ export class Lens {
     if (this.all) return this.layerRows?.model === this.modelId && this.layerRows.layer === this.layer ? [...this.layerRows.rows].sort((a, b) => b[4] - a[4]) : [];
     return (this.index?.id === this.modelId ? this.index.neurons : []).filter((row) => row[0] === this.layer).sort((a, b) => b[4] - a[4]);
   });
-  readonly headRows = $derived.by<HeadRow[]>(() => (this.heads ?? []).filter((row) => row[0] === this.layer).sort((a, b) => b[10] - a[10]));
+  /** The layer's attention heads, in index order. */
+  readonly headRows = $derived.by<HeadRow[]>(() => (this.heads ?? []).filter((row) => row[0] === this.layer).sort((a, b) => a[1] - b[1]));
   /** The list as shown: the filter applied. */
   readonly listNeurons = $derived(this.neuronRows.filter(this.passesNeuron));
   readonly listHeads = $derived(this.headRows.filter(this.passesHead));
