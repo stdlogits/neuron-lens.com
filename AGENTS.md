@@ -188,7 +188,8 @@ be (`noindex, follow`), and are still followed. `/sitemap.xml` is an index of `s
 About, the Guide, Credits, every model's page and heads page) and a `sitemap-<model>.xml` for each model labelled
 with its own labels (its layers and the units that ask to be indexed), whose units come from
 `scripts/site/sitemap.json`: `node scripts/site/sitemap.mjs` writes it from the builds on R2, so rerun it when a
-labelled model's build changes. `robots.txt` welcomes every crawler. The catalog's own host,
+labelled model's build changes. `robots.txt` welcomes every crawler, and its `Content-Signal` line
+(contentsignals.org) says search, AI answers and AI training may all use the pages (Luna's call, 2026-12-01). The catalog's own host,
 `data.neuron-lens.com`, lets Googlebot and bingbot read it and keeps every other crawler out
 (`scripts/catalog/robots.txt`, which `deploy.sh` puts there): Google and Bing draw a page by running its script, and a
 robots.txt that kept them out of the catalog would keep them from every file the page reads. Its files are no search
