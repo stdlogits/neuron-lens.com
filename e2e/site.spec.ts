@@ -111,6 +111,9 @@ test("a view whose catalog can't load leaves the page's own words", async ({ pag
   const words = page.locator("main > .summary[data-shown]");
   await expect(words).toBeVisible();
   await expect(words.getByRole("link", { name: "Neuron Lens for language models" })).toHaveAttribute("href", "/llms.txt");
+  // The page keeps one h1: the words' own headings step down below it.
+  await expect(page.locator("h1")).toHaveCount(1);
+  await expect(words.getByRole("heading", { level: 2 }).first()).toBeVisible();
 });
 
 // With a light system: auto first, then dark, light (stored, though the same look) and auto again.

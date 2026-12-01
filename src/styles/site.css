@@ -6,8 +6,8 @@
  * them out as the app mounts, and puts them in the page (data-shown) only if its first view can't load
  * (lib/snapshot.ts). Spaced on the site's steps (below). */
 .summary { display: grid; gap: var(--space-item); max-width: 640px; margin: 0 auto; padding: var(--space-section) var(--gutter); color: var(--ink2); }
-.summary h1 { color: var(--ink); font: var(--type-title); }
-.summary h2 { color: var(--ink); font: var(--type-heading); }
+.summary h1, .summary [data-level="1"] { color: var(--ink); font: var(--type-title); }
+.summary h2:not([data-level="1"]), .summary [data-level="2"] { color: var(--ink); font: var(--type-heading); }
 .summary ul { display: grid; gap: var(--space-group); padding-left: var(--s5); }
 .summary dt { color: var(--ink); }
 .summary a { color: var(--ink); text-decoration: underline; text-underline-offset: 0.2em; }

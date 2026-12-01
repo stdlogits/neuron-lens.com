@@ -27,5 +27,14 @@ export function showSnapshot() {
   held = null;
   if (location.pathname !== path) return;
   node.setAttribute("data-shown", "");
+  // Inside the page its headings step down one, since the page has its own h1 (a search engine whose renderer can't
+  // reach the catalog sees both); each keeps the look of its level (site.css).
+  for (const heading of node.querySelectorAll("h1, h2, h3, h4, h5")) {
+    const level = Number(heading.tagName[1]);
+    const lower = document.createElement(`h${level + 1}`);
+    lower.append(...heading.childNodes);
+    lower.dataset.level = String(level);
+    heading.replaceWith(lower);
+  }
   main.prepend(node);
 }
