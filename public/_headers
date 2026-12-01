@@ -21,6 +21,12 @@
   X-Frame-Options: SAMEORIGIN
   Cache-Control: no-cache
 
+# The home page names, for agents that read headers before a page, the API catalog (RFC 9727: the MCP server, which
+# the worker answers at /.well-known/api-catalog) and the site's description for language models. Neither relation is
+# one Cloudflare turns into an Early Hint.
+/
+  Link: </.well-known/api-catalog>; rel="api-catalog", </llms.txt>; rel="describedby"; type="text/markdown"
+
 # The zone's browser cache TTL raises no-cache to four hours on what Cloudflare caches (images,
 # scripts, robots.txt), so those ask for that themselves: the mark's images, the social card,
 # theme-preflight.js and robots.txt. (Before /assets/*, which keeps its own.)
