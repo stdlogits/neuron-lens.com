@@ -11,9 +11,10 @@
   import { watchKeys } from "./lib/keys.svelte";
   import { tips } from "@stdlogits/ledger";
 
-  // About and Credits load when first shown, so the explorer's first visit doesn't carry them; once the page is idle
-  // they are fetched anyway, so going to them later is instant.
+  // About, the Guide and Credits load when first shown, so the explorer's first visit doesn't carry them; once the page
+  // is idle they are fetched anyway, so going to them later is instant.
   const about = () => import("./pages/About.svelte");
+  const guide = () => import("./pages/Guide.svelte");
   const credits = () => import("./pages/Credits.svelte");
 
   let ready = $state(false);
@@ -25,7 +26,7 @@
     restoreDistinctive();
     ready = true;
     const idle = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 2000));
-    idle(() => { void about().catch(() => {}); void credits().catch(() => {}); }, { timeout: 5000 });
+    idle(() => { void about().catch(() => {}); void guide().catch(() => {}); void credits().catch(() => {}); }, { timeout: 5000 });
     return () => { stopRouter(); stopTheme(); stopKeys(); };
   });
 
@@ -33,12 +34,24 @@
   // A unit's address with ?card is its link card and nothing else: no header, no footer (explorer/LinkCard.svelte).
   const card = $derived(router.route.page === "explore" && Boolean(router.route.card) && router.route.index !== null);
   // Every view's address, without the ?all that only changes how much of a layer it lists. The
-  // missing page has none and asks not to be indexed (Pages answers it 200, as every path).
+  // missing page has none and asks not to be indexed (scripts/site/unfurl.js also answers it 404).
   const canonical = $derived(page === "missing" ? null : ORIGIN + href(router.route).split("?")[0]);
+  // One canonical link: the page may arrive with one (scripts/site/unfurl.js writes it for a model, a layer or a unit,
+  // and the build for About, the Guide and Credits), which this keeps up to date rather than adding a second.
+  $effect(() => {
+    let link = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) return link?.remove();
+    if (!link) {
+      link = document.createElement("link");
+      link.rel = "canonical";
+      document.head.append(link);
+    }
+    link.href = canonical;
+  });
 </script>
 
 <svelte:head>
-  {#if canonical}<link rel="canonical" href={canonical} />{:else}<meta name="robots" content="noindex" />{/if}
+  {#if !canonical}<meta name="robots" content="noindex" />{/if}
 </svelte:head>
 
 {#if card}
@@ -53,6 +66,8 @@
           <Explorer />
         {:else if page === "about"}
           {#await about()}<div class="hold"></div>{:then { default: About }}<About />{:catch}<p class="stale">This page has changed since it was opened. <a class="prose-link" href={location.href}>Reload it</a>.</p>{/await}
+        {:else if page === "guide"}
+          {#await guide()}<div class="hold"></div>{:then { default: Guide }}<Guide />{:catch}<p class="stale">This page has changed since it was opened. <a class="prose-link" href={location.href}>Reload it</a>.</p>{/await}
         {:else if page === "credits"}
           {#await credits()}<div class="hold"></div>{:then { default: Credits }}<Credits />{:catch}<p class="stale">This page has changed since it was opened. <a class="prose-link" href={location.href}>Reload it</a>.</p>{/await}
         {:else}

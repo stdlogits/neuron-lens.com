@@ -1,18 +1,23 @@
 // How the site describes itself to search engines, link previews and language models, written at
 // build: the head's tags and JSON-LD, a summary in #app for readers that run no script (main.ts
-// clears it as the app mounts), /llms.txt (from llms.md), /sitemap.xml and the web app manifest.
-// The models' facts come from src/lib/models.ts and the name and address from src/lib/site.ts, so
-// none of it can drift from the explorer. Every view is drawn in the browser; no unit's data is
-// written here. The one place a unit's words reach a page is unfurl.js, which runs at Cloudflare in
-// front of a neuron's or a head's address and puts its label in the head for link previews; the build
-// emits it as _worker.js, with _routes.json naming the addresses it runs on (below).
+// takes it out as the app mounts, lib/snapshot.ts), About and Credits rendered whole into pages of
+// their own, /llms.txt (from llms.md), /sitemap.xml (an index of the site's pages and each labelled
+// model's, from sitemap.json) and the web app manifest. The models' facts come from src/lib/models.ts
+// and the name and address from src/lib/site.ts, so none of it can drift from the explorer. No unit's
+// data is written here: a model's, a layer's and a unit's words reach their pages through unfurl.js,
+// which runs at Cloudflare in front of those addresses and reads the catalog; the build emits it as
+// _worker.js, with _routes.json naming the addresses it runs on (below).
 /// <reference types="node" />
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import type { HtmlTagDescriptor, Plugin } from "vite";
+import { readFile, readdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { createServer, type HtmlTagDescriptor, type Plugin, type ResolvedConfig } from "vite";
 import catalog from "../../src/lib/catalog.json" with { type: "json" };
 import { COVERAGE, DEFAULT_MODEL, MODELS, MODEL_ORDER, bandRange, type ModelId } from "../../src/lib/models.ts";
-import { ORIGIN, SITE_NAME } from "../../src/lib/site.ts";
+import { HOME_TITLE, ORIGIN, SITE_NAME, WEBMCP_ORIGIN_TRIAL } from "../../src/lib/site.ts";
+import units from "./sitemap.json" with { type: "json" };
+import { AGENT_INSTRUCTIONS, AGENT_TOOLS } from "../../src/lib/agent-tools.ts";
 
 const DESCRIPTION = `What each neuron and attention head inside ${COVERAGE} responds to, and what it makes the model say.`;
 const CATALOG = "https://huggingface.co/datasets/stdlogits/neuron-lens";
@@ -144,6 +149,8 @@ function headTags(): HtmlTagDescriptor[] {
     link({ rel: "apple-touch-icon", href: "/apple-touch-icon.png" }),
     link({ rel: "manifest", href: "/manifest.webmanifest" }),
     link({ rel: "alternate", type: "text/markdown", href: "/llms.txt", title: "Neuron Lens, for language models" }),
+    // Chrome's WebMCP origin trial (src/lib/site.ts), where the site has a token.
+    ...(WEBMCP_ORIGIN_TRIAL ? [meta({ "http-equiv": "origin-trial", content: WEBMCP_ORIGIN_TRIAL })] : []),
     // A data block, not a script: the CSP's script-src doesn't apply to it.
     { tag: "script", attrs: { type: "application/ld+json" }, children: JSON.stringify(jsonLd()).replace(/</g, "\\u003c"), injectTo: "head" },
   ];
@@ -159,8 +166,10 @@ function summary() {
           <li><a class="prose-link" href="/llms.txt">Neuron Lens for language models</a>: the method and the findings</li>
           <li><a class="prose-link" href="${CATALOG}">The catalog</a> on Hugging Face, every unit's data</li>
           <li><a class="prose-link" href="${RESEARCH}">Research and findings</a></li>
+          <li><a class="prose-link" href="/guide">Guide</a>: how to find out what a neuron does, use the catalog from an AI assistant or from code, and label another model's neurons</li>
           <li><a class="prose-link" href="/about">About</a> and <a class="prose-link" href="/credits">Credits</a></li>
         </ul>
+        <p>The models: ${MODEL_ORDER.map((id) => `<a class="prose-link" href="${id === DEFAULT_MODEL ? "/" : `/${id}`}">${MODELS[id].name}</a>`).join(" · ")}</p>
       </div>`;
 }
 
@@ -196,11 +205,32 @@ function llms() {
 
 // ---------- sitemap.xml
 
+// /sitemap.xml is an index: the site's pages (every model's), then for each model labelled with its own labels the pages
+// that ask to be indexed (scripts/site/unfurl.js): its layers' and the units scripts/site/sitemap.mjs chose (its easiest
+// neurons, and the heads whose labels the labeller was sure of). The rest of a model's units are reachable from these,
+// and ask not to be indexed.
+
+const urlset = (paths: string[], lastmod?: string) =>
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((path) => `  <url><loc>${ORIGIN}${path}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}</url>`).join("\n")}\n</urlset>\n`;
+const UNITS = units as { generated: string; models: Record<string, { build: string; neurons: Record<string, number[]>; heads: Record<string, number[]> }> };
+const listed = MODEL_ORDER.filter((id) => UNITS.models[id]);
+
 function sitemap() {
-  // The default model's page is /.
-  const paths = ["/", "/about", "/credits", ...MODEL_ORDER.flatMap((id) => [...(id === DEFAULT_MODEL ? [] : [`/${id}`]), `/${id}/heads`])];
-  const urls = paths.map((path) => `  <url><loc>${ORIGIN}${path}</loc></url>`).join("\n");
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
+  const maps = ["/sitemap-pages.xml", ...listed.map((id) => `/sitemap-${id}.xml`)];
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${maps.map((path) => `  <sitemap><loc>${ORIGIN}${path}</loc></sitemap>`).join("\n")}\n</sitemapindex>\n`;
+}
+
+/** Every model's page and heads page, and About and Credits. (The default model's page is /.) */
+const pages = () => urlset(["/", "/guide", "/about", "/credits", ...MODEL_ORDER.flatMap((id) => [...(id === DEFAULT_MODEL ? [] : [`/${id}`]), `/${id}/heads`])]);
+
+/** A labelled model's layers (their neurons and their heads) and its chosen units. */
+function modelSitemap(id: ModelId) {
+  const { neurons, heads } = UNITS.models[id], layers = MODELS[id].layers;
+  return urlset([
+    ...Array.from({ length: layers }, (_, layer) => [`/${id}/L${layer}`, `/${id}/L${layer}/heads`]).flat(),
+    ...Object.entries(neurons).flatMap(([layer, list]) => list.map((n) => `/${id}/L${layer}/n${n}`)),
+    ...Object.entries(heads).flatMap(([layer, list]) => list.map((h) => `/${id}/L${layer}/h${h}`)),
+  ], UNITS.generated);
 }
 
 // ---------- manifest.webmanifest
@@ -231,23 +261,43 @@ function unfurlWorker(card: string[]): string {
   const models = Object.fromEntries(MODEL_ORDER.map((id) => {
     const model = MODELS[id];
     return [id, {
-      name: model.name, layers: model.layers, mlp: model.mlp, heads: model.heads, poles: model.poles,
-      bands: model.bands.map((band) => ({ name: band.short, last: band.last })),
+      name: model.name, hub: model.hub, layers: model.layers, mlp: model.mlp, heads: model.heads, totalHeads: model.totalHeads, poles: model.poles, headCard: model.headCard,
+      bands: model.bands.map((band) => ({ name: band.short, full: band.name, summary: band.summary, first: band.first, last: band.last })),
       labels: model.labelled ? model.labelsFrom ?? id : null,
     }];
   }));
   const builds = Object.fromEntries(MODEL_ORDER.map((id) => [id, (catalog.builds as Record<string, string>)[id]]));
-  const source = readFileSync(new URL("./unfurl.js", import.meta.url), "utf8"), slot = "/*SITE*/null";
+  // The MCP server (mcp.js) is joined to it: one file, as Pages' advanced mode takes it, the server using its readers.
+  const source = `${readFileSync(new URL("./unfurl.js", import.meta.url), "utf8")}\n${readFileSync(new URL("./mcp.js", import.meta.url), "utf8")}`, slot = "/*SITE*/null";
   if (source.split(slot).length !== 2) throw new Error(`scripts/site/unfurl.js: expected one ${slot}`);
+  // Its tools are the agents' tools that need no page (src/lib/agent-tools.ts).
+  const tools = AGENT_TOOLS.filter((tool) => !tool.page).map(({ name, title, description, inputSchema, outputSchema }) => ({ name, title, description, inputSchema, ...(outputSchema ? { outputSchema } : {}) }));
+  const site = {
+    name: SITE_NAME, title: HOME_TITLE, description: DESCRIPTION, origin: ORIGIN, picture: CARD.url, catalog: catalog.origin, catalogPage: CATALOG,
+    defaultModel: DEFAULT_MODEL, order: MODEL_ORDER, builds, models, card,
+    source: SOURCE, mcpName: MCP_NAME, mcpVersion: MCP_VERSION, instructions: AGENT_INSTRUCTIONS, tools,
+  };
   // (A function, so a $& or $' in the JSON stays as it is.)
-  return source.replace(slot, () => JSON.stringify({ name: SITE_NAME, origin: ORIGIN, picture: CARD.url, catalog: catalog.origin, builds, models, card }));
+  return source.replace(slot, () => JSON.stringify(site));
 }
 
-/** Which addresses reach unfurl.js: a neuron's or a head's, in each model, and a unit's picture (/card/…). Every
- *  other request is served as a file and counts as none of the account's Function requests. (A layer's `heads` list
- *  matches the second pattern; unfurl.js hands it on untouched.) */
-function unfurlRoutes(): string {
-  return JSON.stringify({ version: 1, include: [...MODEL_ORDER.flatMap((id) => [`/${id}/L*/n*`, `/${id}/L*/h*`]), "/card/*"], exclude: [] }, null, 2);
+/** The MCP server's name in reverse-DNS form (its Server Card's, and the MCP Registry's namespace for the domain), and
+ *  its version: raise it when its tools change. */
+const MCP_NAME = "com.neuron-lens/neuron-lens";
+const MCP_VERSION = "1.0.0";
+
+/** Which addresses reach unfurl.js: every one but the build's files (its assets and what sits at its root, About,
+ *  the Guide and Credits among them), which are served as files and count as none of the account's Function requests.
+ *  So the worker writes the words of the home page, a model, a layer and a unit, answers /mcp, /card/… and
+ *  /.well-known/, and says 404 for an address that names nothing. Written once the build's root is complete (the
+ *  pages rendered after the bundle included); Pages takes at most 100 rules. */
+async function writeRoutes(config: ResolvedConfig) {
+  const dir = path.resolve(config.root, config.build.outDir);
+  const files = (await readdir(dir, { withFileTypes: true })).filter((entry) => entry.isFile() && !entry.name.startsWith("_") && entry.name !== "index.html");
+  const exclude = ["/assets/*", "/cdn-cgi/*", ...files.map((entry) => `/${entry.name.replace(/\.html$/, "")}`).sort()];
+  const routes = { version: 1, include: ["/*"], exclude };
+  if (routes.include.length + exclude.length > 100) throw new Error(`_routes.json: ${routes.include.length + exclude.length} rules, over Pages' 100`);
+  await writeFile(path.join(dir, "_routes.json"), JSON.stringify(routes, null, 2));
 }
 
 // ---------- the plugin
@@ -255,16 +305,69 @@ function unfurlRoutes(): string {
 const FILES: Record<string, { type: string; make: () => string }> = {
   "llms.txt": { type: "text/markdown; charset=utf-8", make: llms },
   "sitemap.xml": { type: "application/xml; charset=utf-8", make: sitemap },
+  "sitemap-pages.xml": { type: "application/xml; charset=utf-8", make: pages },
+  ...Object.fromEntries(listed.map((id) => [`sitemap-${id}.xml`, { type: "application/xml; charset=utf-8", make: () => modelSitemap(id) }])),
   "manifest.webmanifest": { type: "application/manifest+json", make: manifest },
 };
 
+// ---------- About and Credits, written into the build
+
+/** The pages that are prose, not a view of the catalog: each is rendered at build (svelte/server) into a page of its
+ *  own, /about.html and /credits.html, which Pages serves at /about and /credits, so a reader that runs no script reads
+ *  it whole and not the site's summary. The app replaces it as it mounts (main.ts) and draws the same page. */
+const PROSE = [
+  { file: "about.html", path: "/about", component: "/src/pages/About.svelte", title: `About · ${SITE_NAME}`, description: `How ${SITE_NAME} reads each neuron and attention head: what its labels say, the evidence beside them, the lenses that read the weights, and which reads to trust at each depth.` },
+  { file: "guide.html", path: "/guide", component: "/src/pages/Guide.svelte", title: `Guide · ${SITE_NAME}`, description: `How to use ${SITE_NAME} in interpretability research: find out what a neuron or attention head does, find the units behind an idea, use the catalog from an AI assistant (MCP) or from code, and label neurons and fit the lenses for another model.` },
+  { file: "credits.html", path: "/credits", component: "/src/pages/Credits.svelte", title: `Credits · ${SITE_NAME}`, description: `Who made ${SITE_NAME}, and the models, methods, data, collections and software it draws on, with their licences.` },
+];
+
+async function prerender(config: ResolvedConfig) {
+  const out = (file: string) => path.resolve(config.root, config.build.outDir, file);
+  const index = await readFile(out("index.html"), "utf8");
+  const server = await createServer({ configFile: config.configFile, root: config.root, logLevel: "error", appType: "custom", server: { middlewareMode: true, hmr: false } });
+  try {
+    const { render } = (await server.ssrLoadModule("svelte/server")) as typeof import("svelte/server");
+    for (const page of PROSE) {
+      const { default: component } = await server.ssrLoadModule(page.component);
+      // (Without the comments Svelte marks its blocks with: nothing will hydrate this.)
+      const body = render(component, { props: {} }).body.replace(/<!--[\s\S]*?-->/g, "").trim();
+      if (body.length < 500) throw new Error(`${page.component} rendered to almost nothing (${body.length} characters)`);
+      // (A function, so a $ in the page's text stays as it is.)
+      const swap = (html: string, from: RegExp, to: string) => {
+        if (!from.test(html)) throw new Error(`index.html: no ${from} for ${page.file}`);
+        return html.replace(from, () => to);
+      };
+      let html = swap(index, /<title>[^<]*<\/title>/, `<title>${page.title}</title>`);
+      html = swap(html, /<meta name="description" content="[^"]*"/, `<meta name="description" content="${page.description}"`);
+      html = swap(html, /<meta property="og:title" content="[^"]*"/, `<meta property="og:title" content="${page.title}"`);
+      html = swap(html, /<meta property="og:description" content="[^"]*"/, `<meta property="og:description" content="${page.description}"`);
+      html = swap(html, /<\/head>/, `  <link rel="canonical" href="${ORIGIN}${page.path}">\n  </head>`);
+      html = swap(html, /<div id="app">[\s\S]*<\/div>(?=\s*<\/body>)/, `<div id="app">\n      <div class="summary">${body}</div>\n    </div>`);
+      await writeFile(out(page.file), html);
+    }
+  } finally {
+    await server.close();
+  }
+}
+
 export function siteMeta(): Plugin {
+  let config: ResolvedConfig;
   return {
     name: "neuron-lens:site-meta",
+    configResolved(resolved) {
+      config = resolved;
+    },
+    // (Vite also calls closeBundle as a dev server closes, the one prerender starts included: the build only.)
+    async closeBundle() {
+      if (config.command !== "build" || config.build.ssr) return;
+      await prerender(config);
+      await writeRoutes(config);
+    },
     transformIndexHtml(html) {
       const app = '<div id="app"></div>';
       if (!html.includes(app)) throw new Error(`index.html: no ${app} for the summary`);
-      return { html: html.replace(app, `<div id="app">\n      ${summary()}\n    </div>`), tags: headTags() };
+      if (!html.includes(`<title>${SITE_NAME}</title>`)) throw new Error(`index.html: no <title>${SITE_NAME}</title> to name the home page`);
+      return { html: html.replace(app, `<div id="app">\n      ${summary()}\n    </div>`).replace(`<title>${SITE_NAME}</title>`, `<title>${HOME_TITLE}</title>`), tags: headTags() };
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
@@ -281,7 +384,6 @@ export function siteMeta(): Plugin {
       // The card page's own chunk and style hang off a dynamic import: unfurl.js names them ahead of the page.
       const card = Object.keys(bundle).filter((name) => /^assets\/LinkCard-[^/]+\.(js|css)$/.test(name)).map((name) => `/${name}`).sort();
       this.emitFile({ type: "asset", fileName: "_worker.js", source: unfurlWorker(card) });
-      this.emitFile({ type: "asset", fileName: "_routes.json", source: unfurlRoutes() });
     },
   };
 }

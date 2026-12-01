@@ -10,6 +10,12 @@ the images and sounds it responds to. Every unit has an address (`/qwen3-8b/L8/n
 The readings come from the neuron-lens analysis (weight lenses, top firings, steering checks), with
 labels by Claude Haiku 5.5.
 
+For people: the [Guide](https://neuron-lens.com/guide) shows how to use it in research. For AI agents:
+[/llms.txt](https://neuron-lens.com/llms.txt); an MCP server at `https://neuron-lens.com/mcp` (tools `list_models`,
+`search_units`, `get_unit`, `get_layer`; no sign-in), named by its Server Card (`/mcp/server-card`) and
+`/.well-known/ai-catalog.json`; and, in a browser with WebMCP, the same tools in the page. Every address also answers in
+plain HTML for a reader that runs no script.
+
 ## Run it
 
 Node 24 or newer.

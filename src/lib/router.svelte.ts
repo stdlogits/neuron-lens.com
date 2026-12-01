@@ -33,7 +33,7 @@ export interface ExploreRoute {
   card?: boolean | "circuit";
 }
 /** An address with no page says why (lib/missing.ts), so the missing page can show what is wrong with it. */
-export type Route = ExploreRoute | { page: "about" } | { page: "credits" } | { page: "missing"; why: Missing };
+export type Route = ExploreRoute | { page: "about" } | { page: "guide" } | { page: "credits" } | { page: "missing"; why: Missing };
 
 const missing = (why: Missing): Route => ({ page: "missing", why });
 
@@ -47,6 +47,7 @@ export function parse(pathname: string, search = ""): Route {
   }
   if (parts.length === 0 || (parts.length === 1 && (parts[0] === "neuron-lens" || parts[0] === "neurons"))) return legacy(query);
   if (parts.length === 1 && parts[0] === "about") return { page: "about" };
+  if (parts.length === 1 && parts[0] === "guide") return { page: "guide" };
   if (parts.length === 1 && parts[0] === "credits") return { page: "credits" };
   const [id, second, third] = parts;
   if (!isModelId(id)) return missing(unknownFirst(parts));
@@ -95,6 +96,7 @@ function legacy(query: URLSearchParams): ExploreRoute {
 
 export function href(route: Route): string {
   if (route.page === "about") return "/about";
+  if (route.page === "guide") return "/guide";
   if (route.page === "credits") return "/credits";
   if (route.page === "missing") return "/";
   const { model, unit, index, all } = route;

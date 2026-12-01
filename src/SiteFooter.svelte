@@ -5,6 +5,7 @@
 <footer>
   <span>Neuron Lens, by a9lim, treetown and Claude</span>
   <nav aria-label="More">
+    <a href="/guide">Guide</a>
     <a href="/about">About</a>
     <a href="/credits">Credits</a>
     <a href="https://github.com/stdlogits/neuron-lens" rel="external noreferrer">Research</a>

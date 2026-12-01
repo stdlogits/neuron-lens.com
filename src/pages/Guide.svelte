@@ -1,0 +1,139 @@
+<script lang="ts">
+  import "./pages.css";
+  import Part from "./Part.svelte";
+  import { reveal } from "./reveal";
+  import { COVERAGE } from "../lib/models";
+
+  // How to use Neuron Lens in research, for a researcher (or the assistant working for one) who wants to know what a
+  // neuron does, find the units behind an idea or a behaviour, use the catalog from an assistant or from code, or run
+  // the same pipeline on another model. Each part answers one such question, in the order someone new would ask them;
+  // every claim is the research repository's (its README and docs/findings.md), linked where it is made.
+  const REPO = "https://github.com/stdlogits/neuron-lens";
+  const FINDINGS = `${REPO}/blob/main/docs/findings.md`;
+  const DATA = "https://huggingface.co/datasets/stdlogits/neuron-lens";
+  const LENSES = "https://huggingface.co/stdlogits/rs-lenses";
+  const QUERY = `import pandas as pd
+
+base = "hf://datasets/stdlogits/neuron-lens/qwen3-8b"
+labels = pd.read_parquet(f"{base}/neurons/labels/L08.parquet")
+labels.query("neuron == 344 and pole == 1")[["fires", "fires_conf", "writes", "writes_conf"]]`;
+  const FIT = `uv pip install -e .
+python scripts/02_fit.py --lens R --model Qwen/Qwen3-8B --docs 1000 --device cuda
+python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cuda`;
+  const CITE = `@software{neuron_lens_2026,
+  title  = {neuron-lens: every MLP neuron and attention head of open language models},
+  author = {a9lim and treetown and Claude},
+  year   = {2026},
+  url    = {https://neuron-lens.com},
+  note   = {Code: https://github.com/stdlogits/neuron-lens; data: https://huggingface.co/datasets/stdlogits/neuron-lens}
+}`;
+
+  $effect(() => { document.title = "Guide · Neuron Lens"; });
+</script>
+
+<article class="pg">
+  <header class="pg-hero" use:reveal>
+    <h1>Guide</h1>
+    <p class="pg-lead">How to use Neuron Lens in research: find out what a neuron or an attention head does, find the units behind an idea or a behaviour, use the catalog from an AI assistant or from code, and label neurons and fit the lenses for another model.</p>
+  </header>
+
+  <Part id="one-unit" title="Find out what a neuron does">
+    {#snippet caption()}
+      <p>Every neuron and head of {COVERAGE} has an address. Open one, and its labels come first, then the evidence they were written from.</p>
+    {/snippet}
+    <ol class="steps">
+      <li>Open the unit. <a class="prose-link" href="/qwen3-8b/L8/n344">/qwen3-8b/L8/n344</a> is neuron 344 of layer 8 in Qwen3-8B, and <a class="prose-link" href="/qwen3-8b/L20/h17">/qwen3-8b/L20/h17</a> head 17 of layer 20. An ID typed into the explorer's search, such as L8 n344, opens it too.</li>
+      <li>Read its labels: what it fires on and what it makes the model say, and for a head what it attends to and what it writes. Each says how sure the labeller, Claude Haiku 5.5, was.</li>
+      <li>Check them against the evidence beneath: <b>Weights</b>, what the R-lens and the S-lens read from the unit's weights alone; <b>Stream</b>, what the model holds where it fires; <b>Firings</b>, the text it fires on hardest, the exact tokens that drive it, and what the model says next there.</li>
+      <li>Note its depth band, beside its number. It says which read to trust at that depth; <a class="prose-link" href="/about">About</a> explains each.</li>
+    </ol>
+    <p>A neuron in these models has two sides, + and −, which often mean different things. The explorer opens the clearer one.</p>
+  </Part>
+
+  <Part id="search" title="Find the units behind an idea">
+    {#snippet caption()}
+      <p>The search reads every label, every read and every token a unit fires on, in any language.</p>
+    {/snippet}
+    <p>Type a word or a phrase, such as owl, Bible, 圣经 or she, and the units it describes come back best first. Each layer lists first the neurons the labeller was surest of (Easiest); All lists every one. Its filters keep the predictors (units that fire just before a word they push), the suppressors, or the units that detect one token.</p>
+    <p>Behaviours are found the same way. Search refusal, an assistant's identity or a language, then read each unit's firings before relying on its label.</p>
+  </Part>
+
+  <Part id="connections" title="Trace what feeds a unit and what it feeds">
+    {#snippet caption()}
+      <p>Beside every unit is a graph of its strongest connections, drawn at true depth.</p>
+    {/snippet}
+    <p>Three relations stay apart: <b>Wired to</b>, its direct edges through the weights; <b>Driven by</b>, what pushes it where it actually fires; and <b>Fires with</b>, the units that fire alongside it. Near shows the units most of its flow passes through, and Far and All follow it further. An address with ?graph opens the graph full screen, where Find narrows it to the units an ID or a word finds.</p>
+  </Part>
+
+  <Part id="models" title="Compare models, sizes and training">
+    {#snippet caption()}
+      <p>{COVERAGE}.</p>
+    {/snippet}
+    <p>Pick a family, then a size: the explorer keeps your place, the same layer and unit, clipped to the new model's shape. Each Qwen3 size has its base model beside it, shown with the post-trained model's labels over its own evidence, so what post-training changed can be read unit by unit. Qwen3-4B and Qwen3-0.6B were pruned from Qwen3-8B and Qwen3-1.7B, and a neuron of either names its traced counterpart in the other (<a class="prose-link" href="{FINDINGS}#20-qwen3-4b-and-06b-are-pruned-from-the-8b-and-the-17b" rel="external noreferrer">findings §20</a>). Gemma 4 12B's neurons are also read through about 50,000 images and 50,000 sounds.</p>
+  </Part>
+
+  <Part id="safety" title="Uses in safety, alignment and interpretability research">
+    {#snippet caption()}
+      <p>What the catalog has been used for so far, each with the finding that shows it.</p>
+    {/snippet}
+    <ul class="uses">
+      <li><b>Check a claimed unit against its evidence.</b> Before building on a neuron someone has named, see where it fires. Comparing outside labels with the catalog's, a refusal neuron found by gradients (L14 n7924 +) fires on light, playful framing of a request (<a class="prose-link" href="{FINDINGS}#14-outside-labels" rel="external noreferrer">§14</a>).</li>
+      <li><b>Find units tied to a behaviour.</b> L9 n8548 − fires on an AI assistant's self-reference, such as "my training" and "been programmed" (<a class="prose-link" href="{FINDINGS}#13-labels-from-the-evidence" rel="external noreferrer">§13</a>). Search the labels, then read the firings.</li>
+      <li><b>See what post-training changed.</b> Every Qwen3 size is read the same way as its base model (<a class="prose-link" href="{FINDINGS}#19-the-qwen3-family-what-changes-with-size" rel="external noreferrer">§19</a>).</li>
+      <li><b>Trace how a model answers.</b> Ten kinds of question, self-knowledge, knowing what it knows and theory of mind among them, were traced exactly through Qwen3-8B's neurons and heads, and removing the top units flips the answers (<a class="prose-link" href="{FINDINGS}#26-circuits-by-task-ten-kinds-of-question-traced" rel="external noreferrer">§26</a>).</li>
+      <li><b>Know what pushing a neuron will do, before running the model.</b> A neuron's write, read through the R-lens, predicts what steering it does: a median correlation of 0.9 or more from layer 22 of Qwen3-8B (<a class="prose-link" href="{FINDINGS}#3-a-writes-lens-read-predicts-what-steering-it-does" rel="external noreferrer">§3</a>). <a class="prose-link" href="https://drowse.ai" rel="external noreferrer">Drowse</a> steers models and monitors traits with the same lenses.</li>
+      <li><b>Know where the lenses fall short.</b> Some directions the R-lens barely reads (<a class="prose-link" href="{FINDINGS}#21-the-dark-sector-what-the-r-lens-barely-reads" rel="external noreferrer">§21</a>), and every label is a model's reading of the evidence, with its confidence.</li>
+    </ul>
+  </Part>
+
+  <Part id="assistants" title="Use it from an AI assistant">
+    {#snippet caption()}
+      <p>Neuron Lens is an MCP server as well as a site, open to any assistant, with no account or key.</p>
+    {/snippet}
+    <p>Add <b>https://neuron-lens.com/mcp</b> as a custom connector: in Claude, under Customize, Connectors; in ChatGPT, where a workspace adds custom MCP servers. Then ask in words: which Qwen3-8B neurons respond to owls, what does L20 h17 do, what feeds L8 n344. Its tools are list_models, search_units, get_unit and get_layer.</p>
+    <p>In a browser with WebMCP, an agent working in the page gets the same tools, with search over every unit, and can show you what it finds. An agent reading the site can start at <a class="prose-link" href="/llms.txt">/llms.txt</a>; every address answers in plain HTML.</p>
+  </Part>
+
+  <Part id="data" title="Use the data in code">
+    {#snippet caption()}
+      <p>Every unit's evidence is a row in the catalog on Hugging Face, under CC BY 4.0, and its <a class="prose-link" href={DATA} rel="external noreferrer">dataset card</a> documents every column.</p>
+    {/snippet}
+    <pre class="code" aria-label="Python: read a neuron's labels from the catalog">{QUERY}</pre>
+    <p>The tables hold each neuron's and head's lens reads, activation statistics and top firings, exact token drivers, connections and labels, by model and layer. The lenses themselves are <a class="prose-link" href={LENSES} rel="external noreferrer">stdlogits/rs-lenses</a>: the research repository's README reads a neuron's write and its drivers with them in a few lines.</p>
+  </Part>
+
+  <Part id="your-model" title="Label neurons and fit the lenses for another model">
+    {#snippet caption()}
+      <p>The pipeline that built the catalog is open source, under the MIT licence.</p>
+    {/snippet}
+    <p>Lenses are already fitted for Qwen3 from 0.6B to 14B, post-trained and base, Gemma 4 12B in text, images and sound, Pythia from 14M to 6.9B, OLMo 3 7B and Qwen3.5-0.8B. For another model built like the ones catalogued (Qwen3, dense or mixture-of-experts, Qwen3.5, Gemma 4, OLMo 3 and Pythia, training checkpoints included), fit both lenses:</p>
+    <pre class="code" aria-label="Shell: fit the R-lens and the S-lens for a model">{FIT}</pre>
+    <p>A lens has no training objective: it is an average of exact linearizations over 1,000 documents, about three hours per lens for an 8B model on one H100. The rest of the pipeline reads every unit's activations, exact drivers, weights and firings in a few hours on one GPU, and <b>scripts/10_labels.py</b> labels every neuron and head with Claude Haiku 5.5 on the Batch API, about $53 for Qwen3-8B, from a card holding the reads that model's reading plan trusts at that depth and the unit's top firings. The labels were checked blind (<a class="prose-link" href="{FINDINGS}#13-labels-from-the-evidence" rel="external noreferrer">§13</a>). A Mac runs everything but the fits and the GPU passes. The <a class="prose-link" href={REPO} rel="external noreferrer">README</a> lists each stage with its cost; a new architecture needs its geometry described in the package (neuron_lens/arch.py).</p>
+  </Part>
+
+  <Part id="cite" title="Contribute, report a label, cite">
+    {#snippet caption()}
+      <p>Findings, code and data are open, and corrections are welcome.</p>
+    {/snippet}
+    <p>The research, its code and its findings are <a class="prose-link" href={REPO} rel="external noreferrer">stdlogits/neuron-lens</a>, which takes issues and pull requests; read its findings before making a claim about a neuron or a lens. A label that looks wrong is worth an issue there with the unit's address. This site is <a class="prose-link" href="https://github.com/stdlogits/neuron-lens.com" rel="external noreferrer">stdlogits/neuron-lens.com</a>. Cite a unit by its address, and the project as:</p>
+    <pre class="code" aria-label="BibTeX citation">{CITE}</pre>
+  </Part>
+
+  <footer class="end" use:reveal>
+    <a class="pg-go" href="/">Open the explorer</a>
+    <a class="prose-link" href="/about">About</a>
+    <a class="prose-link" href={REPO} rel="external noreferrer">Research and findings</a>
+  </footer>
+</article>
+
+<style>
+  .steps { display: grid; gap: var(--s3); }
+  .uses { display: grid; gap: var(--s4); }
+  .steps li, .uses li { color: var(--ink2); }
+  .steps b, .uses b, p b { color: var(--ink); font-weight: 600; }
+  p { color: var(--ink2); }
+  /* Code as Ledger sets all text, in Wix Madefor (it has no monospace), kept to its lines: a long one scrolls inside
+     the block, never the page. */
+  .code { margin: 0; padding: var(--s4); border-radius: var(--r-box); background: var(--wash); color: var(--ink); font: var(--type-small); font-variant-numeric: tabular-nums; white-space: pre; overflow-x: auto; max-width: 100%; }
+  .end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s5); }
+</style>

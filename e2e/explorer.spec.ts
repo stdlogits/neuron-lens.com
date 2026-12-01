@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { CatalogIndex } from "../src/lib/data";
 import { FAINT } from "../src/explorer/atlas/levels";
+import { HOME_TITLE } from "../src/lib/site";
 import { fixture, serveCatalog, silentClip } from "./fixtures/catalog.mjs";
 
 // The explorer on the mock catalog (e2e/fixtures). These tests hold the address and the state behind
@@ -24,7 +25,7 @@ test("the explorer opens on Qwen3-8B with its figures", async ({ page }) => {
   const main = page.locator("main");
   await expect(main).toContainText("442,368");
   await expect(main).toContainText("1,152");
-  await expect(page).toHaveTitle("Neuron Lens");
+  await expect(page).toHaveTitle(HOME_TITLE);
   expect(path(page)).toBe("/");
 });
 
@@ -35,7 +36,7 @@ test("switching model changes the address, the figures and the title", async ({ 
   await expect(page).toHaveURL(/\/gemma-4-12b$/);
   await expect(page.getByRole("group", { name: "Size" }).getByRole("button", { name: "12B" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("main")).toContainText("737,280");
-  await expect(page).toHaveTitle("Gemma 4 12B · Neuron Lens");
+  await expect(page).toHaveTitle("Gemma 4 12B neurons and attention heads · Neuron Lens");
 
   await families.getByRole("button", { name: "Qwen3", exact: true }).click();
   await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
@@ -75,7 +76,7 @@ test("a deep link loads that neuron", async ({ page }) => {
   const record = page.waitForRequest((request) => request.url().endsWith("/data/qwen3-8b/neurons/L08/graph.bin"));
   await page.goto("/qwen3-8b/L8/n344");
   await record;
-  await expect(page).toHaveTitle("L8·n344 · Qwen3-8B · Neuron Lens");
+  await expect(page).toHaveTitle(/^L8·n344 · .+ · Qwen3-8B · Neuron Lens$/);
   await settle(page);
   expect(path(page)).toBe("/qwen3-8b/L8/n344");
 });
@@ -125,7 +126,7 @@ test("a deep link loads that head", async ({ page }) => {
   const layer = page.waitForRequest((request) => request.url().endsWith("/data/qwen3-8b/heads/L20.json"));
   await page.goto("/qwen3-8b/L20/h17");
   await layer;
-  await expect(page).toHaveTitle("L20·h17 · Qwen3-8B · Neuron Lens");
+  await expect(page).toHaveTitle(/^L20·h17 · .+ · Qwen3-8B · Neuron Lens$/);
   await expect(page.getByRole("group", { name: "Units" }).getByRole("button", { name: "Heads" })).toHaveAttribute("aria-pressed", "true");
   expect(path(page)).toBe("/qwen3-8b/L20/h17");
 });
@@ -138,7 +139,7 @@ test("a neuron outside the layer's easiest opens with every neuron listed", asyn
   await page.goto(`/gemma-4-12b/L14/n${outside}`);
   await rows;
   await expect(page).toHaveURL(new RegExp(`/gemma-4-12b/L14/n${outside}\\?all$`));
-  await expect(page).toHaveTitle(`L14·n${outside} · Gemma 4 12B · Neuron Lens`);
+  await expect(page).toHaveTitle(new RegExp(`^L14·n${outside}( · .+)? · Gemma 4 12B · Neuron Lens$`));
 });
 
 test.describe("drowse.ai's old links become paths", () => {
@@ -216,7 +217,7 @@ test("clicking a layer in the atlas opens that layer", async ({ page }) => {
   await expect(atlas(page)).toHaveAttribute("aria-valuenow", "33");
   await expect(atlas(page)).toHaveAttribute("aria-valuetext", /^Layer 33, Motor layers/);
   await expect(unitHeading(page, `L33·n${easiest(index, 33)[0]}`)).toBeVisible();
-  await expect(page).toHaveTitle("Gemma 4 12B · Neuron Lens");
+  await expect(page).toHaveTitle("Gemma 4 12B layer 33 neurons · Neuron Lens");
 
   // A bar is its unit: clicking one opens it, in its own layer.
   const bar = (await bars(page).nth(index.neurons.filter((row) => row[0] < 23).length + 1).boundingBox())!;

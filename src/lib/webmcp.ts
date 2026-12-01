@@ -1,0 +1,240 @@
+// The site's tools for an AI agent working in the reader's browser, through WebMCP (the W3C Web Machine Learning
+// Community Group's draft, document.modelContext; Chrome ships it behind a flag and an origin trial). main.ts loads this
+// only where the browser has document.modelContext. The tools are the ones lib/agent-tools.ts describes, which the MCP
+// server at /mcp also offers (scripts/site/mcp.js); here they read the catalog through lib/data.ts as the explorer does,
+// search with the explorer's own engine, and can show a view in the explorer. A tool's result is any JSON value: the
+// browser hands it to the agent as JSON.
+import { AGENT_TOOLS } from "./agent-tools";
+import {
+  PATTERN_NAMES, headId, headKey, loadHeadIndex, loadHeadLayer, loadHeadWire, loadIndex, loadLayerIndex, loadNeuron,
+  loadPoleWire, loadWords, neuronId, poleId, poleOf, rolesOf, type HeadDetail, type LensRead, type Link, type Pole,
+} from "./data";
+import { DEFAULT_MODEL, MODELS, MODEL_ORDER, bandOf, isModelId, type ModelId, type ModelInfo } from "./models";
+import { go, href, parse, router } from "./router.svelte";
+import { ORIGIN } from "./site";
+import type { ContextLine } from "@stdlogits/ledger";
+
+/** The part of WebMCP this uses (its IDL: ModelContext.registerTool, waitForToolsUntil). */
+export interface ModelContext {
+  registerTool(tool: {
+    name: string; title?: string; description: string; inputSchema?: object; outputSchema?: object;
+    annotations?: { readOnlyHint?: boolean; untrustedContentHint?: boolean; consequentialHint?: boolean };
+    execute: (input: Record<string, unknown>, options: { signal: AbortSignal }) => Promise<unknown>;
+  }, options?: { signal?: AbortSignal }): Promise<void>;
+  waitForToolsUntil?(promise: Promise<unknown>): void;
+}
+
+type Input = Record<string, unknown>;
+class Refused extends Error {}
+
+const pct = (value: number | undefined) => (typeof value === "number" ? Math.round(value <= 1 ? value * 100 : value) : null);
+const address = (path: string) => `${ORIGIN}${path}`;
+const unitPath = (model: ModelId, layer: number, kind: "neuron" | "head", index: number) => `/${model}/L${layer}/${kind === "head" ? "h" : "n"}${index}`;
+
+function modelOf(input: Input): ModelInfo {
+  const id = input.model ?? DEFAULT_MODEL;
+  if (typeof id !== "string" || !isModelId(id)) throw new Refused(`No model "${String(id)}". list_models gives the ids: ${MODEL_ORDER.join(", ")}.`);
+  return MODELS[id];
+}
+function layerOf(input: Input, model: ModelInfo): number {
+  const layer = input.layer;
+  if (typeof layer !== "number" || !Number.isInteger(layer) || layer < 0 || layer >= model.layers) throw new Refused(`${model.name} has layers 0 to ${model.layers - 1}.`);
+  return layer;
+}
+const kindOf = (input: Input): "neuron" | "head" => (input.kind === "head" ? "head" : "neuron");
+const labelsOf = (model: ModelInfo) => (!model.labelled ? "none" : model.labelsFrom ? "lent" : "own");
+
+/** A firing as text: the token it fires on marked ⟦ ⟧ (and a head's attended token ⟪ ⟫), with its English if translated. */
+const firing = ([text, en]: ContextLine) => (en ? { text, english: en } : { text });
+/** A unit's reads that the model's reading plan trusts there, each as its top tokens. */
+const readsOf = (reads: LensRead[]) => reads.filter((read) => read.trust !== "weak").map((read) => ({ read: read.col, tokens: read.tokens.slice(0, 12).map(([token]) => token) }));
+
+/** A unit's strongest links of one relation, by name, label and address. */
+async function linked(model: ModelInfo, links: Link[], count = 5) {
+  return Promise.all(links.slice(0, count).map(async ([id, value]) => {
+    const { layer, neuron, pole } = poleOf(model.mlp, id);
+    const title = await loadPoleWire(model.id, id).then((wire) => wire.title, () => "");
+    return { id: neuronId(layer, neuron), side: pole < 0 ? "−" : "+", label: title, pushes: value < 0 ? "against" : "toward", address: address(unitPath(model.id, layer, "neuron", neuron)) };
+  }));
+}
+
+async function listModels() {
+  return {
+    models: MODEL_ORDER.map((id) => {
+      const model = MODELS[id];
+      return {
+        id, name: model.name, family: model.family, size: model.size, base: model.base, huggingFace: `https://huggingface.co/${model.hub}`,
+        layers: model.layers, neuronsPerLayer: model.mlp, headsPerLayer: model.heads,
+        neurons: model.layers * model.mlp, heads: model.totalHeads ?? model.layers * model.heads,
+        labels: labelsOf(model), ...(model.labelsFrom ? { labelsFrom: model.labelsFrom } : {}),
+        bands: model.bands.map((band) => ({ name: band.name, layers: [band.first, band.last], summary: band.summary })),
+        address: address(id === DEFAULT_MODEL ? "/" : `/${id}`),
+      };
+    }),
+  };
+}
+
+async function searchUnits(input: Input) {
+  const query = typeof input.query === "string" ? input.query.trim().slice(0, 200) : "";
+  const kind = input.kind === "neuron" || input.kind === "head" ? input.kind : "any";
+  const limit = Math.min(50, Math.max(1, Number.isInteger(input.limit) ? (input.limit as number) : 10));
+  let model: ModelInfo;
+  try {
+    model = modelOf(input);
+  } catch (error) {
+    return { model: String(input.model ?? DEFAULT_MODEL), query, results: [], note: (error as Error).message };
+  }
+  if (!query) return { model: model.id, query, results: [], note: "Give some words to find, or a unit's id." };
+  const { findId, findWords } = await import("../explorer/search/engine");
+  const [index, heads] = await Promise.all([loadIndex(model.id), loadHeadIndex(model.id).catch(() => null)]);
+  const found = findId(query, model, index, heads) ?? await findWords(query, model, index, heads, await loadWords(model.id), null);
+  const results = await Promise.all(found.results
+    .filter((result) => kind === "any" || (kind === "head") === (result.unit === "heads"))
+    .slice(0, limit)
+    .map(async (result) => {
+      const head = result.unit === "heads";
+      // A neuron outside the easiest has its label in its record, read when shown.
+      const label = result.title || (head ? "" : await loadPoleWire(model.id, poleId(model.mlp, result.layer, result.index, result.side === 1 ? -1 : 1)).then((wire) => wire.title, () => ""));
+      return {
+        id: head ? headId(result.layer, result.index) : neuronId(result.layer, result.index), model: model.id, kind: head ? "head" : "neuron",
+        layer: result.layer, index: result.index, ...(head ? {} : { side: result.side === 1 ? "−" : "+" }), label,
+        address: address(unitPath(model.id, result.layer, head ? "head" : "neuron", result.index)),
+      };
+    }));
+  const note = !model.labelled ? `${model.name} isn't labelled yet: its search finds heads and ids only.` : found.more ? "There are more matches than these." : found.partial ? "No unit matches every word; these match some." : undefined;
+  return { model: model.id, query, results, ...(note ? { note } : {}) };
+}
+
+async function getUnit(input: Input) {
+  const model = modelOf(input), layer = layerOf(input, model), kind = kindOf(input), index = input.index;
+  const most = kind === "head" ? model.heads : model.mlp;
+  if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= most) throw new Refused(`Layer ${layer} of ${model.name} has ${kind}s 0 to ${most - 1}.`);
+  const band = bandOf(model, layer);
+  const base = {
+    id: kind === "head" ? headId(layer, index) : neuronId(layer, index), model: model.id, modelName: model.name, kind, layer, index,
+    band: band.name, address: address(unitPath(model.id, layer, kind, index)),
+    labelledBy: !model.labelled ? null : model.labelsFrom ? `Claude Haiku 5.5, written for ${MODELS[model.labelsFrom].name}` : "Claude Haiku 5.5",
+  };
+  if (kind === "head") {
+    const head = (await loadHeadLayer(model.id, layer)).find((h) => h.h === index);
+    if (!head) throw new Refused(`${base.id} of ${model.name} isn't in the catalog.`);
+    const wire = await loadHeadWire(model.id, headKey(model.heads, layer, index)).catch(() => null);
+    return { ...base, ...headFacts(head), drivenBy: wire ? await linked(model, wire.links.driven) : [], drives: wire ? await linked(model, wire.links.drives) : [] };
+  }
+  const detail = await loadNeuron(model.id, layer, index);
+  if (!detail) return { ...base, sides: [], note: "A near-silent neuron: it almost never fires, so the catalog keeps no detail for it." };
+  const sides = await Promise.all(detail.poles.map(async (pole, i) => {
+    const sign = model.poles === 1 ? 1 : i === 0 ? 1 : -1;
+    const wire = await loadPoleWire(model.id, poleId(model.mlp, layer, index, sign)).catch(() => null);
+    return { side: sign > 0 ? "+" : "−", ...poleFacts(pole), drivenBy: wire ? await linked(model, wire.links.driven) : [], drives: wire ? await linked(model, wire.links.drives) : [] };
+  }));
+  return { ...base, sides };
+}
+
+function poleFacts(pole: Pole) {
+  if (pole.silent) return { nearSilent: true };
+  const { label } = pole;
+  return {
+    firesOn: label.fires, firesOnSure: pct(label.fc), makesTheModelSay: label.writes, makesTheModelSaySure: pct(label.wc), ...(label.note ? { labellerNote: label.note } : {}),
+    firesOnShareOfTokens: pole.act.rate,
+    topTokens: pole.peaks.slice(0, 12).map(([token]) => token),
+    firings: pole.contexts.slice(0, 5).map(firing),
+    nextTokens: pole.next.slice(0, 8).map(([token]) => token),
+    drivers: pole.drivers.slice(0, 10).map(([token]) => token),
+    reads: readsOf(pole.reads),
+  };
+}
+
+function headFacts(head: HeadDetail) {
+  const { label } = head;
+  return {
+    firesOn: label.fires, firesOnSure: pct(label.fc), attendsTo: label.attends, attendsToSure: pct(label.ac), writes: label.writes, writesSure: pct(label.wc),
+    ...(label.note ? { labellerNote: label.note } : {}),
+    roles: rolesOf(head.roles).map((role) => role.name),
+    pattern: Object.fromEntries(PATTERN_NAMES.map((name, i) => [name.toLowerCase(), head.pattern[i]])),
+    kvHead: head.kv,
+    topTokens: head.peaks.slice(0, 12).map(([token]) => token),
+    firings: head.contexts.slice(0, 5).map(firing),
+    drivers: head.drivers.slice(0, 10).map(([token]) => token),
+    attendedTokens: head.keys.slice(0, 10).map(([token]) => token),
+    reads: readsOf(head.reads),
+  };
+}
+
+async function getLayer(input: Input) {
+  const model = modelOf(input), layer = layerOf(input, model), kind = kindOf(input), band = bandOf(model, layer);
+  const facts = { model: model.id, modelName: model.name, layer, kind, band: band.name, bandSummary: band.summary, address: address(`/${model.id}/L${layer}${kind === "head" ? "/heads" : ""}`) };
+  if (kind === "head") {
+    const rows = (await loadHeadIndex(model.id)).filter((row) => row[0] === layer).sort((a, b) => a[1] - b[1]);
+    return {
+      ...facts,
+      heads: rows.map(([, h, kv, fires, attends, writes, fc, ac, wc]) => ({
+        id: headId(layer, h), index: h, kvHead: kv, firesOn: fires, firesOnSure: fc, attendsTo: attends, attendsToSure: ac, writes, writesSure: wc,
+        address: address(unitPath(model.id, layer, "head", h)),
+      })),
+    };
+  }
+  if (model.labelled) {
+    const rows = (await loadIndex(model.id)).neurons.filter((row) => row[0] === layer).sort((a, b) => a[1] - b[1]);
+    return {
+      ...facts, listed: "the neurons the labeller was surest of",
+      neurons: rows.map(([, n, plus, minus, , , plusSure, minusSure]) => ({ id: neuronId(layer, n), index: n, plus, plusSure, minus, minusSure, address: address(unitPath(model.id, layer, "neuron", n)) })),
+    };
+  }
+  // An unlabelled model's layer lists every neuron; here, its first 30, titled by the tokens they fire on.
+  const rows = (await loadLayerIndex(model.id, layer)).slice(0, 30);
+  return {
+    ...facts, listed: `not labelled yet: the first 30 of its ${model.mlp.toLocaleString("en-US")} neurons, titled by the tokens they fire on; the explorer lists every one`,
+    neurons: rows.map(([, n, plus, minus]) => ({ id: neuronId(layer, n), index: n, plus, minus, address: address(unitPath(model.id, layer, "neuron", n)) })),
+  };
+}
+
+async function openInExplorer(input: Input) {
+  const model = modelOf(input), kind = kindOf(input);
+  let path = model.id === DEFAULT_MODEL && input.layer === undefined && kind === "neuron" ? "/" : `/${model.id}`;
+  if (input.layer !== undefined) {
+    const layer = layerOf(input, model);
+    path = input.index !== undefined ? unitPath(model.id, layer, kind, Number(input.index)) : `/${model.id}/L${layer}${kind === "head" ? "/heads" : ""}`;
+  } else if (kind === "head") path = `/${model.id}/heads`;
+  const route = parse(path);
+  if (route.page === "missing") throw new Refused(`${path} names nothing in ${model.name}.`);
+  go(path);
+  return { opened: address(href(route).split("?")[0]) };
+}
+
+async function currentView() {
+  const route = router.route;
+  if (route.page !== "explore") return { page: route.page, address: route.page === "missing" ? null : address(href(route)) };
+  const model = MODELS[route.model];
+  return {
+    page: "explore", model: route.model, modelName: model.name, kind: route.unit === "heads" ? "head" : "neuron",
+    layer: route.layer ?? model.start[route.unit], index: route.index,
+    ...(route.index !== null && route.layer !== null ? { id: route.unit === "heads" ? headId(route.layer, route.index) : neuronId(route.layer, route.index) } : {}),
+    address: address(href(route).split("?")[0]),
+  };
+}
+
+const RUN: Record<string, (input: Input) => Promise<unknown>> = {
+  list_models: listModels, search_units: searchUnits, get_unit: getUnit, get_layer: getLayer, open_in_explorer: openInExplorer, get_current_view: currentView,
+};
+
+/** Registers every tool with the page's model context. A tool given what names nothing answers { error } with why,
+ * so the agent can correct itself; anything else that fails rejects, as WebMCP reports a failed tool. */
+export function registerAgentTools(context: ModelContext): Promise<unknown> {
+  return Promise.allSettled(AGENT_TOOLS.map((tool) => context.registerTool({
+    name: tool.name,
+    title: tool.title,
+    description: tool.description,
+    inputSchema: tool.inputSchema,
+    ...(tool.outputSchema ? { outputSchema: tool.outputSchema } : {}),
+    annotations: { readOnlyHint: tool.readOnly, untrustedContentHint: tool.untrusted, consequentialHint: false },
+    execute: async (input) => {
+      try {
+        return await RUN[tool.name](input ?? {});
+      } catch (error) {
+        if (error instanceof Refused) return { error: error.message };
+        throw error;
+      }
+    },
+  })));
+}
