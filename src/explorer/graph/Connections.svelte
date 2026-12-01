@@ -3,6 +3,7 @@
   import { IconButton, LabelText, Meter, MorphText, Segmented, Swap, Tabs, expand, fadeIn } from "@stdlogits/ledger";
   import Card, { type Picked } from "./Card.svelte";
   import Graph from "./Graph.svelte";
+  import { holdHeight } from "../hold.svelte";
   import { focusOf, headInput, nodeKey, siblingTip, trace, type Graph as GraphData, type Mode, type Reach, type Take } from "./trace";
   import { useLens } from "../lens.svelte";
   import { depthColor } from "../../lib/models";
@@ -17,6 +18,18 @@
   onMount(() => {
     const idle = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 3000));
     idle(() => void navigator().catch(() => {}), { timeout: 8000 });
+  });
+  // A unit followed from here (a row, a mark, its card's link) opens at its start, wherever the rail was scrolled to;
+  // in the full-screen graph it opens there instead, and a tap that only opened a card goes nowhere.
+  let rail = $state<HTMLElement>();
+  $effect(() => {
+    if (!rail) return;
+    const followed = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || lens.graphOpen) return;
+      if ((event.target as Element | null)?.closest?.("a[href]")) lens.revealing = true;
+    };
+    rail.addEventListener("click", followed);
+    return () => rail?.removeEventListener("click", followed);
   });
 
   let mode = $state<Mode>("context");
@@ -49,6 +62,9 @@
   });
   const failed = $derived(!stale && !!published?.failed);
   const graph = $derived(!published || published.failed || (stale && slow) ? null : published);
+  // While the next unit's graph is walked, the rail keeps the last one's height (as the unit view does), so the page
+  // doesn't shorten under a reader below it.
+  const hold = holdHeight(() => rail, () => stale && slow);
   let attempt = $state(0);
   function retry() {
     published = null;
@@ -286,7 +302,7 @@
   const showsAgainst = $derived(graph?.edges.some((edge) => edge.value < 0) ?? false);
 </script>
 
-<aside class="rail" id="connections" aria-label="Connections">
+<aside class="rail" id="connections" aria-label="Connections" bind:this={rail} style:min-height={hold.minHeight}>
   <div class="figure" bind:this={figure}>
     <div class="tools">
       {#if modes.length > 1}<Segmented options={modes} value={shownMode} onchange={(value: Mode) => (mode = value)} label="Which connections" />{/if}
@@ -350,15 +366,19 @@
 </aside>
 
 <style>
-  .rail { display: grid; align-content: start; gap: var(--s5); min-width: 0; scroll-margin-top: var(--s5); }
-  .figure, .lists { display: grid; align-content: start; gap: var(--s5); min-width: 0; }
+  .rail { display: grid; align-content: start; gap: var(--space-item); min-width: 0; scroll-margin-top: var(--s5); }
+  .figure, .lists { display: grid; align-content: start; gap: var(--space-item); min-width: 0; }
   /* Beside the unit (from 736 px, Explorer.svelte's panes) it is a column of the page. Under the unit
      (narrower) it takes the row's width, and from 600 px its lists stand beside the graph rather than under it, where
      a column would leave half the row empty. */
   @container explorer (min-width: 600px) and (max-width: 735.98px) {
     .rail { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s7); }
   }
-  .tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
+  .tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-group) var(--s4); }
+  /* Its switches span the rail in equal parts, as the model picker's do on a phone; How far and full screen share the
+     last row. */
+  .tools > :global(.seg) { flex: 1 1 100%; display: flex; }
+  .tools > :global(.seg > button) { flex: 1 1 0; min-width: 0; padding: 0 var(--s2); }
   .reach { transition: opacity var(--fast) var(--ease); }
   .reach.off { opacity: 0; }
   .mix { display: grid; gap: var(--s1); cursor: help; }

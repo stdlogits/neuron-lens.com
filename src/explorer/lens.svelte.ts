@@ -1,32 +1,15 @@
 // The explorer's state. The address is the whole of where the viewer is (model, unit, layer, the
 // neuron or head, and whether every neuron of the layer is listed); this class reads it from the
-// router, loads what that place needs, and changes it only by going to another address. The filter,
-// the side read and the search's matches are the only state outside the address.
+// router, loads what that place needs, and changes it only by going to another address. The side read
+// and the search's matches are the only state outside the address.
 import { getContext, setContext, untrack } from "svelte";
 import {
-  FLAG_AUDIO, FLAG_CROSSMODAL, FLAG_DETECTOR, FLAG_IMAGE, FLAG_PREDICTS, FLAG_SUPPRESSES, ROLES,
-  ROLE_CARRIES, ROLE_DUPLICATE, ROLE_INDUCTION, ROLE_NAMES, ROLE_PREVIOUS, ROLE_SINK,
   formatCount, headId, loadHeadIndex, loadHeadLayer, loadIndex, loadLayerIndex, loadLineage, loadNeuron, loadScores, neuronId,
   type CatalogIndex, type HeadDetail, type HeadRow, type IndexRow, type Lineage, type NeuronDetail, type Unit,
 } from "../lib/data";
 import { DEFAULT_MODEL, MODELS, MODEL_ORDER, bandOf, depthColor, traced, type ModelId, type ModelInfo } from "../lib/models";
 import { go, href, router, type ExploreRoute } from "../lib/router.svelte";
 import { setTermsModel } from "../lib/translate.svelte";
-
-export interface Filter { value: string; label: string; neurons?: number; heads?: number; hint?: string }
-
-const NEURON_FILTERS: Filter[] = [
-  { value: "all", label: "All", hint: "Every neuron, whatever it does" },
-  { value: "predicts", label: "Predictors", neurons: FLAG_PREDICTS, hint: "Fires just before a word it pushes" },
-  { value: "suppresses", label: "Suppressors", neurons: FLAG_SUPPRESSES, hint: "Holds back the word about to come" },
-  { value: "detector", label: "One token", neurons: FLAG_DETECTOR, hint: "Most top firings land on one token" },
-];
-const MEDIA_FILTERS: Filter[] = [
-  { value: "image", label: "Images", neurons: FLAG_IMAGE, hint: "Fires reliably on one kind of image" },
-  { value: "audio", label: "Sound", neurons: FLAG_AUDIO, hint: "Fires reliably on one kind of sound" },
-  { value: "crossmodal", label: "Text and media", neurons: FLAG_CROSSMODAL, hint: "Its image or sound label holds in text too" },
-];
-const HEAD_ROLES = [ROLE_INDUCTION, ROLE_DUPLICATE, ROLE_PREVIOUS, ROLE_SINK, ROLE_CARRIES, ROLE_NAMES];
 
 /** Search matches, as "layer:index" keys, lit up on the atlas and in the list. */
 export interface Matches { neurons: Set<string>; heads: Set<string>; /** The best match's layer, where the atlas's light spreads from. */ from?: number }
@@ -69,31 +52,13 @@ export class Lens {
 
   // ---------- state outside the address
 
-  filter = $state("all");
   matches = $state<Matches>({ neurons: new Set(), heads: new Set() });
   /** The search result being looked at (arrowed to or pointed at): the atlas picks out its bar. */
   peek = $state<{ unit: Unit; layer: number; index: number } | null>(null);
+  /** The next unit was chosen from its connections: the unit view brings it into view (UnitView.svelte). */
+  revealing = false;
 
   // ---------- the list of the current layer
-
-  readonly filters = $derived.by<Filter[]>(() => {
-    if (this.unit === "heads") {
-      const present = (this.heads ?? []).reduce((bits, row) => bits | row[9], 0);
-      return [{ value: "all", label: "All", hint: "Every head, whatever it does" }, ...ROLES.filter((role) => HEAD_ROLES.includes(role.bit) && (present & role.bit)).map((role) => ({ value: String(role.bit), label: role.short, heads: role.bit, hint: role.describe }))];
-    }
-    const base = this.model.media.length ? [...NEURON_FILTERS, ...MEDIA_FILTERS] : NEURON_FILTERS;
-    return this.index?.id === this.modelId && this.index.sharedStart !== undefined
-      ? [...base, { value: "shared", label: "Shared expert", hint: "Neurons in the shared expert, gated by one row per layer" }]
-      : base;
-  });
-  readonly activeFilter = $derived(this.filters.find((filter) => filter.value === this.filter) ?? this.filters[0]);
-
-  /** Whether a neuron row or head row passes the filter. */
-  passesNeuron = (row: IndexRow) =>
-    this.activeFilter.value === "shared"
-      ? this.index?.sharedStart !== undefined && row[1] >= this.index.sharedStart
-      : !this.activeFilter.neurons || (row[5] & this.activeFilter.neurons) !== 0;
-  passesHead = (row: HeadRow) => !this.activeFilter.heads || (row[9] & this.activeFilter.heads) !== 0;
 
   /** The layer's easiest neurons (or, in All mode, all of them), most readable first. */
   readonly neuronRows = $derived.by<IndexRow[]>(() => {
@@ -102,11 +67,8 @@ export class Lens {
   });
   /** The layer's attention heads, in index order. */
   readonly headRows = $derived.by<HeadRow[]>(() => (this.heads ?? []).filter((row) => row[0] === this.layer).sort((a, b) => a[1] - b[1]));
-  /** The list as shown: the filter applied. */
-  readonly listNeurons = $derived(this.neuronRows.filter(this.passesNeuron));
-  readonly listHeads = $derived(this.headRows.filter(this.passesHead));
   /** Neuron or head numbers in list order, for stepping. */
-  readonly order = $derived<number[]>(this.unit === "heads" ? this.listHeads.map((row) => row[1]) : this.listNeurons.map((row) => row[1]));
+  readonly order = $derived<number[]>(this.unit === "heads" ? this.headRows.map((row) => row[1]) : this.neuronRows.map((row) => row[1]));
   /** The unit shown: the one in the address, or the list's first. */
   readonly selected = $derived<number | null>(this.route.index ?? this.order[0] ?? (this.unit === "heads" ? this.headRows[0]?.[1] : this.neuronRows[0]?.[1]) ?? null);
   readonly position = $derived(this.selected === null ? -1 : this.order.indexOf(this.selected));
@@ -216,11 +178,6 @@ export class Lens {
         this.loadIndex(model);
         this.loadHeadIndex(model);
       });
-    });
-    // A new unit: the filter starts over. A new model keeps it, showing All until (or unless) the model has it.
-    $effect(() => {
-      void this.unit;
-      untrack(() => (this.filter = "all"));
     });
     $effect(() => { if (this.model.labelled && this.unit === "neurons") this.listedAll = this.route.all; });
     // All mode: every neuron's score (for the atlas) and the current layer's rows (for the list).
@@ -393,7 +350,7 @@ export class Lens {
     const all = unit === "neurons" && (this.all || (this.index?.id === this.modelId && !this.index.neurons.some((row) => row[0] === layer && row[1] === index)));
     go(this.hrefFor({ unit, layer, index, all }));
   };
-  /** The next or previous unit in the list (wrapping); from a unit the filter hides, the list's first. */
+  /** The next or previous unit in the list (wrapping); from a unit not in it, the list's first. */
   stepTo = (delta: -1 | 1) => {
     if (!this.order.length) return null;
     if (this.position < 0) return this.order[delta === 1 ? 0 : this.order.length - 1];

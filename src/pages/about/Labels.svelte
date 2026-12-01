@@ -75,7 +75,7 @@
 
 <style>
   .spec { display: grid; min-width: 0; }
-  .units { display: grid; gap: var(--s7); min-width: 0; }
+  .units { display: grid; gap: var(--space-section); min-width: 0; }
   .top { display: grid; gap: var(--s1); }
   .tags { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s2); }
   .tag { display: inline-flex; gap: var(--s2); cursor: help; }

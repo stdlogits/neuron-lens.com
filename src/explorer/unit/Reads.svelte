@@ -47,8 +47,8 @@
 </div>
 
 <style>
-  .reads { display: grid; gap: var(--s5); min-width: 0; }
-  .read { display: grid; gap: var(--s2); min-width: 0; transition: opacity var(--fast) var(--ease); }
+  .reads { display: grid; gap: var(--space-item); min-width: 0; }
+  .read { display: grid; gap: var(--space-group); min-width: 0; transition: opacity var(--fast) var(--ease); }
   .read.quiet { opacity: 0.42; }
   .read.quiet:focus-within { opacity: 1; }
   @media (hover: hover) { .read.quiet:hover { opacity: 1; } }

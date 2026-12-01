@@ -9,6 +9,25 @@ as a pin bump.
 
 What the site draws for itself, in Ledger:
 
+- Its spacing (`src/styles/site.css`): three steps on Ledger's scale, the same on every page. A group's rows (a picker's,
+  a field and its hint, a label and its tokens) sit a group apart (`--space-group`, 8 px); the things in a section (a
+  title, its picker, its figures, its search; a basket's title and its reads; a part's figure and its text) an item
+  apart (`--space-item`, 24 px, 16 on a phone); sections (the intro, the atlas, the unit, its baskets and the columns
+  they stack into on a phone, a page's parts, and the header from the page's title) a section apart
+  (`--space-section`, 48 px, 32 on a phone). The footer sits two sections below the page's last part. Gutters between
+  columns side by side, a control's own padding and spacing within a line keep Ledger's steps as they are.
+- The model picker (`src/explorer/ModelPicker.svelte`, `Picker.svelte`): three rows for every model, its family, its
+  size and how far it was trained (post-trained or base, or a family's named stage), a row with one option shown as a
+  single pill. Where every family's rows fit, they are Ledger's segmented pills; where any would run off the row (a
+  phone), all three stand as rows of one width and height: family and size as the system's menu in the pill's wash,
+  with a chevron and 16 px type (a phone's browser zooms to anything smaller), and the training row as the segmented
+  pill stretched across the row in equal parts. A row that changes shape fades in. On a phone Neurons or Heads takes
+  the row in equal parts too, and the explorer's three figures stand in one line across it.
+- Pointing at the atlas (`src/explorer/Atlas.svelte`): a column's whole width is its bars' or cells', so a press beside
+  the All field's cells takes the nearest in its row. A press is a tap until it moves 10 px (a touch; 6 for a pen, 3 for
+  a mouse), so a fingertip's wobble across a phone's 10 px columns opens the unit under where it landed rather than
+  scrubbing to the next layer; past that it scrubs. An unlabelled model's field takes taps before its cells are drawn,
+  and the plot stands at the field's height while they load.
 - The depth ramp per model (`depthColor`, `src/lib/models.ts`), which the explorer sets as `--tint`
   for the current layer, and its depth bands. A read other than the one its depth's label cards rest on is quiet
   (the whole read at reduced opacity, full again when pointed at or focused) and comes last.
@@ -28,7 +47,12 @@ What the site draws for itself, in Ledger:
   left column, as large as fits, with the unit's own layer on the scale in ink and a little light about the links;
   on the right, under the same row and the unit's label, the three strongest of Driven by and of Drives and two
   Siblings, a line each. The rail's tools and mix stay out.
-- The header's placement of `ThemeButton`, and the no-script summary's rules (`src/styles/site.css`).
+- The header's placement of `ThemeButton`, and the no-script summary's rules (`src/styles/site.css`), and the tip
+  letting presses through to what it covers, so a tip left over the atlas never takes the next click (Ledger's
+  `base.css` should carry this; the site's rule stands in until it does).
+- Keys named only where there are keys (`src/lib/keys.svelte.ts`): the explorer's foot (j, k, /, r), the search's "/"
+  and tips naming a key show once the viewer has a mouse or trackpad, or presses a key outside a text field; a phone or
+  a tablet on its own never shows them.
 - A pruned model's neuron, or its parent's, names its counterpart at the end of the unit's meta line, after its tags
   (`src/explorer/unit/UnitBar.svelte`): "From Qwen3-8B L20·n10768", "Likely from" where only the weights say so, "Kept
   in Qwen3-4B as …", "Cut from Qwen3-4B", and for a near-silent neuron the group it belongs to, unlinked. The neuron's
@@ -49,10 +73,12 @@ What the site draws for itself, in Ledger:
   a track of where it sits in depth; chips narrow it to neurons or heads, and it shows ten at a time. Every match lights
   on the atlas; the one arrowed to or pointed at is picked out there too. An empty field shows the recent searches (this
   browser only). ⌘/ctrl-click or a middle click opens a result in a new tab; a press outside puts the results away.
-  Random (or r) opens a curated neuron or a head at random.
+  Random (or r) opens a curated neuron or a head at random. The button stands beside the examples only where it fits on
+  their line; on a line of its own (a phone, or a model with no examples) it is left out, and r still works. Where the
+  field's whole prompt would be cut (under 520 px) it says "Search words, IDs or layers".
   As the query changes, results that stay glide to their new places (240 ms), those that go fade (120 ms) and new ones
   rise; the chips' paper slides like a segmented control's, counts morph, and the notes open and close. On the atlas,
-  a change of what is lit (a search, a filter) spreads out from the best match's layer, 10 ms a layer, at most 300 ms;
+  a change of what is lit (a search) spreads out from the best match's layer, 10 ms a layer, at most 300 ms;
   a bar pointed at or looked at never waits, and moving into another model's units never sweeps. A result looked at for 180 ms starts loading its unit, so it opens ready.
   Reduced motion keeps the fades and drops the glides.
 - The unit and its connections by the width the explorer has (`Explorer.svelte`'s panes, container queries on the
@@ -63,6 +89,13 @@ What the site draws for itself, in Ledger:
   (their controls need it), graph above lists, and the unit on the right with all it has, its own two columns from
   600 px of its width; from 1028 px the gap widens to a desktop's. Side by side, both columns are part of the page
   and scroll with it, the shorter one leaving blank space under it; nothing in them scrolls on its own.
+  While the next unit loads, the unit and its connections keep the height they had (`src/explorer/hold.svelte.ts`), so
+  the page never shortens under a reader below them and pulls them up. A unit followed from its connections (a row, a
+  mark, its card's link) opens at its start: the page glides up to the new unit's number, and puts it right once the
+  places above it have settled. Under 600 px of the unit's width its bar keeps its switches on one row and its place in
+  the list, previous, next and its link together on the next; its tags' dots hang in the gaps between them, so a tag
+  that wraps never opens its line with one. The rail's switches (which connections, which input) span it in equal
+  parts, How far and full screen sharing the last row.
 - The connections graph (`src/explorer/graph/`): a band per layer down the page, a dot per neuron side
   and a bar per head, both in the depth colour of their layer. A link is as heavy as its
   flow, in the depth colour of its source, or grey and dashed where it pushes against: the one hue is depth.

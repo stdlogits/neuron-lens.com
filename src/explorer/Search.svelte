@@ -1,13 +1,14 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import { flip } from "svelte/animate";
-  import { FOREIGN, GLIDE, Icon, LabelText, MorphText, ease, expand, fadeOut, glide, reducedMotion, swell } from "@stdlogits/ledger";
+  import { FOREIGN, GLIDE, Icon, LabelText, MorphText, ease, expand, fadeIn, fadeOut, glide, reducedMotion, swell } from "@stdlogits/ledger";
   import { useLens } from "./lens.svelte";
   import { go } from "../lib/router.svelte";
   import { findId, findLayer, findWords, type Found, type Result } from "./search/engine";
   import { headId, loadHeadLayer, loadLayerIndex, loadNeuron, loadPoleWire, loadWords, neuronId, parseRef, poleId, type Words } from "../lib/data";
   import { bandOf, depthColor } from "../lib/models";
   import { ensureTerms, termFor, translation } from "../lib/translate.svelte";
+  import { keys } from "../lib/keys.svelte";
 
   // The search under the intro, as wide as the atlas under it: a word finds the poles of every neuron and
   // the heads whose labels hold it, an ID (or a unit's pasted address) opens its unit, and "L8" its layer.
@@ -44,6 +45,13 @@
   let keyboard = $state(false);
   let input: HTMLInputElement | undefined = $state();
   let root: HTMLElement | undefined = $state();
+  // Random stands beside the examples only where both fit one line (the markup's .under).
+  let room = $state(0);
+  let tryNeed = $state(0);
+  let randomNeed = $state(0);
+  const randomFits = $derived(room > 0 && tryNeed > 0 && tryNeed + 16 + randomNeed <= room);
+  // The whole prompt where it fits the field (about 520 px with the field's padding), a shorter one where it would be cut.
+  const placeholder = $derived(room > 0 && room < 520 ? "Search words, IDs or layers" : "Search a word, an ID like L33 12225, or a layer like L8");
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pointerDown = false;
   /** How many results show, and which kind. */
@@ -472,10 +480,11 @@
         aria-expanded={panel}
         aria-controls={panel && rows.length && !waiting ? listId : undefined}
         aria-activedescendant={panel && active >= 0 && rows[active] ? optionId(active) : undefined}
-        placeholder="Search a word, an ID like L33 12225, or a layer like L8"
+        {placeholder}
         autocomplete="off"
         spellcheck="false"
         enterkeyhint="search"
+        style:padding-right={tally ? "160px" : query || keys.on ? "48px" : "16px"}
         oninput={changed}
         onpointerdown={() => { pointerDown = true; open = true; }}
         onfocus={() => { keyboard = keyboard || !pointerDown; pointerDown = false; open = true; warm(); }}
@@ -486,7 +495,7 @@
         {#if tally}<button type="button" class="tally meta" in:swell out:fadeOut onclick={() => { open = true; input?.focus(); }}><MorphText text={tally} /></button>{/if}
         {#if query}
           <button type="button" class="clear" aria-label="Clear the search" in:swell onclick={clear}><Icon name="close" size={16} /></button>
-        {:else}
+        {:else if keys.on}
           <kbd aria-hidden="true" in:swell>/</kbd>
         {/if}
       </span>
@@ -571,23 +580,30 @@
       </div>
     {/if}
   </div>
-  <div class="under">
-    {#if lens.model.examples.length}
+  <!-- The width there is, for Random and the field's prompt. -->
+  <div class="room" aria-hidden="true" bind:clientWidth={room}></div>
+  {#if lens.model.examples.length}
+    <div class="under">
       <p class="try">
         <span>Try</span>
         {#each lens.model.examples as example, i (example)}
           {#if i}<span class="dot" aria-hidden="true">·</span>{/if}<button type="button" class="prose-link" lang={exampleLang(example)} onclick={() => tryExample(example)}>{example}</button>
         {/each}
       </p>
-    {/if}
-    <button type="button" class="random" data-tip="A random neuron or head (r)" disabled={!lens.index && !lens.heads} onclick={random}>Random</button>
-  </div>
+      {#if randomFits}<button type="button" class="random" data-tip={keys.on ? "A random neuron or head (r)" : "A random neuron or head"} disabled={!lens.index && !lens.heads} onclick={random} in:fadeIn>Random</button>{/if}
+    </div>
+    <!-- The examples' and Random's widths, measured unseen (as ModelPicker.svelte does). -->
+    <div class="ruler" aria-hidden="true" inert>
+      <p class="try" bind:clientWidth={tryNeed}><span>Try</span>{#each lens.model.examples as example, i (example)}{#if i}<span class="dot">·</span>{/if}<span lang={exampleLang(example)}>{example}</span>{/each}</p>
+      <span class="random" bind:clientWidth={randomNeed}>Random</span>
+    </div>
+  {/if}
   <p class="sr-only" aria-live="polite">{status}</p>
 </div>
 
 <style>
   /* A container, so the results lay out by the width the search has (as wide as the atlas). */
-  .search { container: search / inline-size; display: grid; gap: var(--s3); min-width: 0; }
+  .search { container: search / inline-size; position: relative; display: grid; gap: var(--space-group); min-width: 0; }
   .box { min-width: 0; border-radius: var(--r-box); background: var(--wash); color: var(--ink3); }
   .box.keyboard:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
   /* The input spans the whole field, so a press anywhere on it lands in the text. */
@@ -685,8 +701,13 @@
   /* The query in the titles: the tint's wash, as a selection is. */
   :global(::highlight(search-terms)) { background-color: color-mix(in oklch, var(--tint) 26%, transparent); color: var(--ink); }
 
-  /* Random keeps to the right, with or without examples beside it, and on a line of its own when they wrap. */
+  /* Random keeps to the right of the examples, and only where it fits beside them: on a line of its own (a phone, or a
+     model with no examples) it would be a row for one button, and r still finds one from a keyboard. */
   .under { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+  .room { position: absolute; inset: 0 0 auto 0; height: 0; pointer-events: none; }
+  .ruler { position: absolute; top: 0; left: 0; width: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+  .ruler > * { width: max-content; flex-wrap: nowrap; }
+  .ruler .random { display: inline-flex; align-items: center; }
   .random { margin-left: auto; height: 32px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: var(--wash); color: var(--ink); font: var(--type-control); cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .random:active { scale: 0.97; }
   .random:disabled { color: var(--ink3); cursor: default; }

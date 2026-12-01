@@ -88,7 +88,7 @@
 </section>
 
 <style>
-  .modality { container-type: inline-size; display: grid; gap: var(--s4); min-width: 0; }
+  .modality { container-type: inline-size; display: grid; gap: var(--space-item); min-width: 0; }
   .lead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); }
   .label { color: var(--ink); font: var(--type-lead); overflow-wrap: anywhere; }
   .label.weak { color: var(--ink3); }

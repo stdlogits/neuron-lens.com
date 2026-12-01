@@ -13,6 +13,6 @@
 </section>
 
 <style>
-  .basket { display: grid; gap: var(--s4); min-width: 0; scroll-margin-top: var(--s8); }
+  .basket { display: grid; gap: var(--space-item); min-width: 0; scroll-margin-top: var(--s8); }
   .title { width: fit-content; cursor: help; font: var(--type-lead); font-family: var(--display); font-weight: 600; letter-spacing: -0.01em; }
 </style>

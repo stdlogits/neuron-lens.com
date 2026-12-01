@@ -5,6 +5,7 @@
   import { formatCount, headId, neuronId, rolesOf } from "../../lib/data";
   import { reading, setDistinctive } from "../../lib/reading.svelte";
   import { setTranslate, translation } from "../../lib/translate.svelte";
+  import { keys } from "../../lib/keys.svelte";
   import { bandRange } from "../../lib/models";
   import { flagsOf, neuronTags } from "./evidence";
 
@@ -110,7 +111,7 @@
     <Switch checked={reading.distinctive} onchange={setDistinctive} label="Distinctive" hint="Score each read against the layer's other units, so what they all share drops out" />
     <Switch checked={translation.on} onchange={setTranslate} label="English" hint="Show text in other languages in English" />
     <span class="gap" aria-hidden="true"></span>
-    {#if where}<span class="meta where" data-tip="Its place in this list (j, k to step)"><span aria-hidden="true"><MorphText text={where} /></span><span class="sr-only">{lens.position + 1} of {lens.order.length}</span></span>{/if}
+    {#if where}<span class="meta where" data-tip={keys.on ? "Its place in this list (j, k to step)" : "Its place in this list"}><span aria-hidden="true"><MorphText text={where} /></span><span class="sr-only">{lens.position + 1} of {lens.order.length}</span></span>{/if}
     <IconButton icon="up" label={`Previous ${noun}`} href={prev === null ? undefined : lens.unitHref(lens.unit, lens.layer, prev)} replace disabled={prev === null} />
     <IconButton icon="down" label={`Next ${noun}`} href={next === null ? undefined : lens.unitHref(lens.unit, lens.layer, next)} replace disabled={next === null} />
     <IconButton icon={copied ? "check" : "link"} label={copied ? "Link copied" : "Copy link"} onclick={copy} />
@@ -118,11 +119,14 @@
 </header>
 
 <style>
-  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4); min-width: 0; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-item); min-width: 0; }
   .name { display: grid; gap: var(--s1); min-width: 0; }
   h2 { font: var(--type-heading); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-  .tags { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s2); }
-  .tag { display: inline-flex; gap: var(--s2); cursor: help; }
+  /* Each tag's dot hangs in the gap before it, so a tag that wraps to the start of a line leaves its dot clipped off
+     at the edge (4 px in, clear of a focus ring) rather than opening the line with it. */
+  .tags { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s4); clip-path: inset(-6px -6px -6px -4px); }
+  .tag { position: relative; display: inline-flex; cursor: help; }
+  .tag > .dot { position: absolute; left: -10px; }
   .band, .where { cursor: help; }
   .dot { color: var(--ink3); }
   .lineage a { text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; transition: color var(--fast) var(--ease), text-decoration-color var(--fast) var(--ease); }
@@ -130,4 +134,11 @@
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
   .gap { width: var(--s2); }
   .where { margin-right: var(--s1); }
+  /* Narrow, the switches take a row and the place in the list, previous, next and the link the next, together, rather
+     than the link wrapping onto a row of its own. */
+  @container unit (max-width: 600px) {
+    .tools { flex: 1 1 100%; row-gap: 0; }
+    .gap { flex-basis: 100%; width: auto; height: 0; }
+    .where { margin-right: auto; }
+  }
 </style>

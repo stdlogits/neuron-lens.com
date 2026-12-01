@@ -6,3 +6,24 @@
 #app > .summary { display: grid; gap: var(--s4); max-width: 640px; margin: 0 auto; padding: var(--s8) var(--gutter); color: var(--ink2); }
 #app > .summary h1 { color: var(--ink); font: var(--type-title); }
 @media (scripting: enabled) { #app > .summary { display: none; } }
+
+/* The tip only names what is under the pointer: it lets presses and pointing through to what it covers, so a tip left
+ * over the atlas or the graph (it sits just above what it names) doesn't swallow the next click there. Belongs in
+ * Ledger's base.css; here until it lands there. */
+.tip { pointer-events: none; }
+
+/* The site's spacing, three steps on Ledger's scale and the same on every page, so the explorer, About, Credits and
+ * the missing page hold one rhythm: a group's rows (a picker's, a field and its hint) sit a group apart; the things in
+ * a section (a title, its picker, its figures, its search) an item apart; sections (the intro, the atlas, the unit,
+ * a page's parts, and the header from a page's title) a section apart. Phones take the smaller steps. */
+:root {
+  --space-group: var(--s2);
+  --space-item: var(--s5);
+  --space-section: var(--s7);
+}
+@media (max-width: 720px) {
+  :root {
+    --space-item: var(--s4);
+    --space-section: var(--s6);
+  }
+}

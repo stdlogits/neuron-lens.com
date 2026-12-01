@@ -14,8 +14,9 @@ This writes ``src/lib/depth.json``: for every model with a build (``src/lib/cata
 ``ladder.json`` and any named, its plan, its bands, and per band the spans of the numbers its words cite, from
 neuron-lens's census and steering checks: the share of firing poles whose in·S, in·R or out·R names the firing or the
 next token, net of chance (``reads_at_firings_<model>.json``), and the median r between out·R and what steering at 1×
-does (``causal_lens_<model>.json``). It also rewrites the profiles in ``src/lib/ladder.json`` (the Qwen3 sizes beside
-Qwen3-8B, with any named), whose words are made from their numbers: geometry and whether it is labelled
+does (``causal_lens_<model>.json``). It also rewrites the profiles in ``src/lib/ladder.json`` (every model but
+Qwen3-8B and Gemma 4 12B, with any named), whose words are made from their numbers: identity (size, base, stage),
+geometry and whether it is labelled
 (``release_<model>.json``: labels of both sides among its released configs), and the one depth no check of its own
 measures yet, which takes Qwen3-8B's at the same relative depth: the last layer whose QK diagonal reads the query
 through the S-lens (§10, the 8B's L20).
@@ -53,8 +54,6 @@ STAGE_ORDER = {"Base": 0, "Instruct SFT": 1, "Instruct DPO": 2, "Instruct": 3, "
 
 
 def size_key(size: str) -> float:
-    if size in STAGE_ORDER:
-        return float(STAGE_ORDER[size])
     head = size.split("-")[0]
     return float(head[:-1]) * (1e-3 if head.endswith("M") else 1.0)
 
@@ -95,31 +94,33 @@ def depth(summary: Path, model: str, plans: dict) -> dict:
                                              for b in entry["bands"]]}
 
 
-def model_identity(hub: str) -> tuple[str, str, str, bool]:
-    """(name, family, size, base) from a Hugging Face repo id."""
+def model_identity(hub: str) -> tuple[str, str, str, bool, str | None]:
+    """(name, family, size, base, stage) from a Hugging Face repo id. Size is always the parameter count; base says
+    whether it was only pretrained (Pythia never was post-trained; OLMo 3's 1025 release is its base); a family that
+    names its training stages (OLMo 3: Base, then Instruct and Think, each SFT, DPO and final) gives the stage too."""
     raw = hub.split("/")[-1]
     if raw.startswith("Qwen3.5-"):
-        return raw, "Qwen3.5", raw.removeprefix("Qwen3.5-").removesuffix("-Base"), raw.endswith("-Base")
+        return raw, "Qwen3.5", raw.removeprefix("Qwen3.5-").removesuffix("-Base"), raw.endswith("-Base"), None
     if raw.startswith("Qwen3-"):
-        return raw, "Qwen3", raw.removeprefix("Qwen3-").removesuffix("-Base"), raw.endswith("-Base")
+        return raw, "Qwen3", raw.removeprefix("Qwen3-").removesuffix("-Base"), raw.endswith("-Base"), None
     if raw.lower() == "gemma-4-12b-it":
-        return "Gemma 4 12B IT", "Gemma 4", "12B", False
+        return "Gemma 4 12B IT", "Gemma 4", "12B", False, None
     if raw.lower().startswith("pythia-"):
         size = raw.lower().removeprefix("pythia-").upper()
-        return f"Pythia {size}", "Pythia", size, False
+        return f"Pythia {size}", "Pythia", size, True, None
     if raw.lower().startswith("olmo-3-1025-"):
         size = raw.split("-")[-1].upper()
-        return f"OLMo 3 {size}", "OLMo 3", "Base", False
+        return f"OLMo 3 {size}", "OLMo 3", size, True, "Base"
     if raw.lower().startswith("olmo-3-7b-"):
         stage = raw[len("Olmo-3-7B-"):].replace("-", " ")
-        return f"OLMo 3 7B {stage}", "OLMo 3", stage, False
+        return f"OLMo 3 7B {stage}", "OLMo 3", "7B", False, stage
     raise ValueError(f"unknown model family for {hub}")
 
 
 def ladder(summary: Path, model: str, plan: dict) -> dict:
     """The model's profile, for ``src/lib/ladder.json``."""
     facts = json.loads((summary / f"release_{model}.json").read_text())
-    name, family, size, base = model_identity(facts["model"])
+    name, family, size, base, stage = model_identity(facts["model"])
     layers, mlp, heads = facts["layers"], facts["neurons"], facts["heads"]
     assert layers == plan["layers"], f"{model}: release and plan disagree on its layers"
     configs = {c[0]: c[3] for c in facts.get("configs", [])}
@@ -132,6 +133,8 @@ def ladder(summary: Path, model: str, plan: dict) -> dict:
         "labelled": {f"{model}-neurons-labels", f"{model}-heads-labels"} <= set(configs),
         "self": round(SELF_8B / (LAYERS_8B - 1) * (layers - 1)),
     }
+    if stage:
+        out["stage"] = stage
     if facts.get("total_heads") and facts["total_heads"] != layers * heads:
         out["totalHeads"] = facts["total_heads"]
     if facts.get("experts") and facts.get("expert_width"):
@@ -160,7 +163,7 @@ def main():
     for m, d in out.items():
         print(f"{m}: " + ", ".join(f"{b['key']} L{b['first']}-{b['last']}" for b in d["bands"]))
     rungs = {m: ladder(summary, m, out[m]["plan"]) for m in sorted({*old_ladder, *named} - OWN_PROFILE)}
-    LADDER.write_text(json.dumps(dict(sorted(rungs.items(), key=lambda kv: (FAMILY_ORDER.get(kv[1]["family"], 99), kv[1]["base"], size_key(kv[1]["size"])))),
+    LADDER.write_text(json.dumps(dict(sorted(rungs.items(), key=lambda kv: (FAMILY_ORDER.get(kv[1]["family"], 99), kv[1]["base"], size_key(kv[1]["size"]), STAGE_ORDER.get(kv[1].get("stage"), 0)))),
                                  indent=1, ensure_ascii=False) + "\n")
     print(f"{DEPTH.relative_to(ROOT)}: {len(out)} models; {LADDER.relative_to(ROOT)}: {len(rungs)}")
 

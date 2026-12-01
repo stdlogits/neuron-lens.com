@@ -111,7 +111,7 @@
 </Part>
 
 <style>
-  .spec { display: grid; gap: var(--s5); min-width: 0; }
+  .spec { display: grid; gap: var(--space-item); min-width: 0; }
   /* One grid: the depth track over both columns, the back and forward families over their columns,
      then either half of the neuron through either lens. */
   .fig { display: grid; grid-template-columns: 112px repeat(2, minmax(0, 1fr)); gap: var(--s4) var(--s5); align-items: start; }

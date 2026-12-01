@@ -154,7 +154,7 @@
     display: grid;
     grid-template-columns: minmax(0, 300px) minmax(0, 1fr) minmax(0, 1.4fr) auto;
     column-gap: var(--s7);
-    row-gap: var(--s8);
+    row-gap: var(--space-section);
     min-width: 0;
   }
   .group, ul, li { display: grid; grid-template-columns: subgrid; }
@@ -173,7 +173,7 @@
   a { text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; transition: color var(--fast) var(--ease), text-decoration-color var(--fast) var(--ease); }
   @media (hover: hover) { a:hover { color: var(--ink); text-decoration-color: var(--ink3); } }
   @media (max-width: 900px) {
-    .ledger { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--s7); }
+    .ledger { grid-template-columns: minmax(0, 1fr) auto; }
     h2 { grid-column: 1 / -1; grid-row: auto; margin-bottom: var(--s1); }
     ul { grid-column: 1 / -1; row-gap: var(--s4); }
     li { row-gap: 2px; }

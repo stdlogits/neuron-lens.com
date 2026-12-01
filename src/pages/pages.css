@@ -3,14 +3,14 @@
 
 .pg {
   display: grid;
-  gap: var(--s9);
+  gap: var(--space-section);
   min-width: 0;
 }
 
 .pg-hero {
   display: grid;
   justify-items: start;
-  gap: var(--s5);
+  gap: var(--space-item);
 }
 
 .pg-hero h1 {
@@ -27,7 +27,7 @@
 .pg-part {
   display: grid;
   grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
-  gap: var(--s5) var(--s7);
+  gap: var(--space-item) var(--s7);
   align-items: start;
   min-width: 0;
 }
@@ -37,7 +37,7 @@
   top: var(--s5);
   display: grid;
   justify-items: start;
-  gap: var(--s3);
+  gap: var(--space-group);
   min-width: 0;
 }
 
@@ -52,15 +52,11 @@
 
 .pg-body {
   display: grid;
-  gap: var(--s5);
+  gap: var(--space-item);
   min-width: 0;
 }
 
 @media (max-width: 900px) {
-  .pg {
-    gap: var(--s8);
-  }
-
   .pg-part {
     grid-template-columns: minmax(0, 1fr);
   }

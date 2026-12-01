@@ -76,9 +76,9 @@
 </div>
 
 <style>
-  .unit { display: grid; gap: var(--s4); min-width: 0; }
-  .stack { display: grid; gap: var(--s7); min-width: 0; }
-  .fires { display: grid; gap: var(--s3); min-width: 0; }
+  .unit { display: grid; gap: var(--space-item); min-width: 0; }
+  .stack { display: grid; gap: var(--space-section); min-width: 0; }
+  .fires { display: grid; gap: var(--space-item); min-width: 0; }
   .keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
   .key { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; cursor: help; }
   .key::before { content: ""; width: 12px; height: 8px; border-radius: 2px; background: color-mix(in oklch, var(--tint) 22%, transparent); }

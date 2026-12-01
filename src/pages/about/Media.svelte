@@ -160,8 +160,8 @@
 </Part>
 
 <style>
-  .spec { display: grid; gap: var(--s4); min-width: 0; }
-  .body { display: grid; gap: var(--s6); min-width: 0; }
+  .spec { display: grid; gap: var(--space-item); min-width: 0; }
+  .body { display: grid; gap: var(--space-item); min-width: 0; }
   .title { display: flex; gap: var(--s3); font: var(--type-lead); }
   .sign { flex: none; width: 24px; font: 600 20px/28px var(--display); text-align: center; }
   .block { display: grid; gap: var(--s3); min-width: 0; }

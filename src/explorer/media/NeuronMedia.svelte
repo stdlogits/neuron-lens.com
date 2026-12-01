@@ -21,5 +21,5 @@
 {/if}
 
 <style>
-  .media { display: grid; gap: var(--s6); min-width: 0; }
+  .media { display: grid; gap: var(--space-item); min-width: 0; }
 </style>
