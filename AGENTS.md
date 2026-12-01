@@ -6,17 +6,18 @@ The source of [neuron-lens.com](https://neuron-lens.com): the Neuron Lens explor
 heads of Qwen3 from 0.6B to 30B-A3B (post-trained and base), Qwen3.5 0.8B and 2B, Gemma 4 12B, OLMo 3 7B and Pythia
 from 14M to 6.9B (`src/lib/catalog.json` names each build; Qwen3-8B and Gemma 4 12B
 carry labels, as do Qwen3 0.6B to 14B; the Qwen3 bases borrow their post-trained models'; Qwen3-30B-A3B, Qwen3.5, OLMo 3
-and Pythia are unlabelled), with its About and Credits pages. A static single-page app
-(Vite 8, Svelte 5 runes, TypeScript; no SvelteKit, and no server code but `scripts/site/unfurl.js`, below)
-over a prebuilt catalog of static files.
+and Pythia are unlabelled), with its About, Guide and Credits pages. A static single-page app
+(Vite 8, Svelte 5 runes, TypeScript; no SvelteKit, and no server code but `scripts/site/unfurl.js` and the MCP
+server joined to it, below) over a prebuilt catalog of static files.
 It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redirects its old
 `/neuron-lens` and `/neurons` links here; `src/lib/router.svelte.ts` rewrites their queries to paths.
 
 ## Layout
 
-- `src/main.ts`, `src/App.svelte`: the shell (header, footer, page switch). About, Credits, the missing page, the
-  link card and the full-screen graph are chunks of their own, imported when shown and fetched ahead once the browser is
-  idle.
+- `src/main.ts`, `src/App.svelte`: the shell (header, footer, page switch). About, the Guide, Credits, the missing
+  page, the link card and the full-screen graph are chunks of their own, imported when shown and fetched ahead once the
+  browser is idle; so are the agent tools, imported only where the browser offers WebMCP (below, "What the site says
+  about itself").
 - `src/explorer/`: the explorer. `lens.svelte.ts` is its state (get it with `useLens()`): it reads the
   address, loads what that place needs and changes place only by going to another address. The rest
   are its parts: `Atlas` (and `atlas/`), `graph/` (the unit's connections: `trace.ts` walks them,
@@ -24,8 +25,9 @@ It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redire
   screen with its Find (`find.ts`), `Card` a tapped unit's card), `UnitView` (and `unit/`), `Search`
   (and `search/`), `media/`, `ModelPicker` (the model's three rows, each a `Picker` row on a phone), `hold.svelte.ts`
   (a box keeping its height while what replaces it loads), and `LinkCard`, a unit drawn as the picture its shared link carries.
-- `src/pages/`: About, Credits, the missing page (`NotFound.svelte`, its kinds in `missing/`: below, "The missing
-  page").
+- `src/pages/`: About, the Guide (how to use the site in research: finding what a unit does, the units behind an
+  idea, the MCP server, the data, labelling another model), Credits, the missing page (`NotFound.svelte`, its kinds in
+  `missing/`: below, "The missing page").
 - `src/lib/`: `data.ts` (the catalog's types and loaders), `models.ts` (each model's shape, its depth
   ramp and the words for its depth bands; the models listed are those with a build in `catalog.json`), `depth.json`
   (every model's reading plan and bands, with the numbers their words cite) and `ladder.json` (every other
@@ -33,7 +35,8 @@ It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redire
   address has none), `site.ts` (the
   name and origin), `translate.svelte.ts` (the translations, and the site's `Translator` for Ledger),
   `theme.ts` (the theme, from Ledger's `createTheme`), `media.ts`, `keys.svelte.ts` (whether the viewer has keys,
-  so the page names shortcuts only then).
+  so the page names shortcuts only then), `snapshot.ts` (the words a page arrives with, kept until its first view
+  draws), `agent-tools.ts` (the tools agents get, described once) and `webmcp.ts` (the page's WebMCP tools).
 - `src/styles/site.css`: the site's own rules over Ledger's: the spacing's three steps (below, "Design"), the tip
   letting presses through, and the no-script summary.
 - `@stdlogits/ledger` (below, "Design"): the tokens, faces and base styles, motion, the tip, the
@@ -46,10 +49,11 @@ It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redire
   from R2 (below, "The catalog").
 - `scripts/neurons/`: the catalog's build (below). `scripts/catalog/`: its upload to R2, the bucket's
   CORS rules and robots.txt, and the dev server's `/data`. `scripts/site/`: what the site says about
-  itself (below), and `absent.mjs`, the missing page's 404 neurons. `scripts/deploy.sh`, `scripts/verify-deployment.mjs`: deploy and the live check;
+  itself (below: `meta.ts`, `unfurl.js`, `mcp.js`, `sitemap.mjs`), and `absent.mjs`, the missing page's 404 neurons.
+  `scripts/deploy.sh`, `scripts/verify-deployment.mjs`: deploy and the live check;
   `scripts/wrangler.sh`: the account and sign-in every Wrangler call uses.
 - `e2e/`: Playwright specs on a mock catalog (`e2e/fixtures/catalog`, committed: a few units cut from
-  `catalog/` by `e2e/fixtures/build.mjs`, ~0.5 MB).
+  `catalog/` by `e2e/fixtures/build.mjs`, ~0.5 MB); `agents.spec.ts` runs the page's WebMCP tools.
 - `CONTRIBUTING.md`, `SECURITY.md`, `.github/` (CI, the issue forms, Dependabot for CI's actions): what
   the repository tells people outside it. CONTRIBUTING repeats this file's rules that CI can't check,
   so change it with them. Security reports go through private advisories only, with no email. The
@@ -57,7 +61,7 @@ It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redire
 
 Addresses: `/`, `/<model>`, `/<model>/L<layer>`, `/<model>/L<layer>/n<neuron>` (`?all` lists every
 neuron of the layer), `/<model>/heads`, `/<model>/L<layer>/heads`, `/<model>/L<layer>/h<head>`,
-`/about`, `/credits`. A unit's address with `?graph` opens its connections full screen, and with `?card` is its link card alone (below, "What the site says about itself"). Anything else is the missing page, which says what is wrong with it (below, "The missing page"). Bare addresses are Qwen3-8B.
+`/about`, `/guide`, `/credits`. A unit's address with `?graph` opens its connections full screen, and with `?card` is its link card alone (below, "What the site says about itself"). The worker also answers `/mcp` (the MCP server), `/mcp/server-card` and `/.well-known/ai-catalog.json`. Anything else is the missing page, which says what is wrong with it (below, "The missing page"), answered with a 404. Bare addresses are Qwen3-8B.
 
 ## Design
 
@@ -155,44 +159,67 @@ Svelte with their types still in; that also needs vite-plugin-svelte 7.3.1 or ne
 
 ## What the site says about itself
 
-Every address is served the same `index.html`, and the explorer draws each view in the browser, so
-crawlers, link previews and language models that run no script see only what the build writes into
-it. `scripts/site/meta.ts`, a Vite plugin, writes all of it, from `src/lib/models.ts` and
-`src/lib/site.ts`: the description, Open Graph and Twitter tags, icons and JSON-LD (the site, the
+Every view's address is served the same `index.html`, and the explorer draws each view in the browser, so
+crawlers, link previews and language models that run no script see only what the build and the worker write into
+it. `scripts/site/meta.ts`, a Vite plugin, writes the build's part, from `src/lib/models.ts`, `src/lib/site.ts` and
+`src/lib/agent-tools.ts`: the description, Open Graph and Twitter tags, icons and JSON-LD (the site, the
 explorer, the catalog as a schema.org `Dataset` with its Hub release as its id, a9lim under a9l.im's
-person id, and treetown and Standard Logits under standardlogits.com's); a short summary in `#app` for readers without script (hidden by
-`@media (scripting: enabled)` and cleared by `main.ts`); `/llms.txt` from `scripts/site/llms.md`;
-`/sitemap.xml`; and the web app manifest. `App.svelte` sets each view's canonical link (`?all` and
-`?graph` dropped) and marks the missing page `noindex`. There is no `og:url`: every address is served this
-page, so a static one would name the home page for all of them.
+person id, and treetown and Standard Logits under standardlogits.com's); a short summary in `#app` for readers without
+script, with a link to every model and the Guide (hidden by `@media (scripting: enabled)`); `/llms.txt` from
+`scripts/site/llms.md`; the sitemaps (below); and the web app manifest. About, the Guide and Credits are prose, not
+views of the catalog, so `meta.ts` renders each at build (`PROSE`: `svelte/server` through Vite's SSR loader) into
+`about.html`, `guide.html` and `credits.html`, which Pages serves at `/about`, `/guide` and `/credits`, and a reader
+without script reads the page whole. `main.ts` takes the words a page arrives with out of `#app` as it mounts
+(`holdSnapshot`, `src/lib/snapshot.ts`) and puts them back where the view would be only if its first view can't load
+(the catalog unreachable, or refused to a crawler's renderer), so that reader is left with the page's words rather
+than an empty explorer. `App.svelte` keeps one canonical link, the one the page arrives with, changed as the view
+changes (`?all` and `?graph` dropped), and marks the missing page `noindex`. There is no `og:url`: every address is
+served this page, so a static one would name the home page for all of them.
 
-The site describes the project and points at the Hub release; it writes no unit's data as text or
-pages (a9's call: anyone who wants the data uses `stdlogits/neuron-lens`), with one exception since
-2026-11-22: the words of a shared link to a unit (next). `robots.txt` welcomes every crawler; the
-catalog's own host, `data.neuron-lens.com`, has a robots.txt that keeps them out.
+The site describes the project and points at the Hub release. Until 2026-12-01 it wrote no unit's data as text (a9's
+call: anyone who wants the data uses `stdlogits/neuron-lens`) but the words of a shared link to a unit; since then
+(Luna's call), a model's, a layer's and a unit's page each carry their own words for readers that run no script
+(next), since a search engine or an assistant's fetcher otherwise reads every view as the site's summary. Those words
+are what the explorer shows first there, never more, as plain HTML with links to the views around it, and they say
+the labels are Claude Haiku's. A page asks to be indexed only where its labels are its model's own and sure: every
+model's page, a labelled model's layers, its Easiest neurons and its heads labelled at 60 of 100 or more (`SURE` in
+`unfurl.js`). A base model's layers and units (lent labels), an unlabelled model's, and every other unit ask not to
+be (`noindex, follow`), and are still followed. `/sitemap.xml` is an index of `sitemap-pages.xml` (the home page,
+About, the Guide, Credits, every model's page and heads page) and a `sitemap-<model>.xml` for each model labelled
+with its own labels (its layers and the units that ask to be indexed), whose units come from
+`scripts/site/sitemap.json`: `node scripts/site/sitemap.mjs` writes it from the builds on R2, so rerun it when a
+labelled model's build changes. `robots.txt` welcomes every crawler. The catalog's own host,
+`data.neuron-lens.com`, lets Googlebot and bingbot read it and keeps every other crawler out
+(`scripts/catalog/robots.txt`, which `deploy.sh` puts there): Google and Bing draw a page by running its script, and a
+robots.txt that kept them out of the catalog would keep them from every file the page reads.
 
-A shared link to a neuron or a head carries that unit's own words, where before every link showed the
-site's. `scripts/site/unfurl.js` does it, and is the site's one piece of server code: Pages runs it
-(advanced mode: `meta.ts` writes it into the build as `_worker.js`, one file with no imports, filled in
-from `src/lib/models.ts` and `src/lib/catalog.json`) in front of a unit's address and its picture's (next paragraph) and no other, which
-`_routes.json`, also written by `meta.ts`, names (`/<model>/L*/n*`, `/<model>/L*/h*` and `/card/*`). Every other
-request is served as a file and counts as none of the account's Function requests. A person's browser opening a unit
+`scripts/site/unfurl.js` writes those words, and is, with the MCP server joined to it (below), the site's one piece
+of server code: Pages runs it (advanced mode: `meta.ts` joins `scripts/site/mcp.js` to it and writes both into the
+build as `_worker.js`, one file with no imports, filled in from `src/lib/models.ts`, `src/lib/catalog.json` and
+`src/lib/agent-tools.ts`) in front of every address but the build's own files. `_routes.json`, also written by
+`meta.ts` once the build's root is complete (`writeRoutes`), excludes those one by one (`/assets/*`, `/cdn-cgi/*`
+and every file at the root, About, the Guide and Credits among them; Pages takes at most 100 rules), so they are
+served as files and count as none of the account's Function requests. The worker reads an address as the router
+does (`viewAt`, which mirrors `parse` in `src/lib/router.svelte.ts`): one that names no view, or the missing page,
+goes out with a 404, but for `/` with a query and `/neurons` and `/neuron-lens` (drowse.ai's old links, which the
+router reads); under `/.well-known/` it answers only the AI Catalog (below). A person's browser opening a view
 (`Sec-Fetch-Dest: document` from no crawler `BOTS` knows) isn't kept waiting for the catalog: its page goes out with
 nothing rewritten but preloads in its head of what the explorer reads first (`first`: the build's manifest, and the
-index, vocabulary and heads index once this isolate holds the manifest). It reads the unit
-from the catalog as the explorer does (a neuron's two sides in its layer's `graph.bin` and its detail in
-the units pack; a head's record and its layer's `heads/L<layer>.json`) and rewrites the page's `<title>`
-(as the explorer sets it), its description, `og:title`, `og:description` and its last `theme-color`
-(the one `meta.ts` writes for Discord's bar): the model, layer and band, what it fires on with one
-firing, what it makes the model say, its other side and the labels' credit, within the 70 and 350 bytes
-Discord shows, and its layer's colour on the depth ramp in Ledger's light tokens. A neuron is described
-on the side the explorer opens it on, and a base model's unit with its post-trained model's labels. The
-picture is the unit's own card (next paragraph). If the catalog is slow (2.5 s), changed or missing, or the address names
-no unit, the page goes out untouched; it returns what `env.ASSETS.fetch` gives it, so `_headers` still
-applies. It gives up if `graph.bin` isn't the size its record widths expect, so it changes with the
-builder's `WIRE` and `HEAD_WIRE` and with `src/lib/data.ts`. On the Workers Free plan it has 100,000
-requests a day and 10 ms of CPU a request; the Pages project is set to fail open, so past the allowance
-a unit's page is served without its words.
+index, vocabulary and heads index once this isolate holds the manifest). For anyone else it writes a model's page
+(`modelWords`: its shape, its depth bands, its layers and the units the labeller was surest of), a layer's
+(`layerWords`: its band, and its Easiest neurons or its heads with their labels) or a unit's (`describe`), and
+rewrites the page's `<title>` (as the explorer sets it), its description, robots, `og:title`, `og:description`, its
+canonical link and `#app`'s summary. It reads a unit from the catalog as the explorer does (a neuron's two sides in
+its layer's `graph.bin` and its detail in the units pack; a head's record and its layer's `heads/L<layer>.json`); a
+unit's page also gets its last `theme-color` (the one `meta.ts` writes for Discord's bar), and its words are, within
+the 70 and 350 bytes Discord shows, the model, layer and band, what it fires on with one firing, what it makes the
+model say, its other side and the labels' credit, and its layer's colour on the depth ramp in Ledger's light tokens.
+A neuron is described on the side the explorer opens it on, and a base model's unit with its post-trained model's
+labels. The picture is the unit's own card (next paragraph). If the catalog is slow (2.5 s), changed or missing, the
+page goes out untouched; it returns what `env.ASSETS.fetch` gives it, so `_headers` still applies. It gives up if
+`graph.bin` isn't the size its record widths expect, so it changes with the builder's `WIRE` and `HEAD_WIRE` and with
+`src/lib/data.ts`. On the Workers Free plan it has 100,000 requests a day and 10 ms of CPU a request; the Pages
+project is set to fail open, so past the allowance a page is served without its words.
 
 A shared link to a unit also carries the unit's own picture since 2026-11-23 (Luna's call), where the
 project is set up to draw them, and the site's card otherwise. `src/explorer/LinkCard.svelte` is the
@@ -225,6 +252,23 @@ R2's free 10 GB and KV's free plan holds 1 GB, some ten thousand cards. On the W
 hosted browser has 10 minutes a day and takes one request every 10 seconds, and KV has 100,000 reads and
 1,000 writes a day.
 
+Agents get the catalog as tools, since 2026-12-01 (Luna's call), described once in `src/lib/agent-tools.ts`
+(`AGENT_TOOLS`, with the instructions an agent reads first): `list_models`, `search_units`, `get_unit` and `get_layer`
+everywhere, and in the page also `open_in_explorer` and `get_current_view`. The worker is an MCP server at `/mcp`
+(`scripts/site/mcp.js`): Streamable HTTP, public and read-only, with no sign-in, session or storage, so it costs only
+the project's Function requests. It speaks both eras of the protocol, as the 2026-07-28 revision lets a server: a
+request carrying its version in `_meta` (2026-07-28) is served statelessly, its `MCP-Protocol-Version`, `Mcp-Method`
+and `Mcp-Name` headers checked against its body; an `initialize` (2025-11-25, 2025-06-18, 2025-03-26) is answered and
+that client served the same, without a session. Each answer is one JSON object (GET is 405). Any https origin may
+call it, and a localhost page. Within the 10 ms of CPU, its search reads only the labels of each model's Easiest
+neurons and of its heads, and a unit's reads, which need the model's vocabulary, are left to the explorer. Its Server
+Card is at `/mcp/server-card`, named by `/.well-known/ai-catalog.json`; the server's name is
+`com.neuron-lens/neuron-lens`, and its version `MCP_VERSION` in `meta.ts`. In the page, the same tools are offered
+through WebMCP (`src/lib/webmcp.ts`, on the explorer's own loaders and search): `main.ts` imports it only where the
+browser has `document.modelContext`, so no other visitor loads it. Chrome offers that only behind its testing flag,
+or to a site with an origin trial token (`WEBMCP_ORIGIN_TRIAL` in `src/lib/site.ts`, Chrome 149 to 162; `meta.ts`
+writes it into every page, and none is set yet). A change to a tool changes both sides and raises `MCP_VERSION`.
+
 `node scripts/site/render.mjs` draws the images into `public/`: the social card (`card.webp`: WebP at
 quality 92, as a9l.im's cards are) and, from `favicon.svg`, `favicon.ico`, `apple-touch-icon.png` and the
 manifest's icons. The card is the site's own drawing, not one of Ledger's painted cards (its DESIGN.md, "The marks
@@ -256,7 +300,8 @@ neuron or head at or past the model's shape (`/qwen3-8b/L52/n344`, `/qwen3-8b/L1
 gets a ride along that axis into the part that isn't there, from the files the explorer already reads (the index,
 `scores.json`, the heads index), loaded only then. Each kind plays once and lands; reduced motion shows where it
 lands. `NotFound.svelte` loads only for a missing address, so none of it weighs on other pages. DESIGN.md describes
-what each draws. A layer of up to four digits, or a neuron or head of up to seven, past the model's shape is read as one;
+what each draws. The worker reads an address as `parse` does, so the same addresses go out with a 404 and the page
+still draws (above, "What the site says about itself"). A layer of up to four digits, or a neuron or head of up to seven, past the model's shape is read as one;
 a longer number is a page.
 
 ## The catalog
@@ -302,7 +347,8 @@ script's docstring has the full invocation):
    `NEURON_LAYERS=8,21` builds a subset for development.
 4. `scripts/catalog/upload.sh <model>` puts the build on R2 and names it in `src/lib/catalog.json`;
    commit that and deploy (below, "On R2"). A new Qwen3-8B build also needs `node scripts/site/absent.mjs` rerun,
-   since the missing page's 404 neurons carry that build's labels.
+   since the missing page's 404 neurons carry that build's labels, and a new build of any model labelled with its own
+   labels needs `node scripts/site/sitemap.mjs`, since the sitemap lists its Easiest neurons and surest heads.
 5. The pruned pairs' links, once, apart from any model's build: `scripts/neurons/lineage.py
    ~/Work/neuron-lens/data/catalog catalog/lineage` turns the neuron-lens catalogs' `lineage` tables (Qwen3-4B, 0.6B,
    8B, 1.7B) into `catalog/lineage/<model>.bin`, a 4-byte record per neuron (the other model's neuron and how it is
@@ -363,8 +409,8 @@ rules (`scripts/catalog/cors.json`) allow any origin, with ranges. They must sta
 file with the headers of the answer that filled it, and only with `*` does R2 put
 `Access-Control-Allow-Origin` on every answer (with a list of origins it echoes the asker's, or sends
 none to a request without an Origin, which then poisons the cached copy). A Transform Rule can't set
-that header. After any change to the CORS rules, purge the hostname's cache. Its robots.txt keeps
-crawlers out. Cloudflare's edge caches the `.bin` files (ranges cut from its copy); JSON goes to R2 each time
+that header. After any change to the CORS rules, purge the hostname's cache. Its robots.txt lets only Googlebot and
+bingbot in (above, "What the site says about itself"). Cloudflare's edge caches the `.bin` files (ranges cut from its copy); JSON goes to R2 each time
 unless a cache rule for the hostname says otherwise. There must be no top-level `404.html`: Pages
 serves `index.html` for every path without a file only while there isn't one.
 
@@ -394,13 +440,22 @@ e2e specs on every push to `main` and every pull request to it, with its actions
   developing against R2 without a local catalog) would point the spec server at R2 too: run them with
   `VITE_CATALOG=local npm run test:e2e`, which overrides it, rather than moving the file, since a dev server already
   running restarts when it changes and its rebuild of Vite's dependency cache takes the spec server down mid-run.
-- `node scripts/verify-deployment.mjs <origin>` checks a deployed site: status codes, the headers from
+  `e2e/agents.spec.ts` runs the page's WebMCP tools in a Chromium started with `--enable-features=WebMCPTesting`
+  (Playwright's Chromium takes a tool's input as JSON text, where Chrome takes an object).
+- The worker and the MCP server run on Pages alone: neither the dev server nor the specs run them. Try them with
+  `npm run build`, then `npx wrangler pages dev dist` and `node scripts/verify-deployment.mjs http://localhost:8788
+  --http-only`.
+- `node scripts/verify-deployment.mjs <origin>` checks a deployed site: status codes (a 404 for an address that names
+  nothing and for the missing page, a 200 for drowse.ai's old links), the headers from
   `_headers`, the JSON-LD and the files the site serves about itself (icons, card, manifest, llms.txt,
-  sitemap; byte for byte against `dist` when deploying), a unit's address carrying its own words and
-  otherwise the same page, and its picture answering with a WebP, its own card or the site's standing in
-  (`unfurl.js`), immutable assets; on the data origin each
-  named build's `index.json`, CORS (a range's preflight too), immutable caching, a 404 for a missing
-  file, robots.txt, and 206 ranges on graph records, units packs and media packs; then a
+  the sitemaps; byte for byte against `dist` when deploying), About and the Guide as the build rendered them, the home
+  page's, a layer's and a unit's address carrying its own words, title, canonical link and robots and otherwise the
+  same page,
+  and a unit's picture answering with a WebP, its own card or the site's standing in
+  (`unfurl.js`), immutable assets; the MCP server in both eras, its Server Card and the AI Catalog; on the data
+  origin each named build's `index.json`, CORS (a range's preflight too), immutable caching, a 404 for a missing
+  file, robots.txt exactly as `scripts/catalog/robots.txt`, and 206 ranges on graph records, units packs and media
+  packs; then a
   Chromium smoke that a Gemma neuron's images load, a sound plays and a unit's card page draws, with no
   CSP violation. Its
   selectors are constants at the top of its browser section.
@@ -419,7 +474,8 @@ account ID.
 
 It refuses a dirty tree, a HEAD not on `origin/main`, or a `catalog.json` build that isn't on R2; runs `npm ci`, `check` and
 `build`; checks `dist` against Pages' file limits; uploads with the pinned Wrangler
-(`--commit-hash` HEAD); and waits for the live site to serve this build before verifying it. `dist`
+(`--commit-hash` HEAD); puts `scripts/catalog/robots.txt` on the catalog's host where it differs from what is there
+(the edge's copy follows within four hours); and waits for the live site to serve this build before verifying it. `dist`
 carries `_worker.js` and `_routes.json` (above, "What the site says about itself"), which the upload
 takes with the files. The binding, variable and secret the pictures need (same section) are set in the
 dashboard, not by a deploy, and a change to them waits for the next one.
