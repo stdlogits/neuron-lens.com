@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 const settle = (page: Page) => page.waitForLoadState("networkidle");
 const explorerTitle = (page: Page) => page.getByRole("heading", { level: 1, name: "Explorer", exact: true });
 
-for (const [path, name] of [["/about", "About"], ["/credits", "Credits"]] as const) {
+for (const [path, name] of [["/about", "About"], ["/guide", "Guide"], ["/credits", "Credits"]] as const) {
   test(`${path} renders`, async ({ page }) => {
     await page.goto(path);
     await expect(page.locator("main h1")).toBeVisible();
@@ -58,7 +58,7 @@ test("a missing page's way back opens the place", async ({ page }) => {
   await expect(explorerTitle(page)).toBeVisible();
 });
 
-for (const [path, canonical] of [["/", "/"], ["/qwen3-8b", "/"], ["/gemma-4-12b/L14/n8313?all", "/gemma-4-12b/L14/n8313"], ["/neurons?layer=20&head=17", "/qwen3-8b/L20/h17"], ["/about", "/about"]]) {
+for (const [path, canonical] of [["/", "/"], ["/qwen3-8b", "/"], ["/gemma-4-12b/L14/n8313?all", "/gemma-4-12b/L14/n8313"], ["/neurons?layer=20&head=17", "/qwen3-8b/L20/h17"], ["/about", "/about"], ["/guide", "/guide"]]) {
   test(`${path} names its canonical address`, async ({ page }) => {
     await page.goto(path);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://neuron-lens.com${canonical}`);
@@ -90,7 +90,27 @@ test("llms.txt and the sitemap are served", async ({ request }) => {
   const llms = await request.get("/llms.txt");
   expect(llms.ok()).toBe(true);
   expect(await llms.text()).toMatch(/^# Neuron Lens\n\n> What each neuron/);
-  expect(await (await request.get("/sitemap.xml")).text()).toContain("<loc>https://neuron-lens.com/about</loc>");
+  expect(await (await request.get("/sitemap.xml")).text()).toContain("<loc>https://neuron-lens.com/sitemap-qwen3-8b.xml</loc>");
+  expect(await (await request.get("/sitemap-pages.xml")).text()).toContain("<loc>https://neuron-lens.com/about</loc>");
+  expect(await (await request.get("/sitemap-qwen3-8b.xml")).text()).toContain("<loc>https://neuron-lens.com/qwen3-8b/L8</loc>");
+});
+
+test("a browser without WebMCP doesn't load the agent tools' code", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (request) => asked.push(request.url()));
+  await page.goto("/qwen3-8b/L8/n344");
+  await page.waitForLoadState("networkidle");
+  expect(await page.evaluate(() => "modelContext" in document)).toBe(false);
+  expect(asked.filter((url) => /webmcp|agent-tools/.test(url))).toEqual([]);
+});
+
+test("a view whose catalog can't load leaves the page's own words", async ({ page }) => {
+  // (Registered after the mock catalog, so it answers first: a crawler's renderer refused the catalog, say.)
+  await page.route("**/data/**", (route) => route.abort());
+  await page.goto("/qwen3-8b/L8/n344");
+  const words = page.locator("main > .summary[data-shown]");
+  await expect(words).toBeVisible();
+  await expect(words.getByRole("link", { name: "Neuron Lens for language models" })).toHaveAttribute("href", "/llms.txt");
 });
 
 // With a light system: auto first, then dark, light (stored, though the same look) and auto again.
@@ -158,7 +178,7 @@ test("with ?card=circuit a unit's address draws the card of its connections", as
 });
 
 // The missing page once for each thing an address can get wrong: a page, a model, a layer, a neuron, a head.
-const TOUR = ["/","/gemma-4-12b", "/qwen3-8b/L8/n344", "/qwen3-8b/L20/h17", "/gemma-4-12b/L33/n12225", "/gemma-4-12b/L28/heads", "/gemma-4-12b/L14/n8313?all", "/about", "/credits", "/no-such-page", "/qwen-8b/L8/n344", "/qwen3-8b/L99/n344", "/gemma-4-12b/L8/n99999", "/qwen3-8b/L20/h40"];
+const TOUR = ["/","/gemma-4-12b", "/qwen3-8b/L8/n344", "/qwen3-8b/L20/h17", "/gemma-4-12b/L33/n12225", "/gemma-4-12b/L28/heads", "/gemma-4-12b/L14/n8313?all", "/about", "/guide", "/credits", "/no-such-page", "/qwen-8b/L8/n344", "/qwen3-8b/L99/n344", "/gemma-4-12b/L8/n99999", "/qwen3-8b/L20/h40"];
 
 test("no console errors anywhere on the tour", async ({ page }) => {
   const errors: string[] = [];

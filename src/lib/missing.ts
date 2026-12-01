@@ -28,7 +28,7 @@ export function edits(a: string, b: string): number {
   return previous[b.length];
 }
 
-export const PAGES = ["about", "credits"];
+export const PAGES = ["about", "guide", "credits"];
 const FAMILY = /^(qwen|gemma|llama|mistral|mixtral|phi|gpt|olmo|deepseek|claude|falcon|pythia)/i;
 
 /** An address whose first part is no model the site has: read as a model when that part looks like one (close to

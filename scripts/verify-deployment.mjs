@@ -19,6 +19,8 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 import catalog from "../src/lib/catalog.json" with { type: "json" };
+import units from "./site/sitemap.json" with { type: "json" };
+import { HOME_TITLE, ORIGIN as SITE_ORIGIN } from "../src/lib/site.ts";
 
 const root = resolve(fileURLToPath(import.meta.url), "../..");
 const DEFAULT_ORIGIN = "https://neuron-lens.com";
@@ -117,26 +119,63 @@ const startsWith = (bytes, text, at = 0) => [...text].every((char, i) => bytes[a
 
 const UNIT = "/qwen3-8b/L8/n344";
 
+/** The words a page carries for readers that run no script (scripts/site/meta.ts's summary, unfurl.js's view words, or
+ *  About and Credits whole), as text. */
+const summaryText = (page) => (page.match(/<div class="summary">([\s\S]*)<\/div>\s*<\/div>\s*<\/body>/)?.[1] ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const canonicals = (page) => [...page.matchAll(/<link rel="canonical" href="([^"]+)">/g)].map((match) => match[1]);
+const robotsOf = (page) => page.match(/<meta name="robots" content="([^"]*)"/)?.[1];
+
 export async function checkHtml(origin, rules, buildDir) {
-  const paths = ["/", UNIT, "/gemma-4-12b/L33/heads", "/about", `/no-such-page-${crypto.randomUUID().slice(0, 8)}`];
+  // A path with no file and no model is the app's index.html as built; every other page below is that page with its
+  // own words (scripts/site/unfurl.js for the home page, a model's layers and units; the build for About).
+  const missing = `/no-such-page-${crypto.randomUUID().slice(0, 8)}`;
+  const LAYER = "/gemma-4-12b/L33/heads";
+  const paths = [missing, "/", UNIT, LAYER, "/about"];
   const bodies = [];
   for (const path of paths) {
     const response = await get(origin, path);
-    assert.equal(response.status, 200, `${path}: HTTP ${response.status} (every path without a file is the app)`);
+    // An address that names nothing is the app's page too, with a 404 (unfurl.js), so search engines don't keep it.
+    assert.equal(response.status, path === missing ? 404 : 200, `${path}: HTTP ${response.status}`);
     assert.equal(mime(response), "text/html", `${path}: ${mime(response)}`);
     assertHeaders(response, rules, path);
     bodies.push(await response.text());
   }
-  const [html] = bodies;
-  assert.ok(html.includes('id="app"'), "/ is not the app's index.html");
-  for (const [i, body] of bodies.entries()) if (paths[i] !== UNIT) assert.equal(body, html, `${paths[i]} serves another page than /`);
-  // A unit's address is the same page with that unit's words in its head, for link previews (scripts/site/unfurl.js,
-  // which runs at Cloudflare and reads the catalog): its title as the explorer sets it, the preview's heading and
-  // lines, and its layer's colour. Its headers were checked above, like any page's.
-  const unit = bodies[paths.indexOf(UNIT)];
+  const [html, home, unit, layer, about] = bodies;
+  assert.ok(html.includes('id="app"') && html.includes('<div class="summary">'), `${missing} is not the app's index.html with its summary`);
+  for (const [i, body] of bodies.entries()) assert.deepEqual(assetRefs(body), assetRefs(html), `${paths[i]} is another build's page than ${missing}`);
+  // Each page's own words, title and one canonical address; and whether it asks to be indexed.
+  assert.ok(home.includes(`<title>${HOME_TITLE}</title>`), `/ isn't titled "${HOME_TITLE}"`);
+  assert.deepEqual(canonicals(home), [`${SITE_ORIGIN}/`], "/: its canonical link");
+  assert.match(summaryText(home), /The neurons the labeller was surest of .*L\d+·n\d+/, "/ lists no neurons in its words: unfurl.js isn't running there, or couldn't read the catalog");
+  assert.deepEqual(canonicals(about), [`${SITE_ORIGIN}/about`], "/about: its canonical link");
+  assert.ok(about.includes("<title>About · Neuron Lens</title>") && summaryText(about).length > 3000, "/about doesn't carry the About page (the build's about.html)");
+  assert.deepEqual(canonicals(layer), [`${SITE_ORIGIN}${LAYER}`], `${LAYER}: its canonical link`);
+  assert.ok(layer.includes("<title>Gemma 4 12B layer 33 attention heads · Neuron Lens</title>"), `${LAYER} isn't titled as its layer's heads`);
+  assert.ok(layer.includes(`href="/gemma-4-12b/L33/h0"`), `${LAYER}'s words don't link its heads`);
+  assert.match(robotsOf(layer) ?? "", /^index, follow/, `${LAYER} asks not to be indexed`);
+  // A unit's address carries its words in its head, for link previews, and in its body, for readers that run no script
+  // (scripts/site/unfurl.js, which runs at Cloudflare and reads the catalog): its title as the explorer sets it, the
+  // preview's heading and lines, its layer's colour, and its labels and links. Its headers were checked above.
   const EMBED = /<script id="discord:component-embed" type="application\/json">([\s\S]*?)<\/script>/;
-  const besides = (page) => page.replace(/<title>[^<]*<\/title>/, "").replace(EMBED, "").replace(/<meta (?:name="description"|property="og:title"|property="og:description"|property="og:image"|property="og:image:alt"|name="twitter:image:alt"|name="theme-color") content="[^"]*"[^>]*>/g, "");
-  assert.equal(besides(unit), besides(html), `${UNIT} differs from / beyond its title, description, link preview, Discord embed and theme colour`);
+  assert.deepEqual(canonicals(unit), [`${SITE_ORIGIN}${UNIT}`], `${UNIT}: its canonical link`);
+  assert.match(summaryText(unit), /^Neuron Lens › Qwen3-8B › Layer 8 L8·n344: .+Fires on .+Labels by Claude Haiku 5\.5/, `${UNIT}'s body doesn't carry its words`);
+  const easiest = units.models["qwen3-8b"]?.neurons["8"]?.includes(344);
+  assert.match(robotsOf(unit) ?? "", easiest ? /^index, follow/ : /^noindex, follow$/, `${UNIT}: robots ${robotsOf(unit)}, where it is ${easiest ? "" : "not "}among the easiest`);
+  // An address that names no view is the missing page with a 404, and nothing else is served under /.well-known/; the
+  // drowse.ai links the router still reads answer 200, and the Guide is the build's own page.
+  for (const path of ["/qwen3-8b/L8/n99999", "/qwen3-8b/L99", "/gemma-4-12b/L3/x", "/airflow", "/Qwen3-8B/L8/n344", "/.well-known/mcp.json"]) {
+    const response = await get(origin, path);
+    assert.equal(response.status, 404, `${path}: HTTP ${response.status}, not 404`);
+    await response.body?.cancel();
+  }
+  for (const path of ["/neurons?model=qwen3-8b&layer=8&neuron=344", "/?model=gemma-4-12b"]) {
+    const response = await get(origin, path);
+    assert.equal(response.status, 200, `${path}: HTTP ${response.status}, though the router reads it`);
+    await response.body?.cancel();
+  }
+  const guide = await get(origin, "/guide");
+  assert.equal(guide.status, 200, `/guide: HTTP ${guide.status}`);
+  assert.ok((await guide.text()).includes("<title>Guide · Neuron Lens</title>"), "/guide doesn't carry the Guide (the build's guide.html)");
   // Discord's component embed (unfurl.js): a data block in the head, held here to what Discord documents, since it
   // shows no preview at all for one it can't take: one Container, the kinds of component it allows with their keys
   // and no others, at most 3,000 bytes as written and 40 components.
@@ -163,7 +202,7 @@ export async function checkHtml(origin, rules, buildDir) {
   assert.ok(["/card.webp", `/card${UNIT}.webp`, `/card/circuit${UNIT}.webp`].includes(pictured.pathname), `${UNIT}'s Discord embed pictures ${pictured.href}, which is none of its cards`);
   const circuit = await get(pictured.origin, pictured.pathname + pictured.search), circuitBytes = Buffer.from(await circuit.arrayBuffer());
   assert.ok(circuit.status === 200 && mime(circuit) === "image/webp" && startsWith(circuitBytes, "RIFF") && startsWith(circuitBytes, "WEBP", 8), `${pictured.pathname}: HTTP ${circuit.status} ${mime(circuit)}, not a WebP`);
-  assert.ok(unit.includes("<title>L8·n344 · Qwen3-8B · Neuron Lens</title>"), `${UNIT} isn't titled with its unit: scripts/site/unfurl.js isn't running there, or couldn't read the catalog`);
+  assert.match(unit, /<title>L8·n344 · [^<]+ · Qwen3-8B · Neuron Lens<\/title>/, `${UNIT} isn't titled with its unit: scripts/site/unfurl.js isn't running there, or couldn't read the catalog`);
   assert.match(unit, /<meta property="og:title" content="L8·n344 · [^"]+"/, `${UNIT}: its link preview isn't headed with its unit`);
   assert.match(unit, /<meta property="og:description" content="Qwen3-8B · layer 8 of 35 · association layers · [^"]+Labels by Claude Haiku 5\.5"/, `${UNIT}: its link preview doesn't describe its unit`);
   assert.notEqual(unit.match(/<meta name="theme-color" content="([^"]+)">/)?.[1], html.match(/<meta name="theme-color" content="([^"]+)">/)?.[1], `${UNIT}: its link preview has the site's colour, not its layer's`);
@@ -222,6 +261,8 @@ const SITE_FILES = [
   ["/manifest.webmanifest", ["application/manifest+json"]],
   ["/llms.txt", ["text/plain", "text/markdown"]],
   ["/sitemap.xml", ["application/xml", "text/xml"]],
+  ["/sitemap-pages.xml", ["application/xml", "text/xml"]],
+  ...Object.keys(units.models).map((id) => [`/sitemap-${id}.xml`, ["application/xml", "text/xml"]]),
 ];
 
 export async function checkAssets(origin, rules, html, buildDir) {
@@ -292,6 +333,35 @@ function assertDataHeaders(response, site, path) {
   assert.equal(response.headers.get("cache-control"), IMMUTABLE, `${catalog.origin}${path}: Cache-Control ${response.headers.get("cache-control")}`);
 }
 
+// The MCP server at /mcp (scripts/site/mcp.js): a client of the earlier revisions (initialize, then tools/list, as
+// Claude's and ChatGPT's connectors are) and one of 2026-07-28 (stateless: version and headers on every request) both
+// reach the same tools; and its Server Card and the site's AI Catalog name it.
+export async function checkMcp(origin) {
+  const post = async (body, headers = {}) => {
+    const response = await fetch(new URL("/mcp", origin), { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000) });
+    assert.equal(mime(response), "application/json", `/mcp ${body.method}: ${response.status} ${mime(response)}`);
+    return { status: response.status, body: await response.json() };
+  };
+  let r = await post({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "verify-deployment", version: "1" } } });
+  assert.equal(r.body.result?.protocolVersion, "2025-11-25", `/mcp initialize: ${JSON.stringify(r.body).slice(0, 200)}`);
+  r = await post({ jsonrpc: "2.0", id: 2, method: "tools/list" }, { "mcp-protocol-version": "2025-11-25" });
+  const names = (r.body.result?.tools ?? []).map((tool) => tool.name);
+  assert.deepEqual(names, ["list_models", "search_units", "get_unit", "get_layer"], `/mcp tools/list: ${names.join(", ")}`);
+  const meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "verify-deployment", version: "1" }, "io.modelcontextprotocol/clientCapabilities": {} };
+  r = await post({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "get_unit", arguments: { model: "qwen3-8b", layer: 8, index: 344 }, _meta: meta } }, { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "get_unit" });
+  assert.equal(r.status, 200, `/mcp tools/call (2026-07-28): HTTP ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+  assert.ok(r.body.result?.resultType === "complete" && !r.body.result.isError && r.body.result.structuredContent?.sides?.[0]?.firesOn, `/mcp tools/call get_unit (2026-07-28) didn't read ${UNIT}: ${JSON.stringify(r.body).slice(0, 300)}`);
+  r = await post({ jsonrpc: "2.0", id: 4, method: "tools/list", params: { _meta: meta } }, { "mcp-protocol-version": "2026-07-28" });
+  assert.ok(r.status === 400 && r.body.error?.code === -32020, `/mcp tools/list without Mcp-Method (2026-07-28): HTTP ${r.status}, not the 400 HeaderMismatch the revision asks for`);
+  const card = await get(origin, "/mcp/server-card");
+  assert.equal(card.status, 200, `/mcp/server-card: HTTP ${card.status}`);
+  assert.equal(mime(card), "application/mcp-server-card+json", `/mcp/server-card: ${mime(card)}`);
+  assert.equal((await card.json()).remotes?.[0]?.url, new URL("/mcp", SITE_ORIGIN).href, "/mcp/server-card doesn't name the MCP endpoint");
+  const listing = await get(origin, "/.well-known/ai-catalog.json");
+  assert.equal(listing.status, 200, `/.well-known/ai-catalog.json: HTTP ${listing.status}`);
+  assert.ok((await listing.json()).entries?.some((entry) => entry.type === "application/mcp-server-card+json"), "/.well-known/ai-catalog.json names no MCP Server Card");
+}
+
 export async function checkData(site, rules) {
   const csp = [...headersFor(rules, "/")].find(([name]) => name.toLowerCase() === "content-security-policy")?.[1] ?? "";
   const connect = (csp.match(/connect-src ([^;]*)/)?.[1] ?? "").split(/\s+/);
@@ -346,9 +416,11 @@ export async function checkData(site, rules) {
   assert.ok(preflight.ok, `a preflight for a range: HTTP ${preflight.status}`);
   assert.ok(["*", site].includes(preflight.headers.get("access-control-allow-origin") ?? ""), "a preflight for a range: Access-Control-Allow-Origin");
   assert.match(preflight.headers.get("access-control-allow-headers") ?? "", /\brange\b/i, "a preflight for a range: Range isn't allowed");
-  const robots = await get(catalog.origin, "/robots.txt");
+  // Its robots.txt keeps crawlers out, but lets Google's and Bing's read what the pages they draw read
+  // (scripts/catalog/robots.txt, which deploy.sh puts up; asked past the edge's copy, which follows within four hours).
+  const robots = await get(catalog.origin, `/robots.txt?verify=${Date.now()}`);
   assert.equal(robots.status, 200, `${catalog.origin}/robots.txt: HTTP ${robots.status}`);
-  assert.match(await robots.text(), /^Disallow: \/$/m, `${catalog.origin}/robots.txt doesn't keep crawlers out`);
+  assert.equal(await robots.text(), await readFile(resolve(root, "scripts/catalog/robots.txt"), "utf8"), `${catalog.origin}/robots.txt differs from scripts/catalog/robots.txt (scripts/deploy.sh puts it up)`);
 }
 
 /** One image and one sound, cut from their packs by HTTP range as the explorer does. */
@@ -533,6 +605,7 @@ async function main() {
       ["HTML and its headers", async () => { html = await checkHtml(opts.origin, rules, opts.build); }],
       ["assets, theme-preflight.js, robots.txt, the site's files", () => checkAssets(opts.origin, rules, html, opts.build)],
       ["the catalog on R2: its builds, CORS, missing files", () => checkData(opts.origin, rules)],
+      ["the MCP server, its Server Card and the AI Catalog", () => checkMcp(opts.origin)],
       ["media packs by range", () => checkMediaRanges(opts.origin)],
       ["neurons by range", () => checkGraphRanges(opts.origin)],
     );

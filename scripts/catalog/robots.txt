@@ -1,4 +1,14 @@
 # data.neuron-lens.com holds only the explorer's working copy of the catalog (JSON and binary packs).
 # The catalog itself is https://huggingface.co/datasets/stdlogits/neuron-lens; the site is https://neuron-lens.com.
+#
+# Google and Bing draw a page by running its script, and a robots.txt that keeps their crawlers out of
+# this host keeps them from every file the page reads: they would see the explorer with nothing in it.
+# So they may read here, as a page they render does; no one else needs to.
+User-agent: Googlebot
+Allow: /
+
+User-agent: bingbot
+Allow: /
+
 User-agent: *
 Disallow: /

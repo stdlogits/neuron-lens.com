@@ -85,4 +85,12 @@ echo "deploy: signing in with $WRANGLER_SIGNIN"
 wrangler pages deploy dist --project-name neuron-lens --branch main \
   --commit-hash "$rev" --commit-message "$(git log -1 --format=%s)" --commit-dirty=false
 
+# The catalog host's robots.txt (scripts/catalog/robots.txt) decides whether a search engine can read the catalog while
+# it draws the site's pages, so it goes up with the site whenever it has changed. (Asked past the edge's copy.)
+if [[ "$(curl -s "$data/robots.txt?deploy=$rev")" != "$(cat scripts/catalog/robots.txt)" ]]; then
+  wrangler r2 object put "neuron-lens-data/robots.txt" --file scripts/catalog/robots.txt --content-type "text/plain; charset=utf-8" \
+    --cache-control "public, max-age=14400" --remote > /dev/null
+  echo "deploy: put scripts/catalog/robots.txt on $data (the edge's copy follows within four hours)"
+fi
+
 node scripts/verify-deployment.mjs "$origin" --build dist

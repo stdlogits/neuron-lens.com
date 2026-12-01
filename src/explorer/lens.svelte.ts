@@ -10,6 +10,24 @@ import {
 import { DEFAULT_MODEL, MODELS, MODEL_ORDER, bandOf, depthColor, traced, type ModelId, type ModelInfo } from "../lib/models";
 import { go, href, router, type ExploreRoute } from "../lib/router.svelte";
 import { setTermsModel } from "../lib/translate.svelte";
+import { HOME_TITLE, SITE_NAME } from "../lib/site";
+import { dropSnapshot, showSnapshot } from "../lib/snapshot";
+
+/** The title the page arrived with (index.html's, or for a unit the one scripts/site/unfurl.js wrote). */
+const ARRIVED = typeof document === "undefined" ? "" : document.title;
+const bytes = (text: string) => new TextEncoder().encode(text).length;
+/** Cut to a number of UTF-8 bytes at a word's end, as scripts/site/unfurl.js's cut does, so a title reads the same
+ * written there for readers that run no script and here. */
+function clip(text: string, most: number) {
+  if (bytes(text) <= most) return text;
+  let out = "", room = most - bytes("…");
+  for (const character of text) {
+    if ((room -= bytes(character)) < 0) break;
+    out += character;
+  }
+  const words = /^\s/.test(text.slice(out.length)) ? out : out.replace(/\s+\S*$/, "");
+  return `${(bytes(words) >= 0.7 * most ? words : out).replace(/[\s;:,.(]+$/, "")}…`;
+}
 
 /** Search matches, as "layer:index" keys, lit up on the atlas and in the list. */
 export interface Matches { neurons: Set<string>; heads: Set<string>; /** The best match's layer, where the atlas's light spreads from. */ from?: number }
@@ -163,7 +181,32 @@ export class Lens {
 
 
   readonly totals = $derived({ neurons: this.model.layers * this.model.mlp, heads: this.model.totalHeads ?? this.model.layers * this.model.heads, easiest: this.index?.id === this.modelId ? this.index.neurons.length : null });
-  readonly title = $derived(this.route.index !== null && this.selectedId ? `${this.selectedId} · ${this.model.name} · Neuron Lens` : this.route.layer !== null || this.modelId !== DEFAULT_MODEL ? `${this.model.name} · Neuron Lens` : "Neuron Lens");
+  /** What the selected unit is, in the words its page's title gives it: a neuron's first label on the side read, a
+   * head's surer card label (headTitle in search/engine.ts). */
+  readonly unitLabel = $derived.by(() => {
+    if (this.unit === "heads") {
+      const row = this.selectedHeadRow;
+      if (!row) return null;
+      const labels = { fires: [row[3], row[6]], attends: [row[4], row[7]], writes: [row[5], row[8]] } as const;
+      const [a, b] = this.model.headCard.map((kind) => labels[kind]);
+      return (b[1] > a[1] ? b : a)[0] || null;
+    }
+    const pole = this.neuronDetail?.poles[this.side];
+    return pole ? (pole.silent ? "near-silent neuron" : pole.label.fires || null) : null;
+  });
+  /** The page's title, as scripts/site/unfurl.js writes it for readers that run no script. Until a unit's label has
+   * loaded, the title its page arrived with stands if it is this unit's (unfurl.js wrote it, label and all), so a
+   * reader whose catalog fetches fail keeps it. */
+  readonly title = $derived.by(() => {
+    const name = this.model.name, heads = this.unit === "heads";
+    if (this.route.index !== null && this.selectedId) {
+      if (this.unitLabel) return `${this.selectedId} · ${clip(this.unitLabel, 60)} · ${name} · ${SITE_NAME}`;
+      return ARRIVED.startsWith(`${this.selectedId} · `) && ARRIVED.endsWith(` · ${name} · ${SITE_NAME}`) ? ARRIVED : `${this.selectedId} · ${name} · ${SITE_NAME}`;
+    }
+    if (this.route.layer !== null) return `${name} layer ${this.route.layer} ${heads ? "attention heads" : "neurons"} · ${SITE_NAME}`;
+    if (this.modelId === DEFAULT_MODEL && !heads) return HOME_TITLE;
+    return `${name} ${heads ? "attention heads" : "neurons and attention heads"} · ${SITE_NAME}`;
+  });
 
   constructor() {
     // A new model: drop what belonged to the last one, then load its index and heads.
@@ -221,6 +264,11 @@ export class Lens {
       if (!index.neurons.some((row) => row[0] === route.layer && row[1] === route.index)) untrack(() => go({ ...route, all: true }, { replace: true }));
     });
     $effect(() => { document.title = this.title; });
+    // The page's own words (lib/snapshot.ts): let go once the first view has drawn, put back if it can't load.
+    $effect(() => {
+      if (this.failed || this.detailFailed) untrack(showSnapshot);
+      else if (this.index && (this.selected === null || this.neuronDetail || this.headDetail)) untrack(dropSnapshot);
+    });
   }
 
   private fail = (key: string) => { if (!this.failures.includes(key)) this.failures = [...this.failures, key]; };

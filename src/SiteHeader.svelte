@@ -8,8 +8,10 @@
 <header>
   <a class="mark" href="/" aria-current={page === "explore" ? "page" : undefined}>Neuron Lens</a>
   <nav aria-label="Site">
+    <a href="/guide" aria-current={page === "guide" ? "page" : undefined}>Guide</a>
     <a href="/about" aria-current={page === "about" ? "page" : undefined}>About</a>
-    <a href="/credits" aria-current={page === "credits" ? "page" : undefined}>Credits</a>
+    <!-- (Credits is in the footer too, so it leaves the header where four links wouldn't fit beside the mark.) -->
+    <a class="roomy" href="/credits" aria-current={page === "credits" ? "page" : undefined}>Credits</a>
     <ThemeButton {theme} />
   </nav>
 </header>
@@ -24,4 +26,5 @@
   /* ThemeButton's 36 px wash pads its icon, so it sits a little closer than the links. */
   nav > :global(.theme) { margin-left: calc(var(--s2) * -1); }
   @media (max-width: 520px) { nav { gap: var(--s4); } }
+  @media (max-width: 400px) { .roomy { display: none; } }
 </style>
