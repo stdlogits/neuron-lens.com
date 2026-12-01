@@ -39,9 +39,21 @@ CI runs `npm run check`, the build, and the e2e specs. It can't catch these:
   their own; `DESIGN.md` says which relation takes which.
 - **Keys only with keys.** A hint or tip naming a keyboard shortcut shows only while `keys.on`
   (`src/lib/keys.svelte.ts`), so phones and tablets never show keys they can't press.
-- **The worker.** `scripts/site/unfurl.js` (a unit's link-preview words and picture) runs only on Cloudflare Pages:
-  neither the dev server nor the specs run it, and CI only checks that it parses. It reads the catalog's records
-  as `src/lib/data.ts` does, so a change to their shape changes it too.
+- **The worker.** `scripts/site/unfurl.js` (each page's words for readers that run no script, a unit's link preview
+  and picture, the 404s) and `scripts/site/mcp.js` (the MCP server, joined to it at build) run only on Cloudflare
+  Pages: neither the dev server nor the specs run them, and CI only checks that the joined `_worker.js` parses. Try a
+  change with `npm run build`, then `npx wrangler pages dev dist` and `node scripts/verify-deployment.mjs
+  http://localhost:8788 --http-only`. They read the catalog's records as `src/lib/data.ts` does, so a change to their
+  shape changes them too.
+- **What a page says without script.** The words the worker writes at an address never say more than the explorer
+  shows there, and say the labels are Claude Haiku's. A page asks to be indexed only where its labels are its model's
+  own and sure: a model's, its layers', its easiest neurons' and the heads labelled at 60% or more. The sitemap lists
+  the same pages from `scripts/site/sitemap.json`: rerun `node scripts/site/sitemap.mjs` when a labelled model's build
+  changes.
+- **The agent tools.** The tools agents get are described once, in `src/lib/agent-tools.ts`; the page's WebMCP tools
+  (`src/lib/webmcp.ts`) and the MCP server's (`scripts/site/mcp.js`) carry them out. A change to one tool changes
+  both, and raises `MCP_VERSION` in `scripts/site/meta.ts`. `e2e/agents.spec.ts` runs the page's tools;
+  `scripts/verify-deployment.mjs` the server's.
 
 ## Pull requests
 

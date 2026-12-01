@@ -2,13 +2,13 @@
 
 /* The words a page carries for readers that run no script (crawlers, link previews, language models
  * fetching a page): the site's summary (scripts/site/meta.ts), a view's own (scripts/site/unfurl.js),
- * or About and Credits whole. A browser that runs the app doesn't show them: main.ts takes them out as
- * the app mounts, and puts them in the page (data-shown) only if its first view can't load
- * (lib/snapshot.ts). */
-.summary { display: grid; gap: var(--s4); max-width: 640px; margin: 0 auto; padding: var(--s8) var(--gutter); color: var(--ink2); }
+ * or About, the Guide and Credits whole. A browser that runs the app doesn't show them: main.ts takes
+ * them out as the app mounts, and puts them in the page (data-shown) only if its first view can't load
+ * (lib/snapshot.ts). Spaced on the site's steps (below). */
+.summary { display: grid; gap: var(--space-item); max-width: 640px; margin: 0 auto; padding: var(--space-section) var(--gutter); color: var(--ink2); }
 .summary h1 { color: var(--ink); font: var(--type-title); }
 .summary h2 { color: var(--ink); font: var(--type-heading); }
-.summary ul { display: grid; gap: var(--s2); padding-left: var(--s5); }
+.summary ul { display: grid; gap: var(--space-group); padding-left: var(--s5); }
 .summary dt { color: var(--ink); }
 .summary a { color: var(--ink); text-decoration: underline; text-underline-offset: 0.2em; }
 .summary[data-shown] { padding-top: 0; }

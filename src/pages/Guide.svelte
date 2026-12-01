@@ -54,7 +54,7 @@ python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cud
     {#snippet caption()}
       <p>The search reads every label, every read and every token a unit fires on, in any language.</p>
     {/snippet}
-    <p>Type a word or a phrase, such as owl, Bible, 圣经 or she, and the units it describes come back best first. Each layer lists first the neurons the labeller was surest of (Easiest); All lists every one. Its filters keep the predictors (units that fire just before a word they push), the suppressors, or the units that detect one token.</p>
+    <p>Type a word or a phrase, such as owl, Bible, 圣经 or she, and the units it describes come back best first. Each layer lists first the neurons the labeller was surest of (Easiest); All lists every one.</p>
     <p>Behaviours are found the same way. Search refusal, an assistant's identity or a language, then read each unit's firings before relying on its label.</p>
   </Part>
 
@@ -127,13 +127,13 @@ python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cud
 </article>
 
 <style>
-  .steps { display: grid; gap: var(--s3); }
-  .uses { display: grid; gap: var(--s4); }
+  /* (Each step and use is an item of its part, on the site's spacing steps: site.css.) */
+  .steps, .uses { display: grid; gap: var(--space-item); }
   .steps li, .uses li { color: var(--ink2); }
   .steps b, .uses b, p b { color: var(--ink); font-weight: 600; }
   p { color: var(--ink2); }
   /* Code as Ledger sets all text, in Wix Madefor (it has no monospace), kept to its lines: a long one scrolls inside
      the block, never the page. */
   .code { margin: 0; padding: var(--s4); border-radius: var(--r-box); background: var(--wash); color: var(--ink); font: var(--type-small); font-variant-numeric: tabular-nums; white-space: pre; overflow-x: auto; max-width: 100%; }
-  .end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s5); }
+  .end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-item); }
 </style>

@@ -47,9 +47,18 @@ What the site draws for itself, in Ledger:
   left column, as large as fits, with the unit's own layer on the scale in ink and a little light about the links;
   on the right, under the same row and the unit's label, the three strongest of Driven by and of Drives and two
   Siblings, a line each. The rail's tools and mix stay out.
-- The header's placement of `ThemeButton`, and the no-script summary's rules (`src/styles/site.css`), and the tip
-  letting presses through to what it covers, so a tip left over the atlas never takes the next click (Ledger's
-  `base.css` should carry this; the site's rule stands in until it does).
+- The header's placement of `ThemeButton`, and the tip letting presses through to what it covers, so a tip left over
+  the atlas never takes the next click (Ledger's `base.css` should carry this; the site's rule stands in until it does).
+  At 400 px and narrower the header leaves Credits to the footer, so the mark, Guide, About and the theme fit a 320 px
+  screen.
+- The words a page carries for readers that run no script (`.summary`, `src/styles/site.css`): the site's summary, a
+  model's, a layer's or a unit's own words (`scripts/site/unfurl.js`), or About, the Guide and Credits whole. Plain
+  prose on the page's spacing, its links underlined in ink; never seen where script runs, except put into the page
+  (`data-shown`) where the first view can't load (`src/lib/snapshot.ts`).
+- The Guide (`src/pages/Guide.svelte`), a reading page like About, in its `Part`s: how to use the site in research,
+  from an assistant and from code. Its code is set as Ledger sets all text, since Ledger has no monospace: the text
+  face at `--type-small` with tabular numbers, on `--wash` in a box's radius, a long line scrolling inside its block,
+  never the page.
 - Keys named only where there are keys (`src/lib/keys.svelte.ts`): the explorer's foot (j, k, /, r), the search's "/"
   and tips naming a key show once the viewer has a mouse or trackpad, or presses a key outside a text field; a phone or
   a tablet on its own never shows them.
