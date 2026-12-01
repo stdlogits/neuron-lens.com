@@ -23,7 +23,11 @@
     "olmo-3-1025-7b": "5453a29fb923",
     "qwen3.5-0.8b": "0f0a995ed02a",
     "qwen3.5-2b": "9f553062f979",
-    "qwen3-30b-a3b": "bfa82a70d8e2"
+    "qwen3-30b-a3b": "bfa82a70d8e2",
+    "olmo-3-7b-instruct-dpo": "4f9e5bec0602",
+    "olmo-3-7b-instruct": "888e896dc25f",
+    "olmo-3-7b-think-sft": "5ae0235f0bab",
+    "olmo-3-7b-instruct-sft": "9efb2b5dc555"
   },
   "lineage": "15c305d6ff70"
 }
