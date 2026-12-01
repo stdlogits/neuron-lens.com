@@ -332,3 +332,17 @@ function aiCatalog() {
     entries: [{ identifier: `urn:air:${new URL(SITE.origin).host}:mcp:neuron-lens`, type: "application/mcp-server-card+json", url: `${SITE.origin}/mcp/server-card` }],
   }, null, 2), { headers: { "content-type": "application/ai-catalog+json", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*", "x-content-type-options": "nosniff" } });
 }
+
+/** /.well-known/api-catalog (RFC 9727): the site's one API, the MCP server, as a Linkset, with its Server Card as the
+ *  description a machine reads and the Guide's part on assistants and llms.txt as those a person or agent reads. A
+ *  HEAD gets the same headers, the Link to itself the RFC asks for among them. */
+function apiCatalog() {
+  const self = `${SITE.origin}/.well-known/api-catalog`;
+  return new Response(JSON.stringify({
+    linkset: [{
+      anchor: `${SITE.origin}/mcp`,
+      "service-desc": [{ href: `${SITE.origin}/mcp/server-card`, type: "application/mcp-server-card+json" }],
+      "service-doc": [{ href: `${SITE.origin}/guide#assistants`, type: "text/html" }, { href: `${SITE.origin}/llms.txt`, type: "text/markdown" }],
+    }],
+  }, null, 2), { headers: { "content-type": 'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"', link: `<${self}>; rel="api-catalog"`, "cache-control": "public, max-age=3600", "access-control-allow-origin": "*", "x-content-type-options": "nosniff" } });
+}

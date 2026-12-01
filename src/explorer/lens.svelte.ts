@@ -200,7 +200,7 @@ export class Lens {
   readonly title = $derived.by(() => {
     const name = this.model.name, heads = this.unit === "heads";
     if (this.route.index !== null && this.selectedId) {
-      if (this.unitLabel) return `${this.selectedId} · ${clip(this.unitLabel, 60)} · ${name} · ${SITE_NAME}`;
+      if (this.unitLabel) return `${this.selectedId} · ${clip(this.unitLabel, Math.max(20, 70 - `${this.selectedId} ·  · ${name} · ${SITE_NAME}`.length))} · ${name} · ${SITE_NAME}`;
       return ARRIVED.startsWith(`${this.selectedId} · `) && ARRIVED.endsWith(` · ${name} · ${SITE_NAME}`) ? ARRIVED : `${this.selectedId} · ${name} · ${SITE_NAME}`;
     }
     if (this.route.layer !== null) return `${name} layer ${this.route.layer} ${heads ? "attention heads" : "neurons"} · ${SITE_NAME}`;

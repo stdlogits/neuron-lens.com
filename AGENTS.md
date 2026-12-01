@@ -61,7 +61,7 @@ It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redire
 
 Addresses: `/`, `/<model>`, `/<model>/L<layer>`, `/<model>/L<layer>/n<neuron>` (`?all` lists every
 neuron of the layer), `/<model>/heads`, `/<model>/L<layer>/heads`, `/<model>/L<layer>/h<head>`,
-`/about`, `/guide`, `/credits`. A unit's address with `?graph` opens its connections full screen, and with `?card` is its link card alone (below, "What the site says about itself"). The worker also answers `/mcp` (the MCP server), `/mcp/server-card` and `/.well-known/ai-catalog.json`. Anything else is the missing page, which says what is wrong with it (below, "The missing page"), answered with a 404. Bare addresses are Qwen3-8B.
+`/about`, `/guide`, `/credits`. A unit's address with `?graph` opens its connections full screen, and with `?card` is its link card alone (below, "What the site says about itself"). The worker also answers `/mcp` (the MCP server), `/mcp/server-card`, `/.well-known/ai-catalog.json` and `/.well-known/api-catalog`. Anything else is the missing page, which says what is wrong with it (below, "The missing page"), answered with a 404. Bare addresses are Qwen3-8B.
 
 ## Design
 
@@ -191,7 +191,12 @@ with its own labels (its layers and the units that ask to be indexed), whose uni
 labelled model's build changes. `robots.txt` welcomes every crawler. The catalog's own host,
 `data.neuron-lens.com`, lets Googlebot and bingbot read it and keeps every other crawler out
 (`scripts/catalog/robots.txt`, which `deploy.sh` puts there): Google and Bing draw a page by running its script, and a
-robots.txt that kept them out of the catalog would keep them from every file the page reads.
+robots.txt that kept them out of the catalog would keep them from every file the page reads. Its files are no search
+result, though: a Response Header Transform Rule on the zone ("Keep catalog files out of search results") sets
+`X-Robots-Tag: noindex` on every answer of that host. A page's title fits a search result's 70 characters and its
+own description 160 (Bing flags more): `unfurl.js` cuts a unit's label to fit its title, as the explorer does, and
+writes a shorter description than its link preview's, and `meta.ts` refuses a build whose home page or prose page
+describes itself in more.
 
 `scripts/site/unfurl.js` writes those words, and is, with the MCP server joined to it (below), the site's one piece
 of server code: Pages runs it (advanced mode: `meta.ts` joins `scripts/site/mcp.js` to it and writes both into the
@@ -202,7 +207,7 @@ and every file at the root, About, the Guide and Credits among them; Pages takes
 served as files and count as none of the account's Function requests. The worker reads an address as the router
 does (`viewAt`, which mirrors `parse` in `src/lib/router.svelte.ts`): one that names no view, or the missing page,
 goes out with a 404, but for `/` with a query and `/neurons` and `/neuron-lens` (drowse.ai's old links, which the
-router reads); under `/.well-known/` it answers only the AI Catalog (below). A person's browser opening a view
+router reads); under `/.well-known/` it answers only the AI Catalog and the API catalog (below). A person's browser opening a view
 (`Sec-Fetch-Dest: document` from no crawler `BOTS` knows) isn't kept waiting for the catalog: its page goes out with
 nothing rewritten but preloads in its head of what the explorer reads first (`first`: the build's manifest, and the
 index, vocabulary and heads index once this isolate holds the manifest). For anyone else it writes a model's page
@@ -262,8 +267,11 @@ and `Mcp-Name` headers checked against its body; an `initialize` (2025-11-25, 20
 that client served the same, without a session. Each answer is one JSON object (GET is 405). Any https origin may
 call it, and a localhost page. Within the 10 ms of CPU, its search reads only the labels of each model's Easiest
 neurons and of its heads, and a unit's reads, which need the model's vocabulary, are left to the explorer. Its Server
-Card is at `/mcp/server-card`, named by `/.well-known/ai-catalog.json`; the server's name is
-`com.neuron-lens/neuron-lens`, and its version `MCP_VERSION` in `meta.ts`. In the page, the same tools are offered
+Card is at `/mcp/server-card`, named by `/.well-known/ai-catalog.json`, where the Server Card extension's discovery
+puts them (it advises against a card under `/.well-known/`, which some scanners, Cloudflare's Agent Readiness among
+them, still look for); the server's name is `com.neuron-lens/neuron-lens`, and its version `MCP_VERSION` in
+`meta.ts`. `/.well-known/api-catalog` (RFC 9727) names the server as the site's one API, with its card and the
+Guide's part on assistants, and the home page's `Link` header (`public/_headers`) points there and at `/llms.txt`. In the page, the same tools are offered
 through WebMCP (`src/lib/webmcp.ts`, on the explorer's own loaders and search): `main.ts` imports it only where the
 browser has `document.modelContext`, so no other visitor loads it. Chrome offers that only behind its testing flag,
 or to a site with an origin trial token (`WEBMCP_ORIGIN_TRIAL` in `src/lib/site.ts`, Chrome 149 to 162; `meta.ts`
@@ -410,7 +418,9 @@ file with the headers of the answer that filled it, and only with `*` does R2 pu
 `Access-Control-Allow-Origin` on every answer (with a list of origins it echoes the asker's, or sends
 none to a request without an Origin, which then poisons the cached copy). A Transform Rule can't set
 that header. After any change to the CORS rules, purge the hostname's cache. Its robots.txt lets only Googlebot and
-bingbot in (above, "What the site says about itself"). Cloudflare's edge caches the `.bin` files (ranges cut from its copy); JSON goes to R2 each time
+bingbot in, and a Transform Rule marks every answer `noindex` (above, "What the site says about itself"). Both
+`upload.sh` and `deploy.sh` put `scripts/catalog/robots.txt` there, so an upload from a checkout older than that file
+puts the old one back (it did on 2026-12-01, shutting Google out of the catalog): upload from an up-to-date `main`. Cloudflare's edge caches the `.bin` files (ranges cut from its copy); JSON goes to R2 each time
 unless a cache rule for the hostname says otherwise. There must be no top-level `404.html`: Pages
 serves `index.html` for every path without a file only while there isn't one.
 
@@ -450,12 +460,13 @@ e2e specs on every push to `main` and every pull request to it, with its actions
   `_headers`, the JSON-LD and the files the site serves about itself (icons, card, manifest, llms.txt,
   the sitemaps; byte for byte against `dist` when deploying), About and the Guide as the build rendered them, the home
   page's, a layer's and a unit's address carrying its own words, title, canonical link and robots and otherwise the
-  same page,
+  same page, each title within 70 characters and description within 25 to 160,
   and a unit's picture answering with a WebP, its own card or the site's standing in
-  (`unfurl.js`), immutable assets; the MCP server in both eras, its Server Card and the AI Catalog; on the data
+  (`unfurl.js`), immutable assets; the MCP server in both eras, its Server Card, the AI Catalog and the API catalog
+  (a HEAD too); on the data
   origin each named build's `index.json`, CORS (a range's preflight too), immutable caching, a 404 for a missing
-  file, robots.txt exactly as `scripts/catalog/robots.txt`, and 206 ranges on graph records, units packs and media
-  packs; then a
+  file, robots.txt exactly as `scripts/catalog/robots.txt` and `X-Robots-Tag: noindex`, and 206 ranges on graph
+  records, units packs and media packs; then a
   Chromium smoke that a Gemma neuron's images load, a sound plays and a unit's card page draws, with no
   CSP violation. Its
   selectors are constants at the top of its browser section.
@@ -490,3 +501,9 @@ sets `Referrer-Policy: same-origin` and `X-Frame-Options: SAMEORIGIN`, so `_head
 header with `max-age=31536000; includeSubDomains; preload`, which `_headers` repeats (a year is the
 least the preload list accepts). Its Browser Cache TTL (4 hours) raises a
 shorter `max-age` (and `no-cache` on images), so the site's images ask for 4 hours themselves.
+
+The search engines and the crawlers (Luna's setup, 2026-12-01): Google Search Console and Bing Webmaster Tools hold
+the site under Standard Logits' Google and Microsoft accounts (Search Console by a DNS TXT record on the domain, Bing
+by its CNAME record, DNS only), and each has `sitemap.xml`. On the zone, every AI crawler and agent is allowed (AI
+Crawl Control), Crawler Hints is on, and Bot Fight Mode and AI Labyrinth are off: each would challenge or mislead the
+crawlers the site wants.

@@ -31,6 +31,8 @@ const UNIT = /^\/([a-z0-9.-]+)\/L(\d{1,2})\/([nh])(\d{1,6})\/?$/;
 const WAIT = 2500;                    // ms for the catalog, after which the page goes out as it is
 const WIRED = 1200;                   // ms for the names of what a neuron is wired to, after which the embed goes without them
 const TITLE = 70, DESCRIPTION = 350;  // bytes: what Discord shows of each
+const SNIPPET = 160;                  // bytes: the most of a page's own description a search result shows (Bing flags more)
+const PAGE_TITLE = 70;                // characters: the longest page title Bing doesn't flag
 const COMPONENT = 3000;               // bytes: the most Discord takes of a component embed, as it is written in the page
 const EMBED = true;                   // every unit's page carries Discord's embed (false: only an address with ?discord, for trying a change to it)
 const LINKS = 128, PER = 16, ENTRY = 6, DRIVEN = 2, DRIVES = 3;   // a pole's record: where its links start, and which lists (src/lib/data.ts, wireOf)
@@ -56,9 +58,10 @@ export default {
     if (url.pathname.startsWith("/card/")) return picture(request, env, context, url);
     // The MCP server and its Server Card (mcp.js, joined to this file at build).
     if (url.pathname === "/mcp" || url.pathname === "/mcp/server-card") return mcp(request, url);
-    // Under /.well-known/ only the AI Catalog that names the MCP server; an agent asking for anything else there gets a
-    // plain no, not the app.
-    if (url.pathname.startsWith("/.well-known/")) return url.pathname === "/.well-known/ai-catalog.json" ? aiCatalog() : notFound();
+    // Under /.well-known/ only the AI Catalog that names the MCP server's card and the API catalog (RFC 9727) that names
+    // the server; an agent asking for anything else there gets a plain no, not the app. (The card itself stays at
+    // /mcp/server-card: the Server Card extension's discovery advises against putting it under /.well-known/.)
+    if (url.pathname.startsWith("/.well-known/")) return url.pathname === "/.well-known/ai-catalog.json" ? aiCatalog() : url.pathname === "/.well-known/api-catalog" ? apiCatalog() : notFound();
     const page = await env.ASSETS.fetch(request);
     if (page.status !== 200 || !(page.headers.get("content-type") ?? "").includes("text/html")) return page;
     // The view an address names, read as the explorer's router reads it (src/lib/router.svelte.ts); an address with a
@@ -367,7 +370,9 @@ async function describe({ id, model, layer, kind, index }, signal) {
     title: unitTitle(name, what, model.name),
     heading: cut(`${name} · ${what}`, TITLE),
     description: cut(text(), DESCRIPTION),
-    summary: cut(lines.slice(1, -1).map(([line]) => line).concat(`${name}, ${model.name}.`).join(". ").replace(/\.\. /g, ". "), 300),
+    // A search result's lines: what it fires on and what it makes the model say, without the example or its other side;
+    // a unit with no labels to say that is described by where it is and what it has instead.
+    summary: cut(snippetOf(lines, name, model), SNIPPET),
     accent: depthColour(layer, model.layers),
     alt: `${SITE.name}: ${name} of ${model.name}, ${what}, with the tokens ${kind === "h" ? "it writes" : what === SILENT ? "its weights read" : "it fires on and those it makes the model say"}, and its layer lit in the model's atlas.`,
     // For Discord's embed: where it is, what it is, its lines, its connections, the small print, and where its buttons go.
@@ -454,8 +459,16 @@ function rewrite(page, words, card, circuit, origin) {
 
 const ROBOTS = "index, follow, max-image-preview:large, max-snippet:-1";
 const count = (n) => n.toLocaleString("en-US");
-/** A unit's page title: the explorer's (lens.svelte.ts), with its label cut to fit a search result. */
-const unitTitle = (name, what, modelName) => `${name} · ${cut(what, 60)} · ${modelName} · ${SITE.name}`;
+/** A unit's own description, as lines of its preview: what its labels say, or where there are none to say enough, all
+ *  but the credit. */
+function snippetOf(lines, name, model) {
+  const said = (rows) => rows.map(([line]) => line).concat(`${name}, ${model.name}.`).join(". ").replace(/\.\. /g, ". ");
+  const labelled = said(lines.slice(1, -1).filter(([, spare]) => !spare));
+  return bytes(labelled) >= 60 ? labelled : said(lines.slice(0, -1));
+}
+
+/** A unit's page title: the explorer's (lens.svelte.ts), with its label cut so the whole fits a search result. */
+const unitTitle = (name, what, modelName) => `${name} · ${cut(what, Math.max(20, PAGE_TITLE - `${name} ·  · ${modelName} · ${SITE.name}`.length))} · ${modelName} · ${SITE.name}`;
 const where = (path, text) => `<a href="${esc(path)}">${esc(text)}</a>`;
 /** How sure the labeller was, out of 100: a unit's detail holds it as a fraction, the indexes out of 100. */
 const percent = (value) => (value <= 1 ? value * 100 : value);
@@ -522,7 +535,7 @@ async function layerWords({ id, model, layer, heads }, signal) {
   return {
     title: `${model.name} layer ${layer} ${what} · ${SITE.name}`,
     heading: cut(`${model.name} · layer ${layer} ${what}`, TITLE),
-    summary: cut(lead, 300),
+    summary: cut(lead, SNIPPET),
     description: cut(lead, DESCRIPTION),
     canonical: `${SITE.origin}/${id}/L${layer}${heads ? "/heads" : ""}`,
     indexed: model.labels === id,
@@ -562,7 +575,7 @@ async function modelWords({ id, model, heads, home }, signal) {
   return {
     title: home ? SITE.title : `${model.name} ${heads ? "attention heads" : "neurons and attention heads"} · ${SITE.name}`,
     heading: home ? SITE.name : cut(`${model.name} · ${heads ? "attention heads" : "neurons and attention heads"}`, TITLE),
-    summary: cut(home ? SITE.description : `${lead} ${shape}`, 300),
+    summary: home ? SITE.snippet : cut(lead, SNIPPET),
     description: cut(home ? SITE.description : `${lead} ${shape}`, DESCRIPTION),
     canonical: `${SITE.origin}${id === SITE.defaultModel && !heads ? "/" : `/${id}${heads ? "/heads" : ""}`}`,
     indexed: true,

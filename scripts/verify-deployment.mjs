@@ -124,6 +124,10 @@ const UNIT = "/qwen3-8b/L8/n344";
 const summaryText = (page) => (page.match(/<div class="summary">([\s\S]*)<\/div>\s*<\/div>\s*<\/body>/)?.[1] ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const canonicals = (page) => [...page.matchAll(/<link rel="canonical" href="([^"]+)">/g)].map((match) => match[1]);
 const robotsOf = (page) => page.match(/<meta name="robots" content="([^"]*)"/)?.[1];
+const unescape = (text) => text.replace(/&(amp|lt|gt|quot|#39);/g, (_, name) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" })[name]);
+/** A page's title and its own description (not its link previews'), as a search result reads them. */
+const titleOf = (page) => unescape(page.match(/<title>([^<]*)<\/title>/)?.[1] ?? "");
+const descriptionOf = (page) => unescape(page.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? "");
 
 export async function checkHtml(origin, rules, buildDir) {
   // A path with no file and no model is the app's index.html as built; every other page below is that page with its
@@ -161,6 +165,12 @@ export async function checkHtml(origin, rules, buildDir) {
   assert.match(summaryText(unit), /^Neuron Lens › Qwen3-8B › Layer 8 L8·n344: .+Fires on .+Labels by Claude Haiku 5\.5/, `${UNIT}'s body doesn't carry its words`);
   const easiest = units.models["qwen3-8b"]?.neurons["8"]?.includes(344);
   assert.match(robotsOf(unit) ?? "", easiest ? /^index, follow/ : /^noindex, follow$/, `${UNIT}: robots ${robotsOf(unit)}, where it is ${easiest ? "" : "not "}among the easiest`);
+  // Each fits a search result: Bing flags a title past 70 characters and a description past 160 (unfurl.js, meta.ts).
+  for (const [i, body] of [home, unit, layer, about].entries()) {
+    const path = ["/", UNIT, LAYER, "/about"][i];
+    assert.ok(titleOf(body).length <= 70, `${path}: its title is ${titleOf(body).length} characters, over 70: ${titleOf(body)}`);
+    assert.ok(descriptionOf(body).length >= 25 && descriptionOf(body).length <= 160, `${path}: its description is ${descriptionOf(body).length} characters, not 25 to 160: ${descriptionOf(body)}`);
+  }
   // An address that names no view is the missing page with a 404, and nothing else is served under /.well-known/; the
   // drowse.ai links the router still reads answer 200, and the Guide is the build's own page.
   for (const path of ["/qwen3-8b/L8/n99999", "/qwen3-8b/L99", "/gemma-4-12b/L3/x", "/airflow", "/Qwen3-8B/L8/n344", "/.well-known/mcp.json"]) {
@@ -360,6 +370,14 @@ export async function checkMcp(origin) {
   const listing = await get(origin, "/.well-known/ai-catalog.json");
   assert.equal(listing.status, 200, `/.well-known/ai-catalog.json: HTTP ${listing.status}`);
   assert.ok((await listing.json()).entries?.some((entry) => entry.type === "application/mcp-server-card+json"), "/.well-known/ai-catalog.json names no MCP Server Card");
+  // The API catalog (RFC 9727): a Linkset naming the MCP server and its card, and a Link to itself, on a HEAD too.
+  const apis = await get(origin, "/.well-known/api-catalog");
+  assert.equal(apis.status, 200, `/.well-known/api-catalog: HTTP ${apis.status}`);
+  assert.equal(mime(apis), "application/linkset+json", `/.well-known/api-catalog: ${mime(apis)}`);
+  const [api] = (await apis.json()).linkset ?? [];
+  assert.ok(api?.anchor === new URL("/mcp", SITE_ORIGIN).href && api["service-desc"]?.[0]?.href === new URL("/mcp/server-card", SITE_ORIGIN).href, "/.well-known/api-catalog doesn't name the MCP server and its Server Card");
+  const head = await fetch(new URL("/.well-known/api-catalog", origin), { method: "HEAD", signal: AbortSignal.timeout(30_000) });
+  assert.match(head.headers.get("link") ?? "", /rel="api-catalog"/, "/.well-known/api-catalog: a HEAD carries no Link with rel=\"api-catalog\"");
 }
 
 export async function checkData(site, rules) {
@@ -421,6 +439,8 @@ export async function checkData(site, rules) {
   const robots = await get(catalog.origin, `/robots.txt?verify=${Date.now()}`);
   assert.equal(robots.status, 200, `${catalog.origin}/robots.txt: HTTP ${robots.status}`);
   assert.equal(await robots.text(), await readFile(resolve(root, "scripts/catalog/robots.txt"), "utf8"), `${catalog.origin}/robots.txt differs from scripts/catalog/robots.txt (scripts/deploy.sh puts it up)`);
+  // And what they read there is no search result: the zone's Transform Rule marks every answer of the host noindex.
+  assert.match(robots.headers.get("x-robots-tag") ?? "", /\bnoindex\b/, `${catalog.origin} answers without X-Robots-Tag: noindex (the zone's Response Header Transform Rule; AGENTS.md, On R2)`);
 }
 
 /** One image and one sound, cut from their packs by HTTP range as the explorer does. */
@@ -605,7 +625,7 @@ async function main() {
       ["HTML and its headers", async () => { html = await checkHtml(opts.origin, rules, opts.build); }],
       ["assets, theme-preflight.js, robots.txt, the site's files", () => checkAssets(opts.origin, rules, html, opts.build)],
       ["the catalog on R2: its builds, CORS, missing files", () => checkData(opts.origin, rules)],
-      ["the MCP server, its Server Card and the AI Catalog", () => checkMcp(opts.origin)],
+      ["the MCP server, its Server Card, the AI Catalog and the API catalog", () => checkMcp(opts.origin)],
       ["media packs by range", () => checkMediaRanges(opts.origin)],
       ["neurons by range", () => checkGraphRanges(opts.origin)],
     );

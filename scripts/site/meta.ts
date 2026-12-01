@@ -20,6 +20,10 @@ import units from "./sitemap.json" with { type: "json" };
 import { AGENT_INSTRUCTIONS, AGENT_TOOLS } from "../../src/lib/agent-tools.ts";
 
 const DESCRIPTION = `What each neuron and attention head inside ${COVERAGE} responds to, and what it makes the model say.`;
+/** The page's own description, which a search result shows (Bing flags one past 160 characters): the families only. */
+const FAMILY_LIST = [...new Set(MODEL_ORDER.map((id) => MODELS[id].family))];
+const SNIPPET = `What each neuron and attention head in ${FAMILY_LIST.slice(0, -1).join(", ")} and ${FAMILY_LIST.at(-1)} responds to and makes the model say, with the evidence beside each label.`;
+if (SNIPPET.length > 160) throw new Error(`meta.ts: the home page's description is ${SNIPPET.length} characters, over 160`);
 const CATALOG = "https://huggingface.co/datasets/stdlogits/neuron-lens";
 const RESEARCH = "https://github.com/stdlogits/neuron-lens";
 const LENSES = "https://huggingface.co/stdlogits/rs-lenses";
@@ -123,7 +127,7 @@ function headTags(): HtmlTagDescriptor[] {
   const meta = (attrs: Record<string, string>): HtmlTagDescriptor => ({ tag: "meta", attrs, injectTo: "head" });
   const link = (attrs: Record<string, string>): HtmlTagDescriptor => ({ tag: "link", attrs, injectTo: "head" });
   return [
-    meta({ name: "description", content: DESCRIPTION }),
+    meta({ name: "description", content: SNIPPET }),
     meta({ name: "robots", content: "index, follow, max-image-preview:large, max-snippet:-1" }),
     meta({ name: "author", content: "a9lim, treetown" }),
     // No og:url: every address is served this one page, and link previews should name the one shared.
@@ -273,7 +277,7 @@ function unfurlWorker(card: string[]): string {
   // Its tools are the agents' tools that need no page (src/lib/agent-tools.ts).
   const tools = AGENT_TOOLS.filter((tool) => !tool.page).map(({ name, title, description, inputSchema, outputSchema }) => ({ name, title, description, inputSchema, ...(outputSchema ? { outputSchema } : {}) }));
   const site = {
-    name: SITE_NAME, title: HOME_TITLE, description: DESCRIPTION, origin: ORIGIN, picture: CARD.url, catalog: catalog.origin, catalogPage: CATALOG,
+    name: SITE_NAME, title: HOME_TITLE, description: DESCRIPTION, snippet: SNIPPET, origin: ORIGIN, picture: CARD.url, catalog: catalog.origin, catalogPage: CATALOG,
     defaultModel: DEFAULT_MODEL, order: MODEL_ORDER, builds, models, card,
     source: SOURCE, mcpName: MCP_NAME, mcpVersion: MCP_VERSION, instructions: AGENT_INSTRUCTIONS, tools,
   };
@@ -316,8 +320,8 @@ const FILES: Record<string, { type: string; make: () => string }> = {
  *  own, /about.html and /credits.html, which Pages serves at /about and /credits, so a reader that runs no script reads
  *  it whole and not the site's summary. The app replaces it as it mounts (main.ts) and draws the same page. */
 const PROSE = [
-  { file: "about.html", path: "/about", component: "/src/pages/About.svelte", title: `About · ${SITE_NAME}`, description: `How ${SITE_NAME} reads each neuron and attention head: what its labels say, the evidence beside them, the lenses that read the weights, and which reads to trust at each depth.` },
-  { file: "guide.html", path: "/guide", component: "/src/pages/Guide.svelte", title: `Guide · ${SITE_NAME}`, description: `How to use ${SITE_NAME} in interpretability research: find out what a neuron or attention head does, find the units behind an idea, use the catalog from an AI assistant (MCP) or from code, and label neurons and fit the lenses for another model.` },
+  { file: "about.html", path: "/about", component: "/src/pages/About.svelte", title: `About · ${SITE_NAME}`, description: `How ${SITE_NAME} reads each neuron and attention head: what its labels say, the evidence beside them, the lenses that read the weights, and which reads to trust.` },
+  { file: "guide.html", path: "/guide", component: "/src/pages/Guide.svelte", title: `Guide · ${SITE_NAME}`, description: `Using ${SITE_NAME} in interpretability research: what a neuron or head does, the units behind an idea, MCP and code access, labelling another model.` },
   { file: "credits.html", path: "/credits", component: "/src/pages/Credits.svelte", title: `Credits · ${SITE_NAME}`, description: `Who made ${SITE_NAME}, and the models, methods, data, collections and software it draws on, with their licences.` },
 ];
 
@@ -328,6 +332,7 @@ async function prerender(config: ResolvedConfig) {
   try {
     const { render } = (await server.ssrLoadModule("svelte/server")) as typeof import("svelte/server");
     for (const page of PROSE) {
+      if (page.description.length > 160) throw new Error(`meta.ts: ${page.path}'s description is ${page.description.length} characters, over the 160 a search result shows`);
       const { default: component } = await server.ssrLoadModule(page.component);
       // (Without the comments Svelte marks its blocks with: nothing will hydrate this.)
       const body = render(component, { props: {} }).body.replace(/<!--[\s\S]*?-->/g, "").trim();
