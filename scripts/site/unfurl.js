@@ -49,6 +49,11 @@ const VERSION = /^\d+(-[0-9a-f]{12}){1,2}$/;   // a picture's version (versionOf
 // Link previews, search crawlers, and the fetchers of AI assistants and AI search (some, like Claude-User, ChatGPT-User
 // and Perplexity-User, fetch for one person and don't call themselves bots).
 const BOTS = /bot|crawl|spider|slurp|preview|facebookexternalhit|facebot|embedly|whatsapp|telegram|slack|discord|twitter|linkedin|skype|iframely|vkshare|pinterest|reddit|applebot|google|bing|duckduck|yandex|baidu|petal|mastodon|bluesky|bsky|headless|lighthouse|ia_archiver|semrush|ahrefs|-user\b|claude|anthropic|chatgpt|openai|oai-|perplexity|ccbot|meta-external|amazonbot|bytespider|cohere|mistral|youbot|duckassist|diffbot|timpibot|you\.com/i;
+// Of those, the link previews: the only ones that show a unit's picture, so only for them is KV asked whether it is kept
+// (anyone else is named its -new address, which serves the kept picture all the same, so a crawl reads KV not at all;
+// GPTBot's and ClaudeBot's first, on 2026-12-01, read it some 160,000 times in a day, past the free plan's 100,000), and
+// only for Discord whether the card of its connections is.
+const PREVIEWS = /preview|facebookexternalhit|facebot|embedly|whatsapp|telegram|slack|discord|twitter|linkedin|skype|iframely|vkshare|pinterest|reddit|mastodon|bluesky|bsky/i;
 const SURE = 60;                      // the labeller's confidence (of 100) at which a head's page asks to be indexed
 
 export default {
@@ -89,8 +94,9 @@ export default {
     try {
       // Discord shows nothing at all for an embed it won't take, so a change to it can be tried on an address of its own first.
       const embedded = EMBED || url.searchParams.has("discord");
+      const agent = request.headers.get("user-agent") ?? "", previews = PREVIEWS.test(agent);
       const has = async (circuit) => {
-        if (!draws(env)) return false;
+        if (!draws(env) || !previews) return false;
         const key = keyOf(unit, circuit);
         if (known.has(key)) return true;
         const body = await keptCard(env, unit, circuit).catch(() => null);
@@ -100,10 +106,10 @@ export default {
         return true;
       };
       const [words, kept] = await Promise.all([describe(unit, AbortSignal.timeout(WAIT)), has(false)]);
-      // The card of its connections is asked about after, and only for a unit that has some to draw.
-      const wired = embedded && words.embed.circuit && (await has(true));
-      // A picture not kept yet is named at an address of its own: whoever asks may get the site's card in its place
-      // (below) and keep that under the address, which the unit's own card then never has to get past.
+      // The card of its connections is asked about after, only for Discord, and only for a unit that has some to draw.
+      const wired = embedded && words.embed.circuit && /discord/i.test(agent) && (await has(true));
+      // A picture not kept yet, or not asked about (PREVIEWS), is named at an address of its own: whoever asks may get the
+      // site's card in its place (below) and keep that under the address, which the unit's own card then never has to get past.
       const named = (circuit, there) => `${url.origin}/card${circuit ? "/circuit" : ""}${pathOf(unit)}.webp?v=${versionOf(unit)}${there ? "" : "-new"}`;
       // Discord's embed carries the words itself, so its picture is the unit's connections, where it has any to draw.
       return rewrite(page, words, draws(env) ? named(false, kept) : null, draws(env) && words.embed.circuit ? named(true, wired) : null, embedded ? url.origin : null);
