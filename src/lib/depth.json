@@ -473,6 +473,204 @@
    }
   ]
  },
+ "olmo-3-7b-think": {
+  "plan": {
+   "layers": 32,
+   "s_last": 8,
+   "assoc_last": 8,
+   "write_edge": 0,
+   "late": 19,
+   "heads_early": 7,
+   "heads_late": 23,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S"
+  },
+  "bands": [
+   {
+    "key": "q1",
+    "first": 0,
+    "last": 7,
+    "read_s": [
+     0.56,
+     0.89
+    ],
+    "read_r": [
+     0.0,
+     0.02
+    ],
+    "next_r": [
+     0.0,
+     0.0
+    ],
+    "write_r": [
+     0.15,
+     0.47
+    ]
+   },
+   {
+    "key": "q2",
+    "first": 8,
+    "last": 15,
+    "read_s": [
+     0.11,
+     0.45
+    ],
+    "read_r": [
+     0.0,
+     0.02
+    ],
+    "next_r": [
+     0.0,
+     0.01
+    ],
+    "write_r": [
+     0.35,
+     0.61
+    ]
+   },
+   {
+    "key": "q3",
+    "first": 16,
+    "last": 23,
+    "read_s": [
+     0.1,
+     0.21
+    ],
+    "read_r": [
+     0.03,
+     0.05
+    ],
+    "next_r": [
+     0.01,
+     0.17
+    ],
+    "write_r": [
+     0.7,
+     0.96
+    ]
+   },
+   {
+    "key": "q4",
+    "first": 24,
+    "last": 31,
+    "read_s": [
+     0.01,
+     0.06
+    ],
+    "read_r": [
+     0.0,
+     0.04
+    ],
+    "next_r": [
+     0.08,
+     0.14
+    ],
+    "write_r": [
+     0.96,
+     0.99
+    ]
+   }
+  ]
+ },
+ "olmo-3-7b-think-dpo": {
+  "plan": {
+   "layers": 32,
+   "s_last": 8,
+   "assoc_last": 8,
+   "write_edge": 0,
+   "late": 19,
+   "heads_early": 7,
+   "heads_late": 23,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S"
+  },
+  "bands": [
+   {
+    "key": "q1",
+    "first": 0,
+    "last": 7,
+    "read_s": [
+     0.57,
+     0.89
+    ],
+    "read_r": [
+     0.0,
+     0.02
+    ],
+    "next_r": [
+     0.0,
+     0.01
+    ],
+    "write_r": [
+     0.14,
+     0.47
+    ]
+   },
+   {
+    "key": "q2",
+    "first": 8,
+    "last": 15,
+    "read_s": [
+     0.11,
+     0.46
+    ],
+    "read_r": [
+     0.0,
+     0.02
+    ],
+    "next_r": [
+     0.0,
+     0.01
+    ],
+    "write_r": [
+     0.35,
+     0.61
+    ]
+   },
+   {
+    "key": "q3",
+    "first": 16,
+    "last": 23,
+    "read_s": [
+     0.1,
+     0.21
+    ],
+    "read_r": [
+     0.02,
+     0.05
+    ],
+    "next_r": [
+     0.01,
+     0.17
+    ],
+    "write_r": [
+     0.7,
+     0.96
+    ]
+   },
+   {
+    "key": "q4",
+    "first": 24,
+    "last": 31,
+    "read_s": [
+     0.01,
+     0.06
+    ],
+    "read_r": [
+     0.0,
+     0.04
+    ],
+    "next_r": [
+     0.08,
+     0.14
+    ],
+    "write_r": [
+     0.96,
+     0.99
+    ]
+   }
+  ]
+ },
  "olmo-3-7b-think-sft": {
   "plan": {
    "layers": 32,

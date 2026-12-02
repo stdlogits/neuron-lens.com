@@ -199,6 +199,32 @@
   "self": 18,
   "stage": "Think SFT"
  },
+ "olmo-3-7b-think-dpo": {
+  "name": "OLMo 3 7B Think DPO",
+  "hub": "allenai/Olmo-3-7B-Think-DPO",
+  "family": "OLMo 3",
+  "size": "7B",
+  "base": false,
+  "layers": 32,
+  "mlp": 11008,
+  "heads": 32,
+  "labelled": false,
+  "self": 18,
+  "stage": "Think DPO"
+ },
+ "olmo-3-7b-think": {
+  "name": "OLMo 3 7B Think",
+  "hub": "allenai/Olmo-3-7B-Think",
+  "family": "OLMo 3",
+  "size": "7B",
+  "base": false,
+  "layers": 32,
+  "mlp": 11008,
+  "heads": 32,
+  "labelled": false,
+  "self": 18,
+  "stage": "Think"
+ },
  "olmo-3-1025-7b": {
   "name": "OLMo 3 7B",
   "hub": "allenai/Olmo-3-1025-7B",

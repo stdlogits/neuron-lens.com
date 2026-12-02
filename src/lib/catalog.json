@@ -27,7 +27,9 @@
     "olmo-3-7b-instruct-dpo": "4f9e5bec0602",
     "olmo-3-7b-instruct": "888e896dc25f",
     "olmo-3-7b-think-sft": "5ae0235f0bab",
-    "olmo-3-7b-instruct-sft": "9efb2b5dc555"
+    "olmo-3-7b-instruct-sft": "9efb2b5dc555",
+    "olmo-3-7b-think-dpo": "1a89aabcd1f0",
+    "olmo-3-7b-think": "a9a7d8875cd6"
   },
   "lineage": "15c305d6ff70"
 }
