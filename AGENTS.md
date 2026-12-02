@@ -238,7 +238,11 @@ in Workers KV for 60 days; every later request is served what was kept, and the 
 answer, so a unit costs the browser's time once. The version is the card's look (`DRAWN` in `unfurl.js`:
 raise it when `LinkCard.svelte` or the photograph's settings change) and the builds the card reads, so a
 new look or build is a new address and a new key; a picture not kept yet is named with `-new` after its
-version, so whatever a preview fetched under that address never stands in the kept card's way. A version not shaped as
+version, so whatever a preview fetched under that address never stands in the kept card's way. Only a link preview's
+fetcher (`PREVIEWS`) has KV asked whether the picture is kept, and only Discord's whether its connections' card is;
+anyone else is named the `-new` address, which serves the kept card all the same, so a crawl reads KV not at all
+(GPTBot's and ClaudeBot's first, on 2026-12-01, read it some 160,000 times in a day, past the free plan's 100,000,
+while it asked for every page). A version not shaped as
 `versionOf` writes it (`VERSION`) is answered with the site's card; a HEAD never draws; and a unit whose drawing failed
 isn't tried again for 10 minutes (`FAILED`), the site's card going out meanwhile. If the
 browser takes over 7.5 s, is busy (it is then asked once more, in the background), is out of its day's
