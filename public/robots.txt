@@ -7,4 +7,12 @@ User-agent: *
 Content-Signal: search=yes, ai-input=yes, ai-train=yes
 Allow: /
 
+# ClaudeBot reads a page every 2 seconds at most (Anthropic supports Crawl-delay): its first crawl came at some 40,000
+# pages an hour, and every page is a worker request, of which the site has 100,000 a day. A crawler reads only the
+# group that names it, so this one says the rest again.
+User-agent: ClaudeBot
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
+Crawl-delay: 2
+Allow: /
+
 Sitemap: https://neuron-lens.com/sitemap.xml
