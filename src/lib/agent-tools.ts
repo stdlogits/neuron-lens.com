@@ -105,7 +105,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: "get_layer",
     title: "List a layer's units",
-    description: "Lists a layer's neurons the labeller was surest of (its easiest to read), or all of its attention heads, each with its id, labels and address, and the layer's depth band.",
+    description: "Lists a layer's neurons the labeller was surest of (its most legible), or all of its attention heads, each with its id, labels and address, and the layer's depth band.",
     inputSchema: {
       type: "object",
       properties: { model: MODEL, layer: LAYER, kind: KIND },

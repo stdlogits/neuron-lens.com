@@ -119,20 +119,20 @@ names its stages, as OLMo 3's Base, Instruct and Think do), a row with one optio
 call, 2026-12-01). Where every family's rows fit as Ledger's pills they are pills; where any would run off the row (a
 phone), all three stand as rows of one width and height, family and size as the system's menu and the training row as
 a segmented pill across the row (`Picker.svelte`). About's depth figure picks among the labelled ones as the pills do. Another model keeps the place (a9's call): the same layer and neuron or
-head number, clipped to its shape and never matched to a similar unit, Easiest or All as it was (a trip through a base model,
+head number, clipped to its shape and never matched to a similar unit, Most legible or All as it was (a trip through a base model,
 which lists all, changes neither), and the side being read. The one exception is a pruning
 (neuron-lens findings §20): Qwen3-4B and Qwen3-0.6B were pruned from Qwen3-8B and Qwen3-1.7B, so between a pruned model and
 its parent, post-trained or base, a neuron goes to its traced counterpart, provisional or not, and to the same number only
 where none is traced (a near-silent neuron, or one the pruning cut) (a9's call, 2026-11-16). Heads keep their numbers,
 which are the parent's. A pruned model's neuron also names its parent at the end of its meta line, and a parent's its
 child or that it was cut (`UnitBar.svelte`; DESIGN.md).
-A base model whose post-trained model is labelled (`labelsFrom` in `models.ts`) shows that model's labels, ratings, Easiest
+A base model whose post-trained model is labelled (`labelsFrom` in `models.ts`) shows that model's labels, ratings, Most legible
 and search over its own evidence (a9's call: the two are empirically close enough that the labels hold), its labels in
 italic wherever they show, as lent (Ledger's `lent`; a9's call). Its build stays
 unlabelled; `src/lib/data.ts`'s loaders merge the lender's build into it (titles, scores and confidences in the rows,
-graph records and details; the Easiest list, the scores texture, the terms and the word index), so nothing above them
+graph records and details; the Most legible list, the scores texture, the terms and the word index), so nothing above them
 knows, and a base unit's graph reads two records a node.
-An unlabelled model (a size whose labels aren't released yet, and its base) has no Easiest: its layers list every neuron, and its
+An unlabelled model (a size whose labels aren't released yet, and its base) has no Most legible list: its layers list every neuron, and its
 search finds heads and addresses only (a9's calls).
 Phone widths down to 320 px must not scroll sideways.
 Spacing between blocks takes one of the site's three steps (`src/styles/site.css`; DESIGN.md), on every page alike
@@ -182,7 +182,7 @@ call: anyone who wants the data uses `stdlogits/neuron-lens`) but the words of a
 (next), since a search engine or an assistant's fetcher otherwise reads every view as the site's summary. Those words
 are what the explorer shows first there, never more, as plain HTML with links to the views around it, and they say
 the labels are Claude Haiku's. A page asks to be indexed only where its labels are its model's own and sure: every
-model's page, a labelled model's layers, its Easiest neurons and its heads labelled at 60 of 100 or more (`SURE` in
+model's page, a labelled model's layers, its most legible neurons and its heads labelled at 60 of 100 or more (`SURE` in
 `unfurl.js`). A base model's layers and units (lent labels), an unlabelled model's, and every other unit ask not to
 be (`noindex, follow`), and are still followed. `/sitemap.xml` is an index of `sitemap-pages.xml` (the home page,
 About, the Guide, Credits, every model's page and heads page) and a `sitemap-<model>.xml` for each model labelled
@@ -217,7 +217,7 @@ router reads); under `/.well-known/` it answers only the AI Catalog and the API 
 nothing rewritten but preloads in its head of what the explorer reads first (`first`: the build's manifest, and the
 index, vocabulary and heads index once this isolate holds the manifest). For anyone else it writes a model's page
 (`modelWords`: its shape, its depth bands, its layers and the units the labeller was surest of), a layer's
-(`layerWords`: its band, and its Easiest neurons or its heads with their labels) or a unit's (`describe`), and
+(`layerWords`: its band, and its most legible neurons or its heads with their labels) or a unit's (`describe`), and
 rewrites the page's `<title>` (as the explorer sets it), its description, robots, `og:title`, `og:description`, its
 canonical link and `#app`'s summary. It reads a unit from the catalog as the explorer does (a neuron's two sides in
 its layer's `graph.bin` and its detail in the units pack; a head's record and its layer's `heads/L<layer>.json`); a
@@ -274,7 +274,7 @@ the project's Function requests. It speaks both eras of the protocol, as the 202
 request carrying its version in `_meta` (2026-07-28) is served statelessly, its `MCP-Protocol-Version`, `Mcp-Method`
 and `Mcp-Name` headers checked against its body; an `initialize` (2025-11-25, 2025-06-18, 2025-03-26) is answered and
 that client served the same, without a session. Each answer is one JSON object (GET is 405). Any https origin may
-call it, and a localhost page. Within the 10 ms of CPU, its search reads only the labels of each model's Easiest
+call it, and a localhost page. Within the 10 ms of CPU, its search reads only the labels of each model's most legible
 neurons and of its heads, and a unit's reads, which need the model's vocabulary, are left to the explorer. Its Server
 Card is at `/mcp/server-card`, named by `/.well-known/ai-catalog.json`, where the Server Card extension's discovery
 puts them (it advises against a card under `/.well-known/`, which some scanners, Cloudflare's Agent Readiness among
@@ -365,7 +365,7 @@ script's docstring has the full invocation):
 4. `scripts/catalog/upload.sh <model>` puts the build on R2 and names it in `src/lib/catalog.json`;
    commit that and deploy (below, "On R2"). A new Qwen3-8B build also needs `node scripts/site/absent.mjs` rerun,
    since the missing page's 404 neurons carry that build's labels, and a new build of any model labelled with its own
-   labels needs `node scripts/site/sitemap.mjs`, since the sitemap lists its Easiest neurons and surest heads.
+   labels needs `node scripts/site/sitemap.mjs`, since the sitemap lists its most legible neurons and surest heads.
 5. The pruned pairs' links, once, apart from any model's build: `scripts/neurons/lineage.py
    ~/Work/neuron-lens/data/catalog catalog/lineage` turns the neuron-lens catalogs' `lineage` tables (Qwen3-4B, 0.6B,
    8B, 1.7B) into `catalog/lineage/<model>.bin`, a 4-byte record per neuron (the other model's neuron and how it is
@@ -395,8 +395,8 @@ by, as `stem()` keys it, sorted and front-coded, with how many units each has an
 search's first hover or focus (0.6–1.2 MB gzipped). `p<NN>.bin` packs (4 MiB) hold each word's postings, a uint32 each
 (the unit's id, whether it is a head, whether the word is in its title, the word's weight), a word's best first, so a
 search reads only the head of a long list by range (the engine's `EXACT` and `NEAR`). A labelled model indexes every
-pole's label words, and its Easiest neurons' poles and its heads by all their words (reads, peaks, translations), as
-the curated search did before it; an unlabelled one, its heads. A result outside the Easiest gets its title from its
+pole's label words, and its most legible neurons' poles and its heads by all their words (reads, peaks, translations), as
+the curated search did before it; an unlabelled one, its heads. A result outside the most legible gets its title from its
 graph record as it shows. A neuron's ID needs its L or its n (`L8 344`, `8n344`) and a head's its h, so a bare number
 (`3.14`) is searched as a word; a unit's address pasted whole opens in the model it names (`parseRef` in `data.ts`).
 

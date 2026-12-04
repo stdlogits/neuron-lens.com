@@ -133,7 +133,8 @@ export const headAttending = (head: HeadDetail, groupSize: number): Fact[] => [
   ...(groupSize > 1 ? [{ k: "Shared by", v: `${groupSize} heads`, tip: "Heads reading the same keys and values" }] : []),
 ];
 
-export const headCopying = (head: HeadDetail): Fact[] => [
+/** Copying scores of an OV map: a head's, or an expert's mean map read as one. */
+export const headCopying = (head: { copy: { ovR: number | null; ovS: number | null } }): Fact[] => [
   ...score("Copies what it reads", head.copy.ovR, "OV·R's copying score, from −1 (it suppresses what it reads) to +1 (it copies it): the sum of its map's eigenvalues over the sum of their sizes"),
   ...score("Copies its footprint", head.copy.ovS, "The same for OV·S, read through the input embedding"),
 ];

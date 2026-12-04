@@ -65,9 +65,9 @@ test("a base model reads with its post-trained model's labels and easiest", asyn
   await expect(unitHeading(page, "L8·n344")).toBeVisible();
   await expect(page.getByText("Labels by Claude Haiku 5.5, written for Qwen3-8B")).toBeVisible();
   await expect(page.locator("#unit")).toContainText("nocturnal animals");
-  // It has Qwen3-8B's Easiest, which holds the owl neuron, so the address keeps no ?all.
+  // It has Qwen3-8B's Most legible, which holds the owl neuron, so the address keeps no ?all.
   const scope = page.getByRole("group", { name: "Which units" });
-  await expect(scope.getByRole("button", { name: /^Easiest/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(scope.getByRole("button", { name: /^Most legible/ })).toHaveAttribute("aria-pressed", "true");
   await settle(page);
   expect(path(page)).toBe("/qwen3-8b-base/L8/n344");
 });
@@ -338,7 +338,7 @@ test("search forgives a typo, names a layer, and remembers what was chosen", asy
   await expect(page.getByRole("listbox", { name: "Recent searches" }).getByRole("option", { name: /L8/ })).toBeVisible();
 });
 
-test("the Easiest and All tabs switch the list and the address", async ({ page }) => {
+test("the Most legible and All tabs switch the list and the address", async ({ page }) => {
   // Layer 33 of the mock lists one neuron among its easiest and three in all.
   const index = await fixture<CatalogIndex>("gemma-4-12b/index.json");
   const layerRows = await fixture<{ neurons: number[][] }>("gemma-4-12b/neurons/L33/index.json");
@@ -349,7 +349,7 @@ test("the Easiest and All tabs switch the list and the address", async ({ page }
 
   await page.goto("/gemma-4-12b/L33");
   const scope = page.getByRole("group", { name: "Which units" });
-  await expect(scope.getByRole("button", { name: /^Easiest/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(scope.getByRole("button", { name: /^Most legible/ })).toHaveAttribute("aria-pressed", "true");
   await expect(scope.getByRole("button", { name: /^All/ })).toHaveAttribute("aria-pressed", "false");
   await expect(place(page, 1, 1)).toBeAttached();
   await expect(unitHeading(page, `L33·n${first}`)).toBeVisible();
@@ -358,17 +358,17 @@ test("the Easiest and All tabs switch the list and the address", async ({ page }
   await scope.getByRole("button", { name: /^All/ }).click();
   await expect(page).toHaveURL(/\/gemma-4-12b\/L33\?all$/);
   await expect(scope.getByRole("button", { name: /^All/ })).toHaveAttribute("aria-pressed", "true");
-  await expect(scope.getByRole("button", { name: /^Easiest/ })).toHaveAttribute("aria-pressed", "false");
+  await expect(scope.getByRole("button", { name: /^Most legible/ })).toHaveAttribute("aria-pressed", "false");
   await expect(place(page, 1, everyone.length)).toBeAttached();
 
-  // A neuron stepped to there keeps ?all; going back to Easiest drops the list's extras and the neuron.
+  // A neuron stepped to there keeps ?all; going back to Most legible drops the list's extras and the neuron.
   await page.keyboard.press("j");
   await expect(page).toHaveURL(new RegExp(`/gemma-4-12b/L33/n${everyone[1]}\\?all$`));
   await expect(unitHeading(page, `L33·n${everyone[1]}`)).toBeVisible();
-  await scope.getByRole("button", { name: /^Easiest/ }).click();
+  await scope.getByRole("button", { name: /^Most legible/ }).click();
   await expect(page).toHaveURL(/\/gemma-4-12b\/L33$/);
   await expect(place(page, 1, 1)).toBeAttached();
-  await expect(scope.getByRole("button", { name: /^Easiest/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(scope.getByRole("button", { name: /^Most legible/ })).toHaveAttribute("aria-pressed", "true");
 
   // Both are history entries.
   await page.goBack();

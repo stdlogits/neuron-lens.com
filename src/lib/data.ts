@@ -37,7 +37,8 @@ export async function dataUrl(set: ModelId | "lineage", path: string): Promise<s
 
 /** The levels of the catalog: neurons, heads, the attention neurons a gated head holds (findings §31; heads are to them
  * as experts are to neurons), and the tokens, each kept one's embedding and unembedding rows read end to end (§28). */
-export type Unit = "neurons" | "heads" | "attn" | "tokens";
+/** A unit's kind. Experts hold neurons as gated heads hold attention neurons (findings §31): two levels each, under one tab. */
+export type Unit = "neurons" | "heads" | "attn" | "experts" | "tokens";
 export type Trust = "primary" | "trusted" | "weak";
 export type NeuronColumn =
   | "read_S" | "read_S_z" | "read_R" | "read_R_z"
@@ -65,7 +66,9 @@ export type StreamColumn =
 export type GateColumn =
   | "value_S" | "value_S_z" | "value_R" | "value_R_z"
   | "gate_S" | "gate_S_z" | "gate_R" | "gate_R_z" | "gate_S_neg" | "gate_S_neg_z" | "gate_R_neg" | "gate_R_neg_z";
-export type ReadColumn = NeuronColumn | HeadColumn | SharedColumn | OrthColumn | StreamColumn | GateColumn;
+/** A sparse layer's expert: its router row (where the router chooses it) and its mean map, read as a head's OV map is. */
+export type ExpertColumn = "router_S" | "router_S_z" | "router_R" | "router_R_z";
+export type ReadColumn = NeuronColumn | HeadColumn | SharedColumn | OrthColumn | StreamColumn | GateColumn | ExpertColumn;
 
 /** [token, variants merged into it, flags: 1 another lens names it too, 2 confirmed by measurement]. */
 export type LensToken = [string, number, number];
@@ -225,8 +228,11 @@ export interface CatalogIndex {
   layerMeta: LayerMeta[];
   /** The easiest neurons to read: the ones the labeller was surest of. */
   neurons: IndexRow[];
-  /** A gated-attention model's attention neurons: as many to a layer as its widest attention layer has, and their records' width. */
-  attn?: { perLayer: number; wire: number; layerMeta: AttnLayerMeta[] };
+  /** A gated-attention model's attention neurons: as many to a layer as its widest attention layer has, their records'
+   * width, each layer's shape and reads, and once labelled the most legible of each layer (as `neurons` are). */
+  attn?: { perLayer: number; wire: number; layerMeta: AttnLayerMeta[]; neurons?: IndexRow[] };
+  /** A sparse model's experts: how many to a layer, and how many neurons each holds. */
+  experts?: { perLayer: number; width: number };
   /** The tokens read end to end: how many are kept, and how many ids to a block file. */
   tokens?: { kept: number; block: number };
   /** Whose labels these are, when not the model's own (set here, not by the builder). */
@@ -373,6 +379,26 @@ export const loadHeadIndex = (model: ModelId) => memo(`${model}/heads`, async ()
     const t = theirs.get(`${row[0]}:${row[1]}`);
     return t ? [row[0], row[1], row[2], t[3], t[4], t[5], t[6], t[7], t[8], row[9], t[10], row[11]] : row;
   });
+});
+
+/** [layer, expert, title (its peak tokens), share of tokens routed to it, its mean routing weight there]. */
+export type ExpertRow = [number, number, string, number, number];
+export interface ExpertDetail {
+  e: number;
+  act: { rate: number; weight: number; slices: [number, number, number, number] };
+  /** Copying scores of its mean map, as a head's OV map's. */
+  copy: { ovR: number | null; ovS: number | null };
+  reads: LensRead[];
+  peaks: [string, number][];
+  contexts: ContextLine[];
+}
+interface ExpertFile { layer: number; reads: ReadInfo[]; experts: (Omit<ExpertDetail, "reads"> & { reads: RawRead[] })[] }
+/** Every expert's row, for the atlas. */
+export const loadExpertIndex = (model: ModelId) => memo(`${model}/experts`, async () => (await load<{ experts: ExpertRow[] }>(model, "experts/index.json")).experts);
+/** A layer's experts, in one file as its heads are. */
+export const loadExpertLayer = (model: ModelId, layer: number) => details(`${model}/experts:${layer}`, async () => {
+  const [file, vocab] = await Promise.all([fetchJson<ExpertFile>(model, `experts/L${pad(layer)}.json`), loadVocab(model)]);
+  return file.experts.map((expert): ExpertDetail => ({ ...expert, reads: readsOf(file.reads, expert.reads, vocab) }));
 });
 
 // ---------- the word index: read whole, and each word's postings by range
@@ -985,6 +1011,10 @@ export const LENSES: Record<ReadColumn, LensInfo> = {
   shared_S_z: { short: "shared·S z", name: "Distinctively opens on", side: "input", describe: "The same, against the layer's routed experts." },
   shared_S_neg: { short: "shared·S −", name: "Closes on", side: "input", describe: "Input tokens whose footprint closes this layer's shared expert gate." },
   shared_S_neg_z: { short: "shared·S − z", name: "Distinctively closes on", side: "input", describe: "The same, against the layer's routed experts." },
+  router_S: { short: "router·S", name: "Chosen on", side: "input", describe: "Input tokens whose footprint makes the router choose this expert." },
+  router_S_z: { short: "router·S z", name: "Distinctively chosen on", side: "input", describe: "The same, against the layer's other experts." },
+  router_R: { short: "router·R", name: "Chosen when about to say", side: "input", describe: "What the model is about to say where the router chooses this expert." },
+  router_R_z: { short: "router·R z", name: "Distinctively chosen when about to say", side: "input", describe: "The same, against the layer's other experts." },
 };
 
 // ---------- heads
@@ -1018,24 +1048,36 @@ export const PATTERN_THRESHOLDS = [0.9, 0.5, 0.5, 0.3, 0.3] as const;
 
 // ---------- ids
 
+/** A sparse layer's routed experts, the units its experts tables list (a shared expert, where there is one, has no row:
+ * its neurons are listed together as if it were one more, and its gate's reads are on the layer). */
+export const expertCount = (model: ModelInfo) => (model.experts && model.expertWidth ? model.experts : 0);
+/** The neurons an expert holds: `[first, count]`, expert `experts` being the shared expert's, past the routed ones'. */
+export function expertSpan(model: ModelInfo, expert: number): [number, number] {
+  const width = model.expertWidth ?? 0, routed = (model.experts ?? 0) * width;
+  return expert < (model.experts ?? 0) ? [expert * width, width] : [routed, model.mlp - routed];
+}
+/** The expert a sparse layer's neuron belongs to. */
+export const expertOf = (model: ModelInfo, neuron: number) => Math.min(Math.floor(neuron / (model.expertWidth ?? 1)), model.experts ?? 0);
+
 export const neuronId = (layer: number, neuron: number) => `L${layer}·n${neuron}`;
 export const headId = (layer: number, head: number) => `L${layer}·h${head}`;
 /** An attention neuron's ID: `a` for attention, as neuron-lens's own catalog browser names them. */
 export const attnId = (layer: number, neuron: number) => `L${layer}·a${neuron}`;
+export const expertId = (layer: number, expert: number) => `L${layer}·e${expert}`;
 
-export type UnitRef = { unit: "neurons" | "heads" | "attn"; layer: number; index: number } & {
+export type UnitRef = { unit: "neurons" | "heads" | "attn" | "experts"; layer: number; index: number } & {
   /** A pasted address of another model's unit names that model. */
   model?: ModelId;
 };
 
 /** "L8 344", "l8/n344", "8n344", "L8·n344" -> a neuron; "L20h17", "L20 h17", "20.h17" -> a head; "L3a17", "L3·a17" -> an
- * attention neuron, on a model that has them; a unit's address
+ * attention neuron and "L24e17" an expert, on a model that has them; a unit's address
  * pasted whole -> its unit, in its own model. Bare numbers ("3.14", "9/11", "1,000") are words, not IDs: an ID needs
  * its L or its n. */
 export function parseRef(query: string, model: ModelInfo): UnitRef | null {
   let text = query.trim();
   // A unit's address pasted whole (this site's, or any path ending /L8/n344 or /L8/h3), in the model it names.
-  const path = text.match(/(?:^|\/)([^/?#\s]+)\/L(\d{1,2})\/([nha]\d{1,6})(?:[?#].*)?$/i);
+  const path = text.match(/(?:^|\/)([^/?#\s]+)\/L(\d{1,2})\/([nhae]\d{1,6})(?:[?#].*)?$/i);
   let named: ModelId | undefined;
   if (path) {
     text = `L${path[2]} ${path[3]}`;
@@ -1053,6 +1095,12 @@ export function parseRef(query: string, model: ModelInfo): UnitRef | null {
     const layer = Number(attn[1]);
     const index = Number(attn[2]);
     return model.attn && layer < model.layers && index < model.attn ? { unit: "attn", layer, index, ...(named ? { model: named } : {}) } : null;
+  }
+  const expert = text.match(/^l?\s*(\d{1,2})\s*[\s./·:,_-]?\s*e\s*(\d{1,4})$/i);
+  if (expert) {
+    const layer = Number(expert[1]);
+    const index = Number(expert[2]);
+    return layer < model.layers && index < expertCount(model) ? { unit: "experts", layer, index, ...(named ? { model: named } : {}) } : null;
   }
   // "L8 344", "L8·n344", "L8n344", and without the L only with the n ("8n344", "8.n344").
   const neuron = text.match(/^l\s*(\d{1,2})\s*(?:[\s./·:,_-]\s*n?|n)\s*(\d{1,6})$/i) ?? text.match(/^(\d{1,2})\s*[\s./·:,_-]?\s*n\s*(\d{1,6})$/i);

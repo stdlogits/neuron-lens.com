@@ -1,7 +1,7 @@
 // Every view has a path, and the path is the whole state of the explorer:
 //   /                              the default model, at its starting layer
 //   /gemma-4-12b                   a model
-//   /gemma-4-12b/L33               a layer's neurons, easiest first
+//   /gemma-4-12b/L33               a layer's neurons, most legible first
 //   /gemma-4-12b/L33/n12225        a neuron (?all lists every neuron of the layer; ?graph opens its
 //                                  connections full screen, as it does a head's)
 //   /gemma-4-12b/heads             heads, at the model's starting layer for heads
@@ -9,9 +9,12 @@
 //   /gemma-4-12b/L35/h14           a head (a unit's address with ?card draws only its link card, the
 //                                  picture scripts/site/unfurl.js has taken of it; ?card=circuit the
 //                                  one of its connections, which Discord shows)
-//   /qwen3.5-2b/attn               attention neurons (a gated attention's output channels), at the
-//                                  starting layer for heads; /qwen3.5-2b/L3/attn a layer's
+//   /qwen3.5-2b/attn               the most legible attention neurons (a gated attention's output channels),
+//                                  at the starting layer for heads; /qwen3.5-2b/L3/attn a layer's
 //   /qwen3.5-2b/L3/a300            an attention neuron: channel 300 mod the head's width of head 300 ÷ width
+//                                  (?all shows it in its head, among the layer's heads)
+//   /qwen3-30b-a3b/experts         a sparse model's experts; /qwen3-30b-a3b/L24/experts a layer's
+//   /qwen3-30b-a3b/L24/e17         an expert (its neurons are n13056–n13823; with ?all a neuron shows in its expert)
 //   /qwen3-8b/tokens               the kept tokens, most often seen first; /qwen3-8b/tokens/9625 one by id
 //   /about, /credits
 // Links from drowse.ai's old page (/neuron-lens?model=…&layer=…&neuron=…, redirected here with their
@@ -29,7 +32,7 @@ export interface ExploreRoute {
   unit: Unit;
   /** The neuron or head; null shows the layer's first. */
   index: number | null;
-  /** Neurons only: list every neuron of the layer, not just the easiest. */
+  /** Neurons and attention neurons: every unit of the layer, by expert or head where it has them, not just the most legible. */
   all: boolean;
   /** A unit's connections, full screen. */
   graph?: boolean;
@@ -60,7 +63,8 @@ export function parse(pathname: string, search = ""): Route {
   const route: ExploreRoute = { page: "explore", model: id, layer: null, unit: "neurons", index: null, all: query.has("all") };
   if (second === undefined) return route;
   if (second === "heads" && third === undefined) return { ...route, unit: "heads", all: false };
-  if (second === "attn" && third === undefined) return model.attn ? { ...route, unit: "attn", all: false } : missing({ kind: "page", parts });
+  if (second === "attn" && third === undefined) return model.attn ? { ...route, unit: "attn" } : missing({ kind: "page", parts });
+  if (second === "experts" && third === undefined) return model.experts ? { ...route, unit: "experts", all: true } : missing({ kind: "page", parts });
   if (second === "tokens") {
     if (third === undefined) return { ...route, unit: "tokens", all: false };
     return /^\d{1,7}$/.test(third) ? { ...route, unit: "tokens", index: Number(third), all: false } : missing({ kind: "page", parts });
@@ -73,13 +77,18 @@ export function parse(pathname: string, search = ""): Route {
   route.layer = Number(layer);
   if (third === undefined) return route;
   if (third === "heads") return { ...route, unit: "heads", all: false };
-  if (third === "attn") return model.attn ? { ...route, unit: "attn", all: false } : missing({ kind: "page", parts });
-  const unit = third.match(/^([nha])(\d{1,7})$/);
+  if (third === "attn") return model.attn ? { ...route, unit: "attn" } : missing({ kind: "page", parts });
+  if (third === "experts") return model.experts ? { ...route, unit: "experts", all: true } : missing({ kind: "page", parts });
+  const unit = third.match(/^([nhae])(\d{1,7})$/);
   if (!unit) return missing({ kind: "page", parts });
   const index = Number(unit[2]);
   if (unit[1] === "a") {
     if (!model.attn || index >= model.attn || unit[2].length > 6) return missing({ kind: "page", parts });
-    return { ...route, unit: "attn", index, all: false, graph: query.has("graph") };
+    return { ...route, unit: "attn", index, graph: query.has("graph") };
+  }
+  if (unit[1] === "e") {
+    if (!model.experts || index >= model.experts || unit[2].length > 4) return missing({ kind: "page", parts });
+    return { ...route, unit: "experts", index, all: true };
   }
   if (index >= (unit[1] === "h" ? model.heads : model.mlp)) return missing({ kind: unit[1] === "h" ? "head" : "neuron", model: id, layer: route.layer, asked: index });
   if (unit[2].length > 6) return missing({ kind: "page", parts });
@@ -119,12 +128,16 @@ export function href(route: Route): string {
   const layer = route.layer ?? (index === null ? null : MODELS[model].start[unit]);
   if (layer === null) {
     if (model === DEFAULT_MODEL && unit === "neurons" && !all) return "/";
-    return `/${model}${unit === "heads" ? "/heads" : unit === "attn" ? "/attn" : ""}${all ? "?all" : ""}`;
+    return `/${model}${unit === "heads" ? "/heads" : unit === "attn" ? "/attn" : unit === "experts" ? "/experts" : ""}${all && unit !== "experts" ? "?all" : ""}`;
   }
   const base = `/${model}/L${layer}`;
   const ofUnit = [route.graph ? "graph" : "", route.card === "circuit" ? "card=circuit" : route.card ? "card" : ""].filter((flag) => flag && index !== null);
   if (unit === "heads") return index === null ? `${base}/heads` : `${base}/h${index}${ofUnit.length ? `?${ofUnit.join("&")}` : ""}`;
-  if (unit === "attn") return index === null ? `${base}/attn` : `${base}/a${index}${route.graph ? "?graph" : ""}`;
+  if (unit === "experts") return index === null ? `${base}/experts` : `${base}/e${index}`;
+  if (unit === "attn") {
+    const query = [all ? "all" : "", route.graph && index !== null ? "graph" : ""].filter(Boolean).join("&");
+    return `${index === null ? `${base}/attn` : `${base}/a${index}`}${query ? `?${query}` : ""}`;
+  }
   const query = [all ? "all" : "", ...ofUnit].filter(Boolean).join("&");
   return `${index === null ? base : `${base}/n${index}`}${query ? `?${query}` : ""}`;
 }

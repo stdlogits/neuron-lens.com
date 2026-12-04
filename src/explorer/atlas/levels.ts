@@ -1,8 +1,8 @@
 // How the atlas shades and places its units. A unit's opacity is how sure the labeller was of it, on one
-// scale for every model and mode, so a neuron keeps its shade from Easiest to All and a model the labeller
+// scale for every model and mode, so a neuron keeps its shade from Most legible to All and a model the labeller
 // was less sure of draws fainter. The score is the one the builder ranks units by (its labels' confidences,
 // the surest first), read as the confidence all of a unit's labels would have to share to reach it, and
-// stretched over the range that runs in for its kind. The Easiest neurons were picked for confidence, so they
+// stretched over the range that runs in for its kind. The most legible neurons were picked for confidence, so they
 // draw near full. No test of a read enters a score. All mode draws every neuron of a layer as a cell of its
 // column, in neuron order.
 

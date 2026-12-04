@@ -3,7 +3,6 @@
   import { Context, Swap } from "@stdlogits/ledger";
   import Basket from "./Basket.svelte";
   import BasketBar from "./BasketBar.svelte";
-  import Channels from "./Channels.svelte";
   import Faces from "./Faces.svelte";
   import Facts from "./Facts.svelte";
   import Group from "./Group.svelte";
@@ -18,10 +17,10 @@
 
   // An attention neuron (findings §31): one output channel of a gated head, its gate applied, read as a neuron is.
   // Its two signs are the faces table's rows; under Fires on, what its value carries from where its head looks and
-  // what opens its own gate; under Writes, what it pushes the model to say. Its head's other channels are a strip
-  // above the baskets, this one marked, so the hierarchy is walked both ways. No labels yet: its peak tokens and its
-  // write's read stand in.
-  let { detail, model, layer }: { detail: AttnDetail; model: ModelInfo; layer: number } = $props();
+  // what opens its own gate; under Writes, what it pushes the model to say. Its head and the head's other channels are
+  // the strip under the atlas. Its labels once it has them (attn_neurons/labels/), else its peak tokens and its write's
+  // read stand in.
+  let { detail, model }: { detail: AttnDetail; model: ModelInfo } = $props();
   const lens = useLens();
   let held: 0 | 1 = 0;
   const side = $derived.by<0 | 1>(() => {
@@ -29,12 +28,15 @@
     return detail.poles.length === 1 ? 0 : held;
   });
   const pole = $derived(detail.poles[side] ?? detail.poles[0]);
+  const labelled = $derived(detail.poles.some((p) => p.label?.fires || p.label?.writes));
 
   const rows = $derived(detail.poles.map((p) => ({
     sign: p.pole > 0 ? "+" : "−",
     name: p.pole > 0 ? "Positive side" : "Negative side",
     tip: `Where its output is ${p.pole > 0 ? "positive" : "negative"}`,
-    cells: [tokenCell(p.peaks.map(([token]) => token)), tokenCell(primaryTokens(p.reads, "write_"))],
+    cells: labelled
+      ? [{ label: p.label.fires, confidence: p.label.fc }, { label: p.label.writes, confidence: p.label.wc }]
+      : [tokenCell(p.peaks.map(([token]) => token)), tokenCell(primaryTokens(p.reads, "write_"))],
   })));
   const reads = $derived(oneOfEach(pole.reads, reading.distinctive));
   const value = $derived(reads.filter((read) => read.col.startsWith("value_")));
@@ -56,8 +58,7 @@
 </script>
 
 <div class="unit" data-link-scope>
-  <Faces columns={["Fires on", "Writes"]} {rows} bind:selected={() => side, (next) => lens.setSide(next as 0 | 1)} {model} labelled={false} {panel} />
-  <Channels {model} {layer} head={detail.h} current={detail.n} />
+  <Faces columns={["Fires on", "Writes"]} {rows} bind:selected={() => side, (next) => lens.setSide(next as 0 | 1)} {model} {labelled} note={labelled ? pole.label.note : ""} {panel} />
   <BasketBar {baskets} />
 
   <div class="side" id={panel} role="tabpanel" aria-label={rows[side].name}>

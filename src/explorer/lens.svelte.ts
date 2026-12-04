@@ -4,10 +4,10 @@
 // and the search's matches are the only state outside the address.
 import { getContext, setContext, untrack } from "svelte";
 import {
-  attnId, formatCount, headId, loadAttn, loadAttnRows, loadHeadIndex, loadHeadLayer, loadIndex, loadLayerIndex, loadLineage,
-  loadNeuron, loadScores, loadToken, loadTokenIndex, neuronId,
-  type AttnDetail, type CatalogIndex, type HeadDetail, type HeadRow, type IndexRow, type Lineage, type NeuronDetail,
-  type TokenDetail, type TokenIndex, type Unit,
+  attnId, expertId, expertOf, expertSpan, formatCount, headId, loadAttn, loadAttnRows, loadExpertIndex, loadExpertLayer, loadHeadIndex,
+  loadHeadLayer, loadIndex, loadLayerIndex, loadLineage, loadNeuron, loadScores, loadToken, loadTokenIndex, neuronId,
+  type AttnDetail, type CatalogIndex, type ExpertDetail, type ExpertRow, type HeadDetail, type HeadRow, type IndexRow, type Lineage,
+  type NeuronDetail, type TokenDetail, type TokenIndex, type Unit,
 } from "../lib/data";
 import { DEFAULT_MODEL, MODELS, MODEL_ORDER, bandOf, depthColor, traced, type ModelId, type ModelInfo } from "../lib/models";
 import { go, href, router, type ExploreRoute } from "../lib/router.svelte";
@@ -34,17 +34,37 @@ function clip(text: string, most: number) {
 /** Search matches, as "layer:index" keys, lit up on the atlas and in the list. */
 export interface Matches { neurons: Set<string>; heads: Set<string>; attn?: Set<string>; /** The best match's layer, where the atlas's light spreads from. */ from?: number }
 export const matchKey = (layer: number, index: number) => `${layer}:${index}`;
+/** The tab a unit's kind sits under: experts with the neurons they hold, attention neurons with their heads. */
+export type Tab = "neurons" | "heads" | "tokens";
+export const tabOf = (unit: Unit): Tab => (unit === "experts" ? "neurons" : unit === "attn" ? "heads" : unit);
+/** A head or expert as the level above its units: its members are units `first` to `first + count − 1` of the layer, and
+ * `member` the one of them shown (null when the head or expert itself is). */
+export interface Group { kind: "head" | "expert"; layer: number; index: number; first: number; count: number; member: number | null }
 
 export class Lens {
   // ---------- where the viewer is
 
   readonly route = $derived<ExploreRoute>(router.route.page === "explore" ? router.route : { page: "explore", model: DEFAULT_MODEL, layer: null, unit: "neurons", index: null, all: false });
   readonly modelId = $derived<ModelId>(this.route.model);
+  /** The model's catalog index (declared here, as the level shown depends on it). */
+  index = $state<CatalogIndex | null>(null);
   readonly model = $derived<ModelInfo>(MODELS[this.modelId]);
-  readonly unit = $derived<Unit>(this.route.unit);
+  /** The level shown. A sparse model's neurons, all of them and none chosen, are its experts; attention neurons with no
+   * most legible list to show are their heads. */
+  readonly unit = $derived<Unit>(
+    this.route.unit === "neurons" && this.route.index === null && this.model.experts && (this.route.all || !this.model.labelled) ? "experts"
+    : this.route.unit === "attn" && this.route.index === null && !this.route.all && this.index?.id === this.modelId && !this.index.attn?.neurons?.length ? "heads"
+    : this.route.unit);
+  readonly tab = $derived<Tab>(tabOf(this.unit));
   readonly layer = $derived<number>(this.route.layer ?? this.model.start[this.unit]);
-  /** Every neuron of the layer, not only the easiest (always, for an unlabelled model: it has no easiest). */
-  readonly all = $derived<boolean>(this.unit === "neurons" && (this.route.all || !this.model.labelled));
+  /** Whether the build lists the most legible attention neurons of each layer (once they are labelled). */
+  readonly attnLegible = $derived(!!this.model.attn && this.index?.id === this.modelId && !!this.index.attn?.neurons?.length);
+  /** Every unit of the tab, by head or expert where the model has them, not only the most legible (always, where there
+   * is no most legible list: an unlabelled model, attention neurons before their labels, heads, experts). */
+  readonly all = $derived<boolean>(
+    this.unit === "neurons" ? this.route.all || !this.model.labelled
+    : this.unit === "attn" ? this.route.all || !this.attnLegible
+    : this.unit === "heads" || this.unit === "experts");
   /** The unit's connections, full screen. */
   readonly graphOpen = $derived<boolean>(this.route.index !== null && this.route.graph === true);
   readonly band = $derived(bandOf(this.model, this.layer));
@@ -54,7 +74,6 @@ export class Lens {
 
   // ---------- what has loaded (each tagged with the model it belongs to)
 
-  index = $state<CatalogIndex | null>(null);
   heads = $state<HeadRow[] | null>(null);
   /** All mode: per layer, one byte per neuron, its readability 0–255. */
   scores = $state<Uint8Array[] | null>(null);
@@ -64,6 +83,9 @@ export class Lens {
   /** The selected neuron's counterpart across its model's pruning (a pruned model's parent, a parent's child), by its key. */
   lineage = $state<{ key: string; link: Lineage | null } | null>(null);
   headLayer = $state<{ model: ModelId; layer: number; heads: HeadDetail[] } | null>(null);
+  /** A sparse model's experts, every layer's, and the current layer's details. */
+  experts = $state<{ model: ModelId; rows: ExpertRow[] } | null>(null);
+  expertLayer = $state<{ model: ModelId; layer: number; experts: ExpertDetail[] } | null>(null);
   /** Every attention neuron of the current layer, and the selected one's detail. */
   attnRows = $state<{ model: ModelId; layer: number; rows: IndexRow[] } | null>(null);
   attnUnit = $state<{ model: ModelId; layer: number; n: number; detail: AttnDetail } | null>(null);
@@ -86,10 +108,36 @@ export class Lens {
 
   // ---------- the list of the current layer
 
-  /** The layer's easiest neurons (or, in All mode, all of them), most readable first. */
+  /** The layer's most legible neurons, most legible first (a sparse model's by expert, then most legible), or in All mode
+   * every one of a dense layer. */
   readonly neuronRows = $derived.by<IndexRow[]>(() => {
     if (this.all) return this.layerRows?.model === this.modelId && this.layerRows.layer === this.layer ? [...this.layerRows.rows].sort((a, b) => b[4] - a[4]) : [];
-    return (this.index?.id === this.modelId ? this.index.neurons : []).filter((row) => row[0] === this.layer).sort((a, b) => b[4] - a[4]);
+    return this.byGroup((this.index?.id === this.modelId ? this.index.neurons : []).filter((row) => row[0] === this.layer), "neurons");
+  });
+  /** The layer's most legible attention neurons, by head, then most legible. */
+  readonly attnLegibleRows = $derived<IndexRow[]>(this.byGroup((this.attnLegible ? this.index!.attn!.neurons! : []).filter((row) => row[0] === this.layer), "attn"));
+  /** Most legible units sorted as the atlas draws them: by the head or expert they sit in where the model has those, then
+   * most legible first. */
+  byGroup(rows: IndexRow[], unit: "neurons" | "attn"): IndexRow[] {
+    const group = this.groupOf(unit, rows[0]?.[0] ?? this.layer);
+    return [...rows].sort((a, b) => (group ? group(a[1]) - group(b[1]) : 0) || b[4] - a[4]);
+  }
+  /** Which head or expert a unit of this kind sits in, where the model has them. */
+  groupOf(unit: Unit, layer: number): ((index: number) => number) | null {
+    if (unit === "neurons" && this.model.experts) return (n) => expertOf(this.model, n);
+    const width = unit === "attn" ? this.attnWidthAt(layer) : 0;
+    return width ? (n) => Math.floor(n / width) : null;
+  }
+  attnWidthAt = (layer: number) => (this.index?.id === this.modelId ? this.index.attn?.layerMeta[layer]?.width ?? 0 : 0);
+  /** The layer's experts, in index order. */
+  readonly expertRows = $derived<ExpertRow[]>(this.experts?.model === this.modelId ? this.experts.rows.filter((row) => row[0] === this.layer) : []);
+  /** In All mode, the head or expert holding the unit in the address: its units' span, which j and k step through. */
+  private readonly memberSpan = $derived.by<[number, number] | null>(() => {
+    const index = this.route.index;
+    if (index === null || !this.all) return null;
+    if (this.unit === "attn") { const width = this.attnWidthAt(this.layer); return width ? [Math.floor(index / width) * width, width] : null; }
+    if (this.unit === "neurons" && this.model.experts) return expertSpan(this.model, expertOf(this.model, index));
+    return null;
   });
   /** The layer's attention heads, in index order. */
   readonly headRows = $derived.by<HeadRow[]>(() => (this.heads ?? []).filter((row) => row[0] === this.layer).sort((a, b) => a[1] - b[1]));
@@ -99,8 +147,10 @@ export class Lens {
   readonly tokenOrder = $derived<number[]>(this.tokenIndex?.model === this.modelId ? Array.from(this.tokenIndex.index.ids) : []);
   /** Unit numbers in list order, for stepping. */
   readonly order = $derived<number[]>(
-    this.unit === "heads" ? this.headRows.map((row) => row[1])
-    : this.unit === "attn" ? this.attnList.map((row) => row[1])
+    this.memberSpan ? Array.from({ length: this.memberSpan[1] }, (_, i) => this.memberSpan![0] + i)
+    : this.unit === "heads" ? this.headRows.map((row) => row[1])
+    : this.unit === "experts" ? this.expertRows.map((row) => row[1])
+    : this.unit === "attn" ? (this.all ? this.attnList : this.attnLegibleRows).map((row) => row[1])
     : this.unit === "tokens" ? this.tokenOrder
     : this.neuronRows.map((row) => row[1]),
   );
@@ -110,6 +160,7 @@ export class Lens {
   readonly selectedId = $derived(this.selected === null ? null
     : this.unit === "heads" ? headId(this.layer, this.selected)
     : this.unit === "attn" ? attnId(this.layer, this.selected)
+    : this.unit === "experts" ? expertId(this.layer, this.selected)
     : this.unit === "tokens" ? `t${this.selected}`
     : neuronId(this.layer, this.selected));
   /** The selected unit's row in its index, when listed. */
@@ -135,6 +186,25 @@ export class Lens {
     if (!place || this.headLayer?.model !== this.modelId || this.headLayer.layer !== this.layer) return null;
     const head = this.headLayer.heads.find((h) => h.h === place.head);
     return head ? head.reads.some((r) => r.col.startsWith("beta_") || r.col.startsWith("decay_")) : null;
+  });
+  readonly expertDetail = $derived<ExpertDetail | null>(
+    this.unit === "experts" && this.selected !== null && this.expertLayer?.model === this.modelId && this.expertLayer.layer === this.layer ? this.expertLayer.experts.find((x) => x.e === this.selected) ?? null : null,
+  );
+  /** The head or expert the strip under the atlas opens: the one shown, or the one holding the unit shown (in Most
+   * legible too, though j and k step through the list there). */
+  readonly group = $derived.by<Group | null>(() => {
+    const selected = this.selected;
+    if (selected === null) return null;
+    const width = this.attnWidthAt(this.layer);
+    if (this.unit === "heads" && this.model.attn && width) return { kind: "head", layer: this.layer, index: selected, first: selected * width, count: width, member: null };
+    if (this.unit === "experts") { const [first, count] = expertSpan(this.model, selected); return { kind: "expert", layer: this.layer, index: selected, first, count, member: null }; }
+    if (this.unit === "attn" && width) { const head = Math.floor(selected / width); return { kind: "head", layer: this.layer, index: head, first: head * width, count: width, member: selected }; }
+    if (this.unit === "neurons" && this.model.experts) {
+      const expert = expertOf(this.model, selected);
+      const [first, count] = expertSpan(this.model, expert);
+      return { kind: "expert", layer: this.layer, index: expert, first, count, member: selected };
+    }
+    return null;
   });
   readonly tokenDetail = $derived<TokenDetail | null>(this.unit === "tokens" && this.token?.model === this.modelId && this.token.id === this.selected ? this.token.detail : null);
   readonly headDetail = $derived<HeadDetail | null>(
@@ -216,6 +286,8 @@ export class Lens {
   readonly tokenKey = $derived(`${this.modelId}/tokens/${this.selected}`);
   readonly rowsKey = $derived(`${this.modelId}/L${this.layer}/rows`);
   readonly headLayerKey = $derived(`${this.modelId}/L${this.layer}/heads`);
+  readonly expertLayerKey = $derived(`${this.modelId}/L${this.layer}/experts`);
+  readonly expertIndexKey = $derived(`${this.modelId}/experts`);
   readonly headIndexKey = $derived(`${this.modelId}/heads`);
   readonly scoresKey = $derived(`${this.modelId}/scores`);
   /** What the reading pane needs here failed to load: it offers to try again. */
@@ -224,6 +296,8 @@ export class Lens {
       ? this.failures.includes(this.headLayerKey) || (!this.heads && this.failures.includes(this.headIndexKey))
       : this.unit === "attn"
       ? this.failures.includes(this.attnRowsKey) || (this.neuronKey !== null && this.failures.includes(this.neuronKey))
+      : this.unit === "experts"
+      ? this.failures.includes(this.expertLayerKey)
       : this.unit === "tokens"
       ? this.failures.includes(`${this.modelId}/tokens`) || this.failures.includes(this.tokenKey)
       : (this.all && this.failures.includes(this.rowsKey)) || (this.neuronKey !== null && this.failures.includes(this.neuronKey)),
@@ -233,6 +307,8 @@ export class Lens {
   readonly totals = $derived({
     neurons: this.model.layers * this.model.mlp, heads: this.model.totalHeads ?? this.model.layers * this.model.heads,
     attn: this.model.layers * (this.model.attn ?? 0),
+    experts: this.model.layers * (this.model.experts ?? 0),
+    attnLegible: this.attnLegible ? this.index!.attn!.neurons!.length : null,
     tokens: this.index?.id === this.modelId ? this.index.tokens?.kept ?? null : null,
     easiest: this.index?.id === this.modelId ? this.index.neurons.length : null,
   });
@@ -262,9 +338,9 @@ export class Lens {
       return ARRIVED.startsWith(`${this.selectedId} · `) && ARRIVED.endsWith(` · ${name} · ${SITE_NAME}`) ? ARRIVED : `${this.selectedId} · ${name} · ${SITE_NAME}`;
     }
     if (this.unit === "tokens") return `${name} tokens · ${SITE_NAME}`;
-    const units = heads ? "attention heads" : this.unit === "attn" ? "attention neurons" : "neurons";
+    const units = heads ? "attention heads" : this.unit === "attn" ? "attention neurons" : this.unit === "experts" ? "experts" : "neurons";
     if (this.route.layer !== null) return `${name} layer ${this.route.layer} ${units} · ${SITE_NAME}`;
-    if (this.unit === "attn") return `${name} ${units} · ${SITE_NAME}`;
+    if (this.unit === "attn" || this.unit === "experts") return `${name} ${units} · ${SITE_NAME}`;
     if (this.modelId === DEFAULT_MODEL && !heads) return HOME_TITLE;
     return `${name} ${heads ? "attention heads" : "neurons and attention heads"} · ${SITE_NAME}`;
   });
@@ -279,20 +355,32 @@ export class Lens {
         this.failed = false;
         this.scores = null;
         this.heads = null;
+        this.experts = null;
         this.loadIndex(model);
         this.loadHeadIndex(model);
       });
     });
     $effect(() => { if (this.model.labelled && this.unit === "neurons") this.listedAll = this.route.all; });
-    // All mode: every neuron's score (for the atlas) and the current layer's rows (for the list).
+    // All mode: every neuron's score (for a dense model's atlas) and the current layer's rows (for the list).
     $effect(() => {
-      if (!this.all) return;
+      if (this.unit !== "neurons" || !this.all) return;
       const model = this.modelId;
       const layer = this.layer;
       untrack(() => {
-        if (!this.scores) this.loadScores(model);
+        if (!this.scores && !this.model.experts) this.loadScores(model);
         this.loadRows(model, layer);
       });
+    });
+    // A sparse model's experts, once its index says it has them, and the current layer's.
+    $effect(() => {
+      if (this.index?.id !== this.modelId || !this.index.experts) return;
+      const model = this.modelId;
+      untrack(() => { if (this.experts?.model !== model) this.loadExpertIndex(model); });
+    });
+    $effect(() => {
+      if (this.unit !== "experts") return;
+      const [model, layer] = [this.modelId, this.layer];
+      untrack(() => this.loadExperts(model, layer));
     });
     // The selected neuron's detail. Where its record sits depends on the index's shape: loadNeuron waits for it.
     $effect(() => {
@@ -302,9 +390,9 @@ export class Lens {
       const n = this.selected;
       untrack(() => this.loadNeuron(model, layer, n));
     });
-    // Attention neurons: the layer's rows, then the selected one's detail.
+    // Attention neurons: the layer's rows (as a head's page lists its own), then the selected one's detail.
     $effect(() => {
-      if (this.unit !== "attn") return;
+      if (this.unit !== "attn" && !(this.unit === "heads" && this.model.attn)) return;
       const [model, layer] = [this.modelId, this.layer];
       untrack(() => this.loadAttnRows(model, layer));
     });
@@ -340,17 +428,18 @@ export class Lens {
         loadLineage(model, layer, n).then((link) => { if (this.neuronKey === key) this.lineage = { key, link }; }, () => {});
       });
     });
-    // A neuron in the address that isn't among the layer's easiest opens in All mode.
+    // A neuron or attention neuron in the address that isn't among the layer's most legible opens in All mode.
     $effect(() => {
       const { route, index } = this;
-      if (route.unit !== "neurons" || route.index === null || route.all || !this.model.labelled || route.layer === null || index?.id !== route.model) return;
-      if (!index.neurons.some((row) => row[0] === route.layer && row[1] === route.index)) untrack(() => go({ ...route, all: true }, { replace: true }));
+      if ((route.unit !== "neurons" && route.unit !== "attn") || route.index === null || route.all || route.layer === null || index?.id !== route.model) return;
+      const listed = route.unit === "neurons" ? (this.model.labelled ? index.neurons : null) : index.attn?.neurons?.length ? index.attn.neurons : null;
+      if (listed && !listed.some((row) => row[0] === route.layer && row[1] === route.index)) untrack(() => go({ ...route, all: true }, { replace: true }));
     });
     $effect(() => { document.title = this.title; });
     // The page's own words (lib/snapshot.ts): let go once the first view has drawn, put back if it can't load.
     $effect(() => {
       if (this.failed || this.detailFailed) untrack(showSnapshot);
-      else if (this.index && (this.selected === null || this.neuronDetail || this.headDetail || this.attnDetail || this.tokenDetail)) untrack(dropSnapshot);
+      else if (this.index && (this.selected === null || this.neuronDetail || this.headDetail || this.attnDetail || this.expertDetail || this.tokenDetail)) untrack(dropSnapshot);
     });
   }
 
@@ -394,6 +483,22 @@ export class Lens {
     this.settle(key);
     loadHeadLayer(model, layer).then(
       (heads) => { if (this.modelId === model && this.layer === layer) this.headLayer = { model, layer, heads }; },
+      () => this.fail(key),
+    );
+  }
+
+  loadExpertIndex(model: ModelId) {
+    const key = `${model}/experts`;
+    this.settle(key);
+    loadExpertIndex(model).then((rows) => { if (this.modelId === model) this.experts = { model, rows }; }, () => this.fail(key));
+  }
+
+  loadExperts(model: ModelId, layer: number) {
+    if (this.expertLayer?.model === model && this.expertLayer.layer === layer) return;
+    const key = `${model}/L${layer}/experts`;
+    this.settle(key);
+    loadExpertLayer(model, layer).then(
+      (experts) => { if (this.modelId === model && this.layer === layer) this.expertLayer = { model, layer, experts }; },
       () => this.fail(key),
     );
   }
@@ -451,6 +556,12 @@ export class Lens {
       this.loadHeads(model, this.layer);
       return;
     }
+    if (this.unit === "experts") {
+      if (this.experts?.model !== model) this.loadExpertIndex(model);
+      this.expertLayer = null;
+      this.loadExperts(model, this.layer);
+      return;
+    }
     if (this.unit === "attn") {
       this.attnRows = null;
       this.loadAttnRows(model, this.layer);
@@ -466,6 +577,9 @@ export class Lens {
     if (this.selected !== null) this.loadNeuron(model, this.layer, this.selected);
   }
 
+  /** Whether All is on for a unit of this kind if the viewer goes to one: carried within its tab. */
+  private allFor = (unit: Unit) => (unit === "neurons" || unit === "attn") && this.all && this.tab === tabOf(unit);
+
   // ---------- going places
 
   /** The address of a place in this model (or another). */
@@ -474,7 +588,7 @@ export class Lens {
     const route: ExploreRoute = { ...this.route, layer: this.layer, graph: false, ...place, page: "explore" };
     return href(MODELS[route.model].labelled ? route : { ...route, all: false }); // an unlabelled model lists every neuron anyway
   };
-  unitHref = (unit: Unit, layer: number, index: number | null) => this.hrefFor({ unit, layer, index, all: unit === "neurons" && this.all });
+  unitHref = (unit: Unit, layer: number, index: number | null) => this.hrefFor({ unit, layer, index, all: this.allFor(unit) });
 
   /** Another model, at the same place: a neuron of a pruned pair goes to its counterpart where one is traced (a9's
    * call: its parent or child, provisional or not), anything else to the same layer and unit number (clipped to
@@ -485,24 +599,28 @@ export class Lens {
     const to = MODELS[model];
     const clip = (value: number | null, size: number) => (value === null ? null : Math.min(value, size - 1));
     const layer = clip(this.route.layer, to.layers);
-    // A level the other model lacks (attention neurons) gives way to its heads; a token's id means nothing in another tokenizer.
-    const unit = this.unit === "attn" && !to.attn ? "heads" : this.unit;
-    let index = unit === "tokens" ? null : clip(this.route.index, unit === "heads" ? to.heads : unit === "attn" ? to.attn ?? 1 : to.mlp);
+    // A level the other model lacks (attention neurons, experts) gives way to the one above or beside it; a token's id
+    // means nothing in another tokenizer.
+    const unit = this.unit === "attn" && !to.attn ? "heads" : this.unit === "experts" && !to.experts ? "neurons" : this.unit;
+    let index = unit === "tokens" || unit !== this.unit ? null
+      : clip(this.route.index, unit === "heads" ? to.heads : unit === "attn" ? to.attn ?? 1 : unit === "experts" ? to.experts ?? 1 : to.mlp);
     if (this.unit === "neurons" && this.route.index !== null && traced(from, model)) {
       const link = this.lineage?.key === key ? this.lineage.link : await loadLineage(from, this.layer, this.route.index).catch(() => null);
       if (this.modelId !== from || this.neuronKey !== key) return; // the viewer moved on meanwhile
       if (link?.neuron != null) index = link.neuron;
     }
     if (this.unit === "neurons" && index !== null) this.carrySide(model, layer ?? to.start.neurons, index);
-    const all = this.unit === "neurons" && (this.model.labelled ? this.route.all : this.listedAll);
+    const all = unit === "neurons" ? (this.model.labelled ? this.route.all : this.listedAll) : unit === "attn" && this.route.all;
     go(this.hrefFor({ model, unit, layer, index, all }));
   };
   /** Whether the last labelled model's neurons were all listed: an unlabelled model lists them all
-   * anyway, so a trip through a base model and back keeps Easiest or All as it was. */
+   * anyway, so a trip through a base model and back keeps Most legible or All as it was. */
   private listedAll = false;
-  setUnit = (unit: Unit) => {
-    if (unit === this.unit) return;
-    // Tokens have no layer: from them, a level opens at its starting layer.
+  /** Another tab. Heads open on their most legible attention neurons where there are any; tokens have no layer, so from
+   * them a tab opens at its starting layer. */
+  setTab = (tab: Tab) => {
+    if (tab === this.tab) return;
+    const unit: Unit = tab === "heads" && this.attnLegible ? "attn" : tab;
     go(this.hrefFor({ unit, index: null, all: false, ...(this.unit === "tokens" ? { layer: null } : {}) }));
   };
   /** Open the shown unit's connections full screen (naming it in the address, as a layer's page doesn't), or close them:
@@ -519,9 +637,16 @@ export class Lens {
     this.graphEntry = open ? to : null;
     go(to, { replace: !open });
   };
+  /** Most legible or All, within the tab: All is the heads or experts where the model has them, a unit shown in its own. */
   setAll = (all: boolean) => {
     if (all === this.all) return;
-    go(this.hrefFor({ all, index: all ? this.route.index : null }));
+    if (this.tab === "heads") {
+      const width = this.attnWidthAt(this.layer);
+      const index = this.route.index;
+      go(this.hrefFor(all ? (index === null || !width ? { unit: "heads", index: null } : { unit: "attn", index, all: true }) : { unit: "attn", index: null, all: false }));
+      return;
+    }
+    go(this.hrefFor({ unit: "neurons", all, index: all ? this.route.index : null }));
   };
   /** Choosing a layer adds a history entry; scrubbing across the atlas replaces it. */
   setLayer = (layer: number, commit = true) => {
@@ -529,7 +654,9 @@ export class Lens {
     go(this.hrefFor({ layer, index: null }), { replace: !commit });
   };
   open = (unit: Unit, layer: number, index: number) => {
-    const all = unit === "neurons" && (this.all || (this.index?.id === this.modelId && !this.index.neurons.some((row) => row[0] === layer && row[1] === index)));
+    const listed = (rows?: IndexRow[]) => !!rows?.some((row) => row[0] === layer && row[1] === index);
+    const all = this.allFor(unit) || (this.index?.id === this.modelId && (
+      unit === "neurons" ? !listed(this.index.neurons) : unit === "attn" ? !listed(this.index.attn?.neurons) : false));
     go(this.hrefFor({ unit, layer, index, all }));
   };
   /** The next or previous unit in the list (wrapping); from a unit not in it, the list's first. */

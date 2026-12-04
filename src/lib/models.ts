@@ -44,7 +44,7 @@ export interface ModelInfo {
   /** Its Hugging Face id. */
   hub: string;
   /** Labelled by Claude Haiku (or, for a base model, shown with its post-trained model's labels); an unlabelled
-   * model lists every neuron (no Easiest) and searches heads and addresses. */
+   * model lists every neuron (no Most legible) and searches heads and addresses. */
   labelled: boolean;
   /** A base model shown with its post-trained model's labels, ratings, easiest and search (lib/data.ts), its
    * own evidence otherwise: the two are close enough that the labels hold (a9's call). */
@@ -67,7 +67,7 @@ export interface ModelInfo {
   media: Modality[];
   examples: string[];
   /** Where each level opens: its starting layer (tokens have none). */
-  start: { neurons: number; heads: number; attn: number; tokens: number };
+  start: { neurons: number; heads: number; attn: number; experts: number; tokens: number };
   /** The two labels a head's card in the layer strip shows: the ones that held up when checked blind. */
   headCard: ["fires" | "attends" | "writes", "fires" | "attends" | "writes"];
   /** The model this one was pruned from (neuron-lens findings §20), with the same layers and heads, and each neuron
@@ -153,7 +153,7 @@ export const MODELS: Record<ModelId, ModelInfo> = {
     globalLayers: [],
     media: [],
     examples: ["owl", "Bible", "she", "money", "圣经", "L20h17"],
-    start: { neurons: 8, heads: 20, attn: 20, tokens: 0 },
+    start: { neurons: 8, heads: 20, attn: 20, experts: 8, tokens: 0 },
     headCard: ["attends", "writes"],
   },
   "gemma-4-12b": {
@@ -168,7 +168,7 @@ export const MODELS: Record<ModelId, ModelInfo> = {
     globalLayers: [5, 11, 17, 23, 29, 35, 41, 47],
     media: ["image", "audio"],
     examples: ["panda", "mosque", "Arabic", "rain", "熊猫", "L28h6"],
-    start: { neurons: 23, heads: 28, attn: 28, tokens: 0 },
+    start: { neurons: 23, heads: 28, attn: 28, experts: 23, tokens: 0 },
     headCard: ["fires", "attends"],
   },
 };
@@ -183,7 +183,7 @@ function fromLadder(id: ModelId, m: Ladder): ModelInfo {
     layers: m.layers, mlp: m.mlp, heads: m.heads, ...(m.totalHeads ? { totalHeads: m.totalHeads } : {}), ...(m.attn ? { attn: m.attn } : {}),
     ...(m.experts && m.expertWidth ? { experts: m.experts, expertWidth: m.expertWidth } : {}), poles: m.poles ?? 2, bands: bandsOf(id),
     globalLayers: m.global ?? [], media: m.media ?? [], examples: [],
-    start: { neurons: at(8 / 35), heads: at(20 / 35), attn: at(20 / 35), tokens: 0 },
+    start: { neurons: at(8 / 35), heads: at(20 / 35), attn: at(20 / 35), experts: at(8 / 35), tokens: 0 },
     headCard: m.family === "Gemma 4" ? ["fires", "attends"] : ["attends", "writes"],
   };
 }
