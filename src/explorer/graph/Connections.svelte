@@ -7,7 +7,7 @@
   import { focusOf, headInput, nodeKey, siblingTip, trace, type Graph as GraphData, type Mode, type Reach, type Take } from "./trace";
   import { useLens } from "../lens.svelte";
   import { depthColor } from "../../lib/models";
-  import { headId, headOf, neuronId, percent, poleOf, type Link, type Through, type Wire } from "../../lib/data";
+  import { GATE, attnId, attnPoleId, headId, headOf, loadAttnWire, neuronId, percent, poleOf, type Link, type Through, type Wire } from "../../lib/data";
 
   // The chosen unit among the others: its directed graph at true depth, then the strongest links on
   // each side in words, and its siblings. A choice between what feeds it in real text, what its weights
@@ -52,7 +52,12 @@
   // Another unit's graph is held only a moment while this one's is walked, so a step to a neighbour moves the graph
   // rather than flashing it; past 150 ms it gives way to the waiting state, as the unit view's does, and if the unit's
   // own record doesn't load, the rail says so rather than go on showing the last unit's connections.
-  const stale = $derived(publishedFor !== unitKey);
+  // An attention neuron has no graph yet: its links are listed, read from its own record, with its value and its gate
+  // as a head's value, query and key are. The units listed get their titles (peak tokens) as their records arrive.
+  const isAttn = $derived(lens.unit === "attn");
+  const attnPer = $derived(lens.index?.id === lens.modelId ? lens.index.attn?.perLayer ?? 0 : 0);
+  let attnFocus = $state.raw<{ key: string; wire: Wire | null; failed: boolean } | null>(null);
+  const stale = $derived(!isAttn && publishedFor !== unitKey);
   let slow = $state(false);
   $effect(() => {
     slow = false;
@@ -60,7 +65,7 @@
     const timer = setTimeout(() => (slow = true), 150);
     return () => clearTimeout(timer);
   });
-  const failed = $derived(!stale && !!published?.failed);
+  const failed = $derived(isAttn ? !!attnFocus?.failed && attnFocus.key.startsWith(`${unitKey}/`) : !stale && !!published?.failed);
   const graph = $derived(!published || published.failed || (stale && slow) ? null : published);
   // While the next unit's graph is walked, the rail keeps the last one's height (as the unit view does), so the page
   // doesn't shorten under a reader below it.
@@ -115,6 +120,29 @@
   });
 
   const isHead = $derived(lens.unit === "heads");
+  $effect(() => {
+    void attempt;
+    if (!isAttn || lens.selected === null || !attnPer || !lens.attnDetail) return;
+    const [model, key] = [lens.modelId, unitKey];
+    const id = attnPoleId(attnPer, lens.layer, lens.selected, lens.side === 0 ? 1 : -1);
+    untrack(() => {
+      if (attnFocus?.key === `${key}/${id}` && !attnFocus.failed) return;
+      loadAttnWire(model, id).then(
+        (wire) => { if (unitKey === key) attnFocus = { key: `${key}/${id}`, wire, failed: false }; },
+        () => { if (unitKey === key) attnFocus = { key: `${key}/${id}`, wire: null, failed: true }; },
+      );
+    });
+  });
+  let attnTitles = $state.raw(new Map<number, string>());
+  function titleAttn(ids: number[]) {
+    const model = lens.modelId;
+    for (const id of ids) {
+      if (attnTitles.has(id)) continue;
+      loadAttnWire(model, id, true).then((wire) => { if (lens.modelId === model) attnTitles = new Map(attnTitles).set(id, wire.title); }, () => {});
+    }
+  }
+  $effect(() => { void lens.modelId; untrack(() => (attnTitles = new Map())); });
+
   // The three full names don't fit beside a 16 px gutter on the narrowest phones.
   let tight = $state(false);
   onMount(() => {
@@ -133,12 +161,15 @@
   ]);
   // A view one kind of unit doesn't have stays chosen for when the page is on the other kind again.
   const shownMode = $derived<Mode>(modes.some((option) => option.value === mode) ? mode : "context");
-  const shownChannel = $derived<Through>(isHead ? channel : 0);
-  const CHANNEL_KEYS = ["value", "query", "key"] as const;
+  const shownChannel = $derived<Through>(isHead ? (channel === GATE ? 0 : channel) : isAttn && channel === GATE ? GATE : 0);
+  const CHANNEL_KEYS = ["value", "query", "key", "gate"] as const;
   const channels = $derived<{ value: string; label: string; hint: string }[]>(isHead ? [
     { value: "value", label: "Value", hint: shownMode === "weights" ? "Wired into what it writes, by weight" : "Where what it copies comes from, and goes" },
     { value: "query", label: "Query", hint: shownMode === "weights" ? "Wired into its query, by weight" : "What sets where it looks, from its query" },
     { value: "key", label: "Key", hint: shownMode === "weights" ? "Wired into its keys, by weight" : "What sets where it looks, from its keys" },
+  ] : isAttn ? [
+    { value: "value", label: "Value", hint: shownMode === "weights" ? "Wired into what it carries, by weight" : "Where what it carries comes from, and goes" },
+    { value: "gate", label: "Gate", hint: shownMode === "weights" ? "Wired into its gate, by weight" : "What opens its gate" },
   ] : []);
   const setChannel = (value: string) => {
     const idx = CHANNEL_KEYS.indexOf(value as (typeof CHANNEL_KEYS)[number]);
@@ -150,8 +181,8 @@
     { value: "all", label: "All", hint: "Every link strong enough to draw" },
   ];
 
-  // Wait for a neuron's detail so its clearer side is known; heads have one side.
-  const ready = $derived(lens.selected !== null && (isHead || lens.neuronDetail !== null));
+  // Wait for a neuron's detail so its clearer side is known; heads have one side. An attention neuron isn't walked.
+  const ready = $derived(lens.selected !== null && !isAttn && (isHead || lens.neuronDetail !== null));
   // The walk publishes the graph each time it reaches a layer, often several times a frame: it is taken as it
   // stands, laid out and drawn once a frame (or after 100 ms, for a page given no frames).
   let latest: object | null = null;
@@ -179,7 +210,7 @@
       queued = next;
       if (!frame) { frame = requestAnimationFrame(flush); timer = window.setTimeout(flush, 100); }
     };
-    const focus = focusOf(lens.model, lens.unit, lens.layer, lens.selected!, lens.side === 0 ? 1 : -1);
+    const focus = focusOf(lens.model, lens.unit as "neurons" | "heads", lens.layer, lens.selected!, lens.side === 0 ? 1 : -1);
     void trace(lens.model, focus, shownMode, reach, publish, () => latest === token, shownChannel);
     return () => {
       cancelAnimationFrame(frame);
@@ -189,11 +220,25 @@
   });
 
   const nodeOf = $derived(new Map((graph?.nodes ?? []).map((node) => [node.key, node])));
-  const focusWire = $derived(graph?.nodes.find((node) => node.side === "focus")?.wire ?? null);
+  const focusWire = $derived(isAttn
+    ? (attnFocus?.key.startsWith(`${unitKey}/`) ? attnFocus.wire : null)
+    : graph?.nodes.find((node) => node.side === "focus")?.wire ?? null);
+  // Titles for the attention neurons it lists.
+  $effect(() => {
+    const links = focusWire?.links;
+    if (!links || !attnPer) return;
+    const ids = [...(links.drivenAttn ?? []), ...links.drivesAttn, ...links.inAttn, ...links.outAttn, ...(focusWire?.gate?.drivenAttn ?? []), ...(focusWire?.gate?.inAttn ?? []),
+      ...(focusWire?.query?.drivenAttn ?? []), ...(focusWire?.key?.drivenAttn ?? [])].map(([id]) => id);
+    untrack(() => titleAttn(ids));
+  });
 
-  interface Row { key: string; kind: "neuron" | "head"; name: string; layer: number; href: string; value: number; title: string; low: boolean; mirrored: boolean; through: Through[]; shares?: [number, number] }
+  interface Row { key: string; kind: "neuron" | "head" | "attn"; name: string; layer: number; href: string; value: number; title: string; low: boolean; mirrored: boolean; through: Through[]; shares?: [number, number] }
 
-  function row(kind: "neuron" | "head", [id, value]: Link, mirrored = false): Row {
+  function row(kind: "neuron" | "head" | "attn", [id, value]: Link, mirrored = false): Row {
+    if (kind === "attn") {
+      const { layer, neuron, pole } = poleOf(attnPer || 1, id);
+      return { key: `a${id}`, kind, name: `${attnId(layer, neuron)} ${pole > 0 ? "+" : "−"}`, layer, href: lens.unitHref("attn", layer, neuron), value, title: attnTitles.get(id) ?? "", low: false, mirrored, through: [] };
+    }
     const key = nodeKey(kind, id);
     const wire: Wire | undefined = nodeOf.get(key)?.wire;
     if (kind === "head") {
@@ -228,11 +273,24 @@
     return [...byHead.values()];
   }
 
-  /** The input of a head this view is about: its value, unless it is on the query or the key. */
+  /** The attention neurons it drives, each once, by the strongest of the inputs it reaches it through. */
+  function attnTargets(list: Link[]): Row[] {
+    const byUnit = new Map<number, Row>();
+    for (const link of list) {
+      const held = byUnit.get(link[0]);
+      if (held) held.through.push(link[2] ?? 0);
+      else byUnit.set(link[0], { ...row("attn", link), through: [link[2] ?? 0] });
+    }
+    return [...byUnit.values()];
+  }
+
+  /** The input of a head this view is about: its value, unless it is on the query or the key (an attention neuron's: its value or its gate). */
   const input = $derived<Through>(shownChannel);
-  const DRIVEN_TIPS = ["Earlier units that make up most of what it writes", "Earlier units that set where it looks, at its query", "Earlier units that set where it looks, at its keys"];
-  const WIRED_FROM_TIPS = ["Earlier units that move its value most, by weight", "Earlier units that move its query most, by weight", "Earlier units that move its keys most, by weight"];
-  const THROUGH = ["value", "query", "key"];
+  const DRIVEN_TIPS = ["Earlier units that make up most of what it writes", "Earlier units that set where it looks, at its query", "Earlier units that set where it looks, at its keys", "Earlier units that open its gate"];
+  const WIRED_FROM_TIPS = ["Earlier units that move its value most, by weight", "Earlier units that move its query most, by weight", "Earlier units that move its keys most, by weight", "Earlier units that move its gate most, by weight"];
+  const THROUGH = ["value", "query", "key", "gate"];
+  /** What a share of an attention neuron's input is of. */
+  const attnInput = (whose: string, through: Through) => `${whose} ${through === GATE ? "gate" : "value"}`;
 
   const SHOWN = 8;
   /** Its siblings, as the walk found them once it settled (trace.ts): strongest first. */
@@ -251,25 +309,25 @@
     if (!focusWire) return [];
     const { links } = focusWire;
     const byStrength = (rows: Row[]) => rows.sort((a, b) => Math.abs(b.value) - Math.abs(a.value)).slice(0, SHOWN);
-    const drives = { title: "Drives", tip: "Later units it drives most", rows: byStrength([...links.drives.map((link) => row("neuron", link)), ...headTargets(links.drivesHeads)]) };
+    const drives = { title: "Drives", tip: "Later units it drives most", rows: byStrength([...links.drives.map((link) => row("neuron", link)), ...headTargets(links.drivesHeads), ...attnTargets(links.drivesAttn)]) };
     const sibKey = shownMode === "weights" ? (isHead ? "weightsHead" : "weightsNeuron") : isHead ? "head" : "neuron";
     // Only once the walk has looked for them, so the list doesn't say None before it has.
     const siblings = graph?.settled || siblingRows.length ? [{ title: "Siblings", tip: SIBLING_TIPS[sibKey], rows: siblingRows }] : [];
     if (shownMode === "with") return [{ title: "Fires with", tip: "Earlier neurons active when it fires, beyond their usual rate", rows: links.with.slice(0, SHOWN).map((link) => row("neuron", link)) }];
-    const from = isHead && input === 1 ? focusWire.query! : isHead && input === 2 ? focusWire.key! : links;
+    const from = isHead && input === 1 ? focusWire.query! : isHead && input === 2 ? focusWire.key! : isAttn && input === GATE ? focusWire.gate! : { ...links, inHeads: links.inHeads ?? [] };
     if (shownMode === "weights") return [
-      { title: "Wired from", tip: isHead ? WIRED_FROM_TIPS[input] : "Earlier units that move it most, by weight", rows: byStrength([...collapsed(from.in), ...from.inHeads.map((link) => row("head", link))]) },
-      { title: "Wired to", tip: "Later units it moves most, by weight", rows: byStrength([...collapsed(links.out), ...headTargets(links.outHeads)]) },
+      { title: "Wired from", tip: isHead || isAttn ? WIRED_FROM_TIPS[input] : "Earlier units that move it most, by weight", rows: byStrength([...collapsed(from.in), ...from.inHeads.map((link) => row("head", link)), ...from.inAttn.map((link) => row("attn", link))]) },
+      { title: "Wired to", tip: "Later units it moves most, by weight", rows: byStrength([...collapsed(links.out), ...headTargets(links.outHeads), ...attnTargets(links.outAttn)]) },
       ...siblings,
     ];
     return [
-      { title: "Driven by", tip: isHead ? DRIVEN_TIPS[input] : "Earlier units that make up most of its activation", rows: byStrength([...from.driven.map((link) => row("neuron", link)), ...from.heads.map((link) => row("head", link))]) },
+      { title: "Driven by", tip: isHead || isAttn ? DRIVEN_TIPS[input] : "Earlier units that make up most of its activation", rows: byStrength([...from.driven.map((link) => row("neuron", link)), ...from.heads.map((link) => row("head", link)), ...from.drivenAttn.map((link) => row("attn", link))]) },
       drives,
       ...siblings,
     ];
   });
   /** One list giving way to the next: a new unit, or a new view of it. */
-  const listKey = $derived(`${graph?.nodes.find((node) => node.side === "focus")?.key ?? ""}/${shownMode}/${shownChannel}`);
+  const listKey = $derived(`${isAttn ? attnFocus?.key ?? "" : graph?.nodes.find((node) => node.side === "focus")?.key ?? ""}/${shownMode}/${shownChannel}`);
 
   const hrefFor = (kind: "neuron" | "head", layer: number, index: number) => lens.unitHref(kind === "head" ? "heads" : "neurons", layer, index);
   // In the full-screen graph, a unit's mark opens it there.
@@ -284,20 +342,21 @@
   };
   /** What a row's number is. */
   function valueTip(title: string, { value, kind, through, shares }: Row): string {
-    if (title === "Siblings") return siblingTip(shares ?? [0, 0], shownMode, kind, input);
+    if (title === "Siblings") return siblingTip(shares ?? [0, 0], shownMode, kind === "head" ? "head" : "neuron", input);
     if (title === "Fires with") return `Active at ${Math.round(value * 5)} of its first 5 top firings`;
-    if (title === "Wired from") return isHead ? `How far its firing moves this head's ${THROUGH[input]}` : "How far its firing moves this neuron";
-    if (title === "Wired to") return kind === "head" ? `How far this ${isHead ? "head's" : "neuron's"} firing moves that head's ${THROUGH[through[0] ?? 0]}` : `How far this ${isHead ? "head's" : "neuron's"} firing moves it`;
+    const self = isHead ? "head's" : isAttn ? "attention neuron's" : "neuron's";
+    if (title === "Wired from") return isHead || isAttn ? `How far its firing moves this ${self} ${THROUGH[input]}` : "How far its firing moves this neuron";
+    if (title === "Wired to") return kind === "head" || kind === "attn" ? `How far this ${self} firing moves that ${kind === "head" ? "head's" : "attention neuron's"} ${THROUGH[through[0] ?? 0]}` : `How far this ${self} firing moves it`;
     const what = title === "Driven by"
-      ? (isHead ? headInput("it", input) : "its activation")
-      : (kind === "head" ? headInput("that head", through[0] ?? 0) : "that neuron's activation");
+      ? (isHead ? headInput("it", input) : isAttn ? attnInput("its", input) : "its activation")
+      : (kind === "head" ? headInput("that head", through[0] ?? 0) : kind === "attn" ? attnInput("that attention neuron's", through[0] ?? 0) : "that neuron's activation");
     return `${value >= 0 ? "" : "−"}${percent(Math.abs(value))} of ${what}`;
   }
   // A share can run past the whole, with another taking it back.
   const signedPercent = (value: number) => `${value < -0.005 ? "−" : ""}${percent(Math.abs(value) < 0.005 ? 0 : Math.abs(value))}`;
   const top = (rows: Row[]) => Math.max(1e-9, ...rows.map((r) => Math.abs(r.value)));
-  const mix = $derived(!focusWire || shownMode === "weights" || shownMode === "with" ? null : isHead && input === 1 ? focusWire.query!.mix : isHead && input === 2 ? focusWire.key!.mix : focusWire.mix);
-  const mixTip = $derived(`Where ${isHead ? headInput("it", input) : "its activation"} comes from`);
+  const mix = $derived(!focusWire || shownMode === "weights" || shownMode === "with" ? null : isHead && input === 1 ? focusWire.query!.mix : isHead && input === 2 ? focusWire.key!.mix : isAttn && input === GATE ? focusWire.gate!.mix : focusWire.mix);
+  const mixTip = $derived(`Where ${isHead ? headInput("it", input) : isAttn ? (input === GATE ? "what opens its gate" : "what it carries") : "its activation"} comes from`);
   const showsHeads = $derived(graph?.nodes.some((node) => node.kind === "head") ?? false);
   const showsAgainst = $derived(graph?.edges.some((edge) => edge.value < 0) ?? false);
 </script>
@@ -307,8 +366,8 @@
     <div class="tools">
       {#if modes.length > 1}<Segmented options={modes} value={shownMode} onchange={(value: Mode) => (mode = value)} label="Which connections" />{/if}
       {#if channels.length > 1 && shownMode !== "with"}<Segmented options={channels} value={CHANNEL_KEYS[shownChannel]} onchange={setChannel} label="Which input" />{/if}
-      <div class="reach" class:off={shownMode === "with"} inert={shownMode === "with"}><Tabs options={reaches} value={reach} onchange={(value: string) => (reach = value as Reach)} label="How far" /></div>
-      <span class="opener" bind:this={expander}><IconButton icon="expand" label="Full screen, with every title" onclick={() => lens.setGraph(true)} /></span>
+      <div class="reach" class:off={shownMode === "with" || isAttn} inert={shownMode === "with" || isAttn}><Tabs options={reaches} value={reach} onchange={(value: string) => (reach = value as Reach)} label="How far" /></div>
+      {#if !isAttn}<span class="opener" bind:this={expander}><IconButton icon="expand" label="Full screen, with every title" onclick={() => lens.setGraph(true)} /></span>{/if}
     </div>
 
     {#if mix}
@@ -340,7 +399,7 @@
         <p>Connections didn't load.</p>
         <button type="button" class="retry" onclick={retry}>Try again</button>
       </div>
-    {:else}<div class="waiting" aria-hidden="true"></div>{/if}
+    {:else if !isAttn}<div class="waiting" aria-hidden="true"></div>{/if}
   </div>
 
   <div class="lists">
@@ -351,7 +410,7 @@
           <div class="rows">
             {#each side.rows as item, i (item.key)}
               <a class="row rise" style:--i={i} class:on={lit === item.key} href={item.href} onpointerenter={() => point(item.key)} onpointerleave={() => point(null)} onfocus={() => point(item.key)} onblur={() => point(null)}>
-                <span class="id"><i class="swatch" style:background={depthColor(lens.model, item.layer)}></i>{item.name}{#if item.mirrored}<span class="mirror" data-tip="Its other side pushes the opposite way">±</span>{/if}{#if item.through.length}<span data-tip="The inputs of that head it reaches, strongest first">· {item.through.map((through) => THROUGH[through]).join(", ")}</span>{/if}</span>
+                <span class="id"><i class="swatch" style:background={depthColor(lens.model, item.layer)}></i>{item.name}{#if item.mirrored}<span class="mirror" data-tip="Its other side pushes the opposite way">±</span>{/if}{#if item.through.length}<span data-tip={`The inputs of that ${item.kind === "attn" ? "attention neuron" : "head"} it reaches, strongest first`}>· {item.through.map((through) => THROUGH[through]).join(", ")}</span>{/if}</span>
                 <span class="value" data-tip={valueTip(side.title, item)}><Meter value={Math.abs(item.value) / top(side.rows)} label={valueTip(side.title, item)} />{shownValue(side.title, item)}</span>
                 <span class="title" class:low={item.low}>{#key item.title}<span in:fadeIn>{#if item.title}<LabelText text={item.title} lent={!!lens.model.labelsFrom} />{:else}&nbsp;{/if}</span>{/key}</span>
               </a>

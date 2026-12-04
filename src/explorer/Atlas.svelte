@@ -4,13 +4,14 @@
   import { matchKey, useLens, type Matches } from "./lens.svelte";
   import { ALL_ROWS, FAINT, byteStrengths, field, strength } from "./atlas/levels";
   import { GLIDE, IN, ease, fadeOut, glide, hideTip, showTip, type TipContent } from "@stdlogits/ledger";
-  import { headId, loadLayerIndex, neuronId, type HeadRow, type IndexRow } from "../lib/data";
+  import { attnId, headId, loadAttnRows, loadLayerIndex, neuronId, type HeadRow, type IndexRow } from "../lib/data";
   import { depthColor, type ModelId, type ModelInfo } from "../lib/models";
   import { theme } from "../lib/theme";
 
   // The map of every layer: a column a layer, a short bar a unit, the labeller's surest at the top, each
   // as strong as the labeller was sure of it (`atlas/levels.ts`). Neurons (the easiest 40 a layer) and heads share one look; All mode
-  // draws every neuron of a layer instead, a cell each in neuron order, on a canvas. Click a bar to open its unit, a column to open its layer;
+  // draws every neuron of a layer instead, a cell each in neuron order, on a canvas; attention neurons draw the same way, a
+  // layer's heads as bands of their channels, alternately lighter and darker. Click a bar to open its unit, a column to open its layer;
   // press and drag to scrub through layers. As a slider: ←/→ layer, ↑/↓ unit, Enter opens.
   const lens = useLens();
 
@@ -20,7 +21,9 @@
 
   // ---------- what the bars stand for
 
-  type Mode = "heads" | "all" | "easiest";
+  type Mode = "heads" | "all" | "easiest" | "attn";
+  /** The modes drawn as a field of cells, a unit each. */
+  const isField = (m: Mode) => m === "all" || m === "attn";
   /** A bar: its unit, its opacity and its labels (for the tip). */
   interface Bar { unit: number; o: number; body?: string; sub?: string }
   /** What the plot draws: one model's units in one mode, and the place it marks (the selected unit's slot in its column). */
@@ -33,12 +36,13 @@
   const byteStrength = $derived<Float32Array | null>(lens.scores?.length === lens.model.layers && indexReady ? byteStrengths(lens.index!.neurons.reduce((top, row) => Math.max(top, row[4]), 0)) : null);
   /** The mode asked for, whether its units are in, and whether they failed (so there is nothing to wait for). */
   // (All mode waits for the layer's rows too, which place its selected neuron.)
-  const want = $derived<Mode>(lens.unit === "heads" ? "heads" : lens.all ? "all" : "easiest");
-  const wanted = $derived(want === "heads" ? headsReady : want === "all" ? byteStrength !== null && lens.selected !== null : indexReady);
-  const failed = $derived(lens.failed || (want === "heads" ? lens.failures.includes(lens.headIndexKey) : want === "all" && lens.failures.some((key) => key === lens.scoresKey || key === lens.rowsKey)));
+  const attnReady = $derived(indexReady && !!lens.index!.attn);
+  const want = $derived<Mode>(lens.unit === "heads" ? "heads" : lens.unit === "attn" ? "attn" : lens.all ? "all" : "easiest");
+  const wanted = $derived(want === "heads" ? headsReady : want === "attn" ? attnReady && lens.selected !== null : want === "all" ? byteStrength !== null && lens.selected !== null : indexReady);
+  const failed = $derived(lens.failed || (want === "heads" ? lens.failures.includes(lens.headIndexKey) : want === "attn" ? lens.failures.includes(lens.attnRowsKey) : want === "all" && lens.failures.some((key) => key === lens.scoresKey || key === lens.rowsKey)));
   // All mode shows the easiest neurons until every layer's scores are in, then crossfades.
   const mode = $derived<Mode>(want === "all" && !byteStrength ? "easiest" : want);
-  const ready = $derived(mode === "heads" ? headsReady : mode === "all" || indexReady);
+  const ready = $derived(mode === "heads" ? headsReady : mode === "attn" ? attnReady : mode === "all" || indexReady);
 
   function byLayer<T extends IndexRow | HeadRow>(rows: T[], col: number, asc = false): T[][] {
     const out: T[][] = Array.from({ length: lens.model.layers }, () => []);
@@ -51,13 +55,13 @@
   const headColumns = $derived(byLayer(headsReady ? lens.heads! : [], 1, true));
 
   // A search narrows the map: what it finds keeps its place at full strength, everything else fades.
-  const matches = $derived(lens.unit === "heads" ? lens.matches.heads : lens.matches.neurons);
+  const matches = $derived(lens.unit === "heads" ? lens.matches.heads : lens.unit === "attn" ? lens.matches.attn ?? new Set<string>() : lens.matches.neurons);
   function opacity(s: number, matched: boolean) {
     if (matches.size) return matched ? 1 : FAINT;
     return FAINT + (1 - FAINT) * s;
   }
 
-  // All mode names a neuron from its layer's full index, loaded the first time it's wanted.
+  // All mode names a neuron from its layer's full index, loaded the first time it's wanted (attention neurons from theirs).
   let known = $state.raw<Record<number, IndexRow[]>>({});
   const asked = new Set<string>();
   // A layer's rows are megabytes: the last few layers looked at are kept (and the current one), the rest read again if asked.
@@ -78,21 +82,23 @@
   };
   function peek(layer: number) {
     const model = lens.modelId;
+    const kind = view.mode;
     if (known[layer] || asked.has(`${model}:${layer}`)) return;
     asked.add(`${model}:${layer}`);
-    loadLayerIndex(model, layer).then((rows) => {
-      if (lens.modelId !== model) return;
+    (kind === "attn" ? loadAttnRows : loadLayerIndex)(model, layer).then((rows) => {
+      if (lens.modelId !== model || view.mode !== kind) return;
       keep(layer, rows);
       if (pointed?.layer === layer) point(pointed.layer, pointed.slot, pointed.along, pointed.x, pointed.y, true);
     }, () => asked.delete(`${model}:${layer}`));
   }
   $effect(() => {
     void lens.modelId;
+    void view.mode;
     untrack(() => { known = {}; order = []; asked.clear(); });
   });
   // The current layer's rows, which the list loads in All mode anyway.
   $effect(() => {
-    const rows = lens.layerRows;
+    const rows = view.mode === "attn" ? lens.attnRows : lens.layerRows;
     if (rows?.model === lens.modelId && !untrack(() => known[rows.layer])) untrack(() => keep(rows.layer, rows.rows));
   });
 
@@ -114,10 +120,10 @@
     if (ready && mode === "heads") columns = headColumns.map((column) => column.map((row) => ({ unit: row[1], o: opacity(strength("head", row[10]), matches.has(matchKey(row[0], row[1]))), body: row[3], sub: row[4] })));
     else if (ready && mode === "easiest") columns = neuronColumns.map((column) => column.map((row) => ({ unit: row[1], o: opacity(strength("neuron", row[4]), matches.has(matchKey(row[0], row[1]))), body: row[2], sub: row[3] })));
     const unit = lens.selected;
-    const slot = unit === null || mode === "all" ? -1 : columns[lens.layer]?.findIndex((item) => item.unit === unit) ?? -1;
+    const slot = unit === null || isField(mode) ? -1 : columns[lens.layer]?.findIndex((item) => item.unit === unit) ?? -1;
     // An unlabelled model has no easiest bars to show while its field loads: the plot stands at the field's height
     // meanwhile, rather than growing under the reader when it arrives.
-    const rows = mode === "all" || (want === "all" && !lens.model.labelled) ? ALL_ROWS : usual(columns);
+    const rows = isField(mode) || (want === "all" && !lens.model.labelled) ? ALL_ROWS : usual(columns);
     return { modelId: lens.modelId, model: lens.model, mode, ready, columns, rows, layer: lens.layer, unit, slot };
   });
 
@@ -153,7 +159,20 @@
   // ---------- All mode: every neuron a cell, in neuron order, across the bars' width of its column
 
   const share = $derived(narrow ? 0.7 : 0.62);
-  const grid = $derived(field(view.model.mlp, (width / count) * share, height - PAD * 2));
+  /** Cells to a layer: its neurons, or its attention neurons (as many as the widest attention layer has). */
+  const perLayer = $derived(view.mode === "attn" ? view.model.attn ?? 0 : view.model.mlp);
+  /** A layer's heads' width in channels (attention neurons), and the narrowest of them. */
+  const widthOf = (L: number) => (lens.index?.id === view.modelId ? lens.index.attn?.layerMeta[L]?.width ?? 0 : 0);
+  const narrowest = $derived(view.mode === "attn" ? Math.min(...layers.map(widthOf).filter((w) => w > 0)) : 0);
+  /** Attention neurons' cells run a whole number to a row of every head, so each head is a band of whole rows. */
+  const grid = $derived.by(() => {
+    const plain = field(perLayer, (width / count) * share, height - PAD * 2);
+    if (view.mode !== "attn" || !Number.isFinite(narrowest) || narrowest <= 0) return plain;
+    let g = 1;
+    while (g * 2 <= plain.g && narrowest % (g * 2) === 0) g *= 2;
+    const r = Math.ceil(perLayer / g);
+    return { g, r, cw: ((width / count) * share) / g, ch: (height - PAD * 2) / r };
+  });
   const left = (L: number) => (L + (1 - share) / 2) * (width / count);
   /** A neuron's cell, in px from the plot's corner. */
   const cell = (L: number, i: number) => ({ x: left(L) + (i % grid.g) * grid.cw, y: PAD + Math.floor(i / grid.g) * grid.ch });
@@ -163,7 +182,7 @@
     const cx = Math.max(0, Math.min(grid.g - 1, Math.floor((x - left(L)) / grid.cw)));
     const cy = Math.max(0, Math.floor((y - PAD) / grid.ch));
     const i = cy * grid.g + cx;
-    return i < view.model.mlp ? i : null;
+    return i < perLayer ? i : null;
   }
 
   let canvas = $state<HTMLCanvasElement>();
@@ -192,7 +211,8 @@
 
   // Each neuron's opacity, as the bars': lit by a search; a cell takes the brightest neuron that falls in it.
   $effect(() => {
-    if (view.mode !== "all" || holding || !canvas || !probe || !byteStrength || !lens.scores || width === 0) return;
+    if (!isField(view.mode) || holding || !canvas || !probe || width === 0) return;
+    if (view.mode === "all" && (!byteStrength || !lens.scores)) return;
     void theme.mode;
     const scale = dpr;
     const W = Math.round(width * scale);
@@ -209,12 +229,18 @@
     const px = image.data;
     const { g, cw, ch } = grid;
     for (const L of layers) {
-      const bytes = lens.scores[L];
+      const attn = view.mode === "attn";
+      const bytes = attn ? null : lens.scores![L];
+      // An attention neuron's cell: its head's band, lighter and darker by turns (no labels to rate it by yet).
+      const band = widthOf(L) || 1;
+      const n = attn ? (lens.index?.attn?.layerMeta[L]?.heads ?? 0) * band : bytes!.length;
       const [r, gr, b] = rgb(depthColor(view.model, L));
       const lit = hits.get(L);
       const x0 = left(L);
-      for (let i = 0; i < bytes.length; i += 1) {
-        const a = Math.round(255 * opacity(byteStrength[bytes[i]], lit?.has(i) ?? false));
+      for (let i = 0; i < n; i += 1) {
+        const a = Math.round(255 * (attn
+          ? (lit?.has(i) ? 1 : matches.size ? FAINT : Math.floor(i / band) % 2 ? FAINT * 1.5 : FAINT * 3)
+          : opacity(byteStrength![bytes![i]], lit?.has(i) ?? false)));
         const cx = i % g;
         const cy = (i - cx) / g;
         const xa = Math.floor((x0 + cx * cw) * scale);
@@ -271,8 +297,8 @@
   const peeked = $derived.by(() => {
     const p = lens.peek;
     if (!p || p.unit !== lens.unit || !view.ready || holding) return null;
-    if (view.mode === "all") {
-      if (p.index < 0 || p.index >= view.model.mlp || width === 0) return { layer: p.layer, slot: -1, spot: null };
+    if (isField(view.mode)) {
+      if (p.index < 0 || p.index >= perLayer || width === 0) return { layer: p.layer, slot: -1, spot: null };
       const { x, y } = cell(p.layer, p.index);
       return { layer: p.layer, slot: -1, spot: { x: x + grid.cw / 2, y: y + grid.ch / 2 } };
     }
@@ -282,7 +308,7 @@
 
   /** All mode: the selected neuron's row, marked by an ink bar as wide as a selected bar. */
   const pin = $derived.by(() => {
-    if (view.mode !== "all" || view.unit === null || view.unit >= view.model.mlp || width === 0) return null;
+    if (!isField(view.mode) || view.unit === null || view.unit >= perLayer || width === 0) return null;
     const column = width / count;
     const { y } = cell(view.layer, view.unit);
     const wide = narrow ? 1 : 0.86;
@@ -294,13 +320,13 @@
   // All field crossfades.
 
   let arrived = $state(false);
-  const arriving = $derived(!arrived && (view.mode === "all" || view.columns.some((column) => column.length > 0)));
+  const arriving = $derived(!arrived && (isField(view.mode) || view.columns.some((column) => column.length > 0)));
   $effect(() => {
     if (!arriving) return;
     const timer = setTimeout(() => (arrived = true), untrack(() => count) * 16 + IN + 100);
     return () => clearTimeout(timer);
   });
-  const plotKey = $derived(view.mode === "all" ? `all:${view.modelId}` : "bars");
+  const plotKey = $derived(isField(view.mode) ? `${view.mode}:${view.modelId}` : "bars");
   // A plot's own first frame adds nothing (what it starts with is there at once); once drawn, it is settled.
   let settled = $state("");
   $effect(() => {
@@ -350,16 +376,20 @@
   function unitAt(L: number, slot: number | null, x: number, y: number): number | null {
     if (holding) return null;
     // An unlabelled model's field draws nothing until its scores are in; a tap there still means the neuron under it.
-    if (view.mode === "all" || (want === "all" && !view.columns[L]?.length)) return y < height ? neuronAt(L, x, y) : null;
+    if (isField(view.mode) || (want === "all" && !view.columns[L]?.length)) return y < height ? neuronAt(L, x, y) : null;
     return slot === null ? null : view.columns[L]?.[slot]?.unit ?? null;
   }
 
   /** A unit's ID over its labels, in italic where they were written for the post-trained model. */
   function content(L: number, slot: number, unit: number): TipContent {
     const lent = view.model.labelsFrom ? "both" : undefined;
-    if (view.mode === "all") {
+    if (isField(view.mode)) {
       const row = known[L]?.[unit];
       if (!row) peek(L);
+      if (view.mode === "attn") {
+        const band = widthOf(L);
+        return { title: band ? `${attnId(L, unit)} · h${Math.floor(unit / band)}` : attnId(L, unit), body: row?.[2] ? `+ ${row[2]}` : undefined, sub: row?.[3] ? `− ${row[3]}` : undefined };
+      }
       return { title: neuronId(L, unit), body: row?.[2], sub: row?.[3], lent };
     }
     const item = view.columns[L]?.[slot];
@@ -375,7 +405,7 @@
     const box = area!.getBoundingClientRect();
     const column = box.width / count;
     let rect: DOMRect;
-    if (view.mode === "all") {
+    if (isField(view.mode)) {
       const at = cell(L, unit);
       spotted = { x: at.x + grid.cw / 2, y: at.y + grid.ch / 2 };
       rect = new DOMRect(box.left + spotted.x - 3, box.top + spotted.y - 3, 6, 6);
@@ -452,7 +482,7 @@
     unpoint();
   }
 
-  const valueText = $derived(`Layer ${lens.layer}, ${lens.band.name}${lens.selected === null ? "" : `, ${lens.unit === "heads" ? "head" : "neuron"} ${lens.selected}`}`);
+  const valueText = $derived(`Layer ${lens.layer}, ${lens.band.name}${lens.selected === null ? "" : `, ${lens.unit === "heads" ? "head" : lens.unit === "attn" ? "attention neuron" : "neuron"} ${lens.selected}`}`);
 </script>
 
 <div
@@ -484,7 +514,7 @@
     {/each}
     {#key plotKey}
       <div class="bars" class:arrive={arriving} class:settled={settled === plotKey} in:plotIn={arriving} out:fadeOut>
-        {#if view.mode === "all"}
+        {#if isField(view.mode)}
           <canvas class="field" bind:this={canvas} style:width="{width}px" style:height="{height}px" aria-hidden="true"></canvas>
         {:else}
           {#each view.columns as column, L (L)}
@@ -498,7 +528,7 @@
       </div>
     {/key}
     {#if pin}<span class="pin" style:width="{pin.w}px" style:transform="translate({pin.x}px, {pin.y}px)"></span>{/if}
-    {#if spotted && view.mode === "all"}<span class="spot" style:transform="translate({spotted.x}px, {spotted.y}px)"></span>{/if}
+    {#if spotted && isField(view.mode)}<span class="spot" style:transform="translate({spotted.x}px, {spotted.y}px)"></span>{/if}
     {#if peeked?.spot && !spotted}<span class="spot" style:transform="translate({peeked.spot.x}px, {peeked.spot.y}px)"></span>{/if}
     <span class="probe" bind:this={probe} aria-hidden="true"></span>
   </div>

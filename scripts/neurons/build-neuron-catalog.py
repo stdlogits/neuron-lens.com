@@ -1,16 +1,21 @@
-"""Build the Neuron Lens explorer's static data from a neuron-lens catalog (Qwen3-8B or Gemma 4 12B).
+"""Build the Neuron Lens explorer's static data from a neuron-lens catalog (any model with a profile: Qwen3, Qwen3.5,
+Gemma 4, OLMo 3, Pythia).
 
 From the repository root:
 
     uv run --no-project --with pyarrow --with numpy --with tokenizers python -I \
         scripts/neurons/build-neuron-catalog.py <catalog dir> <tokenizer.json> catalog [translations.jsonl,...]
 
-The catalog dir is neuron-lens's ``data/catalog/<model>`` (``~/Work/neuron-lens/data/catalog/<model>``),
-whose name picks the model's profile below; the files go to ``<out dir>/<model>/``, which the dev
+The catalog dir is a model's released tables, as ``scripts/neurons/fetch.py`` downloads them from its family's
+dataset repo (``.neuron-lens/hub/<model>``; its ``tokenizer/tokenizer.json`` is the tokenizer), laid out as
+neuron-lens's ``data/catalog/<model>``, whose name picks the model's profile below; the files go to ``<out dir>/<model>/``, which the dev
 server serves as ``/data/<model>/`` and ``scripts/catalog/upload.sh`` puts on R2 for the site. It holds ``neurons/<table>/L<layer>.parquet`` (a row per pole,
 the + poles first) and ``heads/<table>.parquet`` (a row per head) for its tables, ``acts``,
 ``drivers``, ``reads``, ``labels``, ``sources`` and, for neurons, ``firings`` and ``edges``; Gemma 4 adds
 ``neurons/{image,audio}/``, ``neurons/{image,audio}_optimised.parquet``, ``heads/{image,audio}.parquet`` and ``media/*_docs.parquet``.
+3.0 adds ``attn_neurons/<table>/L<layer>.parquet`` on gated-attention models (Qwen3.5; findings §31), the tables a
+neuron has, and ``tokens/reads.parquet`` (findings §28). A model without labels builds unlabelled (titles from peak
+tokens, no easiest, search by head and ID).
 Every neuron and head is written, with everything the page would otherwise compute baked in: decoded
 tokens, the hub filter, merged variants, strength percentiles, which reads to trust at each depth
 (the model's reading plan, from neuron-lens: ``src/lib/depth.json``, ``bands.py``), the tokens two lenses (or a lens and
@@ -36,6 +41,12 @@ Output, JSON unless named otherwise:
   label words, and its easiest neurons' poles and its heads by all their words (``search_weights``);
   an unlabelled one indexes its heads only;
 - ``terms.json``: token -> English; ``vocab.json``: every token decoded, which the details name by id;
+- ``attn/L<layer>/{index.json,graph.bin,units-<pack>.bin}``: attention neurons as a layer's neurons are written
+  (``ATTN_WIRE`` records: each one's value links, then its gate's, then its write's), and ``index.json``'s ``attn``
+  their shape and each layer's reads; neuron and head records end with their links to them (``RELATIONS_ATTN``,
+  ``HEAD_ATTN_RELATIONS``);
+- ``tokens/index.json``: the kept tokens by how often they're seen; ``tokens/b<block>.json``: each one's embedding
+  row read forward (``write_R``) and unembedding row read back (``read_S``), with their distinctive lists;
 - Gemma 4: ``media/<modality>/d<block>.json``: each image's or sound's source, labels, caption (and
   its translation), link, and where ``media.py`` packed it when this site can show it, ``DOC_BLOCK``
   documents to a file, which the poles' top documents name by number. Run ``media.py`` first.
@@ -106,12 +117,22 @@ HEAD_READS = ["ov_R", "ov_R_z", "ov_R_neg", "ov_R_neg_z", "ov_S", "ov_S_z", "ov_
 DELTA_READS = [f"{g}_{l}{s}" for g in ("beta", "decay") for l in ("S", "R") for s in ("", "_z", "_neg", "_neg_z")]
 SHARED_READS = [f"shared_{l}{s}" for l in ("R", "S") for s in ("", "_z", "_neg", "_neg_z")]
 ORTH_READS = ["write_orth_R", "write_orth_R_z", "write_orth_S", "write_orth_S_z"]
+# An attention neuron (a gated attention's output channel, neuron-lens findings §31): what it carries from where its head
+# looks (its value row), when its own gate opens (its gate row less its head's shared direction), and what it writes.
+ATTN_READS = ["value_S", "value_S_z", "value_R", "value_R_z", "gate_S", "gate_S_z", "gate_R", "gate_R_z",
+              "write_R", "write_R_z", "write_S", "write_S_z"]
+# A gated head's shared gate direction (``heads/reads``' ``gate_*``), what opens all its channels at once.
+HEAD_GATE_READS = [f"gate_{l}{s}" for l in ("S", "R") for s in ("", "_z", "_neg", "_neg_z")]
+TOKEN_READS = ["write_R", "write_R_z", "read_S", "read_S_z"]  # a token's embedding row read forward, its unembedding row read back (§28)
+TOKEN_BLOCK = 512  # tokens to a block file, by id
 # What the stream holds at a pole's or head's firings (the `firings` table).
 STREAM_READS = ["before_R_z", "before_R", "before_S_z", "before_S", "mlp_R_z", "mlp_R", "mlp_S_z", "mlp_S", "pred_z", "pred"]
+ATTN_STREAM_READS = ["before_R_z", "before_R", "before_S_z", "before_S", "attn_R_z", "attn_R", "attn_S_z", "attn_S", "pred_z", "pred"]
 HEAD_STREAM_READS = ["before_R_z", "before_R", "before_S_z", "before_S", "src_R_z", "src_R", "src_S_z", "src_S",
                      "attn_R_z", "attn_R", "attn_S_z", "attn_S", "pred_z", "pred"]
 WEIGHT_READ_OF = {"before_R": "read_R", "before_S": "read_S", "mlp_R": "write_R", "mlp_S": "write_S",
                   "write_orth_R": "write_R", "write_orth_S": "write_S"}
+ATTN_WEIGHT_READ_OF = {"before_R": "value_R", "before_S": "value_S", "attn_R": "write_R", "attn_S": "write_S"}
 # Head roles, at the thresholds of neuron-lens's attention patterns (findings §10), and Gemma 4's in
 # images (checks/head_media.py, findings §18).
 (ROLE_INDUCTION, ROLE_DUPLICATE, ROLE_PREVIOUS, ROLE_SELF, ROLE_SINK, ROLE_CARRIES, ROLE_NAMES) = (1 << k for k in range(7))
@@ -126,16 +147,23 @@ WEIGHT_READ_OF = {"before_R": "read_R", "before_S": "read_S", "mlp_R": "write_R"
 # Values: `in`, `out` push; `driven`, `heads`, `drives`, `drives_heads` share; `with` the share of the firings where both fire.
 # A head has three inputs where a pole has one read direction, and no weight edges: its `driven`, `heads` and `mix` are its
 # value's, and its query's and key's follow them, with its query's and key's mixes at the record's end.
+# Attention neurons are a third kind of unit (``attn/L<layer>/graph.bin``, ``ATTN_WIRE``): an id is a pole's, over
+# the model's widest attention layer (layer × 2·ATTN_N + neuron, + ATTN_N for a − pole). Where a model has them, a pole's
+# and a head's records end with their links to them (``RELATIONS_ATTN``, ``HEAD_ATTN_RELATIONS``), so a record without
+# them reads as before. An attention neuron has two inputs, as a head has three: its value (the top-level relations) and
+# its gate (``g_``). A link into one names the input in its top bits as a head's does: 0 value, 3 gate.
 ENTRY = np.dtype([("id", "<u4"), ("v", "<f2")])
 RELATIONS = ("in", "out", "driven", "drives", "heads", "with", "drives_heads", "in_heads", "out_heads")
+RELATIONS_ATTN = ("in_attn", "out_attn", "driven_attn", "drives_attn")
 HEAD_RELATIONS = ("driven", "heads", "q_driven", "q_heads", "k_driven", "k_heads", "drives", "drives_heads", "with")
 HEAD_WEIGHT_RELATIONS = ("in", "in_heads", "q_in", "q_in_heads", "k_in", "k_in_heads", "out", "out_heads")
+HEAD_ATTN_RELATIONS = ("driven_attn", "q_driven_attn", "k_driven_attn", "drives_attn")
+ATTN_RELATIONS = ("driven", "heads", "driven_attn", "g_driven", "g_heads", "g_driven_attn", "in", "in_attn", "g_in", "g_in_attn",
+                  "out", "out_attn", "drives", "drives_heads", "drives_attn", "with")
 HEADER = [("conf", "u1"), ("flags", "u1"), ("pack", "u1"), ("pad", "u1"), ("off", "<u4"), ("len", "<u4"), ("mix", "<f2", (3,)), ("title", "S110")]
-WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in RELATIONS]])
-HEAD_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in HEAD_RELATIONS], ("mix_q", "<f2", (3,)), ("mix_k", "<f2", (3,)), *[(r, ENTRY, (K,)) for r in HEAD_WEIGHT_RELATIONS]])
-assert WIRE.itemsize == 992 and HEAD_WIRE.itemsize == 1772
 NONE = 0xFFFFFFFF
 CHANNEL_SHIFT = 28
+GATE = 3  # the input a link reaches an attention neuron through, past a head's value, query and key
 STOP = set("""a an the and or of to in on for with by as at from into its it this that these those is are be
 words word tokens token terms term pieces piece fragments fragment related like such mixed e.g eg i.e
 weak clear unclear no not theme themes output input mostly mainly slight slightly some other various
@@ -152,6 +180,24 @@ LAYERS, MLP, HEADS, POLES = P["layers"], P["mlp"], P["heads"], P.get("poles", 2)
 out = f"{out_root}/{MODEL}"
 ONLY = sorted({int(x) for x in os.environ.get("NEURON_LAYERS", "").split(",") if x}) or list(range(LAYERS))
 LABELLED = os.path.exists(f"{catalog}/heads/labels.parquet")
+HAS_ATTN = os.path.isdir(f"{catalog}/attn_neurons/reads")
+HAS_TOKENS = os.path.exists(f"{catalog}/tokens/reads.parquet")
+WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in RELATIONS + (RELATIONS_ATTN if HAS_ATTN else ())]])
+HEAD_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in HEAD_RELATIONS], ("mix_q", "<f2", (3,)), ("mix_k", "<f2", (3,)),
+                      *[(r, ENTRY, (K,)) for r in HEAD_WEIGHT_RELATIONS + (HEAD_ATTN_RELATIONS if HAS_ATTN else ())]])
+ATTN_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in ATTN_RELATIONS], ("mix_g", "<f2", (3,))])
+assert (WIRE.itemsize, HEAD_WIRE.itemsize) == ((1376, 2156) if HAS_ATTN else (992, 1772))
+
+
+def attn_shape():
+    """Per layer, its attention neurons' heads and channels a head (``attn_neurons/acts``' ``head``, ``channel``), and the widest layer's count."""
+    shape = {}
+    for L in range(LAYERS):
+        path = f"{catalog}/attn_neurons/acts/L{L:02d}.parquet"
+        if os.path.exists(path):
+            t = pq.read_table(path, columns=["head", "channel"])
+            shape[L] = (int(col(t, "head").max()) + 1, int(col(t, "channel").max()) + 1)
+    return shape
 
 tok = Tokenizer.from_file(tokjson)
 EXTRA = {}
@@ -235,7 +281,7 @@ def neuron_lit(L):
     return [f"read_{read}", "write_R", f"read_{read}_z", "write_R_z"]
 
 
-def head_header(L, has_delta_s=False, has_delta_r=False):
+def head_header(L, has_delta_s=False, has_delta_r=False, has_gate=False):
     """A head file's reads: its OV map through the lens of its plan's head line, then QK: what it attends to (through
     the S-lens) and its diagonal with the query through the lens its depth reads it with (``self``), then
     the OV map through the other lens and the other diagonal. ``qk_self_R`` starts at L1, reading L − 1's output.
@@ -255,6 +301,14 @@ def head_header(L, has_delta_s=False, has_delta_r=False):
         fams += main_g + alt_g
         trusted |= set(main_g)
         allowed |= set(DELTA_READS)
+    if has_gate:
+        # A gated head's shared gate direction: what opens all its channels, read as the plan reads a channel's gate (the
+        # S-lens through its attn_gate_last, then the R-lens).
+        s_first = L <= PLAN.get("attn_gate_last", -1) or L == 0
+        main_g, alt_g = (["gate_S", "gate_S_neg"], ["gate_R", "gate_R_neg"]) if s_first else (["gate_R", "gate_R_neg"], ["gate_S", "gate_S_neg"])
+        fams += main_g + alt_g
+        trusted |= set(main_g)
+        allowed |= set(HEAD_GATE_READS)
     return read_header([c for f in fams for c in (f, f"{f}_z") if c in allowed], {ov, "qk_S"}, trusted, by_family=True)
 
 
@@ -388,6 +442,40 @@ def pole_ids(layer, neuron, pole):
 
 def head_ids(layer, head):
     return np.where(layer >= 0, layer.astype(np.int64) * HEADS + head.astype(np.int64), NONE).astype("<u4")
+
+
+ATTN_SHAPE = attn_shape() if HAS_ATTN else {}
+ATTN_N = max((h * c for h, c in ATTN_SHAPE.values()), default=0)  # the widest attention layer's neurons
+
+
+def attn_ids(layer, neuron, pole):
+    """A list of attention neuron poles' global ids, NONE where the list is padded."""
+    return np.where(layer >= 0, layer.astype(np.int64) * 2 * ATTN_N + neuron.astype(np.int64) + (pole < 0) * ATTN_N, NONE).astype("<u4")
+
+
+def through(ids, channel):
+    """Ids tagged with the input their link reaches (CHANNEL_SHIFT), NONE kept."""
+    return np.where(ids != NONE, ids | (np.uint32(channel) << np.uint32(CHANNEL_SHIFT)), NONE).astype("<u4")
+
+
+def merge_lists(lists):
+    """Several (ids, values) lists, each [rows, k], as one top-K list per row by |value|."""
+    all_ids = np.concatenate([i for i, _ in lists], axis=1)
+    all_vals = np.concatenate([np.where(i != NONE, np.nan_to_num(v), 0.0) for i, v in lists], axis=1).astype(np.float32)
+    score = np.where(all_ids != NONE, np.abs(all_vals), -1.0)
+    order = np.argsort(-score, axis=1, kind="stable")[:, :K]
+    rows = np.arange(len(all_ids))[:, None]
+    out_ids = all_ids[rows, order]
+    return out_ids, np.where(out_ids != NONE, all_vals[rows, order], 0.0)
+
+
+def attn_list(table, prefix, value, channel=None):
+    """An attention neuron list's columns (``<prefix>_layer``, ``_neuron``, ``_pole``, ``_<value>``) as (ids, values),
+    tagged with the input it reaches where ``channel`` is given; None where the table has no such list."""
+    if f"{prefix}_layer" not in table.column_names:
+        return None
+    ids = attn_ids(*(mat(table, f"{prefix}_{x}", np.int32) for x in ("layer", "neuron", "pole")))
+    return (ids if channel is None else through(ids, channel)), mat(table, f"{prefix}_{value}")
 
 
 def blank_wires(n, dtype, relations):
@@ -718,7 +806,7 @@ def neuron_layer(L):
 
     d_out = f"{out}/neurons/L{L:02d}"
     os.makedirs(d_out, exist_ok=True)
-    wires = blank_wires(n, WIRE, RELATIONS)
+    wires = blank_wires(n, WIRE, RELATIONS + (RELATIONS_ATTN if HAS_ATTN else ()))
     if edges is not None:
         for r in ("in", "out"):
             layer, neuron, sign = (mat(edges, f"{r}_{x}", np.int32) for x in ("layer", "neuron", "pole"))
@@ -734,7 +822,16 @@ def neuron_layer(L):
             put_wires(wires, r, pole_ids(layer, neuron, sign), mat(sources, f"{name}_{value}"))
         put_wires(wires, "heads", head_ids(mat(sources, "driven_head_layer", np.int32), mat(sources, "driven_head", np.int32)), mat(sources, "driven_head_share"))
         wires["mix"] = np.nan_to_num(np.stack([col(sources, k).astype(float) for k in ("neurons_share", "heads_share", "emb_share")], 1)).astype("<f2")
-    for relation, target in (("drives", "pole"), ("drives_heads", "head")):
+    if HAS_ATTN:
+        if edges is not None:
+            if (got := attn_list(edges, "in_attn", "push")) is not None:
+                put_wires(wires, "in_attn", *got)
+            outs = [x for x in (attn_list(edges, "v_out_attn", "push", 0), attn_list(edges, "g_out_attn", "push", GATE)) if x is not None]
+            if outs:
+                put_wires(wires, "out_attn", *merge_lists(outs))
+        if sources is not None and (got := attn_list(sources, "driven_attn", "share")) is not None:
+            put_wires(wires, "driven_attn", *got)
+    for relation, target in (("drives", "pole"), ("drives_heads", "head"), ("drives_attn", "attn")):
         if ("pole", target) in DRIVES:
             found, values = DRIVES["pole", target]
             wires[relation]["id"], wires[relation]["v"] = found[L * 2 * MLP:L * 2 * MLP + n], values[L * 2 * MLP:L * 2 * MLP + n].astype("<f2")
@@ -797,6 +894,178 @@ def neuron_layer(L):
     return {"meta": meta, "curated": curated, "scores": neuron_score.astype(np.float32), "postings": postings.packed()}
 
 
+# ---------- attention neurons, one layer per process
+
+def attn_lit(L):
+    """The reads an attention neuron at this depth is read through (neuron-lens's 10_labels card for attention neurons,
+    findings §31): its value read through the S-lens at every depth (what drives it), its own gate's through the S-lens
+    while the plan says the gate reads the token (``attn_gate_last``), and its write through the R-lens."""
+    lit = ["value_S", "write_R", "value_S_z", "write_R_z"]
+    return lit + (["gate_S", "gate_S_z"] if L <= PLAN.get("attn_gate_last", -1) else [])
+
+
+def attn_layer(L):
+    """A layer's attention neurons as ``neuron_layer`` writes its neurons, under ``attn/L<layer>/``: an index row each,
+    a ``ATTN_WIRE`` record per pole and their details in units packs. No labels yet (3.0's come later), no media."""
+    path = lambda t: f"{catalog}/attn_neurons/{t}/L{L:02d}.parquet"
+    if not os.path.exists(path("reads")):
+        return None
+    lit = attn_lit(L)
+    cols = [c for r in ATTN_READS for c in (f"{r}_ids", f"{r}_val")]
+    reads = pq.read_table(path("reads"), columns=["neuron", "pole", "head", "channel", "vocab_skew", "vocab_kurt", "gate_shared",
+                                                    "cos_write_value", "cos_write_gate", *cols])
+    acts = pq.read_table(path("acts"), columns=["neuron", "pole", "act_top", "act_max", "rate", "rate_dclm", "rate_zh", "rate_code",
+                                                 "rate_chat", "pos_share", "peak_tokens", "next_tokens", "contexts", "cur_mode", "next_mode"])
+    drivers = pq.read_table(path("drivers"), columns=["neuron", "pole", "drivers_ids", "drivers_val"])
+    firings, edges, sources = table_or_none(path("firings")), table_or_none(path("edges")), table_or_none(path("sources"))
+    n = reads.num_rows
+    per = n // 2
+    neuron, pole = col(reads, "neuron").astype(int), col(reads, "pole").astype(int)
+    for t in (acts, drivers, firings, edges, sources):
+        assert t is None or ((col(t, "neuron") == neuron).all() and (col(t, "pole") == pole).all()), f"attn L{L}: tables out of order"
+    head, channel = col(reads, "head").astype(int), col(reads, "channel").astype(int)
+
+    ids = {c: mat(reads, f"{c}_ids", np.int32) for c in ATTN_READS}
+    vals = {c: mat(reads, f"{c}_val") for c in ATTN_READS}
+    if firings is not None:
+        ids |= {c: mat(firings, f"{c}_ids", np.int32) for c in ATTN_STREAM_READS}
+        vals |= {c: mat(firings, f"{c}_val") for c in ATTN_STREAM_READS}
+    with np.errstate(all="ignore"):
+        mean_top = {c: np.nan_to_num(np.nanmean(np.where(ids[c][:, :8] >= 0, v[:, :8], np.nan), axis=1)) for c, v in vals.items()}
+    pct = {c: np.searchsorted(np.sort(m), m) * 100 // n for c, m in mean_top.items()}
+    hubs = {c: (np.zeros(VOCAB, bool) if c.endswith("_z") else hubs_of(ids[c])) for c in ids}
+    silent = ~(np.nan_to_num(col(acts, "act_top").astype(float)) >= SILENT)
+    cur_mode = np.nan_to_num(col(acts, "cur_mode").astype(float))
+    next_mode = np.nan_to_num(col(acts, "next_mode").astype(float))
+    detector = (cur_mode >= 1 / 3) | (next_mode >= 1 / 3)
+    act_rows = acts.select(["act_top", "act_max", "rate", "rate_dclm", "rate_zh", "rate_code", "rate_chat", "pos_share",
+                            "peak_tokens", "next_tokens", "contexts"]).to_pylist()
+    drv_ids, drv_val = mat(drivers, "drivers_ids", np.int32), mat(drivers, "drivers_val")
+    cos_value, cos_gate = col(reads, "cos_write_value").astype(float), col(reads, "cos_write_gate").astype(float)
+    gate_shared = col(reads, "gate_shared").astype(float)
+    # A zero value row (DeltaNet taps summing to zero in bf16) has empty value reads: its reads say so by being empty.
+    header = read_header(lit + [c for c in ATTN_READS if c not in lit], {c for c in lit if not c.endswith("_z")}, set(lit))
+    stream_trusted = {f"before_{lit[0][-1]}", "attn_R", "pred"}
+    stream_header = ([{"col": c, "trust": "primary" if c == "pred" else "trusted" if c.removesuffix("_z") in stream_trusted else "weak"}
+                      for c in ATTN_STREAM_READS] if firings is not None else [])
+
+    def pole_detail(i):
+        a = act_rows[i]
+        peaks = parse_counts(a["peak_tokens"], 6)
+        meas = {STEM[t] for t in drv_ids[i][:20] if t >= 0 and not JUNK[t]} | {stem(t) for t, _ in peaks}
+        meas.discard("")
+        rd, fam_keys = [], collections.defaultdict(set)
+        for h in header:
+            c, fam = h["col"], h["col"].removesuffix("_z")
+            toks = merged([int(t) for t in ids[c][i] if t >= 0 and not hubs[c][t]], limit=LIMIT[h["trust"]])
+            if h["trust"] != "weak":
+                fam_keys[fam] |= {k for _, _, k in toks[:24] if k and not k.startswith("\u0001")}
+            rd.append((int(pct[c][i]), toks))
+        fams = list(fam_keys.values())
+        shared = set().union(*[x & y for j, x in enumerate(fams) for y in fams[j + 1:]]) if len(fams) > 1 else set()
+        every = set().union(*fams) if fams else set()
+        p = {"pole": int(pole[i]), "reads": [[v, encoded(toks, shared, meas)] for v, toks in rd],
+             "shared": sorted(shared)[:12], "measured": sorted(meas & every)[:12],
+             "label": {"fires": "", "fc": 0, "writes": "", "wc": 0, "note": ""},
+             "act": {"top": round(a["act_top"], 3), "max": round(a["act_max"], 3), "rate": float(f"{a['rate']:.3g}"),
+                     "slices": [float(f"{a[k]:.3g}") for k in ("rate_dclm", "rate_zh", "rate_code", "rate_chat")],
+                     "pos": round(a["pos_share"], 3)},
+             "orth": [], "cos": [num(cos_value[i]), num(cos_gate[i])], "gateShared": num(gate_shared[i]),
+             "peaks": peaks, "next": parse_counts(a["next_tokens"], 6), "contexts": contexts_of(a["contexts"]),
+             "drivers": drivers_of(drv_ids[i], drv_val[i]), "silent": bool(silent[i]),
+             "detector": "token" if cur_mode[i] >= 1 / 3 else "next" if next_mode[i] >= 1 / 3 else None, "score": 0}
+        if firings is not None:
+            p["stream"] = []
+            for h in stream_header:
+                c = h["col"]
+                toks = merged([int(t) for t in ids[c][i] if t >= 0 and not hubs[c][t]], limit=LIMIT[h["trust"]])
+                p["stream"].append([int(pct[c][i]), encoded(toks, every, meas)])
+        return p
+
+    d_out = f"{out}/attn/L{L:02d}"
+    os.makedirs(d_out, exist_ok=True)
+    wires = blank_wires(n, ATTN_WIRE, ATTN_RELATIONS)
+    if sources is not None:
+        for c, into, mix in (("v", "", "mix"), ("g", "g_", "mix_g")):
+            put_wires(wires, f"{into}driven", pole_ids(*(mat(sources, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, f"{c}_driven_share"))
+            put_wires(wires, f"{into}heads", head_ids(mat(sources, f"{c}_driven_head_layer", np.int32), mat(sources, f"{c}_driven_head", np.int32)), mat(sources, f"{c}_driven_head_share"))
+            if (got := attn_list(sources, f"{c}_driven_attn", "share")) is not None:
+                put_wires(wires, f"{into}driven_attn", *got)
+            wires[mix] = np.nan_to_num(np.stack([col(sources, f"{c}_{k}").astype(float) for k in ("neurons_share", "heads_share", "emb_share")], 1)).astype("<f2")
+        put_wires(wires, "with", pole_ids(*(mat(sources, f"with_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, "with_co"))
+    if edges is not None:
+        for c, into in (("v", ""), ("g", "g_")):
+            put_wires(wires, f"{into}in", pole_ids(*(mat(edges, f"{c}_in_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(edges, f"{c}_in_push"))
+            if (got := attn_list(edges, f"{c}_in_attn", "push")) is not None:
+                put_wires(wires, f"{into}in_attn", *got)
+        put_wires(wires, "out", pole_ids(*(mat(edges, f"out_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(edges, "out_push"))
+        outs = [x for x in (attn_list(edges, "v_out_attn", "push", 0), attn_list(edges, "g_out_attn", "push", GATE)) if x is not None]
+        if outs:
+            put_wires(wires, "out_attn", *merge_lists(outs))
+    for relation, target in (("drives", "pole"), ("drives_heads", "head"), ("drives_attn", "attn")):
+        if ("attn", target) in DRIVES:
+            found, values = DRIVES["attn", target]
+            start = L * 2 * ATTN_N
+            own = np.concatenate([np.arange(per), ATTN_N + np.arange(per)]) + start
+            wires[relation]["id"], wires[relation]["v"] = found[own], values[own].astype("<f2")
+
+    pack, written, stream = 0, 0, open(f"{d_out}/units-{0:02d}.bin", "wb")
+    rows = []
+    for nrn in range(per):
+        idxs = (nrn, per + nrn)
+        poles = [pole_detail(i) for i in idxs]
+        record = zlib.compress(json.dumps({"n": nrn, "h": int(head[nrn]), "c": int(channel[nrn]), "poles": poles},
+                                          ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 9)
+        if written + len(record) > PACK:
+            stream.close()
+            pack, written, stream = pack + 1, 0, open(f"{d_out}/units-{pack + 1:02d}.bin", "wb")
+        stream.write(record)
+        titles = []
+        for i in idxs:
+            wires[i]["pack"], wires[i]["off"], wires[i]["len"] = pack, written, len(record)
+            title = ", ".join(t.strip() for t, _ in parse_counts(act_rows[i]["peak_tokens"], 4))
+            wires[i]["title"] = utf8_fit(title, 110)
+            wires[i]["flags"] = 2 if silent[i] else 0
+            titles.append(title)
+        written += len(record)
+        flags = FLAG_DETECTOR if any(p["detector"] for p in poles) else 0
+        rows.append([nrn, titles[0], titles[1], 0, flags, 0, 0])
+    stream.close()
+    wires.tofile(f"{d_out}/graph.bin")
+    json.dump({"layer": L, "neurons": rows}, open(f"{d_out}/index.json", "w"), ensure_ascii=False, separators=(",", ":"))
+    heads_n, width = ATTN_SHAPE[L]
+    meta = {"layer": L, "band": band(L), "heads": heads_n, "width": width, "reads": header, "stream": stream_header,
+            "stats": {"silent": round(float(silent.mean()), 4), "detector": round(float((detector & ~silent).mean()), 4), "conf": 0}}
+    print(f"attn L{L:02d}: {per} attention neurons ({heads_n} heads × {width}), silent {meta['stats']['silent']:.2f}", flush=True)
+    return {"meta": meta}
+
+
+# ---------- tokens: each kept token's two rows read end to end (findings §28)
+
+def tokens():
+    """``tokens/index.json``: the kept tokens by how often they're seen, with their counts; ``tokens/b<block>.json``:
+    ``TOKEN_BLOCK`` token ids to a file, each kept one as [id, count, write_R, write_R_z, read_S, read_S_z]."""
+    t = pq.read_table(f"{catalog}/tokens/reads.parquet", columns=["token", "count", *[f"{c}_ids" for c in TOKEN_READS]])
+    ids = {c: mat(t, f"{c}_ids", np.int32) for c in TOKEN_READS}
+    hubs = {c: (np.zeros(VOCAB, bool) if c.endswith("_z") else hubs_of(ids[c])) for c in TOKEN_READS}
+    token, count = col(t, "token").astype(int), col(t, "count").astype(int)
+    limit = {"write_R": 24, "write_R_z": 12, "read_S": 24, "read_S_z": 12}
+    os.makedirs(f"{out}/tokens", exist_ok=True)
+    blocks = collections.defaultdict(list)
+    for i in range(len(token)):
+        lists = {c: merged([int(x) for x in ids[c][i] if x >= 0 and not hubs[c][x]], limit=limit[c]) for c in TOKEN_READS}
+        fams = [{k for _, _, k in lists[c][:24] if k and not k.startswith("\u0001")} for c in ("write_R", "read_S")]
+        shared = fams[0] & fams[1]
+        blocks[int(token[i]) // TOKEN_BLOCK].append([int(token[i]), int(count[i]), *[encoded(lists[c], shared) for c in TOKEN_READS]])
+    for b, entries in blocks.items():
+        json.dump({"first": b * TOKEN_BLOCK, "tokens": entries}, open(f"{out}/tokens/b{b:03d}.json", "w"), ensure_ascii=False, separators=(",", ":"))
+    order = np.lexsort((token, -count))
+    json.dump({"ids": token[order].tolist(), "counts": count[order].tolist(), "block": TOKEN_BLOCK, "reads": TOKEN_READS},
+              open(f"{out}/tokens/index.json", "w"), separators=(",", ":"))
+    print(f"tokens: {len(token)} kept, {len(blocks)} blocks", flush=True)
+    return len(token)
+
+
 # ---------- heads
 
 def heads():
@@ -812,7 +1081,8 @@ def heads():
         assert (col(x, "layer") == layer).all() and (col(x, "head") == head).all(), "head tables out of order"
     n = len(layer)
     delta_cols = [c for c in DELTA_READS if f"{c}_ids" in t["reads"].column_names]
-    all_cols = HEAD_READS + delta_cols
+    gate_cols = [c for c in HEAD_GATE_READS if f"{c}_ids" in t["reads"].column_names]
+    all_cols = HEAD_READS + delta_cols + gate_cols
     ids = {c: mat(t["reads"], f"{c}_ids", np.int32) for c in all_cols}
     vals = {c: mat(t["reads"], f"{c}_val") for c in all_cols}
     pct, hubs = {}, {}
@@ -833,7 +1103,8 @@ def heads():
         mask = layer == L
         has_ds = "beta_S" in delta_cols and bool((ids["beta_S"][mask, 0] >= 0).any())
         has_dr = "beta_R" in delta_cols and bool((ids["beta_R"][mask, 0] >= 0).any())
-        layer_headers[L] = head_header(L, has_ds, has_dr)
+        has_gate = "gate_S" in gate_cols and bool((ids["gate_S"][mask, 0] >= 0).any())
+        layer_headers[L] = head_header(L, has_ds, has_dr, has_gate)
         if firings is not None:
             stream_headers[L] = head_stream_header(L)
     f_ids, f_pct, f_hubs, n_firings = {}, {}, {}, None
@@ -855,7 +1126,8 @@ def heads():
     a, r = (t[k].to_pylist() for k in ("acts", "reads"))
     lab = t["labels"].to_pylist() if LABELLED else [None] * n
     med = {m: x.to_pylist() for m, x in media_t.items()}
-    out_rz = mat(t["acts"], "out_R_z_ids", np.int32)
+    # What its firings write in context: 2.x catalogs' acts carry it; 3.0's leave it to heads/firings (attn_R).
+    out_rz = mat(t["acts"], "out_R_z_ids", np.int32) if "out_R_z_ids" in t["acts"].column_names else np.full((n, 0), -1, np.int32)
     drv = {k: (mat(t["drivers"], f"{k}_ids", np.int32), mat(t["drivers"], f"{k}_val")) for k in ("drivers", "keys")}
     r3 = lambda v: None if v is None or v != v else round(float(v), 3)
 
@@ -921,7 +1193,7 @@ def heads():
         postings.add(L * HEADS + h, True, dict(weights.most_common(40)), shown, (), score)
     os.makedirs(f"{out}/heads", exist_ok=True)
     slots = (layer * HEADS + head).astype(np.int64)
-    wires = blank_wires(LAYERS * HEADS, HEAD_WIRE, (*HEAD_RELATIONS, *HEAD_WEIGHT_RELATIONS))
+    wires = blank_wires(LAYERS * HEADS, HEAD_WIRE, (*HEAD_RELATIONS, *HEAD_WEIGHT_RELATIONS, *(HEAD_ATTN_RELATIONS if HAS_ATTN else ())))
     for i in range(n):
         B = lab[i] or {}
         wires[slots[i]]["title"] = utf8_fit(shorten(B.get("writes"), 110), 110)
@@ -933,6 +1205,11 @@ def heads():
             wires[f"{into}heads"]["id"][slots] = head_ids(mat(sources, f"{c}_driven_head_layer", np.int32), mat(sources, f"{c}_driven_head", np.int32))[:, :K]
             wires[f"{into}heads"]["v"][slots] = np.nan_to_num(mat(sources, f"{c}_driven_head_share")[:, :K]).astype("<f2")
             wires[mix][slots] = np.nan_to_num(np.stack([col(sources, f"{c}_{k}").astype(float) for k in ("neurons_share", "heads_share", "emb_share")], 1)).astype("<f2")
+        if HAS_ATTN:
+            for c, into in (("v", ""), ("q", "q_"), ("k", "k_")):
+                if (got := attn_list(sources, f"{c}_driven_attn", "share")) is not None:
+                    wires[f"{into}driven_attn"]["id"][slots] = got[0][:, :K]
+                    wires[f"{into}driven_attn"]["v"][slots] = np.nan_to_num(got[1][:, :K]).astype("<f2")
         wires["with"]["id"][slots] = pole_ids(*(mat(sources, f"with_{x}", np.int32) for x in ("layer", "neuron", "pole")))[:, :K]
         wires["with"]["v"][slots] = np.nan_to_num(mat(sources, "with_co")[:, :K]).astype("<f2")
     if edges is not None:
@@ -947,7 +1224,7 @@ def heads():
         if out_h is not None:
             wires["out_heads"]["id"][slots] = out_h[0][:, :K]
             wires["out_heads"]["v"][slots] = np.nan_to_num(out_h[1][:, :K]).astype("<f2")
-    for relation, target in (("drives", "pole"), ("drives_heads", "head")):
+    for relation, target in (("drives", "pole"), ("drives_heads", "head"), ("drives_attn", "attn")):
         if ("head", target) in DRIVES:
             wires[relation]["id"], wires[relation]["v"] = DRIVES["head", target][0], DRIVES["head", target][1].astype("<f2")
     wires.tofile(f"{out}/heads/graph.bin")
@@ -1056,13 +1333,17 @@ def invert_sources():
         used = (source != NONE) & (np.abs(np.nan_to_num(share)) <= 1)
         found[kinds].append((source[used].astype(np.int64), np.broadcast_to(target[:, None], source.shape)[used], np.nan_to_num(share[used])))
 
+    attn = ["driven_attn_layer", "driven_attn_neuron", "driven_attn_pole", "driven_attn_share"] if HAS_ATTN else []
     for L in range(1, LAYERS):
-        t = table_or_none(f"{catalog}/neurons/sources/L{L:02d}.parquet", ["driven_layer", "driven_neuron", "driven_pole", "driven_share", "driven_head_layer", "driven_head", "driven_head_share"])
+        t = table_or_none(f"{catalog}/neurons/sources/L{L:02d}.parquet", ["driven_layer", "driven_neuron", "driven_pole", "driven_share", "driven_head_layer", "driven_head", "driven_head_share", *attn])
         if t is None:
             continue
         target = L * 2 * MLP + np.arange(t.num_rows, dtype=np.uint32)
         add(("pole", "pole"), pole_ids(*(mat(t, f"driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), target, mat(t, "driven_share"))
         add(("head", "pole"), head_ids(mat(t, "driven_head_layer", np.int32), mat(t, "driven_head", np.int32)), target, mat(t, "driven_head_share"))
+        if attn:
+            got = attn_list(t, "driven_attn", "share")
+            add(("attn", "pole"), got[0], target, got[1])
     t = table_or_none(f"{catalog}/heads/sources.parquet")
     if t is not None:
         head_slot = (col(t, "layer").astype(int) * HEADS + col(t, "head").astype(int)).astype(np.uint32)
@@ -1071,8 +1352,25 @@ def invert_sources():
             target = head_slot | (np.uint32(channel) << np.uint32(CHANNEL_SHIFT))
             add(("pole", "head"), pole_ids(*(mat(t, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), target, mat(t, f"{c}_driven_share"))
             add(("head", "head"), head_ids(mat(t, f"{c}_driven_head_layer", np.int32), mat(t, f"{c}_driven_head", np.int32)), target, mat(t, f"{c}_driven_head_share"))
+            if HAS_ATTN and (got := attn_list(t, f"{c}_driven_attn", "share")) is not None:
+                add(("attn", "head"), got[0], target, got[1])
+    # What drives each attention neuron, through its value and its gate.
+    for L in sorted(ATTN_SHAPE):
+        t = table_or_none(f"{catalog}/attn_neurons/sources/L{L:02d}.parquet")
+        if t is None:
+            continue
+        rows = np.arange(t.num_rows, dtype=np.uint32)
+        per = t.num_rows // 2
+        own = (L * 2 * ATTN_N + rows % per + (rows >= per) * ATTN_N).astype(np.uint32)
+        for channel, c in ((0, "v"), (GATE, "g")):
+            target = through(own, channel)
+            add(("pole", "attn"), pole_ids(*(mat(t, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), target, mat(t, f"{c}_driven_share"))
+            add(("head", "attn"), head_ids(mat(t, f"{c}_driven_head_layer", np.int32), mat(t, f"{c}_driven_head", np.int32)), target, mat(t, f"{c}_driven_head_share"))
+            if (got := attn_list(t, f"{c}_driven_attn", "share")) is not None:
+                add(("attn", "attn"), got[0], target, got[1])
+    count = {"pole": LAYERS * 2 * MLP, "head": LAYERS * HEADS, "attn": LAYERS * 2 * ATTN_N}
     for (source, target), lists in found.items():
-        DRIVES[source, target] = inverted(lists, LAYERS * (2 * MLP if source == "pole" else HEADS))
+        DRIVES[source, target] = inverted(lists, count[source])
     if ("pole", "pole") in DRIVES:
         print(f"sources inverted: {(DRIVES['pole', 'pole'][0][:, 0] != NONE).mean():.2f} of poles drive a pole, {(DRIVES.get(('pole', 'head'), (np.full((1, K), NONE),))[0][:, 0] != NONE).mean():.3f} a head", flush=True)
 
@@ -1163,6 +1461,9 @@ def main():
     media_docs()
     with multiprocessing.get_context("fork").Pool(min(6, len(ONLY))) as pool:
         layers = dict(zip(ONLY, pool.map(neuron_layer, ONLY)))
+        attn_only = [L for L in ONLY if L in ATTN_SHAPE]
+        attn_layers = dict(zip(attn_only, pool.map(attn_layer, attn_only))) if attn_only else {}
+    n_tokens = tokens() if HAS_TOKENS else 0
 
     metas, curated, scores = [], [], []
     for L in range(LAYERS):
@@ -1186,6 +1487,10 @@ def main():
     json.dump({"model": P["name"], "id": MODEL, "layers": LAYERS, "neuronsPerLayer": MLP, "headsPerLayer": HEADS, "wire": WIRE.itemsize, "headWire": HEAD_WIRE.itemsize, "connections": K,
                "docBlock": DOC_BLOCK, "labelled": LABELLED, "media": P["media"],
                **({"sharedStart": shared_start} if shared_start is not None else {}),
+               **({"attn": {"perLayer": ATTN_N, "wire": ATTN_WIRE.itemsize,
+                            "layerMeta": [(attn_layers.get(L) or {"meta": {"layer": L, "missing": True}})["meta"] for L in range(LAYERS)]}}
+                  if HAS_ATTN else {}),
+               **({"tokens": {"kept": n_tokens, "block": TOKEN_BLOCK}} if HAS_TOKENS else {}),
                "layerMeta": metas, "neurons": [c["row"] for c in curated],
                "columns": ["layer", "neuron", "titlePlus", "titleMinus", "score", "flags", "confPlus", "confMinus"]},
               open(f"{out}/index.json", "w"), ensure_ascii=False, separators=(",", ":"))

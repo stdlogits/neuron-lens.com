@@ -35,7 +35,9 @@ export async function dataUrl(set: ModelId | "lineage", path: string): Promise<s
   return `${catalog.origin}/o/${object}`;
 }
 
-export type Unit = "neurons" | "heads";
+/** The levels of the catalog: neurons, heads, the attention neurons a gated head holds (findings §31; heads are to them
+ * as experts are to neurons), and the tokens, each kept one's embedding and unembedding rows read end to end (§28). */
+export type Unit = "neurons" | "heads" | "attn" | "tokens";
 export type Trust = "primary" | "trusted" | "weak";
 export type NeuronColumn =
   | "read_S" | "read_S_z" | "read_R" | "read_R_z"
@@ -58,7 +60,12 @@ export type StreamColumn =
   | "mlp_R" | "mlp_R_z" | "mlp_S" | "mlp_S_z"
   | "attn_R" | "attn_R_z" | "attn_S" | "attn_S_z"
   | "pred" | "pred_z";
-export type ReadColumn = NeuronColumn | HeadColumn | SharedColumn | OrthColumn | StreamColumn;
+/** An attention neuron's two inputs (findings §31): its value row (what it carries from where its head looks) and its
+ * own gate (what opens it, its head's shared direction taken out); a gated head's shared gate direction adds `_neg`. */
+export type GateColumn =
+  | "value_S" | "value_S_z" | "value_R" | "value_R_z"
+  | "gate_S" | "gate_S_z" | "gate_R" | "gate_R_z" | "gate_S_neg" | "gate_S_neg_z" | "gate_R_neg" | "gate_R_neg_z";
+export type ReadColumn = NeuronColumn | HeadColumn | SharedColumn | OrthColumn | StreamColumn | GateColumn;
 
 /** [token, variants merged into it, flags: 1 another lens names it too, 2 confirmed by measurement]. */
 export type LensToken = [string, number, number];
@@ -95,8 +102,10 @@ export interface Pole {
   stream?: LensRead[];
   /** How much its write amplifies what it reads, how much it adds off it, and over how many firings. */
   flow?: [number | null, number | null, number];
-  /** The cosine of its write with the gate and up sides of what it reads. */
+  /** The cosine of its write with the gate and up sides of what it reads (an attention neuron's: with its value and gate rows). */
   cos: [number | null, number | null];
+  /** An attention neuron: how much of its gate row is its head's shared direction. */
+  gateShared?: number | null;
   silent: boolean;
   detector: "token" | "next" | null;
   shape?: { kurtPct: number; skew: number; kind: "predicts" | "suppresses" | null };
@@ -124,6 +133,8 @@ export interface PoleMedia {
   opt?: Optimised;
 }
 export interface NeuronDetail { n: number; poles: [Pole] | [Pole, Pole]; sharedGate?: LensRead[] }
+/** An attention neuron: channel `c` of head `h`, n = h · width + c, read as a neuron is. */
+export interface AttnDetail extends NeuronDetail { h: number; c: number }
 
 export interface HeadLabel { fires: string; fc: number; attends: string; ac: number; writes: string; wc: number; note: string }
 export interface HeadDetail {
@@ -192,6 +203,9 @@ export interface LayerMeta {
   shared?: { header: ReadInfo[]; reads: RawRead[] };
 }
 
+/** A layer's attention neurons: its heads, each this many channels wide, and the reads every one lists. */
+export interface AttnLayerMeta { layer: number; band?: string; missing?: boolean; heads?: number; width?: number; reads?: ReadInfo[]; stream?: ReadInfo[]; stats?: LayerMeta["stats"] }
+
 export interface CatalogIndex {
   model: string;
   id: ModelId;
@@ -211,6 +225,10 @@ export interface CatalogIndex {
   layerMeta: LayerMeta[];
   /** The easiest neurons to read: the ones the labeller was surest of. */
   neurons: IndexRow[];
+  /** A gated-attention model's attention neurons: as many to a layer as its widest attention layer has, and their records' width. */
+  attn?: { perLayer: number; wire: number; layerMeta: AttnLayerMeta[] };
+  /** The tokens read end to end: how many are kept, and how many ids to a block file. */
+  tokens?: { kept: number; block: number };
   /** Whose labels these are, when not the model's own (set here, not by the builder). */
   labelsFrom?: ModelId;
 }
@@ -339,6 +357,9 @@ export const loadLayerIndex = (model: ModelId, layer: number) => layers(`${model
     return t ? [layer, row[0], t[1], t[2], t[3], (row[4] & ~WRITES_FLAGS) | (t[4] & WRITES_FLAGS), t[5], t[6]] : [layer, ...row];
   });
 });
+/** Every attention neuron of a layer, as a layer's neurons are listed: [neuron, title +, title −, …]. */
+export const loadAttnRows = (model: ModelId, layer: number) => layers(`${model}/attn-rows:${layer}`, async () =>
+  (await fetchJson<{ layer: number; neurons: RawRow[] }>(model, `attn/L${pad(layer)}/index.json`)).neurons.map((row): IndexRow => [layer, ...row]));
 /** Per layer, a base64 string of one byte per neuron: its readability, 0–255 (a borrower's are its lender's). */
 export const loadScores = (model: ModelId) => memo(`${model}/scores`, async () => (await load<{ layers: string[] }>(labelled(model), "scores.json")).layers.map(decodeScores));
 const ownHeadRows = (model: ModelId) => load<{ heads: HeadRow[] }>(model, "heads/index.json");
@@ -499,19 +520,31 @@ const inflated = (bytes: ArrayBuffer) => new Response(new Blob([bytes]).stream()
 
 // ---------- connections: a fixed-width record per pole (graph.bin, see WIRE in the builder)
 
-export type Relation = "in" | "out" | "inHeads" | "outHeads" | "driven" | "drives" | "heads" | "with" | "drivesHeads";
+export type Relation = "in" | "out" | "inHeads" | "outHeads" | "driven" | "drives" | "heads" | "with" | "drivesHeads"
+  | "inAttn" | "outAttn" | "drivenAttn" | "drivesAttn";
 const POLE_RELATIONS_BASE = ["in", "out", "driven", "drives", "heads", "with", "drivesHeads"] as const;
 const POLE_RELATIONS_EXT = [...POLE_RELATIONS_BASE, "inHeads", "outHeads"] as const;
+/** Where a model has attention neurons, a pole's record ends with its links to them. */
+const POLE_RELATIONS_ATTN = [...POLE_RELATIONS_EXT, "inAttn", "outAttn", "drivenAttn", "drivesAttn"] as const;
+const RELATIONS = POLE_RELATIONS_ATTN;
 const HEAD_RELATIONS_BASE = ["driven", "heads", "qDriven", "qHeads", "kDriven", "kHeads", "drives", "drivesHeads", "with"] as const;
 const HEAD_WEIGHT_RELATIONS = ["in", "inHeads", "qIn", "qInHeads", "kIn", "kInHeads", "out", "outHeads"] as const;
-/** The input a link reaches a head through: 0 its value, 1 its query, 2 its key. */
-export type Through = 0 | 1 | 2;
+const HEAD_ATTN_RELATIONS = ["drivenAttn", "qDrivenAttn", "kDrivenAttn", "drivesAttn"] as const;
+/** An attention neuron's record (ATTN_WIRE in the builder): its value's links, then its gate's (`g`), then its write's. */
+const ATTN_RELATIONS = ["driven", "heads", "drivenAttn", "gDriven", "gHeads", "gDrivenAttn", "in", "inAttn", "gIn", "gInAttn",
+  "out", "outAttn", "drives", "drivesHeads", "drivesAttn", "with"] as const;
+/** Links that name the input they reach their unit through, in the id's top bits. */
+const THROUGH_RELATIONS = new Set(["drivesHeads", "outHeads", "outAttn", "drivesAttn"]);
+/** The input a link reaches a head or attention neuron through: 0 its value, 1 its query, 2 its key, 3 an attention neuron's gate. */
+export type Through = 0 | 1 | 2 | 3;
+export const GATE: Through = 3;
 /** One connection: the other unit's id and its value (a push, a share, or the share of firings in common); into a head, the input it arrives through. */
 export type Link = [id: number, value: number, through?: Through];
 /** The share of a unit's input from neurons, heads and the embedding. */
 export type Mix = [number, number, number];
-/** A head's query or key: what drives it there in context and by weight, as the top-level links say for its value. */
-export interface HeadInput { driven: Link[]; heads: Link[]; in: Link[]; inHeads: Link[]; mix: Mix }
+/** A head's query or key, or an attention neuron's gate: what drives it there in context and by weight, as the
+ * top-level links say for its value. */
+export interface HeadInput { driven: Link[]; heads: Link[]; in: Link[]; inHeads: Link[]; drivenAttn: Link[]; inAttn: Link[]; mix: Mix }
 export interface Wire {
   /** The unit's clearest label, shortened, and its confidence 0–100. */
   title: string;
@@ -529,6 +562,8 @@ export interface Wire {
   /** A head's other inputs. */
   query?: HeadInput;
   key?: HeadInput;
+  /** An attention neuron's gate. */
+  gate?: HeadInput;
 }
 
 const NO_LINK = 0xffffffff;
@@ -558,29 +593,40 @@ function readLinks(view: DataView, start: number, perRelation: number, relations
       const id = view.getUint32(at, true);
       if (id === NO_LINK) break;
       const value = half(view.getUint16(at + 4, true));
-      list.push(relation === "drivesHeads" || relation === "outHeads" ? [id % 2 ** THROUGH_SHIFT, value, (id >>> THROUGH_SHIFT) as Through] : [id, value]);
+      list.push(THROUGH_RELATIONS.has(relation) ? [id % 2 ** THROUGH_SHIFT, value, (id >>> THROUGH_SHIFT) as Through] : [id, value]);
     }
     return [relation, list] as const;
   }));
 }
 
-function wireOf(buffer: ArrayBuffer, perRelation: number, isHead: boolean): Wire {
+function wireOf(buffer: ArrayBuffer, perRelation: number, kind: "pole" | "head" | "attn"): Wire {
   const view = new DataView(buffer);
   const bytes = new Uint8Array(buffer);
   let end = TITLE_START;
   while (end < TITLE_START + TITLE_BYTES && bytes[end] !== 0) end += 1;
   const block = perRelation * ENTRY_BYTES;
-  const baseRelations = isHead ? HEAD_RELATIONS_BASE : (buffer.byteLength >= LINKS_START + POLE_RELATIONS_EXT.length * block ? POLE_RELATIONS_EXT : POLE_RELATIONS_BASE);
+  const isHead = kind === "head";
+  const fits = (relations: readonly string[]) => buffer.byteLength >= LINKS_START + relations.length * block;
+  const baseRelations = kind === "attn" ? ATTN_RELATIONS : isHead ? HEAD_RELATIONS_BASE
+    : fits(POLE_RELATIONS_ATTN) ? POLE_RELATIONS_ATTN : fits(POLE_RELATIONS_EXT) ? POLE_RELATIONS_EXT : POLE_RELATIONS_BASE;
   const lists = readLinks(view, LINKS_START, perRelation, baseRelations);
   const inputs = LINKS_START + baseRelations.length * block;
   const headWeightsStart = inputs + 12;
   const hasHeadWeights = isHead && buffer.byteLength >= headWeightsStart + HEAD_WEIGHT_RELATIONS.length * block;
   if (hasHeadWeights) {
     for (const [k, v] of readLinks(view, headWeightsStart, perRelation, HEAD_WEIGHT_RELATIONS)) lists.set(k, v);
+    const attnStart = headWeightsStart + HEAD_WEIGHT_RELATIONS.length * block;
+    if (buffer.byteLength >= attnStart + HEAD_ATTN_RELATIONS.length * block) {
+      for (const [k, v] of readLinks(view, attnStart, perRelation, HEAD_ATTN_RELATIONS)) lists.set(k, v);
+    }
   }
   const list = (relation: string) => lists.get(relation) ?? [];
   const mixAt = (at: number): Mix => [half(view.getUint16(at, true)), half(view.getUint16(at + 2, true)), half(view.getUint16(at + 4, true))];
-  const links = Object.fromEntries(POLE_RELATIONS_EXT.map((relation) => [relation, list(relation)])) as Record<Relation, Link[]>;
+  const links = Object.fromEntries(RELATIONS.map((relation) => [relation, list(relation)])) as Record<Relation, Link[]>;
+  const input = (prefix: string, mix: number): HeadInput => ({
+    driven: list(`${prefix}Driven`), heads: list(`${prefix}Heads`), in: list(`${prefix}In`), inHeads: list(`${prefix}InHeads`),
+    drivenAttn: list(`${prefix}DrivenAttn`), inAttn: list(`${prefix}InAttn`), mix: mixAt(mix),
+  });
   return {
     title: utf8.decode(bytes.subarray(TITLE_START, end)),
     conf: bytes[0],
@@ -590,10 +636,8 @@ function wireOf(buffer: ArrayBuffer, perRelation: number, isHead: boolean): Wire
     links,
     detail: [bytes[2], view.getUint32(4, true), view.getUint32(8, true)],
     hasWeightEdges: !isHead || hasHeadWeights,
-    ...(isHead ? {
-      query: { driven: list("qDriven"), heads: list("qHeads"), in: list("qIn"), inHeads: list("qInHeads"), mix: mixAt(inputs) },
-      key: { driven: list("kDriven"), heads: list("kHeads"), in: list("kIn"), inHeads: list("kInHeads"), mix: mixAt(inputs + 6) },
-    } : {}),
+    ...(isHead ? { query: input("q", inputs), key: input("k", inputs + 6) } : {}),
+    ...(kind === "attn" ? { gate: input("g", inputs) } : {}),
   };
 }
 
@@ -604,6 +648,9 @@ export const poleOf = (mlp: number, id: number) => {
   return { layer: Math.floor(id / (2 * mlp)), neuron: inLayer % mlp, pole: inLayer >= mlp ? (-1 as const) : (1 as const) };
 };
 export const headKey = (heads: number, layer: number, head: number) => layer * heads + head;
+/** An attention neuron pole's id, as a pole's over the model's widest attention layer (`perLayer`). */
+export const attnPoleId = (perLayer: number, layer: number, neuron: number, pole: number) => layer * 2 * perLayer + neuron + (pole < 0 ? perLayer : 0);
+export const attnPoleOf = poleOf;
 export const headOf = (heads: number, id: number) => ({ layer: Math.floor(id / heads), head: id % heads });
 
 function ownPoleWire(model: ModelId, id: number, early: boolean) {
@@ -613,7 +660,7 @@ function ownPoleWire(model: ModelId, id: number, early: boolean) {
     if (early) ahead.add(key);
     const { wire, neuronsPerLayer: mlp, connections } = await ownIndex(model);
     const { layer, neuron, pole } = poleOf(mlp, id);
-    return wireOf(await range(await dataUrl(model, `neurons/L${pad(layer)}/graph.bin`), (neuron + (pole < 0 ? mlp : 0)) * wire, wire, early ? key : undefined), connections, false);
+    return wireOf(await range(await dataUrl(model, `neurons/L${pad(layer)}/graph.bin`), (neuron + (pole < 0 ? mlp : 0)) * wire, wire, early ? key : undefined), connections, "pole");
   });
 }
 function ownHeadWire(model: ModelId, id: number, early: boolean) {
@@ -622,7 +669,21 @@ function ownHeadWire(model: ModelId, id: number, early: boolean) {
   return records(key, async () => {
     if (early) ahead.add(key);
     const { headWire, connections } = await ownIndex(model);
-    return wireOf(await range(await dataUrl(model, "heads/graph.bin"), id * headWire, headWire, early ? key : undefined), connections, true);
+    return wireOf(await range(await dataUrl(model, "heads/graph.bin"), id * headWire, headWire, early ? key : undefined), connections, "head");
+  });
+}
+/** An attention neuron pole's record. Its layer's file holds as many records as that layer has attention neurons. */
+export function loadAttnWire(model: ModelId, id: number, early = false): Promise<Wire> {
+  const key = `${model}/attn-wire:${id}`;
+  if (!early) promote(key);
+  return records(key, async () => {
+    if (early) ahead.add(key);
+    const { attn, connections } = await ownIndex(model);
+    if (!attn) throw new Error(`${model} has no attention neurons`);
+    const { layer, neuron, pole } = poleOf(attn.perLayer, id);
+    const meta = attn.layerMeta[layer];
+    const width = (meta?.heads ?? 0) * (meta?.width ?? 0);
+    return wireOf(await range(await dataUrl(model, `attn/L${pad(layer)}/graph.bin`), (neuron + (pole < 0 ? width : 0)) * attn.wire, attn.wire, early ? key : undefined), connections, "attn");
   });
 }
 /** A borrower's record: its own, with the lender's title. */
@@ -676,6 +737,64 @@ const ownNeuron = async (model: ModelId, layer: number, neuron: number): Promise
     })) as [Pole] | [Pole, Pole],
   };
 };
+/** An attention neuron's detail, from where its record says it is. */
+export const loadAttn = (model: ModelId, layer: number, neuron: number): Promise<AttnDetail | null> => details(`${model}/attn:${layer}:${neuron}`, async () => {
+  const index = await ownIndex(model);
+  if (!index.attn) return null;
+  const [[pack, offset, length], vocab] = await Promise.all([
+    loadAttnWire(model, attnPoleId(index.attn.perLayer, layer, neuron, 1)).then((wire) => wire.detail), loadVocab(model),
+  ]);
+  if (!length) return null;
+  const raw = JSON.parse(await inflated(await range(await dataUrl(model, `attn/L${pad(layer)}/units-${pad(pack)}.bin`), offset, length))) as RawNeuron & { h: number; c: number };
+  const { reads = [], stream = [] } = index.attn.layerMeta[layer] ?? {};
+  return {
+    n: raw.n, h: raw.h, c: raw.c,
+    poles: raw.poles.map((pole) => ({
+      ...pole,
+      reads: readsOf(reads, pole.reads, vocab),
+      orth: [],
+      stream: pole.stream ? readsOf(stream, pole.stream, vocab) : undefined,
+      drivers: pairsOf(pole.drivers, vocab),
+      media: undefined,
+    })) as unknown as [Pole] | [Pole, Pole],
+  };
+});
+
+// ---------- tokens (findings §28): each kept token's embedding row read forward, its unembedding row read back
+
+/** The kept tokens, most often seen first, with how often. */
+export interface TokenIndex { ids: Int32Array; counts: Int32Array; block: number; reads: string[] }
+/** A token in a token's read: its id (each links to its own page), text, variants merged into it, and flags (1: both
+ * of the token's reads name it). */
+export interface TokenItem { id: number; token: string; count: number; flags: number }
+/** A token: its id and text, how often it was seen, and its four reads: where its embedding row leads (write_R, and
+ * against every token's, write_R_z), and what its unembedding row is said after (read_S, read_S_z). */
+export interface TokenDetail { id: number; token: string; count: number; reads: (ReadInfo & { items: TokenItem[] })[] }
+export const TOKEN_READS: ReadInfo[] = [
+  { col: "write_R", trust: "primary" }, { col: "write_R_z", trust: "trusted" },
+  { col: "read_S", trust: "primary" }, { col: "read_S_z", trust: "trusted" },
+];
+export const loadTokenIndex = (model: ModelId) => memo(`${model}/tokens`, async (): Promise<TokenIndex> => {
+  const file = await fetchJson<{ ids: number[]; counts: number[]; block: number; reads: string[] }>(model, "tokens/index.json");
+  return { ids: Int32Array.from(file.ids), counts: Int32Array.from(file.counts), block: file.block, reads: file.reads };
+});
+type RawTokenRow = [number, number, RawToken[], RawToken[], RawToken[], RawToken[]];
+/** A kept token, from its block; null for a token the catalog doesn't keep. */
+export async function loadToken(model: ModelId, id: number): Promise<TokenDetail | null> {
+  const [index, vocab] = await Promise.all([loadTokenIndex(model), loadVocab(model)]);
+  const name = `tokens/b${pad(Math.floor(id / index.block), 3)}.json`;
+  const file = await docs(`${model}/${name}`, () => fetchJson<{ first: number; tokens: RawTokenRow[] }>(model, name).catch(() => ({ first: 0, tokens: [] })));
+  const row = file.tokens.find((t) => t[0] === id);
+  if (!row) return null;
+  const items = (raw: RawToken[]): TokenItem[] => raw.map((t) => {
+    const [tid, count, flags] = typeof t === "number" ? [t, 1, 0] : t;
+    return { id: tid, token: vocab[tid] ?? "", count, flags };
+  });
+  return { id, token: vocab[id] ?? "", count: row[1], reads: TOKEN_READS.map((info, i) => ({ ...info, items: items(row[2 + i] as RawToken[]) })) };
+}
+/** Every token's text, by id. */
+export const loadVocabulary = (model: ModelId) => loadVocab(model);
+
 type HeadFile = { layer: number; reads: ReadInfo[]; stream?: ReadInfo[]; heads: RawHead[] };
 /** A layer's heads in detail; a borrower's with its lender's labels and scores. */
 export const loadHeadLayer = (model: ModelId, layer: number) => details(`${model}/heads:${layer}`, async () => {
@@ -846,6 +965,18 @@ export const LENSES: Record<ReadColumn, LensInfo> = {
   decay_S_z: { short: "α·S z", name: "Distinctively forgets faster on", side: "input", describe: "The same, against the layer's other heads." },
   decay_S_neg: { short: "α·S −", name: "Keeps memory on", side: "input", describe: "Input tokens whose footprint makes this head hold onto its memory." },
   decay_S_neg_z: { short: "α·S − z", name: "Distinctively keeps memory on", side: "input", describe: "The same, against the layer's other heads." },
+  value_S: { short: "value·S", name: "Carries", side: "input", describe: "Input tokens whose footprint, where its head looks, it carries forward." },
+  value_S_z: { short: "value·S z", name: "Distinctively carries", side: "input", describe: "The same, against the layer's other attention neurons." },
+  value_R: { short: "value·R", name: "Carries what is about to be said", side: "input", describe: "What the model is about to say at the positions whose value it carries." },
+  value_R_z: { short: "value·R z", name: "Distinctively carries what is about to be said", side: "input", describe: "The same, against the layer's other attention neurons." },
+  gate_S: { short: "gate·S", name: "Opens on", side: "input", describe: "Input tokens whose footprint opens its gate." },
+  gate_S_z: { short: "gate·S z", name: "Distinctively opens on", side: "input", describe: "The same, against the layer's other units." },
+  gate_R: { short: "gate·R", name: "Opens when about to say", side: "input", describe: "What the model is about to say when its gate opens." },
+  gate_R_z: { short: "gate·R z", name: "Distinctively opens when about to say", side: "input", describe: "The same, against the layer's other units." },
+  gate_S_neg: { short: "gate·S −", name: "Closes on", side: "input", describe: "Input tokens whose footprint closes its gate." },
+  gate_S_neg_z: { short: "gate·S − z", name: "Distinctively closes on", side: "input", describe: "The same, against the layer's other heads." },
+  gate_R_neg: { short: "gate·R −", name: "Closes when about to say", side: "input", describe: "What the model is about to say when its gate closes." },
+  gate_R_neg_z: { short: "gate·R − z", name: "Distinctively closes when about to say", side: "input", describe: "The same, against the layer's other heads." },
   shared_R: { short: "shared·R", name: "Opens when about to say", side: "input", describe: "What the model is about to say when this layer's shared expert gate opens." },
   shared_R_z: { short: "shared·R z", name: "Distinctively opens when about to say", side: "input", describe: "The same, against the layer's routed experts." },
   shared_R_neg: { short: "shared·R −", name: "Closes when about to say", side: "input", describe: "What the model is about to say when this layer's shared expert gate closes." },
@@ -889,19 +1020,22 @@ export const PATTERN_THRESHOLDS = [0.9, 0.5, 0.5, 0.3, 0.3] as const;
 
 export const neuronId = (layer: number, neuron: number) => `L${layer}·n${neuron}`;
 export const headId = (layer: number, head: number) => `L${layer}·h${head}`;
+/** An attention neuron's ID: `a` for attention, as neuron-lens's own catalog browser names them. */
+export const attnId = (layer: number, neuron: number) => `L${layer}·a${neuron}`;
 
-export type UnitRef = ({ unit: "neurons"; layer: number; index: number } | { unit: "heads"; layer: number; index: number }) & {
+export type UnitRef = { unit: "neurons" | "heads" | "attn"; layer: number; index: number } & {
   /** A pasted address of another model's unit names that model. */
   model?: ModelId;
 };
 
-/** "L8 344", "l8/n344", "8n344", "L8·n344" -> a neuron; "L20h17", "L20 h17", "20.h17" -> a head; a unit's address
+/** "L8 344", "l8/n344", "8n344", "L8·n344" -> a neuron; "L20h17", "L20 h17", "20.h17" -> a head; "L3a17", "L3·a17" -> an
+ * attention neuron, on a model that has them; a unit's address
  * pasted whole -> its unit, in its own model. Bare numbers ("3.14", "9/11", "1,000") are words, not IDs: an ID needs
  * its L or its n. */
 export function parseRef(query: string, model: ModelInfo): UnitRef | null {
   let text = query.trim();
   // A unit's address pasted whole (this site's, or any path ending /L8/n344 or /L8/h3), in the model it names.
-  const path = text.match(/(?:^|\/)([^/?#\s]+)\/L(\d{1,2})\/([nh]\d{1,6})(?:[?#].*)?$/i);
+  const path = text.match(/(?:^|\/)([^/?#\s]+)\/L(\d{1,2})\/([nha]\d{1,6})(?:[?#].*)?$/i);
   let named: ModelId | undefined;
   if (path) {
     text = `L${path[2]} ${path[3]}`;
@@ -913,6 +1047,12 @@ export function parseRef(query: string, model: ModelInfo): UnitRef | null {
     const layer = Number(head[1]);
     const index = Number(head[2]);
     return layer < model.layers && index < model.heads ? { unit: "heads", layer, index, ...(named ? { model: named } : {}) } : null;
+  }
+  const attn = text.match(/^l?\s*(\d{1,2})\s*[\s./·:,_-]?\s*a\s*(\d{1,6})$/i);
+  if (attn) {
+    const layer = Number(attn[1]);
+    const index = Number(attn[2]);
+    return model.attn && layer < model.layers && index < model.attn ? { unit: "attn", layer, index, ...(named ? { model: named } : {}) } : null;
   }
   // "L8 344", "L8·n344", "L8n344", and without the L only with the n ("8n344", "8.n344").
   const neuron = text.match(/^l\s*(\d{1,2})\s*(?:[\s./·:,_-]\s*n?|n)\s*(\d{1,6})$/i) ?? text.match(/^(\d{1,2})\s*[\s./·:,_-]?\s*n\s*(\d{1,6})$/i);

@@ -14,8 +14,19 @@
   // the ID morphs from one to the next.
   const lens = useLens();
 
-  const noun = $derived(lens.unit === "heads" ? "head" : "neuron");
+  const noun = $derived(lens.unit === "heads" ? "head" : lens.unit === "attn" ? "attention neuron" : "neuron");
   const tags = $derived.by(() => {
+    if (lens.unit === "attn") {
+      const place = lens.attnPlace;
+      const pole = lens.attnDetail?.poles.find((p) => p.detector);
+      return [
+        ...(place ? [{ label: `Head ${place.head}, channel ${place.channel}`, tip: `Output channel ${place.channel} of head ${place.head}, one of its ${place.width}, its gate applied` }] : []),
+        ...(lens.attnHeadDelta === null ? [] : [lens.attnHeadDelta
+          ? { label: "DeltaNet", tip: "A Gated DeltaNet layer: linear attention whose memory each head writes and forgets" }
+          : { label: "Full attention", tip: "A gated full-attention layer" }]),
+        ...(pole ? [{ label: "Fires on one token", tip: "Most top firings land on one token" }] : []),
+      ];
+    }
     if (lens.unit === "heads") {
       const row = lens.selectedHeadRow;
       const roles = row ? rolesOf(row[9]).map((role) => ({ label: role.short, tip: role.describe })) : [];

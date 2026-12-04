@@ -8,7 +8,7 @@
   "layers": 28,
   "mlp": 3072,
   "heads": 16,
-  "labelled": true,
+  "labelled": false,
   "self": 15
  },
  "qwen3-1.7b": {
@@ -20,7 +20,7 @@
   "layers": 28,
   "mlp": 6144,
   "heads": 16,
-  "labelled": true,
+  "labelled": false,
   "self": 15
  },
  "qwen3-4b": {
@@ -32,7 +32,7 @@
   "layers": 36,
   "mlp": 9728,
   "heads": 32,
-  "labelled": true,
+  "labelled": false,
   "self": 20
  },
  "qwen3-14b": {
@@ -44,7 +44,7 @@
   "layers": 40,
   "mlp": 17408,
   "heads": 40,
-  "labelled": true,
+  "labelled": false,
   "self": 22
  },
  "qwen3-30b-a3b": {
@@ -145,7 +145,8 @@
   "heads": 16,
   "labelled": false,
   "self": 13,
-  "totalHeads": 336
+  "totalHeads": 336,
+  "attn": 2048
  },
  "olmo-3-7b-instruct-sft": {
   "name": "OLMo 3 7B Instruct SFT",
