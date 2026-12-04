@@ -143,8 +143,8 @@ export class Lens {
   readonly headRows = $derived.by<HeadRow[]>(() => (this.heads ?? []).filter((row) => row[0] === this.layer).sort((a, b) => a[1] - b[1]));
   /** The layer's attention neurons, in index order: head by head, each head's channels in order. */
   readonly attnList = $derived<IndexRow[]>(this.attnRows?.model === this.modelId && this.attnRows.layer === this.layer ? this.attnRows.rows : []);
-  /** The kept tokens, most often seen first. */
-  readonly tokenOrder = $derived<number[]>(this.tokenIndex?.model === this.modelId ? Array.from(this.tokenIndex.index.ids) : []);
+  /** The kept tokens by id, as their field draws them. */
+  readonly tokenOrder = $derived<number[]>(this.tokenIndex?.model === this.modelId ? Array.from(this.tokenIndex.index.ids).sort((a, b) => a - b) : []);
   /** Unit numbers in list order, for stepping. */
   readonly order = $derived<number[]>(
     this.memberSpan ? Array.from({ length: this.memberSpan[1] }, (_, i) => this.memberSpan![0] + i)
@@ -157,6 +157,9 @@ export class Lens {
   /** The unit shown: the one in the address, or the list's first. */
   readonly selected = $derived<number | null>(this.route.index ?? this.order[0] ?? (this.unit === "heads" ? this.headRows[0]?.[1] : this.unit === "neurons" ? this.neuronRows[0]?.[1] : null) ?? null);
   readonly position = $derived(this.selected === null ? -1 : this.order.indexOf(this.selected));
+  /** Most legible, and nothing of this layer is on the list (labels that don't reach it): nothing to wait for. */
+  readonly emptyList = $derived(!this.all && (this.unit === "neurons" || this.unit === "attn") && this.route.index === null
+    && this.index?.id === this.modelId && this.order.length === 0);
   readonly selectedId = $derived(this.selected === null ? null
     : this.unit === "heads" ? headId(this.layer, this.selected)
     : this.unit === "attn" ? attnId(this.layer, this.selected)

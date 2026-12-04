@@ -91,9 +91,9 @@
     <p class="notice" role="alert">This model's catalog didn't load. <button type="button" class="prose-link" onclick={() => lens.retry()}>Try again</button></p>
   {:else}
     <!-- The unit comes first, for the keyboard and screen readers as on a phone's screen; side by side the connections stand on its left. -->
-    <!-- A token, or an expert (whose links are its neurons'), has no connections beside it. -->
-    <section class="panes" class:single={lens.unit === "tokens" || lens.unit === "experts"} id="layer">
-      {#if lens.unit === "tokens"}<TokenView />{:else}<UnitView />{#if lens.unit !== "experts"}<Connections />{/if}{/if}
+    <!-- A token, an expert (whose links are its neurons'), or a layer with nothing on its list has no connections beside it. -->
+    <section class="panes" class:single={lens.unit === "tokens" || lens.unit === "experts" || lens.emptyList} id="layer">
+      {#if lens.unit === "tokens"}<TokenView />{:else}<UnitView />{#if lens.unit !== "experts" && !lens.emptyList}<Connections />{/if}{/if}
     </section>
   {/if}
 

@@ -35,7 +35,7 @@
     return () => clearTimeout(timer);
   });
   const showing = $derived(phase === "failed" ? "failed" : phase === "ready" || (held && !slow) ? "unit" : "pending");
-  const key = $derived(showing === "unit" ? held!.key : showing);
+  const key = $derived(lens.emptyList ? "empty" : showing === "unit" ? held!.key : showing);
 
   // A unit chosen from below this one's top (its connections, under it on a phone): the page goes up to the new
   // unit's start, rather than leaving the reader among the last one's connections.
@@ -98,7 +98,9 @@
 <article class="view" id="unit" aria-labelledby="unit-title" bind:this={view} style:min-height={hold.minHeight}>
   <UnitBar />
   <Swap {key} {direction}>
-    {#if showing === "failed"}
+    {#if lens.emptyList}
+      <p class="empty">No {lens.unit === "attn" ? "attention neuron" : "neuron"} of layer {lens.layer} is on the list. <button type="button" class="prose-link" onclick={() => lens.setAll(true)}>All</button> has every one.</p>
+    {:else if showing === "failed"}
       <div class="failed" role="alert">
         <p>This one didn't load.</p>
         <button type="button" class="retry" onclick={() => lens.retry()}>Try again</button>
@@ -126,6 +128,8 @@
     min-width: 0;
     scroll-margin-top: var(--s5);
   }
+  .empty { padding: var(--s5) 0; color: var(--ink2); font: var(--type-body); }
+  .empty button { border: 0; padding: 0; background: none; font: inherit; cursor: pointer; }
   .failed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding: var(--s5) 0; color: var(--ink2); font: var(--type-body); }
   .retry {
     height: 36px;
