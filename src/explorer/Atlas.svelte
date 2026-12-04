@@ -4,14 +4,14 @@
   import { matchKey, useLens, type Matches } from "./lens.svelte";
   import { ALL_ROWS, FAINT, byteStrengths, field, strength } from "./atlas/levels";
   import { GLIDE, IN, ease, fadeOut, glide, hideTip, showTip, type TipContent } from "@stdlogits/ledger";
-  import { attnId, expertId, formatCount, headId, loadLayerIndex, neuronId, type ExpertRow, type HeadRow, type IndexRow, type Unit } from "../lib/data";
+  import { EXPERT_ROW, attnId, expertId, formatCount, headId, loadLayerIndex, neuronId, type ExpertRow, type HeadRow, type IndexRow, type Unit } from "../lib/data";
   import { depthColor, type ModelId, type ModelInfo } from "../lib/models";
   import { theme } from "../lib/theme";
 
   // The map of every layer: a column a layer, a short bar a unit, the labeller's surest at the top, each
-  // as strong as the labeller was sure of it (`atlas/levels.ts`). Neurons (the 40 most legible a layer) and heads share one look;
+  // as strong as the labeller was sure of it (`atlas/levels.ts`). Neurons (the 48 most legible a layer) and heads share one look;
   // All mode draws every neuron of a dense layer instead, a cell each in neuron order, on a canvas. A sparse model's All is its
-  // experts, a bar each in expert order, as strong as it is often chosen; a gated model's most legible attention neurons stand
+  // experts, a cell each in expert order, as strong as the labeller was sure of it (before labels, as often as it is chosen); a gated model's most legible attention neurons stand
   // by head, as a sparse model's most legible neurons do by expert. Click a bar to open its unit, a column to open its layer;
   // press and drag to scrub through layers. As a slider: ←/→ layer, ↑/↓ unit, Enter opens.
   const lens = useLens();
@@ -62,8 +62,11 @@
   const attnColumns = $derived(byLayer(lens.attnLegible ? lens.index!.attn!.neurons! : [], 4).map((column) => lens.byGroup(column, "attn")));
   const headColumns = $derived(byLayer(headsReady ? lens.heads! : [], 1, true));
   const expertColumns = $derived(byLayer(expertsReady ? lens.experts!.rows as unknown as IndexRow[] : [], 1, true) as unknown as ExpertRow[][]);
-  /** An expert's strength: how often the router chooses it, against the model's busiest (square-rooted, so the rare show). */
-  const busiest = $derived(expertsReady ? lens.experts!.rows.reduce((top, row) => Math.max(top, row[3]), 0) : 0);
+  /** An expert's strength: once labelled, how sure the labeller was of it, as a head's; before, how often the router
+   * chooses it against the model's busiest (square-rooted, so the rarely chosen show). */
+  const busiest = $derived(expertsReady ? lens.experts!.rows.reduce((top, row) => Math.max(top, row[EXPERT_ROW.routed]), 0) : 0);
+  const expertsLabelled = $derived(expertsReady && lens.experts!.rows.some((row) => row[EXPERT_ROW.score] > 0));
+  const expertStrength = (row: ExpertRow) => (expertsLabelled ? strength("head", row[EXPERT_ROW.score]) : busiest > 0 ? Math.sqrt(row[EXPERT_ROW.routed] / busiest) : 0);
 
   // A search narrows the map: what it finds keeps its place at full strength, everything else fades.
   const matches = $derived(want === "heads" ? lens.matches.heads : want === "attn" ? lens.matches.attn ?? new Set<string>() : want === "experts" ? new Set<string>() : lens.matches.neurons);
@@ -112,7 +115,7 @@
   });
 
   /** The plot's height in bars: the length most columns share. A column the catalog gives a unit more (Qwen3-8B's
-   * L8 keeps the site's own owl among its 40 easiest) packs its bars a little closer rather than standing taller. */
+   * L8 keeps the site's own owl among its most legible) packs its bars a little closer rather than standing taller. */
   function usual(columns: Bar[][]): number {
     const seen = new Map<number, number>();
     for (const column of columns) seen.set(column.length, (seen.get(column.length) ?? 0) + 1);
@@ -231,8 +234,7 @@
     const px = image.data;
     const { g, cw, ch } = grid;
     for (const L of layers) {
-      // A neuron's opacity is its readability's; an expert's, how often the router chooses it against the busiest
-      // (square-rooted, so the rarely chosen still show).
+      // A neuron's opacity is its readability's; an expert's, as `expertStrength` says.
       const bytes = view.mode === "all" ? lens.scores![L] : null;
       const experts = expertColumns[L] ?? [];
       const n = bytes ? bytes.length : experts.length;
@@ -240,7 +242,7 @@
       const lit = hits.get(L);
       const x0 = left(L);
       for (let i = 0; i < n; i += 1) {
-        const s = bytes ? byteStrength![bytes[i]] : busiest > 0 ? Math.sqrt(experts[i][3] / busiest) : 0;
+        const s = bytes ? byteStrength![bytes[i]] : expertStrength(experts[i]);
         const a = Math.round(255 * opacity(s, lit?.has(i) ?? false));
         const cx = i % g;
         const cy = (i - cx) / g;
@@ -386,7 +388,10 @@
     const lent = view.model.labelsFrom ? "both" : undefined;
     if (view.mode === "experts") {
       const row = expertColumns[L]?.[unit];
-      return { title: expertId(L, unit), body: row?.[2] || undefined, sub: row ? `Chosen for ${formatShare(row[3])} of tokens` : undefined };
+      if (!row) return { title: expertId(L, unit) };
+      return expertsLabelled
+        ? { title: expertId(L, unit), body: row[EXPERT_ROW.title] || undefined, sub: row[EXPERT_ROW.chosenFor] || undefined }
+        : { title: expertId(L, unit), body: row[EXPERT_ROW.title] || undefined, sub: `Chosen for ${formatShare(row[EXPERT_ROW.routed])} of tokens` };
     }
     if (view.mode === "all") {
       const row = known[L]?.[unit];

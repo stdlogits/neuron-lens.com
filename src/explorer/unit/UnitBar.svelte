@@ -21,8 +21,10 @@
     if (lens.unit === "experts") {
       const expert = lens.expertDetail;
       return expert ? [
-        { label: `Chosen for ${percent(expert.act.rate)} of tokens`, tip: "Share of tokens the router sends to it" },
+        { label: `Fires on ${percent(expert.act.rate)} of tokens`, tip: "Share of tokens where its output passes a quarter of its typical top output" },
+        { label: `Chosen for ${percent(expert.act.routed)}`, tip: "Share of tokens the router sends to it" },
         { label: `Weight ${expert.act.weight.toFixed(2)}`, tip: "Its mean routing weight where it is chosen" },
+        ...(expert.modes[0] >= 1 / 3 ? [{ label: "Fires on one token", tip: "A third or more of its top firings land on one token" }] : []),
       ] : [];
     }
     if (lens.unit === "attn") {

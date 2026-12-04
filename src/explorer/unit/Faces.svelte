@@ -4,6 +4,7 @@
   const COLUMN_TIPS: Record<string, string> = {
     "Fires on": "What makes it fire",
     "Attends to": "What it looks back at when it fires",
+    "Chosen on": "What makes the router choose it",
     "Writes": "What it pushes the model toward when it fires",
   };
 </script>

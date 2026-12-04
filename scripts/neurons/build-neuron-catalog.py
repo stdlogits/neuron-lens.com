@@ -43,10 +43,13 @@ Output, JSON unless named otherwise:
 - ``terms.json``: token -> English; ``vocab.json``: every token decoded, which the details name by id;
 - ``attn/L<layer>/{index.json,graph.bin,units-<pack>.bin}``: attention neurons as a layer's neurons are written
   (``ATTN_WIRE`` records: each one's value links, then its gate's, then its write's), and ``index.json``'s ``attn``
-  their shape, each layer's reads and, once labelled, the 40 most legible of each layer; neuron and head records end with their links to them (``RELATIONS_ATTN``,
+  their shape, each layer's reads and, once labelled, the KEEP_PER_LAYER most legible of each layer; neuron and head records end with their links to them (``RELATIONS_ATTN``,
   ``HEAD_ATTN_RELATIONS``);
-- ``experts/index.json``: a sparse model's experts, a row each; ``experts/L<layer>.json``: where the router chooses
-  each, its mean map's reads, its routing and its top firings (``experts/{acts,reads}.parquet``);
+- ``experts/{index.json,L<layer>.json,graph.bin}``: a sparse model's experts, units as heads are: a row each in the
+  index, each layer's details in one file (its labels, where the router chooses it, its mean map's reads, the stream
+  at its firings, its drivers, routing and top firings), and an ``EXPERT_WIRE`` record each (``experts/{acts,
+  drivers,reads,firings,sources,edges,labels}.parquet``); neuron, head and attention neuron records end with their
+  links to them (``RELATIONS_EXPERTS``, ``HEAD_EXPERT_RELATIONS``, ``ATTN_EXPERT_RELATIONS``);
 - ``tokens/index.json``: the kept tokens by how often they're seen; ``tokens/b<block>.json``: each one's embedding
   row read forward (``write_R``) and unembedding row read back (``read_S``), with their distinctive lists;
 - Gemma 4: ``media/<modality>/d<block>.json``: each image's or sound's source, labels, caption (and
@@ -104,7 +107,7 @@ for model, m in LADDER.items():
 # depth, and a head's OV read by the plan's head line; the bands are cut at the same edges.
 DEPTH = json.load(open(f"{LIB}/depth.json", encoding="utf-8"))
 
-KEEP_PER_LAYER = 40
+KEEP_PER_LAYER = 48  # a layer's Most legible list (the site's LEGIBLE)
 DOC_BLOCK = 2048
 K = 16  # connections a unit keeps per relation (the catalog keeps 64, findings §12)
 PACK = 20 * 2**20  # a units pack's size at most: the edge fetches a pack whole for its first range, then cuts from its copy
@@ -128,11 +131,15 @@ HEAD_GATE_READS = [f"gate_{l}{s}" for l in ("S", "R") for s in ("", "_z", "_neg"
 EXPERT_READS = [f"router_{l}{s}" for l in ("S", "R") for s in ("", "_z")] + [f"ov_{l}{n}{s}" for l in ("R", "S") for n in ("", "_neg") for s in ("", "_z")]
 TOKEN_READS = ["write_R", "write_R_z", "read_S", "read_S_z"]  # a token's embedding row read forward, its unembedding row read back (§28)
 TOKEN_BLOCK = 512  # tokens to a block file, by id
+SLICES = ("dclm", "zh", "code", "chat")  # the activation corpora a rate is also given over (`rate_<slice>`)
 # What the stream holds at a pole's or head's firings (the `firings` table).
 STREAM_READS = ["before_R_z", "before_R", "before_S_z", "before_S", "mlp_R_z", "mlp_R", "mlp_S_z", "mlp_S", "pred_z", "pred"]
 ATTN_STREAM_READS = ["before_R_z", "before_R", "before_S_z", "before_S", "attn_R_z", "attn_R", "attn_S_z", "attn_S", "pred_z", "pred"]
 HEAD_STREAM_READS = ["before_R_z", "before_R", "before_S_z", "before_S", "src_R_z", "src_R", "src_S_z", "src_S",
                      "attn_R_z", "attn_R", "attn_S_z", "attn_S", "pred_z", "pred"]
+# An expert's: entering its MLP, its own write (``out``), its whole MLP's (``mlp``), and the model's next word.
+EXPERT_STREAM_READS = ["before_R_z", "before_R", "before_S_z", "before_S", "out_R_z", "out_R", "out_S_z", "out_S",
+                       "mlp_R_z", "mlp_R", "mlp_S_z", "mlp_S", "pred_z", "pred"]
 WEIGHT_READ_OF = {"before_R": "read_R", "before_S": "read_S", "mlp_R": "write_R", "mlp_S": "write_S",
                   "write_orth_R": "write_R", "write_orth_S": "write_S"}
 ATTN_WEIGHT_READ_OF = {"before_R": "value_R", "before_S": "value_S", "attn_R": "write_R", "attn_S": "write_S"}
@@ -155,6 +162,12 @@ ATTN_WEIGHT_READ_OF = {"before_R": "value_R", "before_S": "value_S", "attn_R": "
 # and a head's records end with their links to them (``RELATIONS_ATTN``, ``HEAD_ATTN_RELATIONS``), so a record without
 # them reads as before. An attention neuron has two inputs, as a head has three: its value (the top-level relations) and
 # its gate (``g_``). A link into one names the input in its top bits as a head's does: 0 value, 3 gate.
+# A sparse model's experts are a fourth (``experts/graph.bin``, ``EXPERT_WIRE``): an id is layer × experts + expert. An
+# expert has two inputs: its output (the top-level relations) and its router (``r_``: the router's margin over the
+# experts' mean row). A link into one names the input in its top bits: 0 its output, 4 its router. Where a model has
+# experts, a pole's, a head's and an attention neuron's records end with their links to them (``RELATIONS_EXPERTS``,
+# ``HEAD_EXPERT_RELATIONS``, ``ATTN_EXPERT_RELATIONS``). Nothing lists an expert as what drives a unit in context:
+# its neurons are what do, so an expert's record has no ``drives``.
 ENTRY = np.dtype([("id", "<u4"), ("v", "<f2")])
 RELATIONS = ("in", "out", "driven", "drives", "heads", "with", "drives_heads", "in_heads", "out_heads")
 RELATIONS_ATTN = ("in_attn", "out_attn", "driven_attn", "drives_attn")
@@ -163,10 +176,17 @@ HEAD_WEIGHT_RELATIONS = ("in", "in_heads", "q_in", "q_in_heads", "k_in", "k_in_h
 HEAD_ATTN_RELATIONS = ("driven_attn", "q_driven_attn", "k_driven_attn", "drives_attn")
 ATTN_RELATIONS = ("driven", "heads", "driven_attn", "g_driven", "g_heads", "g_driven_attn", "in", "in_attn", "g_in", "g_in_attn",
                   "out", "out_attn", "drives", "drives_heads", "drives_attn", "with")
+RELATIONS_EXPERTS = ("in_experts", "out_experts", "drives_experts")
+HEAD_EXPERT_RELATIONS = ("in_experts", "q_in_experts", "k_in_experts", "out_experts", "drives_experts")
+ATTN_EXPERT_RELATIONS = ("drives_experts",)
+EXPERT_RELATIONS = ("driven", "heads", "driven_attn", "in", "in_heads", "in_experts",
+                    "r_driven", "r_heads", "r_driven_attn", "r_in", "r_in_heads", "r_in_experts",
+                    "out", "out_heads", "out_experts", "with")
 HEADER = [("conf", "u1"), ("flags", "u1"), ("pack", "u1"), ("pad", "u1"), ("off", "<u4"), ("len", "<u4"), ("mix", "<f2", (3,)), ("title", "S110")]
 NONE = 0xFFFFFFFF
 CHANNEL_SHIFT = 28
 GATE = 3  # the input a link reaches an attention neuron through, past a head's value, query and key
+ROUTER = 4  # the input a link reaches an expert through, past its output (0)
 STOP = set("""a an the and or of to in on for with by as at from into its it this that these those is are be
 words word tokens token terms term pieces piece fragments fragment related like such mixed e.g eg i.e
 weak clear unclear no not theme themes output input mostly mainly slight slightly some other various
@@ -185,11 +205,18 @@ ONLY = sorted({int(x) for x in os.environ.get("NEURON_LAYERS", "").split(",") if
 LABELLED = os.path.exists(f"{catalog}/heads/labels.parquet")
 HAS_ATTN = os.path.isdir(f"{catalog}/attn_neurons/reads")
 HAS_TOKENS = os.path.exists(f"{catalog}/tokens/reads.parquet")
-WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in RELATIONS + (RELATIONS_ATTN if HAS_ATTN else ())]])
+HAS_EXPERTS = os.path.exists(f"{catalog}/experts/acts.parquet")
+POLE_LINKS = RELATIONS + (RELATIONS_ATTN if HAS_ATTN else ()) + (RELATIONS_EXPERTS if HAS_EXPERTS else ())
+HEAD_LINKS = HEAD_WEIGHT_RELATIONS + (HEAD_ATTN_RELATIONS if HAS_ATTN else ()) + (HEAD_EXPERT_RELATIONS if HAS_EXPERTS else ())
+ATTN_LINKS = ATTN_EXPERT_RELATIONS if HAS_EXPERTS else ()
+WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in POLE_LINKS]])
 HEAD_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in HEAD_RELATIONS], ("mix_q", "<f2", (3,)), ("mix_k", "<f2", (3,)),
-                      *[(r, ENTRY, (K,)) for r in HEAD_WEIGHT_RELATIONS + (HEAD_ATTN_RELATIONS if HAS_ATTN else ())]])
-ATTN_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in ATTN_RELATIONS], ("mix_g", "<f2", (3,))])
-assert (WIRE.itemsize, HEAD_WIRE.itemsize) == ((1376, 2156) if HAS_ATTN else (992, 1772))
+                      *[(r, ENTRY, (K,)) for r in HEAD_LINKS]])
+ATTN_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in ATTN_RELATIONS], ("mix_g", "<f2", (3,)), *[(r, ENTRY, (K,)) for r in ATTN_LINKS]])
+EXPERT_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in EXPERT_RELATIONS], ("mix_r", "<f2", (3,))])
+# The site reads a record's lists off its length and the index (data.ts, wireOf): what each kind adds is a fixed block.
+assert (WIRE.itemsize, HEAD_WIRE.itemsize, ATTN_WIRE.itemsize, EXPERT_WIRE.itemsize) == (
+    992 + 384 * HAS_ATTN + 288 * HAS_EXPERTS, 1772 + 384 * HAS_ATTN + 480 * HAS_EXPERTS, 1670 + 96 * HAS_EXPERTS, 1670)
 
 
 def attn_shape():
@@ -456,6 +483,15 @@ def attn_ids(layer, neuron, pole):
     return np.where(layer >= 0, layer.astype(np.int64) * 2 * ATTN_N + neuron.astype(np.int64) + (pole < 0) * ATTN_N, NONE).astype("<u4")
 
 
+# A sparse model's experts a layer, from its experts tables (0 without them).
+EXPERTS = int(col(pq.read_table(f"{catalog}/experts/acts.parquet", columns=["expert"]), "expert").max()) + 1 if HAS_EXPERTS else 0
+
+
+def expert_ids(layer, expert):
+    """A list of experts' global ids (layer × experts + expert), NONE where the list is padded."""
+    return np.where(layer >= 0, layer.astype(np.int64) * EXPERTS + expert.astype(np.int64), NONE).astype("<u4")
+
+
 def through(ids, channel):
     """Ids tagged with the input their link reaches (CHANNEL_SHIFT), NONE kept."""
     return np.where(ids != NONE, ids | (np.uint32(channel) << np.uint32(CHANNEL_SHIFT)), NONE).astype("<u4")
@@ -481,6 +517,22 @@ def attn_list(table, prefix, value, channel=None):
     return (ids if channel is None else through(ids, channel)), mat(table, f"{prefix}_{value}")
 
 
+def expert_list(table, prefix, value, channel=None):
+    """An expert list's columns (``<prefix>_layer``, ``<prefix>``, ``<prefix>_<value>``: as a head list's) as (ids,
+    values), tagged with the input it reaches where ``channel`` is given; None where the table has no such list."""
+    if f"{prefix}_layer" not in table.column_names:
+        return None
+    ids = expert_ids(mat(table, f"{prefix}_layer", np.int32), mat(table, prefix, np.int32))
+    return (ids if channel is None else through(ids, channel)), mat(table, f"{prefix}_{value}")
+
+
+def expert_targets(table, prefix):
+    """``o_<prefix>`` and ``r_<prefix>`` expert lists (later experts, through their output and their router) as one
+    top-K list per row, each id tagged with the input it reaches; None where the table has neither."""
+    lists = [x for x in (expert_list(table, f"o_{prefix}", "push", 0), expert_list(table, f"r_{prefix}", "push", ROUTER)) if x is not None]
+    return merge_lists(lists) if lists else None
+
+
 def blank_wires(n, dtype, relations):
     rec = np.zeros(n, dtype)
     for r in relations:
@@ -491,6 +543,12 @@ def blank_wires(n, dtype, relations):
 def put_wires(rec, relation, ids, vals):
     rec[relation]["id"] = ids[:, :K]
     rec[relation]["v"] = np.nan_to_num(vals[:, :K]).astype("<f2")
+
+
+def put_rows(rec, relation, rows, ids, vals):
+    """``put_wires`` into the records at ``rows``, a table's rows' places among the records."""
+    rec[relation]["id"][rows] = ids[:, :K]
+    rec[relation]["v"][rows] = np.nan_to_num(vals[:, :K]).astype("<f2")
 
 
 def merge_channel_heads(table, prefix):
@@ -809,7 +867,7 @@ def neuron_layer(L):
 
     d_out = f"{out}/neurons/L{L:02d}"
     os.makedirs(d_out, exist_ok=True)
-    wires = blank_wires(n, WIRE, RELATIONS + (RELATIONS_ATTN if HAS_ATTN else ()))
+    wires = blank_wires(n, WIRE, POLE_LINKS)
     if edges is not None:
         for r in ("in", "out"):
             layer, neuron, sign = (mat(edges, f"{r}_{x}", np.int32) for x in ("layer", "neuron", "pole"))
@@ -834,7 +892,12 @@ def neuron_layer(L):
                 put_wires(wires, "out_attn", *merge_lists(outs))
         if sources is not None and (got := attn_list(sources, "driven_attn", "share")) is not None:
             put_wires(wires, "driven_attn", *got)
-    for relation, target in (("drives", "pole"), ("drives_heads", "head"), ("drives_attn", "attn")):
+    if HAS_EXPERTS and edges is not None:
+        if (got := expert_list(edges, "in_expert", "push")) is not None:
+            put_wires(wires, "in_experts", *got)
+        if (got := expert_targets(edges, "out_expert")) is not None:
+            put_wires(wires, "out_experts", *got)
+    for relation, target in (("drives", "pole"), ("drives_heads", "head"), ("drives_attn", "attn"), ("drives_experts", "expert")):
         if ("pole", target) in DRIVES:
             found, values = DRIVES["pole", target]
             wires[relation]["id"], wires[relation]["v"] = found[L * 2 * MLP:L * 2 * MLP + n], values[L * 2 * MLP:L * 2 * MLP + n].astype("<f2")
@@ -910,7 +973,7 @@ def attn_lit(L):
 def attn_layer(L):
     """A layer's attention neurons as ``neuron_layer`` writes its neurons, under ``attn/L<layer>/``: an index row each,
     a ``ATTN_WIRE`` record per pole and their details in units packs, no media. Labelled (``attn_neurons/labels/``, a
-    neuron's columns), its titles are its labels and its 40 most legible are listed as a layer's neurons are."""
+    neuron's columns), its titles are its labels and its KEEP_PER_LAYER most legible are listed as a layer's neurons are."""
     path = lambda t: f"{catalog}/attn_neurons/{t}/L{L:02d}.parquet"
     if not os.path.exists(path("reads")):
         return None
@@ -1000,7 +1063,7 @@ def attn_layer(L):
 
     d_out = f"{out}/attn/L{L:02d}"
     os.makedirs(d_out, exist_ok=True)
-    wires = blank_wires(n, ATTN_WIRE, ATTN_RELATIONS)
+    wires = blank_wires(n, ATTN_WIRE, ATTN_RELATIONS + ATTN_LINKS)
     if sources is not None:
         for c, into, mix in (("v", "", "mix"), ("g", "g_", "mix_g")):
             put_wires(wires, f"{into}driven", pole_ids(*(mat(sources, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, f"{c}_driven_share"))
@@ -1018,7 +1081,7 @@ def attn_layer(L):
         outs = [x for x in (attn_list(edges, "v_out_attn", "push", 0), attn_list(edges, "g_out_attn", "push", GATE)) if x is not None]
         if outs:
             put_wires(wires, "out_attn", *merge_lists(outs))
-    for relation, target in (("drives", "pole"), ("drives_heads", "head"), ("drives_attn", "attn")):
+    for relation, target in (("drives", "pole"), ("drives_heads", "head"), ("drives_attn", "attn"), ("drives_experts", "expert")):
         if ("attn", target) in DRIVES:
             found, values = DRIVES["attn", target]
             start = L * 2 * ATTN_N
@@ -1215,7 +1278,7 @@ def heads():
         postings.add(L * HEADS + h, True, dict(weights.most_common(40)), shown, (), score)
     os.makedirs(f"{out}/heads", exist_ok=True)
     slots = (layer * HEADS + head).astype(np.int64)
-    wires = blank_wires(LAYERS * HEADS, HEAD_WIRE, (*HEAD_RELATIONS, *HEAD_WEIGHT_RELATIONS, *(HEAD_ATTN_RELATIONS if HAS_ATTN else ())))
+    wires = blank_wires(LAYERS * HEADS, HEAD_WIRE, (*HEAD_RELATIONS, *HEAD_LINKS))
     for i in range(n):
         B = lab[i] or {}
         wires[slots[i]]["title"] = utf8_fit(shorten(B.get("writes"), 110), 110)
@@ -1244,9 +1307,14 @@ def heads():
         wires["out"]["v"][slots] = np.nan_to_num(mat(edges, "out_push")[:, :K]).astype("<f2")
         out_h = merge_channel_heads(edges, "out_head")
         if out_h is not None:
-            wires["out_heads"]["id"][slots] = out_h[0][:, :K]
-            wires["out_heads"]["v"][slots] = np.nan_to_num(out_h[1][:, :K]).astype("<f2")
-    for relation, target in (("drives", "pole"), ("drives_heads", "head"), ("drives_attn", "attn")):
+            put_rows(wires, "out_heads", slots, *out_h)
+        if HAS_EXPERTS:
+            for c, into in (("v", ""), ("q", "q_"), ("k", "k_")):
+                if (got := expert_list(edges, f"{c}_in_expert", "push")) is not None:
+                    put_rows(wires, f"{into}in_experts", slots, *got)
+            if (got := expert_targets(edges, "out_expert")) is not None:
+                put_rows(wires, "out_experts", slots, *got)
+    for relation, target in (("drives", "pole"), ("drives_heads", "head"), ("drives_attn", "attn"), ("drives_experts", "expert")):
         if ("head", target) in DRIVES:
             wires[relation]["id"], wires[relation]["v"] = DRIVES["head", target][0], DRIVES["head", target][1].astype("<f2")
     wires.tofile(f"{out}/heads/graph.bin")
@@ -1304,55 +1372,137 @@ def expert_header(L):
     return read_header([c for f in fams for c in (f, f"{f}_z")], {route, ov}, {route, ov, f"{ov}_neg"}, by_family=True)
 
 
+def expert_stream_header(L):
+    """An expert file's stream reads (``experts/firings.parquet``): ``before`` entering its MLP (the depth's input lens
+    first), ``out`` its own write and ``mlp`` its whole MLP's (through its mean map's lens first), and ``pred`` (primary)."""
+    before = ["before_S", "before_R"] if L <= PLAN["s_last"] else ["before_R", "before_S"]
+    w, o = ("S", "R") if (PLAN["heads_early_read"] if L <= PLAN["heads_early"] else "ov_R") == "ov_S" else ("R", "S")
+    fams = [*before, f"out_{w}", f"out_{o}", f"mlp_{w}", f"mlp_{o}", "pred"]
+    return read_header([c for f in fams for c in (f"{f}_z", f)], {"pred"}, {before[0], f"out_{w}", f"mlp_{w}", "pred"}, by_family=True)
+
+
+def percentiles(ids, vals):
+    """Each row's mean top-8 value as a percentile of the rows' (0 for a row with none)."""
+    with np.errstate(all="ignore"):
+        m = np.nanmean(np.where(ids[:, :8] >= 0, vals[:, :8], np.nan), axis=1)
+    valid = ~np.isnan(m)
+    p = np.zeros(len(ids), np.int64)
+    if valid.any():
+        p[valid] = np.searchsorted(np.sort(m[valid]), m[valid]) * 100 // valid.sum()
+    return p
+
+
 def experts():
-    """A sparse model's experts (``experts/acts.parquet``, ``experts/reads.parquet``; neuron-lens's 06 and 08), units as
-    heads are: ``experts/index.json`` a row each, ``[layer, expert, title, rate, weight]`` (the title its peak tokens),
-    and ``experts/L<layer>.json`` the reads every expert of the layer lists and each one's detail. Returns the index's
-    ``experts`` field, or None."""
-    acts = table_or_none(f"{catalog}/experts/acts.parquet", ["layer", "expert", "rate", "rate_dclm", "rate_zh", "rate_code",
-                                                              "rate_chat", "weight", "peak_tokens", "contexts"])
-    reads = table_or_none(f"{catalog}/experts/reads.parquet")
-    if acts is None or reads is None:
+    """A sparse model's experts, units as heads are (neuron-lens's 06, 07, 08, 17, 16 and 10 write their tables):
+    ``experts/index.json`` a row each, ``[layer, expert, fires, routed, writes, fires_conf, routed_conf, writes_conf
+    (0-100), routed share, routing weight, rate, score]`` (unlabelled, the fires title is its peak tokens);
+    ``experts/L<layer>.json`` the reads every expert of the layer lists and each one's detail; ``experts/graph.bin`` an
+    ``EXPERT_WIRE`` record each, by its id. An expert's activation is its output's norm: its rate is the share of
+    positions past a quarter of its typical top output, its routed share the share the router sends it. Returns the
+    index's ``experts`` field, or None."""
+    if not HAS_EXPERTS:
         return None
+    path = lambda t: f"{catalog}/experts/{t}.parquet"
+    acts = pq.read_table(path("acts"), columns=["layer", "expert", "routed", *[f"routed_{x}" for x in SLICES], "rate", *[f"rate_{x}" for x in SLICES],
+                                                "weight", "out_top", "out_max", "peak_tokens", "next_tokens", "contexts", "cur_mode", "next_mode"])
+    reads = pq.read_table(path("reads"))
+    drivers = table_or_none(path("drivers"))
+    firings = table_or_none(path("firings"))
+    sources = table_or_none(path("sources"))
+    edges = table_or_none(path("edges"))
+    labels = table_or_none(path("labels"))
     layer, expert = col(reads, "layer").astype(int), col(reads, "expert").astype(int)
-    assert (col(acts, "layer") == layer).all() and (col(acts, "expert") == expert).all(), "expert tables out of order"
+    for x in (acts, drivers, firings, sources, edges, labels):
+        if x is not None:
+            assert (col(x, "layer") == layer).all() and (col(x, "expert") == expert).all(), "expert tables out of order"
     n = len(layer)
     cols = [c for c in EXPERT_READS if f"{c}_ids" in reads.column_names]
     ids = {c: mat(reads, f"{c}_ids", np.int32) for c in cols}
-    pct, hubs = {}, {}
-    for c in cols:
-        v = mat(reads, f"{c}_val")
-        with np.errstate(all="ignore"):
-            m = np.nanmean(np.where(ids[c][:, :8] >= 0, v[:, :8], np.nan), axis=1)
-        valid = ~np.isnan(m)
-        p = np.zeros(n, np.int64)
-        if valid.any():
-            p[valid] = np.searchsorted(np.sort(m[valid]), m[valid]) * 100 // valid.sum()
-        pct[c] = p
-        has_row = ids[c][:, 0] >= 0
-        hubs[c] = np.zeros(VOCAB, bool) if (c.endswith("_z") or not has_row.any()) else hubs_of(ids[c][has_row])
+    pct = {c: percentiles(ids[c], mat(reads, f"{c}_val")) for c in cols}
+    hubs = {c: np.zeros(VOCAB, bool) if (c.endswith("_z") or not (ids[c][:, 0] >= 0).any()) else hubs_of(ids[c][ids[c][:, 0] >= 0]) for c in cols}
     copy = {k: col(reads, f"{k}_copy").astype(float) if f"{k}_copy" in reads.column_names else np.full(n, np.nan) for k in ("ov_R", "ov_S")}
-    width = pq.read_schema(f"{catalog}/experts/acts.parquet").field("mean_cg").type.list_size
-    headers = {L: [h for h in expert_header(L) if h["col"] in cols] for L in sorted(set(layer.tolist()))}
+    width = pq.read_schema(path("acts")).field("mean_cg").type.list_size
+    layers = sorted(set(layer.tolist()))
+    headers = {L: [h for h in expert_header(L) if h["col"] in cols] for L in layers}
+    f_cols = [c for c in EXPERT_STREAM_READS if firings is not None and f"{c}_ids" in firings.column_names]
+    f_ids = {c: mat(firings, f"{c}_ids", np.int32) for c in f_cols}
+    f_pct = {c: percentiles(f_ids[c], mat(firings, f"{c}_val")) for c in f_cols}
+    f_hubs = {c: np.zeros(VOCAB, bool) if (c.endswith("_z") or not (f_ids[c][:, 0] >= 0).any()) else hubs_of(f_ids[c][f_ids[c][:, 0] >= 0]) for c in f_cols}
+    stream_headers = {L: [h for h in expert_stream_header(L) if h["col"] in f_cols] for L in layers}
+    drv = {k: (mat(drivers, f"{k}_ids", np.int32), mat(drivers, f"{k}_val")) for k in ("drivers", "routes")} if drivers is not None else {}
+    lab = labels.to_pylist() if labels is not None else [None] * n
     r3 = lambda v: None if v != v else round(float(v), 3)
-    rows, details = [], collections.defaultdict(list)
+    g3 = lambda v: float(f"{float(v):.3g}")
+    tokens_of = lambda c, i, idx, hub, trust: encoded(merged([int(t) for t in idx[c][i] if t >= 0 and not hub[c][t]], limit=LIMIT[trust]))
+    rows, details, titles = [], collections.defaultdict(list), []
     for i, A in enumerate(acts.to_pylist()):
         L, e = int(layer[i]), int(expert[i])
-        rd = [[int(pct[h["col"]][i]), encoded(merged([int(t) for t in ids[h["col"]][i] if t >= 0 and not hubs[h["col"]][t]],
-                                                     limit=LIMIT[h["trust"]]))] for h in headers[L]]
+        B = lab[i] or {"fires": "", "fires_conf": 0, "routed": "", "routed_conf": 0, "writes": "", "writes_conf": 0, "note": ""}
+        conf = [float(B[f"{k}_conf"] or 0) for k in ("fires", "routed", "writes")]
+        score = max(conf) + sum(conf) / 9 if lab[i] else 0.0  # as a head's: its surest label, then all three
         peaks = parse_counts(A["peak_tokens"], 6)
-        details[L].append({"e": e, "act": {"rate": float(f"{A['rate']:.3g}"), "weight": round(float(A["weight"]), 3),
-                                           "slices": [float(f"{A[k]:.3g}") for k in ("rate_dclm", "rate_zh", "rate_code", "rate_chat")]},
-                           "copy": {"ovR": r3(copy["ov_R"][i]), "ovS": r3(copy["ov_S"][i])},
-                           "reads": rd, "peaks": peaks, "contexts": contexts_of(A["contexts"])})
-        rows.append([L, e, ", ".join(t.strip() for t, _ in peaks[:4]), float(f"{A['rate']:.3g}"), round(float(A["weight"]), 3)])
+        peak_title = ", ".join(t.strip() for t, _ in peaks[:4])
+        detail = {
+            "e": e,
+            "label": {"fires": B["fires"], "fc": round(conf[0], 2), "routed": B["routed"], "rc": round(conf[1], 2),
+                      "writes": B["writes"], "wc": round(conf[2], 2), "note": B["note"]},
+            "act": {"rate": g3(A["rate"]), "slices": [g3(A[f"rate_{x}"]) for x in SLICES],
+                    "routed": g3(A["routed"]), "routedSlices": [g3(A[f"routed_{x}"]) for x in SLICES],
+                    "weight": round(float(A["weight"]), 3), "top": r3(A["out_top"]), "max": r3(A["out_max"])},
+            "copy": {"ovR": r3(copy["ov_R"][i]), "ovS": r3(copy["ov_S"][i])},
+            "reads": [[int(pct[h["col"]][i]), tokens_of(h["col"], i, ids, hubs, h["trust"])] for h in headers[L]],
+            "peaks": peaks, "next": parse_counts(A["next_tokens"], 6), "contexts": contexts_of(A["contexts"]),
+            "modes": [round(float(A["cur_mode"] or 0), 3), round(float(A["next_mode"] or 0), 3)],
+            "score": round(score, 3)}
+        if drv:
+            detail["drivers"] = drivers_of(drv["drivers"][0][i], drv["drivers"][1][i])
+            detail["routes"] = drivers_of(drv["routes"][0][i], drv["routes"][1][i])
+        if firings is not None:
+            detail["stream"] = [[int(f_pct[h["col"]][i]), tokens_of(h["col"], i, f_ids, f_hubs, h["trust"])] for h in stream_headers[L]]
+            detail["firings"] = int(col(firings, "n_firings")[i])
+        details[L].append(detail)
+        rows.append([L, e, shorten(B["fires"], 72) if lab[i] else peak_title, shorten(B["routed"], 72), shorten(B["writes"], 72),
+                     *[int(round(c * 100)) for c in conf], g3(A["routed"]), round(float(A["weight"]), 3), g3(A["rate"]), round(score, 3)])
+        titles.append((B["writes"], conf[2]) if lab[i] else (peak_title, 0.0))
     os.makedirs(f"{out}/experts", exist_ok=True)
     for L, xs in details.items():
-        json.dump({"layer": L, "reads": headers[L], "experts": xs}, open(f"{out}/experts/L{L:02d}.json", "w"), ensure_ascii=False, separators=(",", ":"))
+        obj = {"layer": L, "reads": headers[L], "experts": xs}
+        if firings is not None:
+            obj["stream"] = stream_headers[L]
+        json.dump(obj, open(f"{out}/experts/L{L:02d}.json", "w"), ensure_ascii=False, separators=(",", ":"))
     json.dump({"experts": rows}, open(f"{out}/experts/index.json", "w"), ensure_ascii=False, separators=(",", ":"))
-    per = int(np.bincount(layer).max())
-    print(f"experts: {n} ({per} a layer × {width} neurons)", flush=True)
-    return {"perLayer": per, "width": int(width)}
+
+    # Its record: its writes label (unlabelled, its peak tokens), what drives its output and its router in context and
+    # by weight, and what it is wired to; nothing names an expert among a unit's drivers, so it has no `drives`.
+    slots = (layer * EXPERTS + expert).astype(np.int64)
+    wires = blank_wires(LAYERS * EXPERTS, EXPERT_WIRE, EXPERT_RELATIONS)
+    for i, (title, c) in enumerate(titles):
+        wires[slots[i]]["title"] = utf8_fit(shorten(title, 110), 110)
+        wires[slots[i]]["conf"] = int(round(c * 100))
+    if sources is not None:
+        for c, into, mix in (("o", "", "mix"), ("r", "r_", "mix_r")):
+            put_rows(wires, f"{into}driven", slots, pole_ids(*(mat(sources, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, f"{c}_driven_share"))
+            put_rows(wires, f"{into}heads", slots, head_ids(mat(sources, f"{c}_driven_head_layer", np.int32), mat(sources, f"{c}_driven_head", np.int32)), mat(sources, f"{c}_driven_head_share"))
+            if HAS_ATTN and (got := attn_list(sources, f"{c}_driven_attn", "share")) is not None:
+                put_rows(wires, f"{into}driven_attn", slots, *got)
+            wires[mix][slots] = np.nan_to_num(np.stack([col(sources, f"{c}_{k}").astype(float) for k in ("neurons_share", "heads_share", "emb_share")], 1)).astype("<f2")
+        put_rows(wires, "with", slots, pole_ids(*(mat(sources, f"with_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, "with_co"))
+    if edges is not None:
+        for c, into in (("o", ""), ("r", "r_")):
+            put_rows(wires, f"{into}in", slots, pole_ids(*(mat(edges, f"{c}_in_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(edges, f"{c}_in_push"))
+            put_rows(wires, f"{into}in_heads", slots, head_ids(mat(edges, f"{c}_in_head_layer", np.int32), mat(edges, f"{c}_in_head", np.int32)), mat(edges, f"{c}_in_head_push"))
+            if (got := expert_list(edges, f"{c}_in_expert", "push")) is not None:
+                put_rows(wires, f"{into}in_experts", slots, *got)
+        put_rows(wires, "out", slots, pole_ids(*(mat(edges, f"out_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(edges, "out_push"))
+        if (got := merge_channel_heads(edges, "out_head")) is not None:
+            put_rows(wires, "out_heads", slots, *got)
+        if (got := expert_targets(edges, "out_expert")) is not None:
+            put_rows(wires, "out_experts", slots, *got)
+    wires.tofile(f"{out}/experts/graph.bin")
+    labelled = labels is not None
+    print(f"experts: {n} ({EXPERTS} a layer × {width} neurons){', labelled' if labelled else ''}"
+          f"{', sources' if sources is not None else ''}{', edges' if edges is not None else ''}{', firings' if firings is not None else ''}", flush=True)
+    return {"perLayer": EXPERTS, "width": int(width), "wire": EXPERT_WIRE.itemsize, "labelled": labelled}
 
 
 # ---------- Gemma 4's media documents
@@ -1409,7 +1559,8 @@ def inverted(sources, count):
 
 
 def invert_sources():
-    """What each pole and head drives: the poles and heads that name it among their sources, read off every `sources` table (`driven_*`)."""
+    """What each pole, head and attention neuron drives: the units that name it among their sources, read off every
+    `sources` table (`driven_*`), an expert's included."""
     found = collections.defaultdict(list)
 
     def add(kinds, source, target, share):
@@ -1452,6 +1603,16 @@ def invert_sources():
             add(("head", "attn"), head_ids(mat(t, f"{c}_driven_head_layer", np.int32), mat(t, f"{c}_driven_head", np.int32)), target, mat(t, f"{c}_driven_head_share"))
             if (got := attn_list(t, f"{c}_driven_attn", "share")) is not None:
                 add(("attn", "attn"), got[0], target, got[1])
+    # What drives each expert, through its output and its router.
+    t = table_or_none(f"{catalog}/experts/sources.parquet") if HAS_EXPERTS else None
+    if t is not None:
+        slot = (col(t, "layer").astype(np.int64) * EXPERTS + col(t, "expert").astype(np.int64)).astype(np.uint32)
+        for channel, c in ((0, "o"), (ROUTER, "r")):
+            target = through(slot, channel)
+            add(("pole", "expert"), pole_ids(*(mat(t, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), target, mat(t, f"{c}_driven_share"))
+            add(("head", "expert"), head_ids(mat(t, f"{c}_driven_head_layer", np.int32), mat(t, f"{c}_driven_head", np.int32)), target, mat(t, f"{c}_driven_head_share"))
+            if HAS_ATTN and (got := attn_list(t, f"{c}_driven_attn", "share")) is not None:
+                add(("attn", "expert"), got[0], target, got[1])
     count = {"pole": LAYERS * 2 * MLP, "head": LAYERS * HEADS, "attn": LAYERS * 2 * ATTN_N}
     for (source, target), lists in found.items():
         DRIVES[source, target] = inverted(lists, count[source])
