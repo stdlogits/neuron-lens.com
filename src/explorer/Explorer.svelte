@@ -4,12 +4,13 @@
   import Search from "./Search.svelte";
   import ModelPicker from "./ModelPicker.svelte";
   import Atlas from "./Atlas.svelte";
+  import Members from "./Members.svelte";
   import Connections from "./graph/Connections.svelte";
   import UnitView from "./UnitView.svelte";
   import TokenMap from "./TokenMap.svelte";
   import TokenView from "./TokenView.svelte";
-  import { Lens, provideLens } from "./lens.svelte";
-  import { formatCount, type Unit } from "../lib/data";
+  import { Lens, provideLens, type Tab } from "./lens.svelte";
+  import { formatCount } from "../lib/data";
   import { keys as hasKeys } from "../lib/keys.svelte";
 
   // The explorer: the model and a search, then the atlas of every layer, then the chosen layer's
@@ -17,36 +18,41 @@
   const lens = new Lens();
   provideLens(lens);
 
-  // The levels ("experts : neurons :: heads : attention neurons"): the switch picks the part of the model, the tabs
-  // beside it the level within it. Tokens, read end to end, stand outside the layers.
-  const units = $derived<{ value: Unit; label: string; hint: string }[]>([
-    { value: "neurons", label: "Neurons", hint: lens.model.poles === 1 ? "MLP units" : "MLP units, each with two sides" },
+  // The tabs: neurons, heads and tokens. Experts hold neurons as a gated model's heads hold attention neurons: where a
+  // model has that level, All opens on the experts or heads, and choosing one opens its units under the atlas
+  // (Members.svelte). Tokens, read end to end, stand outside the layers.
+  const units = $derived<{ value: Tab; label: string; hint: string }[]>([
+    { value: "neurons", label: "Neurons", hint: lens.model.experts ? "MLP units, held by the layer's experts" : lens.model.poles === 1 ? "MLP units" : "MLP units, each with two sides" },
     { value: "heads", label: "Heads", hint: lens.model.attn ? "What each looks back at and carries forward, and its attention neurons" : "What each looks back at, and carries forward" },
     ...(lens.hasTokens ? [{ value: "tokens" as const, label: "Tokens", hint: "Each token's embedding read forward, and its unembedding read back" }] : []),
   ]);
   // Until the index says how many, the count holds a four-figure count's width (figure and punctuation spaces), so the
   // toolbar doesn't rewrap when it arrives.
   const WAITING = "\u2007\u2008\u2007\u2007\u2007";
-  const scopes = $derived(lens.unit === "tokens"
+  // Beside them, Most legible (once labelled) and All. All counts the units the tab holds, and says how they are held.
+  const allNeurons = $derived(lens.model.experts
+    ? { value: "all", label: "All", count: formatCount(lens.totals.neurons), hint: `Every neuron of the model, by its ${formatCount(lens.totals.experts)} experts` }
+    : { value: "all", label: "All", count: formatCount(lens.totals.neurons), hint: "Every neuron of the model" });
+  const allHeads = $derived(lens.model.attn
+    ? { value: "all", label: "All", count: formatCount(lens.totals.heads), hint: `Every attention head of the model, and its ${formatCount(lens.totals.attn)} attention neurons` }
+    : { value: "all", label: "All", count: formatCount(lens.totals.heads), hint: "Every attention head of the model" });
+  const scopes = $derived(lens.tab === "tokens"
     ? [{ value: "tokens", label: "Kept", count: lens.totals.tokens === null ? WAITING : formatCount(lens.totals.tokens), hint: "Every token seen often enough to read, most often seen first" }]
-    : (lens.unit === "heads" || lens.unit === "attn") && lens.model.attn
+    : lens.tab === "heads"
     ? [
-      { value: "heads", label: "Heads", count: formatCount(lens.totals.heads), hint: "Every attention head of the model" },
-      { value: "attn", label: "Attention neurons", count: formatCount(lens.totals.attn), hint: "Every head's output channels, each gated on its own" },
+      ...(lens.attnLegible ? [{ value: "legible", label: "Most legible", count: formatCount(lens.totals.attnLegible ?? 0), hint: "The 40 most legible attention neurons in each layer, by head" }] : []),
+      allHeads,
     ]
-    : lens.unit === "heads"
-    ? [{ value: "all", label: "All", count: formatCount(lens.totals.heads), hint: "Every attention head of the model" }]
     : !lens.model.labelled
-    ? [{ value: "all", label: "All", count: formatCount(lens.totals.neurons), hint: "Every neuron of the model" }]
+    ? [allNeurons]
     : [
-      { value: "easiest", label: "Easiest", count: lens.totals.easiest === null ? WAITING : formatCount(lens.totals.easiest), hint: "The 40 easiest to read in each layer" },
-      { value: "all", label: "All", count: formatCount(lens.totals.neurons), hint: "Every neuron of the model" },
+      { value: "legible", label: "Most legible", count: lens.totals.easiest === null ? WAITING : formatCount(lens.totals.easiest), hint: `The 40 most legible neurons in each layer${lens.model.experts ? ", by expert" : ""}` },
+      allNeurons,
     ]);
 
-  const scopeValue = $derived(lens.unit === "tokens" ? "tokens" : (lens.unit === "heads" || lens.unit === "attn") && lens.model.attn ? lens.unit : lens.unit === "heads" || lens.all ? "all" : "easiest");
+  const scopeValue = $derived(lens.tab === "tokens" ? "tokens" : lens.all ? "all" : "legible");
   function pickScope(value: string) {
-    if (value === "heads" || value === "attn") lens.setUnit(value);
-    else if (value !== "tokens") lens.setAll(value === "all");
+    if (value !== "tokens") lens.setAll(value === "all");
   }
 
   // j and k step through the layer; / finds the search. Not while the connections are full screen, which stepping would close.
@@ -74,19 +80,20 @@
   <section class="map" aria-label="Every layer">
     <div class="toolbar">
       <div class="left">
-        <Segmented options={units} value={lens.unit === "attn" ? "heads" : lens.unit} onchange={lens.setUnit} label="Units" />
+        <Segmented options={units} value={lens.tab} onchange={lens.setTab} label="Units" />
         <Tabs options={scopes} value={scopeValue} onchange={pickScope} label="Which units" />
       </div>
     </div>
-    {#if lens.unit === "tokens"}<TokenMap />{:else}<Atlas />{/if}
+    {#if lens.unit === "tokens"}<TokenMap />{:else}<Atlas /><Members />{/if}
   </section>
 
   {#if lens.failed && lens.index?.id !== lens.modelId}
     <p class="notice" role="alert">This model's catalog didn't load. <button type="button" class="prose-link" onclick={() => lens.retry()}>Try again</button></p>
   {:else}
     <!-- The unit comes first, for the keyboard and screen readers as on a phone's screen; side by side the connections stand on its left. -->
-    <section class="panes" class:single={lens.unit === "tokens"} id="layer">
-      {#if lens.unit === "tokens"}<TokenView />{:else}<UnitView /><Connections />{/if}
+    <!-- A token, or an expert (whose links are its neurons'), has no connections beside it. -->
+    <section class="panes" class:single={lens.unit === "tokens" || lens.unit === "experts"} id="layer">
+      {#if lens.unit === "tokens"}<TokenView />{:else}<UnitView />{#if lens.unit !== "experts"}<Connections />{/if}{/if}
     </section>
   {/if}
 
@@ -140,7 +147,7 @@
     .panes > :global(aside.rail) { order: -1; }
   }
   @container explorer (min-width: 1028px) { .panes { column-gap: var(--s7); } }
-  /* A token's page has no connections beside it. */
+  /* A token's page and an expert's have no connections beside them. */
   .panes.single { grid-template-columns: minmax(0, 1fr); }
   .notice { color: var(--ink2); }
   .notice button { border: 0; padding: 0; background: none; font: inherit; cursor: pointer; }

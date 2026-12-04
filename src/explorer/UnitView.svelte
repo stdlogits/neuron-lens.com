@@ -5,6 +5,7 @@
   import NeuronUnit from "./unit/NeuronUnit.svelte";
   import HeadUnit from "./unit/HeadUnit.svelte";
   import AttnUnit from "./unit/AttnUnit.svelte";
+  import ExpertUnit from "./unit/ExpertUnit.svelte";
   import Pending from "./unit/Pending.svelte";
   import { holdHeight } from "./hold.svelte";
   import { useLens } from "./lens.svelte";
@@ -15,15 +16,15 @@
   // after 150 ms, and a failed one offers to try again.
   const lens = useLens();
 
-  const detail = $derived(lens.unit === "heads" ? lens.headDetail : lens.unit === "attn" ? lens.attnDetail : lens.neuronDetail);
+  const detail = $derived(lens.unit === "heads" ? lens.headDetail : lens.unit === "attn" ? lens.attnDetail : lens.unit === "experts" ? lens.expertDetail : lens.neuronDetail);
   const phase = $derived(detail ? "ready" : lens.detailFailed ? "failed" : "pending");
   const unitKey = $derived(`${lens.modelId}/${lens.unit}/${lens.layer}/${lens.selected}`);
 
   // What was last on screen, for as long as it takes the next to arrive.
-  interface Held { key: string; neuron: typeof lens.neuronDetail; head: typeof lens.headDetail; attn: typeof lens.attnDetail; layer: number; model: typeof lens.model; labelled: boolean; groupSize: number }
+  interface Held { key: string; neuron: typeof lens.neuronDetail; head: typeof lens.headDetail; attn: typeof lens.attnDetail; expert: typeof lens.expertDetail; layer: number; model: typeof lens.model; labelled: boolean; groupSize: number }
   let lastHeld: Held | null = null;
   const held = $derived.by<Held | null>(() => {
-    if (phase === "ready") lastHeld = { key: unitKey, neuron: lens.unit === "neurons" ? lens.neuronDetail : null, head: lens.unit === "heads" ? lens.headDetail : null, attn: lens.attnDetail, layer: lens.layer, model: lens.model, labelled: lens.model.labelled, groupSize: lens.groupSize };
+    if (phase === "ready") lastHeld = { key: unitKey, neuron: lens.unit === "neurons" ? lens.neuronDetail : null, head: lens.unit === "heads" ? lens.headDetail : null, attn: lens.attnDetail, expert: lens.expertDetail, layer: lens.layer, model: lens.model, labelled: lens.model.labelled, groupSize: lens.groupSize };
     return lastHeld;
   });
   let slow = $state(false);
@@ -103,9 +104,11 @@
         <button type="button" class="retry" onclick={() => lens.retry()}>Try again</button>
       </div>
     {:else if showing === "unit" && held?.head}
-      <HeadUnit head={held.head} model={held.model} labelled={held.labelled} groupSize={held.groupSize} layer={held.layer} />
+      <HeadUnit head={held.head} model={held.model} labelled={held.labelled} groupSize={held.groupSize} />
     {:else if showing === "unit" && held?.attn}
-      <AttnUnit detail={held.attn} model={held.model} layer={held.layer} />
+      <AttnUnit detail={held.attn} model={held.model} />
+    {:else if showing === "unit" && held?.expert}
+      <ExpertUnit expert={held.expert} model={held.model} />
     {:else if showing === "unit" && held?.neuron}
       <NeuronUnit detail={held.neuron} model={held.model} layer={held.layer} labelled={held.labelled} />
     {:else}

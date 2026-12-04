@@ -2,7 +2,7 @@
   import { onDestroy } from "svelte";
   import { IconButton, MorphText, Switch, fadeIn } from "@stdlogits/ledger";
   import { useLens } from "../lens.svelte";
-  import { formatCount, headId, neuronId, rolesOf } from "../../lib/data";
+  import { formatCount, headId, neuronId, percent, rolesOf } from "../../lib/data";
   import { reading, setDistinctive } from "../../lib/reading.svelte";
   import { setTranslate, translation } from "../../lib/translate.svelte";
   import { keys } from "../../lib/keys.svelte";
@@ -14,13 +14,23 @@
   // the ID morphs from one to the next.
   const lens = useLens();
 
-  const noun = $derived(lens.unit === "heads" ? "head" : lens.unit === "attn" ? "attention neuron" : "neuron");
-  const tags = $derived.by(() => {
+  const noun = $derived(lens.unit === "heads" ? "head" : lens.unit === "attn" ? "attention neuron" : lens.unit === "experts" ? "expert" : "neuron");
+  /** A tag: its words and tip, and where it goes when it names a unit above this one (its head, its expert). */
+  interface Tag { label: string; tip: string; href?: string }
+  const tags = $derived.by<Tag[]>(() => {
+    if (lens.unit === "experts") {
+      const expert = lens.expertDetail;
+      return expert ? [
+        { label: `Chosen for ${percent(expert.act.rate)} of tokens`, tip: "Share of tokens the router sends to it" },
+        { label: `Weight ${expert.act.weight.toFixed(2)}`, tip: "Its mean routing weight where it is chosen" },
+      ] : [];
+    }
     if (lens.unit === "attn") {
       const place = lens.attnPlace;
       const pole = lens.attnDetail?.poles.find((p) => p.detector);
       return [
-        ...(place ? [{ label: `Head ${place.head}, channel ${place.channel}`, tip: `Output channel ${place.channel} of head ${place.head}, one of its ${place.width}, its gate applied` }] : []),
+        ...(place ? [{ label: `Head ${place.head}, channel ${place.channel}`, tip: `Output channel ${place.channel} of head ${place.head}, one of its ${place.width}, its gate applied`,
+          href: lens.unitHref("heads", lens.layer, place.head) }] : []),
         ...(lens.attnHeadDelta === null ? [] : [lens.attnHeadDelta
           ? { label: "DeltaNet", tip: "A Gated DeltaNet layer: linear attention whose memory each head writes and forgets" }
           : { label: "Full attention", tip: "A gated full-attention layer" }]),
@@ -52,7 +62,9 @@
       : (lens.selectedNeuronRow ? neuronTags(lens.selectedNeuronRow[5]) : []);
     const expert = lens.selectedExpert;
     if (expert?.kind === "routed") {
-      return [{ label: `Expert ${expert.expert}`, tip: `Routed expert ${expert.expert} of ${expert.total} (neuron ${expert.local} of ${expert.width} in this expert)` }, ...nTags];
+      const hasPage = lens.index?.id === lens.modelId && !!lens.index.experts;
+      return [{ label: `Expert ${expert.expert}`, tip: `Routed expert ${expert.expert} of ${expert.total} (neuron ${expert.local} of ${expert.width} in this expert)`,
+        ...(hasPage ? { href: lens.unitHref("experts", lens.layer, expert.expert) } : {}) }, ...nTags];
     }
     if (expert?.kind === "shared") {
       return [{ label: "Shared expert", tip: `Always-on shared expert (neuron ${expert.local} of ${expert.width}), scaled by this layer's shared expert gate` }, ...nTags];
@@ -114,7 +126,10 @@
     <h2 id="unit-title"><MorphText text={lens.selectedId ?? ""} /></h2>
     <p class="meta tags">
       <!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class="band" tabindex="0" data-tip={lens.band.summary} data-tip-title={bandRange(lens.band)}><MorphText text={lens.band.name} numbers={false} /></span>
-      {#each tags as tag (tag.label)}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class="tag" tabindex="0" data-tip={tag.tip} in:fadeIn><span class="dot" aria-hidden="true">·</span>{tag.label}</span>{/each}
+      {#each tags as tag (tag.label)}
+        {#if tag.href}<span class="tag up" in:fadeIn><span class="dot" aria-hidden="true">·</span><a href={tag.href} data-tip={tag.tip}>{tag.label}</a></span>
+        {:else}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class="tag" tabindex="0" data-tip={tag.tip} in:fadeIn><span class="dot" aria-hidden="true">·</span>{tag.label}</span>{/if}
+      {/each}
       {#if lineage}<span class="tag lineage" data-tip={lineage.tip} in:fadeIn><span class="dot" aria-hidden="true">·</span>{lineage.text}{#if lineage.href}<a href={lineage.href} onclick={() => { if (lineage.go && lineage.go[1] !== null) lens.carrySide(lineage.go[0], lens.layer, lineage.go[1]); }}>{lineage.id}</a>{/if}</span>{/if}
     </p>
   </div>
@@ -140,8 +155,9 @@
   .tag > .dot { position: absolute; left: -10px; }
   .band, .where { cursor: help; }
   .dot { color: var(--ink3); }
-  .lineage a { text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; transition: color var(--fast) var(--ease), text-decoration-color var(--fast) var(--ease); }
-  @media (hover: hover) { .lineage a:hover { color: var(--ink); text-decoration-color: var(--ink3); } }
+  .tag.up { cursor: pointer; }
+  .lineage a, .up a { text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; transition: color var(--fast) var(--ease), text-decoration-color var(--fast) var(--ease); }
+  @media (hover: hover) { .lineage a:hover, .up a:hover { color: var(--ink); text-decoration-color: var(--ink3); } }
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
   .gap { width: var(--s2); }
   .where { margin-right: var(--s1); }

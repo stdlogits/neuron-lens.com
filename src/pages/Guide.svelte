@@ -54,7 +54,7 @@ python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cud
     {#snippet caption()}
       <p>The search reads every label, every read and every token a unit fires on, in any language.</p>
     {/snippet}
-    <p>Type a word or a phrase, such as owl, Bible, 圣经 or she, and the units it describes come back best first. Each layer lists first the neurons the labeller was surest of (Easiest); All lists every one.</p>
+    <p>Type a word or a phrase, such as owl, Bible, 圣经 or she, and the units it describes come back best first. Each layer lists first the neurons the labeller was surest of (Most legible); All lists every one.</p>
     <p>Behaviours are found the same way. Search refusal, an assistant's identity or a language, then read each unit's firings before relying on its label.</p>
   </Part>
 

@@ -5,7 +5,7 @@
   import { useLens } from "./lens.svelte";
   import { go } from "../lib/router.svelte";
   import { findId, findLayer, findWords, type Found, type Result } from "./search/engine";
-  import { headId, loadHeadLayer, loadLayerIndex, loadNeuron, loadPoleWire, loadWords, neuronId, parseRef, poleId, type Words } from "../lib/data";
+  import { attnId, expertId, headId, loadHeadLayer, loadLayerIndex, loadNeuron, loadPoleWire, loadWords, neuronId, parseRef, poleId, type Words } from "../lib/data";
   import { bandOf, depthColor } from "../lib/models";
   import { ensureTerms, termFor, translation } from "../lib/translate.svelte";
   import { keys } from "../lib/keys.svelte";
@@ -227,7 +227,7 @@
     input?.focus();
   }
 
-  function idOf(r: Result) { return r.unit === "heads" ? headId(r.layer, r.index) : neuronId(r.layer, r.index); }
+  function idOf(r: Result) { return (r.unit === "heads" ? headId : r.unit === "attn" ? attnId : r.unit === "experts" ? expertId : neuronId)(r.layer, r.index); }
   const hrefOf = (r: Result) => lens.unitHref(r.unit, r.layer, r.index);
 
   // ---------- recent searches: kept in this browser only, and gone without complaint where storage is off

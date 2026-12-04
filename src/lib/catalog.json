@@ -10,7 +10,8 @@
     "pythia-410m": "local",
     "pythia-1b": "local",
     "pythia-1.4b": "local",
-    "pythia-2.8b": "local"
+    "pythia-2.8b": "local",
+    "qwen3-30b-a3b": "local"
   },
   "lineage": "15c305d6ff70"
 }
