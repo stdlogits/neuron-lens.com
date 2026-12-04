@@ -9,6 +9,10 @@
 //   /gemma-4-12b/L35/h14           a head (a unit's address with ?card draws only its link card, the
 //                                  picture scripts/site/unfurl.js has taken of it; ?card=circuit the
 //                                  one of its connections, which Discord shows)
+//   /qwen3.5-2b/attn               attention neurons (a gated attention's output channels), at the
+//                                  starting layer for heads; /qwen3.5-2b/L3/attn a layer's
+//   /qwen3.5-2b/L3/a300            an attention neuron: channel 300 mod the head's width of head 300 ÷ width
+//   /qwen3-8b/tokens               the kept tokens, most often seen first; /qwen3-8b/tokens/9625 one by id
 //   /about, /credits
 // Links from drowse.ai's old page (/neuron-lens?model=…&layer=…&neuron=…, redirected here with their
 // query) are rewritten to these paths on arrival.
@@ -56,6 +60,11 @@ export function parse(pathname: string, search = ""): Route {
   const route: ExploreRoute = { page: "explore", model: id, layer: null, unit: "neurons", index: null, all: query.has("all") };
   if (second === undefined) return route;
   if (second === "heads" && third === undefined) return { ...route, unit: "heads", all: false };
+  if (second === "attn" && third === undefined) return model.attn ? { ...route, unit: "attn", all: false } : missing({ kind: "page", parts });
+  if (second === "tokens") {
+    if (third === undefined) return { ...route, unit: "tokens", all: false };
+    return /^\d{1,7}$/.test(third) ? { ...route, unit: "tokens", index: Number(third), all: false } : missing({ kind: "page", parts });
+  }
   // A layer, neuron or head past the model's shape is missing for that reason (up to a few more digits than any has).
   const layer = second.match(/^L(\d{1,4})$/)?.[1];
   if (layer === undefined) return missing({ kind: "page", parts });
@@ -64,9 +73,14 @@ export function parse(pathname: string, search = ""): Route {
   route.layer = Number(layer);
   if (third === undefined) return route;
   if (third === "heads") return { ...route, unit: "heads", all: false };
-  const unit = third.match(/^([nh])(\d{1,7})$/);
+  if (third === "attn") return model.attn ? { ...route, unit: "attn", all: false } : missing({ kind: "page", parts });
+  const unit = third.match(/^([nha])(\d{1,7})$/);
   if (!unit) return missing({ kind: "page", parts });
   const index = Number(unit[2]);
+  if (unit[1] === "a") {
+    if (!model.attn || index >= model.attn || unit[2].length > 6) return missing({ kind: "page", parts });
+    return { ...route, unit: "attn", index, all: false, graph: query.has("graph") };
+  }
   if (index >= (unit[1] === "h" ? model.heads : model.mlp)) return missing({ kind: unit[1] === "h" ? "head" : "neuron", model: id, layer: route.layer, asked: index });
   if (unit[2].length > 6) return missing({ kind: "page", parts });
   const graph = query.has("graph");
@@ -100,15 +114,17 @@ export function href(route: Route): string {
   if (route.page === "credits") return "/credits";
   if (route.page === "missing") return "/";
   const { model, unit, index, all } = route;
+  if (unit === "tokens") return `/${model}/tokens${index === null ? "" : `/${index}`}`;
   // A unit needs its layer in the path: an old link may name a neuron without one.
   const layer = route.layer ?? (index === null ? null : MODELS[model].start[unit]);
   if (layer === null) {
     if (model === DEFAULT_MODEL && unit === "neurons" && !all) return "/";
-    return `/${model}${unit === "heads" ? "/heads" : ""}${all ? "?all" : ""}`;
+    return `/${model}${unit === "heads" ? "/heads" : unit === "attn" ? "/attn" : ""}${all ? "?all" : ""}`;
   }
   const base = `/${model}/L${layer}`;
   const ofUnit = [route.graph ? "graph" : "", route.card === "circuit" ? "card=circuit" : route.card ? "card" : ""].filter((flag) => flag && index !== null);
   if (unit === "heads") return index === null ? `${base}/heads` : `${base}/h${index}${ofUnit.length ? `?${ofUnit.join("&")}` : ""}`;
+  if (unit === "attn") return index === null ? `${base}/attn` : `${base}/a${index}${route.graph ? "?graph" : ""}`;
   const query = [all ? "all" : "", ...ofUnit].filter(Boolean).join("&");
   return `${index === null ? base : `${base}/n${index}`}${query ? `?${query}` : ""}`;
 }

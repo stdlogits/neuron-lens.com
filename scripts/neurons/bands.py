@@ -1,6 +1,6 @@
 """Each model's depth bands and reading plan, for the catalog's build and the site's words for each band.
 
-    python3 scripts/neurons/bands.py ~/Work/neuron-lens/data/summary [<model> ...]
+    python3 scripts/neurons/bands.py ~/Work/neuron-lens/data/summary [<model> ...] [--unlabelled]
 
 The bands are neuron-lens's (its ``data/summary/depth.json``, from ``arch.PLANS``; findings §8). Each model's reading
 plan says which read a label card shows at each depth, set by blind ratings of each read's coherence, and its edges cut
@@ -19,7 +19,8 @@ Qwen3-8B and Gemma 4 12B, with any named), whose words are made from their numbe
 geometry and whether it is labelled
 (``release_<model>.json``: labels of both sides among its released configs), and the one depth no check of its own
 measures yet, which takes Qwen3-8B's at the same relative depth: the last layer whose QK diagonal reads the query
-through the S-lens (§10, the 8B's L20).
+through the S-lens (§10, the 8B's L20). ``--unlabelled`` marks every profile unlabelled whatever its record says: the
+3.0 builds before 3.0's labels, whose records still list the 2.x labels the release carries.
 """
 import json
 import sys
@@ -117,7 +118,7 @@ def model_identity(hub: str) -> tuple[str, str, str, bool, str | None]:
     raise ValueError(f"unknown model family for {hub}")
 
 
-def ladder(summary: Path, model: str, plan: dict) -> dict:
+def ladder(summary: Path, model: str, plan: dict, unlabelled: bool = False) -> dict:
     """The model's profile, for ``src/lib/ladder.json``."""
     facts = json.loads((summary / f"release_{model}.json").read_text())
     name, family, size, base, stage = model_identity(facts["model"])
@@ -130,7 +131,7 @@ def ladder(summary: Path, model: str, plan: dict) -> dict:
     out = {
         "name": name, "hub": facts["model"], "family": family, "size": size,
         "base": base, "layers": layers, "mlp": mlp, "heads": heads,
-        "labelled": {f"{model}-neurons-labels", f"{model}-heads-labels"} <= set(configs),
+        "labelled": not unlabelled and {f"{model}-neurons-labels", f"{model}-heads-labels"} <= set(configs),
         "self": round(SELF_8B / (LAYERS_8B - 1) * (layers - 1)),
     }
     if stage:
@@ -142,6 +143,9 @@ def ladder(summary: Path, model: str, plan: dict) -> dict:
         out["expertWidth"] = facts["expert_width"]
     if poles != 2:
         out["poles"] = poles
+    # Attention neurons (findings §31): every layer of a gated-attention model has them, as many in each.
+    if attn_rows := configs.get(f"{model}-attn-neurons-acts"):
+        out["attn"] = attn_rows // (2 * layers)
     if family == "Gemma 4":
         out["global"] = list(range(5, layers, 6))
         if (summary / f"media_tables_{model}.json").exists() or f"{model}-neurons-image" in configs:
@@ -153,16 +157,17 @@ FAMILY_ORDER = {"Qwen3": 0, "Qwen3.5": 1, "Gemma 4": 2, "OLMo 3": 3, "Pythia": 4
 
 
 def main():
-    summary, named = Path(sys.argv[1]).expanduser(), sys.argv[2:]
+    unlabelled = "--unlabelled" in sys.argv
+    summary, named = Path(sys.argv[1]).expanduser(), [m for m in sys.argv[2:] if m != "--unlabelled"]
     plans = json.loads((summary / "depth.json").read_text())
     old_ladder = json.loads(LADDER.read_text()) if LADDER.exists() else {}
     built = json.loads(CATALOG.read_text())["builds"]
-    models = sorted({*built, *old_ladder, *named})
+    models = sorted({*built, *old_ladder, *named, *OWN_PROFILE})
     out = {m: depth(summary, m, plans) for m in models}
     DEPTH.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
     for m, d in out.items():
         print(f"{m}: " + ", ".join(f"{b['key']} L{b['first']}-{b['last']}" for b in d["bands"]))
-    rungs = {m: ladder(summary, m, out[m]["plan"]) for m in sorted({*old_ladder, *named} - OWN_PROFILE)}
+    rungs = {m: ladder(summary, m, out[m]["plan"], unlabelled) for m in sorted({*old_ladder, *named} - OWN_PROFILE)}
     LADDER.write_text(json.dumps(dict(sorted(rungs.items(), key=lambda kv: (FAMILY_ORDER.get(kv[1]["family"], 99), kv[1]["base"], size_key(kv[1]["size"]), STAGE_ORDER.get(kv[1].get("stage"), 0)))),
                                  indent=1, ensure_ascii=False) + "\n")
     print(f"{DEPTH.relative_to(ROOT)}: {len(out)} models; {LADDER.relative_to(ROOT)}: {len(rungs)}")

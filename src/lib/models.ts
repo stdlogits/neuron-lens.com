@@ -57,6 +57,8 @@ export interface ModelInfo {
   /** For sparse MoE layers: routed expert count and neurons per routed expert (any neurons past experts * expertWidth belong to the shared expert). */
   experts?: number;
   expertWidth?: number;
+  /** Attention neurons to a layer, where attention is gated (Qwen3.5; findings §31): its heads' output channels as units. */
+  attn?: number;
   /** Poles per neuron: two for a gated MLP (SwiGLU, GEGLU), one for an ungated MLP (Pythia's GELU). */
   poles: 1 | 2;
   bands: BandInfo[];
@@ -64,7 +66,8 @@ export interface ModelInfo {
   globalLayers: number[];
   media: Modality[];
   examples: string[];
-  start: { neurons: number; heads: number };
+  /** Where each level opens: its starting layer (tokens have none). */
+  start: { neurons: number; heads: number; attn: number; tokens: number };
   /** The two labels a head's card in the layer strip shows: the ones that held up when checked blind. */
   headCard: ["fires" | "attends" | "writes", "fires" | "attends" | "writes"];
   /** The model this one was pruned from (neuron-lens findings §20), with the same layers and heads, and each neuron
@@ -140,7 +143,8 @@ export const MODELS: Record<ModelId, ModelInfo> = {
   "qwen3-8b": {
     id: "qwen3-8b",
     name: "Qwen3-8B",
-    family: "Qwen3", size: "8B", base: false, hub: "Qwen/Qwen3-8B", labelled: true,
+    // 3.0's labels aren't made yet: the preview shows its reads and contexts unlabelled. Back to true with the labels.
+    family: "Qwen3", size: "8B", base: false, hub: "Qwen/Qwen3-8B", labelled: false,
     layers: 36,
     mlp: 12288,
     heads: 32,
@@ -149,7 +153,7 @@ export const MODELS: Record<ModelId, ModelInfo> = {
     globalLayers: [],
     media: [],
     examples: ["owl", "Bible", "she", "money", "圣经", "L20h17"],
-    start: { neurons: 8, heads: 20 },
+    start: { neurons: 8, heads: 20, attn: 20, tokens: 0 },
     headCard: ["attends", "writes"],
   },
   "gemma-4-12b": {
@@ -164,22 +168,22 @@ export const MODELS: Record<ModelId, ModelInfo> = {
     globalLayers: [5, 11, 17, 23, 29, 35, 41, 47],
     media: ["image", "audio"],
     examples: ["panda", "mosque", "Arabic", "rain", "熊猫", "L28h6"],
-    start: { neurons: 23, heads: 28 },
+    start: { neurons: 23, heads: 28, attn: 28, tokens: 0 },
     headCard: ["fires", "attends"],
   },
 };
 
 /** A model's profile in ladder.json (bands.py). */
-interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size: string; base: boolean; stage?: string; labelled: boolean; layers: number; mlp: number; heads: number; totalHeads?: number; experts?: number; expertWidth?: number; self: number; poles?: 1 | 2; global?: number[]; media?: Modality[] }
+interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size: string; base: boolean; stage?: string; labelled: boolean; layers: number; mlp: number; heads: number; totalHeads?: number; attn?: number; experts?: number; expertWidth?: number; self: number; poles?: 1 | 2; global?: number[]; media?: Modality[] }
 
 function fromLadder(id: ModelId, m: Ladder): ModelInfo {
   const at = (share: number) => Math.round(share * (m.layers - 1));
   return {
     id, name: m.name, family: m.family, size: m.size, base: m.base, ...(m.stage ? { stage: m.stage } : {}), hub: m.hub, labelled: m.labelled,
-    layers: m.layers, mlp: m.mlp, heads: m.heads, ...(m.totalHeads ? { totalHeads: m.totalHeads } : {}),
+    layers: m.layers, mlp: m.mlp, heads: m.heads, ...(m.totalHeads ? { totalHeads: m.totalHeads } : {}), ...(m.attn ? { attn: m.attn } : {}),
     ...(m.experts && m.expertWidth ? { experts: m.experts, expertWidth: m.expertWidth } : {}), poles: m.poles ?? 2, bands: bandsOf(id),
     globalLayers: m.global ?? [], media: m.media ?? [], examples: [],
-    start: { neurons: at(8 / 35), heads: at(20 / 35) },
+    start: { neurons: at(8 / 35), heads: at(20 / 35), attn: at(20 / 35), tokens: 0 },
     headCard: m.family === "Gemma 4" ? ["fires", "attends"] : ["attends", "writes"],
   };
 }

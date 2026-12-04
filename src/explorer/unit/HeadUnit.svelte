@@ -4,6 +4,7 @@
   import HeadMedia from "../media/HeadMedia.svelte";
   import Basket from "./Basket.svelte";
   import BasketBar from "./BasketBar.svelte";
+  import Channels from "./Channels.svelte";
   import Faces from "./Faces.svelte";
   import Group from "./Group.svelte";
   import HeadColumns from "./HeadColumns.svelte";
@@ -18,7 +19,7 @@
   // to, what it writes), then its evidence in the same three baskets. Weights: what the lenses read
   // of its QK and OV maps. Stream: what its output says where it fires. Firings: where it fires and
   // what it looks at there, how it handles images and sound, how often and how hard.
-  let { head, model, labelled, groupSize }: { head: HeadDetail; model: ModelInfo; labelled: boolean; groupSize: number } = $props();
+  let { head, model, labelled, groupSize, layer }: { head: HeadDetail; model: ModelInfo; labelled: boolean; groupSize: number; layer?: number } = $props();
 
   const rows = $derived([{
     sign: "",
@@ -43,6 +44,7 @@
 
 <div class="unit" data-link-scope>
   <Faces columns={["Fires on", "Attends to", "Writes"]} {rows} {model} {labelled} note={head.label.note} />
+  {#if model.attn && layer !== undefined}<Channels {model} {layer} head={head.h} />{/if}
   <BasketBar {baskets} />
 
   <div class="stack">

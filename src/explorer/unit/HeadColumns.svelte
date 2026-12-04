@@ -19,22 +19,25 @@
   const lit = (token: string) => (agree.has(stem(token)) ? 1 : 0);
   const shown = $derived(oneOfEach(head.reads, reading.distinctive));
   const inputs = $derived(sideReads(shown, "input"));
-  const qkInputs = $derived(inputs.filter((r) => !r.col.startsWith("beta_") && !r.col.startsWith("decay_")));
+  const qkInputs = $derived(inputs.filter((r) => !r.col.startsWith("beta_") && !r.col.startsWith("decay_") && !r.col.startsWith("gate_")));
   const gateInputs = $derived(inputs.filter((r) => r.col.startsWith("beta_") || r.col.startsWith("decay_")));
+  /** A gated head's output gate (findings §31): the direction its channels' gates share, what opens them all at once. */
+  const openInputs = $derived(inputs.filter((r) => r.col.startsWith("gate_")));
   const outputs = $derived(sideReads(shown, "output"));
 </script>
 
-<div class="ev" class:named class:weights={!measured} class:two={!measured && !gateInputs.length}>
+<div class="ev" class:named class:weights={!measured} class:two={!measured && !gateInputs.length && !openInputs.length}>
   <span aria-hidden="true"></span>
   {#if measured}
     <div class="col">
       <h3 class="col-head head">Fires on</h3>
       <HeadRealText {head} input="query" />
     </div>
-  {:else if gateInputs.length}
+  {:else if gateInputs.length || openInputs.length}
     <div class="col">
-      <h3 class="col-head head">Memory gates</h3>
-      <Group title="From its weights" tip="When this DeltaNet head writes into memory or forgets it"><Reads reads={gateInputs} {agree} scope="all heads" /></Group>
+      <h3 class="col-head head">Gates</h3>
+      {#if gateInputs.length}<Group title="Memory gates" tip="When this DeltaNet head writes into memory or forgets it"><Reads reads={gateInputs} {agree} scope="all heads" /></Group>{/if}
+      {#if openInputs.length}<Group title="Output gate" tip="What opens or closes all its attention neurons at once: the direction their gates share"><Reads reads={openInputs} {agree} scope="all heads" /></Group>{/if}
     </div>
   {/if}
   <div class="col">

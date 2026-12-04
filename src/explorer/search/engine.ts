@@ -56,7 +56,7 @@ export function headTitle(row: HeadRow, model: ModelInfo): string {
 
 function matchesOf(list: Result[]): Matches {
   const keys: Matches = { neurons: new Set(), heads: new Set() };
-  for (const r of list) keys[r.unit].add(matchKey(r.layer, r.index));
+  for (const r of list) if (r.unit !== "tokens") (keys[r.unit] ??= new Set()).add(matchKey(r.layer, r.index));
   return keys;
 }
 
@@ -66,7 +66,9 @@ export function findId(query: string, model: ModelInfo, index: CatalogIndex, hea
   // Another model's pasted address opens there on Enter; its unit isn't this model's to list.
   if (!ref || ref.model) return null;
   let found: Result;
-  if (ref.unit === "heads") {
+  if (ref.unit === "attn") {
+    found = { unit: "attn", layer: ref.layer, index: ref.index, side: 0, title: "", matched: "", score: 1 };
+  } else if (ref.unit === "heads") {
     const row = heads?.find((r) => r[0] === ref.layer && r[1] === ref.index);
     found = { unit: "heads", layer: ref.layer, index: ref.index, side: 2, title: row ? headTitle(row, model) : "", matched: "", score: 1 };
   } else {

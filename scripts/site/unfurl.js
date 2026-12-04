@@ -25,7 +25,7 @@ const SITE = /*SITE*/null;
 // A pole's record in a layer's graph.bin and a head's in heads/graph.bin (WIRE and HEAD_WIRE in the catalog's builder):
 // how sure the labeller was, its flags, where its detail is, then its title. Both legacy (800/1004) and head-edge
 // (992/1772) record widths are accepted, checked against the file's whole size.
-const WIRES = new Set([800, 992]), HEAD_WIRES = new Set([1004, 1772]);
+const WIRES = new Set([800, 992, 1376]), HEAD_WIRES = new Set([1004, 1772, 2156]);
 const wireCache = new Map();
 const UNIT = /^\/([a-z0-9.-]+)\/L(\d{1,2})\/([nh])(\d{1,6})\/?$/;
 const WAIT = 2500;                    // ms for the catalog, after which the page goes out as it is
