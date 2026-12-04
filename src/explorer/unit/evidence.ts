@@ -3,7 +3,7 @@
 import { formatValue, stem } from "@stdlogits/ledger";
 import {
   FLAG_AUDIO, FLAG_DETECTOR, FLAG_IMAGE, FLAG_PREDICTS, FLAG_SUPPRESSES, LENSES, percent,
-  type HeadDetail, type LensRead, type NeuronDetail, type Pole, type ReadColumn,
+  type ExpertDetail, type HeadDetail, type LensRead, type NeuronDetail, type Pole, type ReadColumn,
 } from "../../lib/data";
 
 /** A figure: its name over its value. */
@@ -60,6 +60,14 @@ export function headAgreement(head: HeadDetail): Set<string> {
   const families = new Map<string, string[]>();
   for (const read of head.reads) if (read.trust !== "weak") families.set(family(read.col), [...(families.get(family(read.col)) ?? []), ...read.tokens.map(([token]) => token)]);
   const measured = [[...head.drivers, ...head.peaks], [...head.keys, ...head.sources], head.outRz].map((list) => list.map(([token]) => token));
+  return agreement([...families.values(), ...measured]);
+}
+
+/** The stems two of an expert's lists name: two read families, or a read and what it does in real text. */
+export function expertAgreement(expert: ExpertDetail): Set<string> {
+  const families = new Map<string, string[]>();
+  for (const read of expert.reads) if (read.trust !== "weak") families.set(family(read.col), [...(families.get(family(read.col)) ?? []), ...read.tokens.map(([token]) => token)]);
+  const measured = [[...(expert.drivers ?? []), ...expert.peaks], expert.routes ?? []].map((list) => list.map(([token]) => token));
   return agreement([...families.values(), ...measured]);
 }
 

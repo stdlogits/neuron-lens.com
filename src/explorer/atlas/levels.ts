@@ -8,8 +8,10 @@
 
 /** The faintest a unit draws: one with no confidence, or one a search leaves out. */
 export const FAINT = 0.1;
-/** A column's height in bars in All mode: as many as the easiest list, so both modes stand the same. */
-export const ALL_ROWS = 40;
+/** How many units a layer's Most legible list holds (the builder's KEEP_PER_LAYER). */
+export const LEGIBLE = 48;
+/** A column's height in bars in All mode: as many as the Most legible list, so both modes stand the same. */
+export const ALL_ROWS = LEGIBLE;
 
 export type Kind = "neuron" | "head";
 /** A score with every label sure: a pole counts its surer label and a third of the other, a neuron its surer

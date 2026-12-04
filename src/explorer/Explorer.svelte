@@ -9,6 +9,7 @@
   import UnitView from "./UnitView.svelte";
   import TokenMap from "./TokenMap.svelte";
   import TokenView from "./TokenView.svelte";
+  import { LEGIBLE } from "./atlas/levels";
   import { Lens, provideLens, type Tab } from "./lens.svelte";
   import { formatCount } from "../lib/data";
   import { keys as hasKeys } from "../lib/keys.svelte";
@@ -30,6 +31,8 @@
   // toolbar doesn't rewrap when it arrives.
   const WAITING = "\u2007\u2008\u2007\u2007\u2007";
   // Beside them, Most legible (once labelled) and All. All counts the units the tab holds, and says how they are held.
+  /** A build with experts' records: an expert's page has its connections beside it. */
+  const expertLinks = $derived(lens.index?.id === lens.modelId && !!lens.index.experts?.wire);
   const allNeurons = $derived(lens.model.experts
     ? { value: "all", label: "All", count: formatCount(lens.totals.neurons), hint: `Every neuron of the model, by its ${formatCount(lens.totals.experts)} experts` }
     : { value: "all", label: "All", count: formatCount(lens.totals.neurons), hint: "Every neuron of the model" });
@@ -40,13 +43,13 @@
     ? [{ value: "tokens", label: "Kept", count: lens.totals.tokens === null ? WAITING : formatCount(lens.totals.tokens), hint: "Every token seen often enough to read, most often seen first" }]
     : lens.tab === "heads"
     ? [
-      ...(lens.attnLegible ? [{ value: "legible", label: "Most legible", count: formatCount(lens.totals.attnLegible ?? 0), hint: "The 40 most legible attention neurons in each layer, by head" }] : []),
+      ...(lens.attnLegible ? [{ value: "legible", label: "Most legible", count: formatCount(lens.totals.attnLegible ?? 0), hint: `The ${LEGIBLE} most legible attention neurons in each layer, by head` }] : []),
       allHeads,
     ]
     : !lens.model.labelled
     ? [allNeurons]
     : [
-      { value: "legible", label: "Most legible", count: lens.totals.easiest === null ? WAITING : formatCount(lens.totals.easiest), hint: `The 40 most legible neurons in each layer${lens.model.experts ? ", by expert" : ""}` },
+      { value: "legible", label: "Most legible", count: lens.totals.easiest === null ? WAITING : formatCount(lens.totals.easiest), hint: `The ${LEGIBLE} most legible neurons in each layer${lens.model.experts ? ", by expert" : ""}` },
       allNeurons,
     ]);
 
@@ -92,8 +95,8 @@
   {:else}
     <!-- The unit comes first, for the keyboard and screen readers as on a phone's screen; side by side the connections stand on its left. -->
     <!-- A token, an expert (whose links are its neurons'), or a layer with nothing on its list has no connections beside it. -->
-    <section class="panes" class:single={lens.unit === "tokens" || lens.unit === "experts" || lens.emptyList} id="layer">
-      {#if lens.unit === "tokens"}<TokenView />{:else}<UnitView />{#if lens.unit !== "experts" && !lens.emptyList}<Connections />{/if}{/if}
+    <section class="panes" class:single={lens.unit === "tokens" || (lens.unit === "experts" && !expertLinks) || lens.emptyList} id="layer">
+      {#if lens.unit === "tokens"}<TokenView />{:else}<UnitView />{#if (lens.unit !== "experts" || expertLinks) && !lens.emptyList}<Connections />{/if}{/if}
     </section>
   {/if}
 
