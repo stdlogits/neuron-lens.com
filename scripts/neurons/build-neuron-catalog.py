@@ -154,10 +154,23 @@ ONLY = sorted({int(x) for x in os.environ.get("NEURON_LAYERS", "").split(",") if
 LABELLED = os.path.exists(f"{catalog}/heads/labels.parquet")
 
 tok = Tokenizer.from_file(tokjson)
-VOCAB = tok.get_vocab_size()
+EXTRA = {}
+tokcfg = os.path.join(os.path.dirname(tokjson), "tokenizer_config.json")
+if os.path.exists(tokcfg):
+    added = json.load(open(tokcfg)).get("added_tokens_decoder") or {}
+    for k, v in added.items():
+        idx = int(k)
+        if idx >= tok.get_vocab_size():
+            EXTRA[idx] = (v.get("content", f"<{idx}>"), bool(v.get("special", True)))
+VOCAB = max([tok.get_vocab_size()] + [i + 1 for i in EXTRA])
 
 
 def decode(i):
+    if i in EXTRA:
+        text, special = EXTRA[i]
+        return ("\u0001" + text) if (special or "\ufffd" in text or text == "") else text
+    if i >= tok.get_vocab_size():
+        return f"\u0001<{i}>"
     s = tok.decode([i])
     if "�" in s or s == "":
         return "\u0001" + (tok.id_to_token(i) or f"<{i}>")  # byte piece or special token: shown raw and marked
