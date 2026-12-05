@@ -384,7 +384,8 @@ links as far as it likes. `units-<pack>.bin` holds each neuron's detail as defla
 packs of at most 20 MiB. The builder inverts every `sources` table for what each pole and head drives (the
 catalog lists only what drives a unit). `heads/graph.bin` holds a record per head (`HEAD_WIRE`, 1772 bytes; 1004 on legacy builds): what drives
 it through its value, its query and its key, what fires with it, what it drives, and its direct weight edges per channel.
-The graph's walk (`trace.ts`) settles a layer before the next, so it reads ahead: what already clears the floor
+The graph's walk (`trace.ts`) goes by the finest units a build has (a layer's attention neurons in place of its heads,
+an expert's neurons in place of the expert), and settles a layer before the next, so it reads ahead: what already clears the floor
 a few layers on is asked for at once, as a read that waits behind any needed now (`range` in `data.ts`) and
 moves up when it is. The graph comes out the same; All settles in about a third of the time. A walk that ends drops the reads it asked
 ahead for (`dropAhead`). A long visit stays light: `data.ts` keeps only the most recent records, details, layers and

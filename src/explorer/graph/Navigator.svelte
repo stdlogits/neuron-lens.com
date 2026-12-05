@@ -8,9 +8,9 @@
   import Graph from "./Graph.svelte";
   import { OVERSCAN, type View } from "./ink";
   import { rows, type Layout, type Open, type Placed, type Spot } from "./layout";
-  import type { Graph as GraphData, GraphNode, Mode, Reach } from "./trace";
+  import { unitName, type Graph as GraphData, type GraphNode, type Kind, type Mode, type Reach } from "./trace";
   import { MODELS, bandOf, type ModelInfo } from "../../lib/models";
-  import { headId, loadWords, neuronId, type Through, type Words } from "../../lib/data";
+  import { loadWords, type Through, type Words } from "../../lib/data";
   import { findWords } from "../search/engine";
   import type { Matches } from "../lens.svelte";
 
@@ -39,7 +39,7 @@
     onreach: (reach: Reach) => void;
     hovered: string | null;
     point: (key: string | null) => void;
-    href: (kind: "neuron" | "head", layer: number, index: number) => string;
+    href: (kind: Kind, layer: number, index: number) => string;
     name: string;
     title: string;
     close: () => void;
@@ -78,7 +78,7 @@
     set.set(slant + text, found);
     return found;
   }
-  const nameOf = (n: GraphNode) => (n.kind === "head" ? headId(n.layer, n.index) : `${neuronId(n.layer, n.index)} ${n.pole > 0 ? "+" : "−"}`);
+  const nameOf = (n: GraphNode) => unitName(n);
   const titleOf = (n: GraphNode) => n.wire?.title || nameOf(n);
   /** The zoom it opens at: the marks larger than in the rail, the titles at their own size. */
   const HOME = 1.5;
@@ -404,7 +404,7 @@
     if (!view || !focus) return;
     const a = area();
     moved = false;
-    centredAt = focus.kind === "head" ? depth.heads(focus.layer) : depth.neurons(focus.layer);
+    centredAt = focus.kind === "head" || focus.kind === "attn" ? depth.heads(focus.layer) : depth.neurons(focus.layer);
     // Held over the graph like any view: a unit at the top or bottom of its graph sits nearer that edge.
     go(bounded({ k: z, tx: a.cx, ty: a.y0 + (a.y1 - a.y0) * 0.45 - centredAt * z }), animate, now);
   }

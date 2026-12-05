@@ -2,11 +2,11 @@
   import { onDestroy, untrack } from "svelte";
   import { Icon, fadeIn, fadeOut, hideTip } from "@stdlogits/ledger";
   import { bandOf, depthColor, type ModelInfo } from "../../lib/models";
-  import { headId, neuronId, percent, type Through } from "../../lib/data";
+  import { percent, type Through } from "../../lib/data";
   import { Ink, OVERSCAN, type View } from "./ink";
   import { layout, rows, spanOf, type Crop, type Layout, type Open, type Spot } from "./layout";
   import { Stage, type Look, type Seated, type Shown } from "./stage";
-  import { headInput, siblingTip, type Graph, type GraphEdge, type Mode } from "./trace";
+  import { sharedInput, siblingTip, unitName, type Graph, type GraphEdge, type Kind, type Mode } from "./trace";
   import type { Picked } from "./Card.svelte";
 
   // The unit's directed graph, drawn at true depth: a band per layer down the page, so what feeds it
@@ -22,7 +22,7 @@
     model: ModelInfo;
     mode: Mode;
     channel?: Through;
-    href: (kind: "neuron" | "head", layer: number, index: number) => string;
+    href: (kind: Kind, layer: number, index: number) => string;
     hovered: string | null;
     /** The pointer has come to this unit, or left (null). */
     point: (key: string | null) => void;
@@ -145,7 +145,7 @@
     return { edges, nodes };
   });
 
-  const nameOf = (n: { kind: string; layer: number; index: number; pole: number }) => (n.kind === "head" ? headId(n.layer, n.index) : `${neuronId(n.layer, n.index)} ${n.pole > 0 ? "+" : "−"}`);
+  const nameOf = unitName;
   /** How it stands to the unit, under its title in the tip. */
   function standing(n: Seated): string | undefined {
     if (n.side === "focus") return undefined;
@@ -153,9 +153,11 @@
     if (mode === "with") return `Active at ${Math.round(n.flow * 5)} of its first 5 top firings`;
     if (mode !== "weights") {
       const shareOf = (part: number) => percent(Math.min(1, part), part < 0.1 ? 1 : 0);
-      if (n.side === "up") return `${shareOf(n.flow)} of ${focus?.kind === "head" ? headInput("it", channel) : "its activation"}`;
-      // A head reached through its value and its query or key has both in its flow; what it writes is the value's share alone.
+      if (n.side === "up") return `${shareOf(n.flow)} of ${sharedInput(focus?.kind ?? "neuron", channel)}`;
+      // A head reached through its value and its query or key has both in its flow; what it writes is the value's share
+      // alone (an attention neuron's: what it carries, apart from what opens its gate).
       if (n.kind === "head") return n.onward > 0 ? `${shareOf(n.onward)} of what this head writes` : `${shareOf(n.flow)} of where this head looks`;
+      if (n.kind === "attn") return n.onward > 0 ? `${shareOf(n.onward)} of what this attention neuron carries` : `${shareOf(n.flow)} of what opens this attention neuron's gate`;
       return `${shareOf(n.flow)} of this neuron's activation`;
     }
     return `${n.hop === 1 ? "1 link" : `${n.hop} links`} ${n.side === "up" ? "up" : "down"}, by weight`;

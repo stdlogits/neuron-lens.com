@@ -25,8 +25,10 @@ const MIN_STEP = 12;
 // How much further the unit at the centre, with its ring, reaches toward the next row than a row's own marks do.
 const ROOM = 9;
 
-// A layer is two rows: its heads, which write into its stream, then its neurons.
-const rowOf = (n: GraphNode) => n.layer * 2 + (n.kind === "head" ? 0 : 1);
+// A layer is two rows: its attention (heads and attention neurons), which writes into its stream, then its MLP (neurons
+// and experts).
+const attention = (n: GraphNode) => n.kind === "head" || n.kind === "attn";
+const rowOf = (n: GraphNode) => n.layer * 2 + (attention(n) ? 0 : 1);
 
 /** How far down the page a layer's rows sit: every row the same distance from the next, except that the unit at the centre opens its own by ROOM on each side, so what is next to it stands as clear as any row does. */
 export function rows(graph: Graph, height: number, layers: number, crop?: Crop) {
@@ -50,11 +52,13 @@ export function spanOf(graph: Graph): [number, number] | null {
   return [first, last];
 }
 
-/** A node's mark: neurons are dots, because there are so many of them; heads are oblong. The unit itself is the largest of its kind. */
+/** A node's mark: neurons and attention neurons are dots, because there are so many of them; heads and experts, which
+ * hold them, are oblong. The unit itself is the largest of its kind. */
 function mark(n: GraphNode, top: number) {
   const weight = n.side === "focus" ? 1 : Math.sqrt(n.flow / top);
-  const w = n.kind === "head" ? (n.side === "focus" ? 40 : 10 + 22 * weight) : n.side === "focus" ? 18 : 5 + 8 * weight;
-  const h = n.kind === "head" ? (n.side === "focus" ? 12 : 6) : w;
+  const oblong = n.kind === "head" || n.kind === "expert";
+  const w = oblong ? (n.side === "focus" ? 40 : 10 + 22 * weight) : n.side === "focus" ? 18 : 5 + 8 * weight;
+  const h = oblong ? (n.side === "focus" ? 12 : 6) : w;
   return { w, h };
 }
 
@@ -143,7 +147,7 @@ export function layout(graph: Graph, width: number, height: number, layers: numb
   let bounds: [number, number] = [Infinity, -Infinity];
   for (const n of graph.nodes) {
     const { w, h } = marks.get(n.key)!;
-    const y = n.kind === "head" ? depth.heads(n.layer) : depth.neurons(n.layer);
+    const y = attention(n) ? depth.heads(n.layer) : depth.neurons(n.layer);
     const across = open ? x.get(n.key)! : Math.min(left + span - w / 2, Math.max(left + w / 2, x.get(n.key)!));
     bounds = [Math.min(bounds[0], across - half(n)), Math.max(bounds[1], across + half(n))];
     placed.set(n.key, { ...n, x: across, y, w, h });
