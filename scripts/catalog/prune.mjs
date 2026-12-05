@@ -1,0 +1,145 @@
+#!/usr/bin/env node
+// Delete from R2 what no build in use names: superseded builds, the objects only they name, and the per-build
+// folders (<model>/<build>/…) from before objects were named by their contents.
+//
+//   node scripts/catalog/prune.mjs              list what would go (catalog/.uploads/prune.tsv) and what stays
+//   node scripts/catalog/prune.mjs --apply      delete it
+//   node scripts/catalog/prune.mjs --grace 7    keep anything put in the last 7 days (default 3)
+//
+// What stays: every build src/lib/catalog.json names at the tip of any branch (this clone's and origin's) and in any
+// worktree's working tree (where upload.sh names a build before it is committed), every build the live site's bundle
+// names (the run stops if it can't read them), robots.txt, and anything put in the last few days (an upload in flight,
+// or a build sent from another clone and not named yet), with every object a kept manifest names. Run it after a deploy
+// that moves a model to a new build, from a clone whose branches name every build still wanted; a branch that should
+// keep its builds only needs to exist. Deleted objects leave catalog/.uploads/objects.log, so upload.sh sends them
+// again if a later build names them. Wrangler's account and sign-in are scripts/wrangler.sh's; the listing and the
+// deletes go through Cloudflare's API with Wrangler's token, since Wrangler lists no objects.
+
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const BUCKET = "neuron-lens-data";
+const SITE = "https://neuron-lens.com";
+const JOBS = 16;
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const BUILD = /^[0-9a-f]{12}$/;
+const MANIFEST = /^[^/]+\/[0-9a-f]{12}\.json$/;
+
+const args = process.argv.slice(2);
+const apply = args.includes("--apply");
+const graceAt = args.indexOf("--grace");
+const graceDays = graceAt >= 0 ? Number(args[graceAt + 1]) : 3;
+if (!(graceDays >= 0) || args.some((a, i) => a !== "--apply" && a !== "--grace" && (graceAt < 0 || i !== graceAt + 1))) {
+  console.error("usage: node scripts/catalog/prune.mjs [--apply] [--grace <days>]");
+  process.exit(2);
+}
+
+const git = (...a) => execFileSync("git", a, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+const named = (catalog) => [
+  ...Object.entries(catalog.builds ?? {}).filter(([, b]) => BUILD.test(b)).map(([m, b]) => `${m}/${b}.json`),
+  ...(BUILD.test(catalog.lineage ?? "") ? [`lineage/${catalog.lineage}.json`] : []),
+];
+
+// The builds the repository names: each branch's tip, and each worktree as it stands.
+const kept = new Map(); // manifest key → where it is named
+const keep = (key, where) => kept.has(key) || kept.set(key, where);
+for (const ref of git("for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes").split("\n").filter(Boolean)) {
+  let catalog;
+  try { catalog = JSON.parse(git("show", `${ref}:src/lib/catalog.json`)); } catch { continue; }
+  for (const key of named(catalog)) keep(key, ref);
+}
+for (const line of git("worktree", "list", "--porcelain").split("\n")) {
+  if (!line.startsWith("worktree ")) continue;
+  const dir = line.slice(9), file = path.join(dir, "src/lib/catalog.json");
+  if (fs.existsSync(file)) for (const key of named(JSON.parse(fs.readFileSync(file, "utf8")))) keep(key, path.relative(root, dir) || ".");
+}
+
+// The builds the live site names, read from its bundle (catalog.json is compiled into one of its scripts).
+const page = await (await fetch(SITE)).text();
+let live = 0;
+for (const asset of new Set(page.match(/\/assets\/[^"']+\.js/g) ?? [])) {
+  const code = await (await fetch(SITE + asset)).text();
+  const builds = code.match(/builds:\{([^}]*)\}/);
+  if (!builds) continue;
+  for (const [, model, build] of builds[1].matchAll(/"?([\w.-]+)"?:["'`]([0-9a-f]{12})["'`]/g)) (keep(`${model}/${build}.json`, "live"), live++);
+  const lineage = code.match(/lineage:["'`]([0-9a-f]{12})["'`]/);
+  if (lineage) keep(`lineage/${lineage[1]}.json`, "live");
+}
+if (!live) throw new Error(`prune: couldn't read the builds ${SITE} serves from its bundle; nothing deleted`);
+
+// Wrangler's account and token, through scripts/wrangler.sh's pinning.
+const [account, token] = execFileSync("bash", ["-c", "source scripts/wrangler.sh && require_account prune && echo \"$CLOUDFLARE_ACCOUNT_ID\" && wrangler auth token 2>/dev/null | tail -1"],
+  { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim().split("\n").slice(-2);
+const api = (key = "", query = "") =>
+  `https://api.cloudflare.com/client/v4/accounts/${account}/r2/buckets/${BUCKET}/objects${key && "/" + encodeURIComponent(key)}${query}`;
+const call = async (url, init = {}) => {
+  for (let tri = 1; ; tri++) {
+    const res = await fetch(url, { ...init, headers: { Authorization: `Bearer ${token}` } });
+    if (res.ok || tri === 3) return res;
+    await new Promise((r) => setTimeout(r, 2000 * tri));
+  }
+};
+
+// Every object in the bucket (the last page carries no result_info).
+const objects = [];
+for (let cursor = ""; ;) {
+  const res = await (await call(api("", `?per_page=1000${cursor && "&cursor=" + encodeURIComponent(cursor)}`))).json();
+  if (!res.success) throw new Error(`prune: listing failed: ${JSON.stringify(res.errors)}`);
+  for (const o of res.result) objects.push({ key: o.key, size: o.size, at: Date.parse(o.last_modified) });
+  if (!res.result_info?.is_truncated) break;
+  cursor = res.result_info.cursor;
+}
+const present = new Map(objects.map((o) => [o.key, o]));
+
+// Recent manifests stay too, then every object a kept manifest names.
+const since = Date.now() - graceDays * 86_400_000;
+for (const o of objects) if (MANIFEST.test(o.key) && o.at >= since) keep(o.key, "recent");
+const missing = [...kept].filter(([key]) => !present.has(key));
+if (missing.length === kept.size) throw new Error("prune: no build named anywhere is on R2; nothing deleted");
+const stays = new Set(["robots.txt"]);
+for (const [key] of kept) {
+  if (!present.has(key)) continue;
+  stays.add(key);
+  const manifest = await (await call(api(key))).json();
+  for (const object of Object.values(manifest)) stays.add(`o/${object}`);
+}
+const goes = objects.filter((o) => !stays.has(o.key) && o.at < since);
+
+// What stays and what goes, by kind.
+const kind = (key) => (key.startsWith("o/") ? "objects only superseded builds name" : MANIFEST.test(key) ? "superseded manifests"
+  : /^[^/]+\/[0-9a-f]{12}\//.test(key) ? "per-build folders (the old layout)" : "other");
+const gb = (list) => (list.reduce((s, o) => s + o.size, 0) / 1e9).toFixed(2) + " GB";
+const going = new Set(goes);
+const sides = { stays: objects.filter((o) => !going.has(o)), goes };
+console.log(`prune: ${objects.length} objects, ${gb(objects)} in ${BUCKET}`);
+console.log(`  stays: ${sides.stays.length} objects, ${gb(sides.stays)} (${kept.size - missing.length} builds: named on a branch or worktree, served live, or put in the last ${graceDays} days)`);
+const groups = Object.groupBy(goes, (o) => kind(o.key));
+for (const [name, list] of Object.entries(groups)) console.log(`  goes: ${list.length} ${name}, ${gb(list)}`);
+for (const [key, where] of missing) console.log(`  note: ${where} names ${key}, which isn't on R2`);
+const listing = path.join(root, "catalog/.uploads/prune.tsv");
+fs.mkdirSync(path.dirname(listing), { recursive: true });
+fs.writeFileSync(listing, goes.map((o) => `${o.key}\t${o.size}\t${new Date(o.at).toISOString()}\n`).join(""));
+console.log(`  the list: ${path.relative(root, listing)}`);
+if (!apply) process.exit(0);
+
+// Manifests first, so no build is left on R2 naming objects already gone; then the rest, JOBS at a time.
+const order = [...goes.filter((o) => MANIFEST.test(o.key)), ...goes.filter((o) => !MANIFEST.test(o.key))];
+const failed = [];
+let done = 0;
+const worker = async () => {
+  for (let o; (o = order.shift());) {
+    const res = await call(api(o.key), { method: "DELETE" });
+    if (!res.ok) failed.push(`${o.key} (${res.status})`);
+    if (++done % 500 === 0) console.log(`prune: ${done} of ${goes.length} deleted`);
+  }
+};
+await Promise.all(Array.from({ length: JOBS }, worker));
+const sent = path.join(root, "catalog/.uploads/objects.log");
+if (fs.existsSync(sent)) {
+  const gone = new Set(goes.filter((o) => o.key.startsWith("o/")).map((o) => o.key.slice(2)));
+  fs.writeFileSync(sent, fs.readFileSync(sent, "utf8").split("\n").filter((l) => l && !gone.has(l)).map((l) => l + "\n").join(""));
+}
+console.log(`prune: deleted ${goes.length - failed.length} objects, ${gb(goes)}${failed.length ? `; ${failed.length} failed (rerun):\n  ${failed.join("\n  ")}` : ""}`);
+if (failed.length) process.exit(1);

@@ -15,7 +15,7 @@
 # before, its own model's or another's, is the same object and isn't sent again: objects already up are
 # logged in catalog/.uploads/objects.log, so an interrupted upload picks up where it stopped. The manifest,
 # which the explorer reads first, goes last. Older builds and the objects only they name stay in the
-# bucket until deleted.
+# bucket until scripts/catalog/prune.mjs deletes them.
 #
 # The bucket, neuron-lens-data in a9's account, is served at https://data.neuron-lens.com (a custom domain
 # on the zone), with the CORS rules in scripts/catalog/cors.json (`wrangler r2 bucket cors set

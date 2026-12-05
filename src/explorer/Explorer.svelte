@@ -33,7 +33,7 @@
   // Beside them, Most legible (once labelled) and All. All counts the units the tab holds, and says how they are held.
   /** A build with experts' records: an expert's page has its connections beside it. */
   const expertLinks = $derived(lens.index?.id === lens.modelId && !!lens.index.experts?.wire);
-  const allNeurons = $derived(lens.model.experts
+  const allNeurons = $derived(lens.expertPages
     ? { value: "all", label: "All", count: formatCount(lens.totals.neurons), hint: `Every neuron of the model, by its ${formatCount(lens.totals.experts)} experts` }
     : { value: "all", label: "All", count: formatCount(lens.totals.neurons), hint: "Every neuron of the model" });
   const allHeads = $derived(lens.model.attn
@@ -49,7 +49,7 @@
     : !lens.model.labelled
     ? [allNeurons]
     : [
-      { value: "legible", label: "Most legible", count: lens.totals.easiest === null ? WAITING : formatCount(lens.totals.easiest), hint: `The ${LEGIBLE} most legible neurons in each layer${lens.model.experts ? ", by expert" : ""}` },
+      { value: "legible", label: "Most legible", count: lens.totals.easiest === null ? WAITING : formatCount(lens.totals.easiest), hint: `The ${LEGIBLE} most legible neurons in each layer${lens.expertPages ? ", by expert" : ""}` },
       allNeurons,
     ]);
 
