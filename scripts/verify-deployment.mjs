@@ -173,12 +173,15 @@ export async function checkHtml(origin, rules, buildDir) {
   }
   // An address that names no view is the missing page with a 404, and nothing else is served under /.well-known/; the
   // drowse.ai links the router still reads answer 200, and the Guide is the build's own page.
-  for (const path of ["/qwen3-8b/L8/n99999", "/qwen3-8b/L99", "/gemma-4-12b/L3/x", "/airflow", "/Qwen3-8B/L8/n344", "/.well-known/mcp.json"]) {
+  for (const path of ["/qwen3-8b/L8/n99999", "/qwen3-8b/L99", "/gemma-4-12b/L3/x", "/airflow", "/Qwen3-8B/L8/n344", "/.well-known/mcp.json",
+    "/qwen3-8b/L8/a0", "/qwen3-8b/experts", "/qwen3-8b/tokens/x"]) {
     const response = await get(origin, path);
     assert.equal(response.status, 404, `${path}: HTTP ${response.status}, not 404`);
     await response.body?.cancel();
   }
-  for (const path of ["/neurons?model=qwen3-8b&layer=8&neuron=344", "/?model=gemma-4-12b"]) {
+  // So do the levels the router reads that the worker has no words for: tokens, attention neurons, experts.
+  for (const path of ["/neurons?model=qwen3-8b&layer=8&neuron=344", "/?model=gemma-4-12b", "/qwen3-8b/tokens", "/qwen3-8b/tokens/9625",
+    "/qwen3.5-2b/attn", "/qwen3.5-2b/L10/a371", "/qwen3-30b-a3b/L24/experts", "/qwen3-30b-a3b/L24/e17"]) {
     const response = await get(origin, path);
     assert.equal(response.status, 200, `${path}: HTTP ${response.status}, though the router reads it`);
     await response.body?.cancel();
