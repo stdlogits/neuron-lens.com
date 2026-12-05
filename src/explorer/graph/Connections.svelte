@@ -4,10 +4,10 @@
   import Card, { type Picked } from "./Card.svelte";
   import Graph from "./Graph.svelte";
   import { holdHeight } from "../hold.svelte";
-  import { focusOf, headInput, nodeKey, siblingTip, trace, type Graph as GraphData, type Mode, type Reach, type Take } from "./trace";
+  import { focusOf, headInput, nodeKey, siblingTip, trace, unitName, type Graph as GraphData, type Kind, type Mode, type Reach, type Shape, type Take } from "./trace";
   import { useLens } from "../lens.svelte";
   import { depthColor } from "../../lib/models";
-  import { GATE, ROUTER, attnId, attnPoleId, expertId, expertKey, expertOfKey, headId, headOf, loadAttnWire, loadExpertWire, loadHeadWire, loadPoleWire, neuronId, percent, poleOf, type Link, type Through, type Wire } from "../../lib/data";
+  import { GATE, ROUTER, attnId, expertId, expertOfKey, headId, headOf, loadAttnWire, loadExpertWire, loadHeadWire, loadPoleWire, neuronId, percent, poleOf, type Link, type Through } from "../../lib/data";
 
   // The chosen unit among the others: its directed graph at true depth, then the strongest links on
   // each side in words, and its siblings. A choice between what feeds it in real text, what its weights
@@ -52,16 +52,21 @@
   // Another unit's graph is held only a moment while this one's is walked, so a step to a neighbour moves the graph
   // rather than flashing it; past 150 ms it gives way to the waiting state, as the unit view's does, and if the unit's
   // own record doesn't load, the rail says so rather than go on showing the last unit's connections.
-  // An attention neuron and an expert have no graph yet: their links are listed, read from their own records, with an
-  // attention neuron's value and gate, and an expert's output and router, as a head's value, query and key are. The
-  // attention neurons and experts listed get their titles as their records arrive.
+  // Every kind of unit has its graph, walked through the finest units the build has (trace.ts): an attention neuron's
+  // with its value and its gate, and an expert's with its output and its router, as a head's with its value, query and key.
   const isAttn = $derived(lens.unit === "attn");
   const isExpert = $derived(lens.unit === "experts");
-  const isListed = $derived(isAttn || isExpert);
-  const attnPer = $derived(lens.index?.id === lens.modelId ? lens.index.attn?.perLayer ?? 0 : 0);
-  const expertPer = $derived(lens.index?.id === lens.modelId && lens.index.experts?.wire ? lens.index.experts.perLayer : 0);
-  let listedFocus = $state.raw<{ key: string; wire: Wire | null; failed: boolean } | null>(null);
-  const stale = $derived(!isListed && publishedFor !== unitKey);
+  const indexed = $derived(lens.index?.id === lens.modelId);
+  const attnPer = $derived(indexed ? lens.index!.attn?.perLayer ?? 0 : 0);
+  const expertPer = $derived(indexed && lens.index!.experts?.wire ? lens.index!.experts.perLayer : 0);
+  /** What the walk needs of the build: its attention neurons' layers and width, and its experts. */
+  const shape = $derived<Shape>({
+    attnPer,
+    attnLayers: new Set(indexed ? (lens.index!.attn?.layerMeta ?? []).flatMap((meta, layer) => (meta && !meta.missing && (meta.heads ?? 0) > 0 ? [layer] : [])) : []),
+    experts: expertPer,
+  });
+  const focusKind = $derived<Kind>(lens.unit === "heads" ? "head" : isAttn ? "attn" : isExpert ? "expert" : "neuron");
+  const stale = $derived(publishedFor !== unitKey);
   let slow = $state(false);
   $effect(() => {
     slow = false;
@@ -69,7 +74,7 @@
     const timer = setTimeout(() => (slow = true), 150);
     return () => clearTimeout(timer);
   });
-  const failed = $derived(isListed ? !!listedFocus?.failed && listedFocus.key.startsWith(`${unitKey}/`) : !stale && !!published?.failed);
+  const failed = $derived(!stale && !!published?.failed);
   const graph = $derived(!published || published.failed || (stale && slow) ? null : published);
   // While the next unit's graph is walked, the rail keeps the last one's height (as the unit view does), so the page
   // doesn't shorten under a reader below it.
@@ -124,23 +129,7 @@
   });
 
   const isHead = $derived(lens.unit === "heads");
-  $effect(() => {
-    void attempt;
-    if (!isListed || lens.selected === null) return;
-    if (isAttn ? !attnPer || !lens.attnDetail : !expertPer) return;
-    const [model, key] = [lens.modelId, unitKey];
-    const id = isAttn ? attnPoleId(attnPer, lens.layer, lens.selected, lens.side === 0 ? 1 : -1) : expertKey(expertPer, lens.layer, lens.selected);
-    const load = isAttn ? loadAttnWire : loadExpertWire;
-    untrack(() => {
-      if (listedFocus?.key === `${key}/${id}` && !listedFocus.failed) return;
-      load(model, id).then(
-        (wire) => { if (unitKey === key) listedFocus = { key: `${key}/${id}`, wire, failed: false }; },
-        () => { if (unitKey === key) listedFocus = { key: `${key}/${id}`, wire: null, failed: true }; },
-      );
-    });
-  });
-  /** Titles of units listed that the graph doesn't hold (every attention neuron and expert; on a listed unit's rail,
-   * its neurons and heads too), by row key, as their records arrive. */
+  /** Titles of units listed that the graph doesn't hold, by row key, as their records arrive. */
   let titles = $state.raw(new Map<string, { title: string; conf: number }>());
   const asked = new Set<string>();
   const LOADERS = { a: loadAttnWire, e: loadExpertWire, n: loadPoleWire, h: loadHeadWire };
@@ -194,8 +183,9 @@
     { value: "all", label: "All", hint: "Every link strong enough to draw" },
   ];
 
-  // Wait for a neuron's detail so its clearer side is known; heads have one side. Attention neurons and experts aren't walked.
-  const ready = $derived(lens.selected !== null && !isListed && (isHead || lens.neuronDetail !== null));
+  // Wait for the build's index (what the walk can follow) and for a neuron's or attention neuron's detail, so its clearer
+  // side is known; heads and experts have one side.
+  const ready = $derived(lens.selected !== null && indexed && (isHead || (isExpert ? expertPer > 0 : isAttn ? attnPer > 0 && lens.attnDetail !== null : lens.neuronDetail !== null)));
   // The walk publishes the graph each time it reaches a layer, often several times a frame: it is taken as it
   // stands, laid out and drawn once a frame (or after 100 ms, for a page given no frames).
   let latest: object | null = null;
@@ -223,8 +213,8 @@
       queued = next;
       if (!frame) { frame = requestAnimationFrame(flush); timer = window.setTimeout(flush, 100); }
     };
-    const focus = focusOf(lens.model, lens.unit as "neurons" | "heads", lens.layer, lens.selected!, lens.side === 0 ? 1 : -1);
-    void trace(lens.model, focus, shownMode, reach, publish, () => latest === token, shownChannel);
+    const focus = focusOf(lens.model, shape, lens.unit as "neurons" | "heads" | "attn" | "experts", lens.layer, lens.selected!, lens.side === 0 ? 1 : -1);
+    void trace(lens.model, shape, focus, shownMode, reach, publish, () => latest === token, shownChannel);
     return () => {
       cancelAnimationFrame(frame);
       clearTimeout(timer);
@@ -233,30 +223,28 @@
   });
 
   const nodeOf = $derived(new Map((graph?.nodes ?? []).map((node) => [node.key, node])));
-  const focusWire = $derived(isListed
-    ? (listedFocus?.key.startsWith(`${unitKey}/`) ? listedFocus.wire : null)
-    : graph?.nodes.find((node) => node.side === "focus")?.wire ?? null);
+  const focusWire = $derived(graph?.nodes.find((node) => node.side === "focus")?.wire ?? null);
 
-  type Kind = "neuron" | "head" | "attn" | "expert";
   interface Row { key: string; kind: Kind; name: string; layer: number; href: string; value: number; title: string; low: boolean; mirrored: boolean; through: Through[]; shares?: [number, number] }
 
   function row(kind: Kind, [id, value]: Link, mirrored = false): Row {
+    const key = nodeKey(kind, id);
+    const wire: { title: string; conf: number } | undefined = nodeOf.get(key)?.wire ?? titles.get(key);
+    const told = { key, kind, value, title: wire?.title ?? "", low: (wire?.conf ?? 100) < 25, mirrored, through: [] as Through[] };
     if (kind === "attn") {
       const { layer, neuron, pole } = poleOf(attnPer || 1, id);
-      return { key: `a${id}`, kind, name: `${attnId(layer, neuron)} ${pole > 0 ? "+" : "−"}`, layer, href: lens.unitHref("attn", layer, neuron), value, title: titles.get(`a${id}`)?.title ?? "", low: false, mirrored, through: [] };
+      return { ...told, name: `${attnId(layer, neuron)} ${pole > 0 ? "+" : "−"}`, layer, href: lens.unitHref("attn", layer, neuron) };
     }
     if (kind === "expert") {
       const { layer, expert } = expertOfKey(expertPer || 1, id);
-      return { key: `e${id}`, kind, name: expertId(layer, expert), layer, href: lens.unitHref("experts", layer, expert), value, title: titles.get(`e${id}`)?.title ?? "", low: (titles.get(`e${id}`)?.conf ?? 100) < 25, mirrored, through: [] };
+      return { ...told, name: expertId(layer, expert), layer, href: lens.unitHref("experts", layer, expert) };
     }
-    const key = nodeKey(kind, id);
-    const wire: { title: string; conf: number } | undefined = nodeOf.get(key)?.wire ?? titles.get(key);
     if (kind === "head") {
       const { layer, head } = headOf(lens.model.heads, id);
-      return { key, kind, name: headId(layer, head), layer, href: lens.unitHref("heads", layer, head), value, title: wire?.title ?? "", low: (wire?.conf ?? 100) < 25, mirrored, through: [] };
+      return { ...told, name: headId(layer, head), layer, href: lens.unitHref("heads", layer, head) };
     }
     const { layer, neuron, pole } = poleOf(lens.model.mlp, id);
-    return { key, kind, name: `${neuronId(layer, neuron)} ${pole > 0 ? "+" : "−"}`, layer, href: lens.unitHref("neurons", layer, neuron), value, title: wire?.title ?? "", low: (wire?.conf ?? 100) < 25, mirrored, through: [] };
+    return { ...told, name: `${neuronId(layer, neuron)} ${pole > 0 ? "+" : "−"}`, layer, href: lens.unitHref("neurons", layer, neuron) };
   }
 
   /** A list's rows, each neuron once: its two sides are the same weight with the sign flipped. */
@@ -272,10 +260,15 @@
     return [...best.values()].map(({ link, twins }) => row("neuron", link, twins > 1));
   }
 
+  /** A list of heads as the graph has them: where a layer's heads have attention neurons, the heads give way to those
+   * wherever the record lists both (in context every record does; by weight a neuron's and an attention neuron's). */
+  const fineHeads = (list: Link[]) => (shape.attnLayers.size && (shownMode === "context" || focusKind === "neuron" || focusKind === "attn")
+    ? list.filter(([id]) => !shape.attnLayers.has(headOf(lens.model.heads, id).layer)) : list);
+
   /** The heads it drives, each once, by the strongest of the inputs it reaches it through. */
   function headTargets(list: Link[]): Row[] {
     const byHead = new Map<number, Row>();
-    for (const link of list) {
+    for (const link of fineHeads(list)) {
       const held = byHead.get(link[0]);
       if (held) held.through.push(link[2]!);
       else byHead.set(link[0], { ...row("head", link), through: [link[2]!] });
@@ -316,32 +309,27 @@
     .sort((a, b) => b.flow - a.flow)
     .slice(0, SHOWN)
     .map((node): Row => ({ ...row(node.kind, [node.id, node.flow]), shares: node.shares })));
-  const SIBLING_TIPS = {
-    weightsNeuron: "Neurons in its layer wired from and to the same units",
-    weightsHead: "Heads in its layer wired from and to the same units",
-    neuron: "Neurons in its layer driven by the same units, and driving the same",
-    head: "Heads in its layer driven by the same units, and driving the same",
-  };
+  const SIBLING_NAMES: Record<Kind, string> = { neuron: "Neurons", head: "Heads", attn: "Attention neurons", expert: "Experts" };
+  const siblingsTip = $derived(`${SIBLING_NAMES[focusKind]} in its layer ${shownMode === "weights" ? "wired from and to the same units" : "driven by the same units, and driving the same"}`);
   const sides = $derived.by(() => {
     if (!focusWire) return [];
     const { links } = focusWire;
     const byStrength = (rows: Row[]) => rows.sort((a, b) => Math.abs(b.value) - Math.abs(a.value)).slice(0, SHOWN);
     const drives = { title: "Drives", tip: "Later units it drives most", rows: byStrength([...links.drives.map((link) => row("neuron", link)), ...headTargets(links.drivesHeads), ...attnTargets(links.drivesAttn), ...expertTargets(links.drivesExperts)]) };
-    const sibKey = shownMode === "weights" ? (isHead ? "weightsHead" : "weightsNeuron") : isHead ? "head" : "neuron";
     // Only once the walk has looked for them, so the list doesn't say None before it has.
-    const siblings = graph?.settled || siblingRows.length ? [{ title: "Siblings", tip: SIBLING_TIPS[sibKey], rows: siblingRows }] : [];
+    const siblings = graph?.settled || siblingRows.length ? [{ title: "Siblings", tip: siblingsTip, rows: siblingRows }] : [];
     if (shownMode === "with") return [{ title: "Fires with", tip: "Earlier neurons active when it fires, beyond their usual rate", rows: links.with.slice(0, SHOWN).map((link) => row("neuron", link)) }];
     const from = isHead && input === 1 ? focusWire.query! : isHead && input === 2 ? focusWire.key! : isAttn && input === GATE ? focusWire.gate! : isExpert && input === ROUTER ? focusWire.router!
       : { ...links, inHeads: links.inHeads ?? [] };
     const perInput = isHead || isAttn || isExpert;
     if (shownMode === "weights") return [
       { title: "Wired from", tip: perInput ? WIRED_FROM_TIPS[input] : "Earlier units that move it most, by weight",
-        rows: byStrength([...collapsed(from.in), ...from.inHeads.map((link) => row("head", link)), ...from.inAttn.map((link) => row("attn", link)), ...from.inExperts.map((link) => row("expert", link))]) },
+        rows: byStrength([...collapsed(from.in), ...fineHeads(from.inHeads).map((link) => row("head", link)), ...from.inAttn.map((link) => row("attn", link)), ...from.inExperts.map((link) => row("expert", link))]) },
       { title: "Wired to", tip: "Later units it moves most, by weight", rows: byStrength([...collapsed(links.out), ...headTargets(links.outHeads), ...attnTargets(links.outAttn), ...expertTargets(links.outExperts)]) },
       ...siblings,
     ];
     return [
-      { title: "Driven by", tip: perInput ? DRIVEN_TIPS[input] : "Earlier units that make up most of its activation", rows: byStrength([...from.driven.map((link) => row("neuron", link)), ...from.heads.map((link) => row("head", link)), ...from.drivenAttn.map((link) => row("attn", link))]) },
+      { title: "Driven by", tip: perInput ? DRIVEN_TIPS[input] : "Earlier units that make up most of its activation", rows: byStrength([...from.driven.map((link) => row("neuron", link)), ...fineHeads(from.heads).map((link) => row("head", link)), ...from.drivenAttn.map((link) => row("attn", link))]) },
       // An expert drives what it does through its neurons: nothing lists the expert itself.
       ...(isExpert ? [] : [drives]),
       ...siblings,
@@ -349,17 +337,18 @@
   });
   // The titles of the rows shown that the graph doesn't hold.
   $effect(() => {
-    const wanted = sides.flatMap((side) => side.rows).filter((item) => !item.title && (item.kind === "attn" || item.kind === "expert" || (isListed && !nodeOf.has(item.key))));
+    const wanted = sides.flatMap((side) => side.rows).filter((item) => !item.title && !nodeOf.has(item.key));
     untrack(() => { for (const item of wanted) titleUnit(item.key); });
   });
   /** One list giving way to the next: a new unit, or a new view of it. */
-  const listKey = $derived(`${isListed ? listedFocus?.key ?? "" : graph?.nodes.find((node) => node.side === "focus")?.key ?? ""}/${shownMode}/${shownChannel}`);
+  const listKey = $derived(`${graph?.nodes.find((node) => node.side === "focus")?.key ?? ""}/${shownMode}/${shownChannel}`);
 
-  const hrefFor = (kind: "neuron" | "head", layer: number, index: number) => lens.unitHref(kind === "head" ? "heads" : "neurons", layer, index);
+  const UNITS = { neuron: "neurons", head: "heads", attn: "attn", expert: "experts" } as const;
+  const hrefFor = (kind: Kind, layer: number, index: number) => lens.unitHref(UNITS[kind], layer, index);
   // In the full-screen graph, a unit's mark opens it there.
-  const graphHref = (kind: "neuron" | "head", layer: number, index: number) => lens.hrefFor({ unit: kind === "head" ? "heads" : "neurons", layer, index, all: kind === "neuron" && lens.all, graph: true });
+  const graphHref = (kind: Kind, layer: number, index: number) => lens.hrefFor({ unit: UNITS[kind], layer, index, all: kind === "neuron" && lens.all, graph: true });
   const focusNode = $derived(navGraph?.nodes.find((node) => node.side === "focus") ?? null);
-  const focusName = $derived(focusNode ? (focusNode.kind === "head" ? headId(focusNode.layer, focusNode.index) : `${neuronId(focusNode.layer, focusNode.index)} ${focusNode.pole > 0 ? "+" : "−"}`) : "");
+  const focusName = $derived(focusNode ? unitName(focusNode) : "");
   const shownValue = (title: string, { value, kind, shares }: Row) => {
     if (title === "Siblings") return `↑${shares?.[0] ?? 0} ↓${shares?.[1] ?? 0}`;
     if (shownMode === "with") return `${Math.round(value * 5)} of 5`;
@@ -369,7 +358,7 @@
   };
   /** What a row's number is. */
   function valueTip(title: string, { value, kind, through, shares }: Row): string {
-    if (title === "Siblings") return siblingTip(shares ?? [0, 0], shownMode, kind === "head" ? "head" : "neuron", input);
+    if (title === "Siblings") return siblingTip(shares ?? [0, 0], shownMode, kind, input);
     if (title === "Fires with") return `Active at ${Math.round(value * 5)} of its first 5 top firings`;
     const self = isHead ? "head's" : isAttn ? "attention neuron's" : isExpert ? "expert's" : "neuron's";
     const selfInput = isExpert ? (input === ROUTER ? "router margin" : "output") : THROUGH[input];
@@ -389,6 +378,8 @@
     : isAttn && input === GATE ? focusWire.gate!.mix : isExpert && input === ROUTER ? focusWire.router!.mix : focusWire.mix);
   const mixTip = $derived(`Where ${isHead ? headInput("it", input) : isAttn ? (input === GATE ? "what opens its gate" : "what it carries") : isExpert ? expertInput("it", input) : "its activation"} comes from`);
   const showsHeads = $derived(graph?.nodes.some((node) => node.kind === "head") ?? false);
+  const showsAttn = $derived(graph?.nodes.some((node) => node.kind === "attn") ?? false);
+  const showsNeurons = $derived(graph?.nodes.some((node) => node.kind === "neuron") ?? false);
   const showsAgainst = $derived(graph?.edges.some((edge) => edge.value < 0) ?? false);
 </script>
 
@@ -397,14 +388,14 @@
     <div class="tools">
       {#if modes.length > 1}<Segmented options={modes} value={shownMode} onchange={(value: Mode) => (mode = value)} label="Which connections" />{/if}
       {#if channels.length > 1 && shownMode !== "with"}<Segmented options={channels} value={CHANNEL_KEYS[shownChannel]} onchange={setChannel} label="Which input" />{/if}
-      <div class="reach" class:off={shownMode === "with" || isListed} inert={shownMode === "with" || isListed}><Tabs options={reaches} value={reach} onchange={(value: string) => (reach = value as Reach)} label="How far" /></div>
-      {#if !isListed}<span class="opener" bind:this={expander}><IconButton icon="expand" label="Full screen, with every title" onclick={() => lens.setGraph(true)} /></span>{/if}
+      <div class="reach" class:off={shownMode === "with"} inert={shownMode === "with"}><Tabs options={reaches} value={reach} onchange={(value: string) => (reach = value as Reach)} label="How far" /></div>
+      <span class="opener" bind:this={expander}><IconButton icon="expand" label="Full screen, with every title" onclick={() => lens.setGraph(true)} /></span>
     </div>
 
     {#if mix}
       <div class="mix" data-tip={mixTip} transition:expand>
         <div class="bar" aria-hidden="true"><i style:flex-grow={Math.max(mix[0], 0)}></i><i class="two" style:flex-grow={Math.max(mix[1], 0)}></i></div>
-        <p class="meta"><MorphText text={`Neurons ${signedPercent(mix[0])} · heads ${signedPercent(mix[1])} · embedding ${signedPercent(mix[2])}`} /></p>
+        <p class="meta"><MorphText text={`Neurons ${signedPercent(mix[0])} · ${shape.attnLayers.size ? "attention" : "heads"} ${signedPercent(mix[1])} · embedding ${signedPercent(mix[2])}`} /></p>
       </div>
     {/if}
 
@@ -418,8 +409,10 @@
       <Graph {graph} model={lens.model} mode={shownMode} channel={shownChannel} href={hrefFor} hovered={lit} {point} onpick={pick} />
       {#if picked}<Card {picked} close={() => (picked = null)} fixed />{/if}
       <ul class="key meta" aria-label="Key">
-        <li data-tip="A neuron side; larger carries more"><i class="dot"></i>Neuron</li>
+        {#if showsNeurons || focusKind === "neuron"}<li data-tip="A neuron side; larger carries more"><i class="dot"></i>Neuron</li>{/if}
+        {#if showsAttn}<li data-tip="An attention neuron's side, one channel of a head, in its layer's attention row above its neurons"><i class="dot"></i>Attention neuron</li>{/if}
         {#if showsHeads}<li data-tip="An attention head, above its layer's neurons"><i class="bar"></i>Head</li>{/if}
+        {#if focusKind === "expert"}<li data-tip="An expert, in its layer's MLP row; the graph follows its neurons rather than other experts"><i class="bar"></i>Expert</li>{/if}
         {#if shownMode !== "with"}
           <li data-tip="Raises what it leads to; heavier carries more"><i class="line"></i>Pushes for</li>
           {#if showsAgainst}<li data-tip="Lowers what it leads to"><i class="line against"></i>Pushes against</li>{/if}
@@ -430,7 +423,7 @@
         <p>Connections didn't load.</p>
         <button type="button" class="retry" onclick={retry}>Try again</button>
       </div>
-    {:else if !isListed}<div class="waiting" aria-hidden="true"></div>{/if}
+    {:else}<div class="waiting" aria-hidden="true"></div>{/if}
   </div>
 
   <div class="lists">

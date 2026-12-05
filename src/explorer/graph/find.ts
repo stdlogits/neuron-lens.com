@@ -1,12 +1,12 @@
 // What a search in the full-screen graph finds among the units it shows: a unit by its ID (L8·n344, n344,
-// L8 for a whole layer, h3, L8h3), or by its words: in its title, or among what the search finds for them
+// L8 for a whole layer, h3, L8h3, a40, e17), or by its words: in its title, or among what the search finds for them
 // (search/engine.ts: every pole's label words, and every word of the easiest neurons and the heads), so a word
 // finds a unit whose shown title doesn't say it. A word in another script also looks for its English.
 import { stem } from "@stdlogits/ledger";
 import { matchKey, type Matches } from "../lens.svelte";
 import { parseRef } from "../../lib/data";
 import type { ModelInfo } from "../../lib/models";
-import type { GraphNode } from "./trace";
+import type { GraphNode, Kind } from "./trace";
 
 /** The model, and what the search found for the query (null until it has). */
 export interface Sources { model: ModelInfo; found: Matches | null }
@@ -14,15 +14,16 @@ export interface Sources { model: ModelInfo; found: Matches | null }
 const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** An ID, or part of one: a layer, a kind and an index, any of which may be left open. */
-function idOf(text: string, model: ModelInfo): { layer?: number; kind?: "neuron" | "head"; index?: number } | null {
+const KINDS: Record<string, Kind> = { n: "neuron", h: "head", a: "attn", e: "expert", neurons: "neuron", heads: "head", attn: "attn", experts: "expert" };
+function idOf(text: string, model: ModelInfo): { layer?: number; kind?: Kind; index?: number } | null {
   const ref = parseRef(text, model);
-  if (ref) return { layer: ref.layer, kind: ref.unit === "heads" ? "head" : "neuron", index: ref.index };
+  if (ref) return { layer: ref.layer, kind: KINDS[ref.unit], index: ref.index };
   const bare = text.toLowerCase().replace(/[\s·.:,_/+\-−]/g, "");
-  const parts = bare.match(/^(?:l(\d{1,2}))?(?:([nh])(\d{1,6}))?$/);
+  const parts = bare.match(/^(?:l(\d{1,2}))?(?:([nhae])(\d{1,6}))?$/);
   if (!parts || (!parts[1] && !parts[2])) return null;
   return {
     layer: parts[1] === undefined ? undefined : Number(parts[1]),
-    kind: parts[2] === undefined ? undefined : parts[2] === "h" ? "head" : "neuron",
+    kind: parts[2] === undefined ? undefined : KINDS[parts[2]],
     index: parts[3] === undefined ? undefined : Number(parts[3]),
   };
 }
@@ -45,7 +46,8 @@ export function find(query: string, nodes: GraphNode[], from: Sources): Set<stri
   for (const n of nodes) {
     const title = fold(n.wire?.title ?? "");
     const titled = words.every((word, i) => title.includes(word) || (stems[i].length >= 3 && title.includes(stems[i])));
-    if (titled || (fires && (n.kind === "head" ? fires.heads : fires.neurons).has(matchKey(n.layer, n.index)))) found.add(n.key);
+    const matched = fires && (n.kind === "head" ? fires.heads : n.kind === "neuron" ? fires.neurons : null)?.has(matchKey(n.layer, n.index));
+    if (titled || matched) found.add(n.key);
   }
   return found;
 }
