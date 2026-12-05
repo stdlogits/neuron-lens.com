@@ -49,10 +49,13 @@ export class Lens {
   /** The model's catalog index (declared here, as the level shown depends on it). */
   index = $state<CatalogIndex | null>(null);
   readonly model = $derived<ModelInfo>(MODELS[this.modelId]);
+  /** Whether a sparse model's experts are units of their own in its build, assumed until its index says. A 2.x build
+   * has none: its neurons read as a dense model's, grouped by expert. */
+  readonly expertPages = $derived<boolean>(!!this.model.experts && (this.index?.id !== this.modelId || !!this.index.experts));
   /** The level shown. A sparse model's neurons, all of them and none chosen, are its experts; attention neurons with no
    * most legible list to show are their heads. */
   readonly unit = $derived<Unit>(
-    this.route.unit === "neurons" && this.route.index === null && this.model.experts && (this.route.all || !this.model.labelled) ? "experts"
+    this.route.unit === "neurons" && this.route.index === null && this.expertPages && (this.route.all || !this.model.labelled) ? "experts"
     : this.route.unit === "attn" && this.route.index === null && !this.route.all && this.index?.id === this.modelId && !this.index.attn?.neurons?.length ? "heads"
     : this.route.unit);
   readonly tab = $derived<Tab>(tabOf(this.unit));
@@ -370,7 +373,7 @@ export class Lens {
       const model = this.modelId;
       const layer = this.layer;
       untrack(() => {
-        if (!this.scores && !this.model.experts) this.loadScores(model);
+        if (!this.scores && !this.expertPages) this.loadScores(model);
         this.loadRows(model, layer);
       });
     });

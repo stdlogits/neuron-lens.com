@@ -42,7 +42,7 @@
   const expertsReady = $derived(lens.experts?.model === lens.modelId);
   const want = $derived<Mode>(
     lens.tab === "heads" ? (lens.all ? "heads" : "attn")
-    : lens.unit === "experts" || (lens.all && lens.model.experts) ? "experts"
+    : lens.unit === "experts" || (lens.all && lens.expertPages) ? "experts"
     : lens.all ? "all" : "easiest");
   const wanted = $derived(want === "heads" ? headsReady : want === "experts" ? expertsReady : want === "all" ? byteStrength !== null && lens.selected !== null : indexReady);
   const failed = $derived(lens.failed || (want === "heads" ? lens.failures.includes(lens.headIndexKey) : want === "experts" ? lens.failures.includes(lens.expertIndexKey)

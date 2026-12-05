@@ -47,8 +47,8 @@ It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redire
   script); `index.html` gives it the theme's key.
 - `catalog/` (gitignored): the built catalog, which the dev server serves at `/data` and the site reads
   from R2 (below, "The catalog").
-- `scripts/neurons/`: the catalog's build (below). `scripts/catalog/`: its upload to R2, the bucket's
-  CORS rules and robots.txt, and the dev server's `/data`. `scripts/site/`: what the site says about
+- `scripts/neurons/`: the catalog's build (below). `scripts/catalog/`: its upload to R2 and the prune of
+  builds no longer named, the bucket's CORS rules and robots.txt, and the dev server's `/data`. `scripts/site/`: what the site says about
   itself (below: `meta.ts`, `unfurl.js`, `mcp.js`, `sitemap.mjs`), and `absent.mjs`, the missing page's 404 neurons.
   `scripts/deploy.sh`, `scripts/verify-deployment.mjs`: deploy and the live check;
   `scripts/wrangler.sh`: the account and sign-in every Wrangler call uses.
@@ -261,7 +261,7 @@ Discord alone (a unit's connections) that nothing serves.
 The project's settings hold what the pictures need, for Production only: the KV namespace
 `neuron-lens-cards` bound as `CARDS`, the variable `BROWSER_ACCOUNT` (the account's ID) and the secret
 `BROWSER_TOKEN` (the account API token `neuron-lens-cards`: Browser Run, Edit). Without all three every
-unit keeps the site's card, as on a preview deployment. KV and not R2, because the catalog already fills
+unit keeps the site's card, as on a preview deployment. KV and not R2, because the catalog is already well past
 R2's free 10 GB and KV's free plan holds 1 GB, some ten thousand cards. On the Workers Free plan the
 hosted browser has 10 minutes a day and takes one request every 10 seconds, and KV has 100,000 reads and
 1,000 writes a day.
@@ -363,7 +363,7 @@ script's docstring has the full invocation):
    its Hub id (`model_identity` in `bands.py`); the picker's third row reads them (`kindOf` in `models.ts`).
    `NEURON_LAYERS=8,21` builds a subset for development.
 4. `scripts/catalog/upload.sh <model>` puts the build on R2 and names it in `src/lib/catalog.json`;
-   commit that and deploy (below, "On R2"). A new Qwen3-8B build also needs `node scripts/site/absent.mjs` rerun,
+   commit that, deploy, then prune the build it replaced (below, "On R2"). A new Qwen3-8B build also needs `node scripts/site/absent.mjs` rerun,
    since the missing page's 404 neurons carry that build's labels, and a new build of any model labelled with its own
    labels needs `node scripts/site/sitemap.mjs`, since the sitemap lists its most legible neurons and surest heads.
 5. The pruned pairs' links, once, apart from any model's build: `scripts/neurons/lineage.py
@@ -420,8 +420,11 @@ the objects not up yet (8 at a time, logged in `catalog/.uploads/objects.log`, s
 resumes), then checks that every object the manifest names answers (dropping from the log any that doesn't, to send again),
 puts the manifest, checks it answers, and names it; `deploy.sh` refuses to deploy a
 `catalog.json` whose manifests aren't up. Older builds, and the objects only they name, stay in the bucket
-until deleted, at R2's storage price (10 GB free, then $0.015/GB-month; reads past 10 million a month
-$0.36 a million; no egress fees). The catalog is public, so any page may read it: the bucket's CORS
+until `node scripts/catalog/prune.mjs --apply` deletes them. It keeps every build `catalog.json` names at a branch's tip
+or in a worktree, every build the live site's bundle names, and anything put in the last 3 days (an upload not named
+yet), and without `--apply` only lists what would go (`catalog/.uploads/prune.tsv`); run it after a deploy that moves
+a model to a new build. Storage is billed at R2's price (10 GB free, then $0.015/GB-month; reads past 10 million a
+month $0.36 a million; no egress fees), and the catalog is well past the free 10 GB. The catalog is public, so any page may read it: the bucket's CORS
 rules (`scripts/catalog/cors.json`) allow any origin, with ranges. They must stay `*`. The edge caches a
 file with the headers of the answer that filled it, and only with `*` does R2 put
 `Access-Control-Allow-Origin` on every answer (with a list of origins it echoes the asker's, or sends
