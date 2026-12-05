@@ -22,7 +22,10 @@ import { fileURLToPath } from "node:url";
 
 const BUCKET = "neuron-lens-data";
 const SITE = "https://neuron-lens.com";
-const JOBS = 16;
+// Cloudflare's API takes 1,200 calls in 5 minutes from a user, uploads included: the deletes keep under 3 a second, and a
+// call it turns away (429) waits as long as it asks.
+const JOBS = 4;
+const SPACING = 350;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const BUILD = /^[0-9a-f]{12}$/;
 const MANIFEST = /^[^/]+\/[0-9a-f]{12}\.json$/;
@@ -74,11 +77,17 @@ const [account, token] = execFileSync("bash", ["-c", "source scripts/wrangler.sh
   { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim().split("\n").slice(-2);
 const api = (key = "", query = "") =>
   `https://api.cloudflare.com/client/v4/accounts/${account}/r2/buckets/${BUCKET}/objects${key && "/" + encodeURIComponent(key)}${query}`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let next = 0;
 const call = async (url, init = {}) => {
   for (let tri = 1; ; tri++) {
+    const wait = next - Date.now();
+    next = Math.max(next, Date.now()) + SPACING;
+    if (wait > 0) await sleep(wait);
     const res = await fetch(url, { ...init, headers: { Authorization: `Bearer ${token}` } });
-    if (res.ok || tri === 3) return res;
-    await new Promise((r) => setTimeout(r, 2000 * tri));
+    if (res.ok || res.status === 404 || tri === 8 || (res.status !== 429 && res.status < 500)) return res;
+    const after = Number(res.headers.get("retry-after"));
+    await sleep(after > 0 ? after * 1000 : 15_000 * tri);
   }
 };
 
@@ -127,19 +136,21 @@ if (!apply) process.exit(0);
 // Manifests first, so no build is left on R2 naming objects already gone; then the rest, JOBS at a time.
 const order = [...goes.filter((o) => MANIFEST.test(o.key)), ...goes.filter((o) => !MANIFEST.test(o.key))];
 const failed = [];
-let done = 0;
+const deleted = [];
 const worker = async () => {
   for (let o; (o = order.shift());) {
+    // A 404: already gone (a run before this one).
     const res = await call(api(o.key), { method: "DELETE" });
-    if (!res.ok) failed.push(`${o.key} (${res.status})`);
-    if (++done % 500 === 0) console.log(`prune: ${done} of ${goes.length} deleted`);
+    if (res.ok || res.status === 404) deleted.push(o);
+    else failed.push(`${o.key} (${res.status})`);
+    if ((deleted.length + failed.length) % 500 === 0) console.log(`prune: ${deleted.length} of ${goes.length} deleted`);
   }
 };
 await Promise.all(Array.from({ length: JOBS }, worker));
 const sent = path.join(root, "catalog/.uploads/objects.log");
 if (fs.existsSync(sent)) {
-  const gone = new Set(goes.filter((o) => o.key.startsWith("o/")).map((o) => o.key.slice(2)));
+  const gone = new Set(deleted.filter((o) => o.key.startsWith("o/")).map((o) => o.key.slice(2)));
   fs.writeFileSync(sent, fs.readFileSync(sent, "utf8").split("\n").filter((l) => l && !gone.has(l)).map((l) => l + "\n").join(""));
 }
-console.log(`prune: deleted ${goes.length - failed.length} objects, ${gb(goes)}${failed.length ? `; ${failed.length} failed (rerun):\n  ${failed.join("\n  ")}` : ""}`);
+console.log(`prune: deleted ${deleted.length} objects, ${gb(deleted)}${failed.length ? `; ${failed.length} failed (rerun to finish):\n  ${failed.slice(0, 20).join("\n  ")}` : ""}`);
 if (failed.length) process.exit(1);
