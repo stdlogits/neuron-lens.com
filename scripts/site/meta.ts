@@ -265,7 +265,8 @@ function unfurlWorker(card: string[]): string {
   const models = Object.fromEntries(MODEL_ORDER.map((id) => {
     const model = MODELS[id];
     return [id, {
-      name: model.name, hub: model.hub, layers: model.layers, mlp: model.mlp, heads: model.heads, totalHeads: model.totalHeads, poles: model.poles, headCard: model.headCard,
+      name: model.name, hub: model.hub, layers: model.layers, mlp: model.mlp, heads: model.heads, totalHeads: model.totalHeads, attn: model.attn ?? 0, experts: model.experts ?? 0,
+      poles: model.poles, headCard: model.headCard,
       bands: model.bands.map((band) => ({ name: band.short, full: band.name, summary: band.summary, first: band.first, last: band.last })),
       labels: model.labelled ? model.labelsFrom ?? id : null,
     }];

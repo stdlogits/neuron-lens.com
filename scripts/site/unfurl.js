@@ -4,8 +4,9 @@
 // the home page and the addresses under a model only (the build's _routes.json; any other request never reaches it):
 // it reads the view from the catalog, as the explorer would, and writes its title, description and (for a unit) layer
 // colour into the page's head, and its words into the page's body ("the words of a view", below), with its one
-// canonical address and whether it asks to be indexed. An address under a model that names no view goes out with a
-// 404, and /.well-known/ answers 404. Whatever else goes wrong (the catalog slow or changed), the page is served as it is.
+// canonical address and whether it asks to be indexed. The levels it has no words for yet (attention neurons, experts,
+// tokens, and their units) go out as they are. An address under a model that names no view goes out with a 404, and
+// /.well-known/ answers 404. Whatever else goes wrong (the catalog slow or changed), the page is served as it is.
 //
 // Discord also reads a "component embed" from the page's head and lays the preview out from it in place of the title
 // and description: the same words in its Markdown (captions in bold, the tokens it fires on as chips, a firing
@@ -84,6 +85,7 @@ export default {
     // and would wait for the catalog to get them, so it gets the page at once. Link previews, crawlers and AI fetchers
     // send no Sec-Fetch-Dest or say what they are (iMessage's says facebookexternalhit and Twitterbot).
     if (request.headers.get("sec-fetch-dest") === "document" && !BOTS.test(request.headers.get("user-agent") ?? "")) return first(page, view, context);
+    if (view.page === "level") return page;
     if (!unit) {
       try {
         return rewrite(page, await (view.page === "layer" ? layerWords(view, AbortSignal.timeout(WAIT)) : modelWords(view, AbortSignal.timeout(WAIT))), null, null, null);
@@ -120,8 +122,10 @@ export default {
 };
 
 /** The view an address under a model names, as the explorer's router reads it (parse in src/lib/router.svelte.ts):
- *  the model (its neurons or its heads), a layer (its neurons or its heads), or a unit; `missing` where the router
- *  shows the missing page; null for an address that isn't a model's at all (the router's business). */
+ *  the model (its neurons or its heads), a layer (its neurons or its heads), or a unit; `level` for the levels this
+ *  has no words for (a model's or layer's attention neurons or experts, an attention neuron, an expert, the tokens or
+ *  one token); `missing` where the router shows the missing page; null for an address that isn't a model's at all
+ *  (the router's business). */
 function viewAt(pathname) {
   let parts;
   try {
@@ -136,12 +140,22 @@ function viewAt(pathname) {
   if (parts.length > 3) return missing;
   if (second === undefined) return { page: "model", id, model, heads: false };
   if (second === "heads" && third === undefined) return { page: "model", id, model, heads: true };
+  const level = { page: "level", id, model };
+  if (((second === "attn" && model.attn) || (second === "experts" && model.experts)) && third === undefined) return level;
+  if (second === "tokens") return third === undefined || /^\d{1,7}$/.test(third) ? level : missing;
   const digits = second.match(/^L(\d{1,4})$/)?.[1];
   if (digits === undefined || Number(digits) >= model.layers || digits.length > 2) return missing;
   const layer = Number(digits);
   if (third === undefined || third === "heads") return { page: "layer", id, model, layer, heads: third === "heads" };
-  const unit = third.match(/^([nh])(\d{1,7})$/);
-  if (!unit || Number(unit[2]) >= (unit[1] === "h" ? model.heads : model.mlp) || unit[2].length > 6) return missing;
+  if ((third === "attn" && model.attn) || (third === "experts" && model.experts)) return level;
+  const unit = third.match(/^([nhae])(\d{1,7})$/);
+  if (!unit) return missing;
+  // An attention neuron's or an expert's index is within its layer's count, of at most 6 or 4 digits.
+  if (unit[1] === "a" || unit[1] === "e") {
+    const [count, most] = unit[1] === "a" ? [model.attn, 6] : [model.experts, 4];
+    return count && Number(unit[2]) < count && unit[2].length <= most ? level : missing;
+  }
+  if (Number(unit[2]) >= (unit[1] === "h" ? model.heads : model.mlp) || unit[2].length > 6) return missing;
   return { page: "unit", id, model, layer, kind: unit[1], index: Number(unit[2]) };
 }
 
