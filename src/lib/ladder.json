@@ -132,7 +132,8 @@
   "heads": 16,
   "labelled": false,
   "self": 13,
-  "totalHeads": 336
+  "totalHeads": 336,
+  "attn": 2048
  },
  "qwen3.5-2b": {
   "name": "Qwen3.5-2B",
