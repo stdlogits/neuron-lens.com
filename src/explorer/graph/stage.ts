@@ -17,7 +17,7 @@
 // step with the title's fade in and out and its dimming, so moving the view blurs nothing again.
 import { FAST, GLIDE, IN, OUT, ease, reducedMotion } from "@stdlogits/ledger";
 import type { Frost, Ink, Mark, Stroke } from "./ink";
-import type { Layout, Placed, Spot } from "./layout";
+import { corner, type Layout, type Placed, type Spot } from "./layout";
 import type { Graph, GraphEdge } from "./trace";
 
 export interface Seated extends Placed {
@@ -89,7 +89,7 @@ interface Seat {
   mark: HTMLElement | null;
   /** This frame's place, and how much of it shows. */
   ax: number; ay: number; aw: number; ah: number; alpha: number;
-  painted: { transform: string; width: string; height: string; opacity: string; scale: string };
+  painted: { transform: string; width: string; height: string; radius: string; opacity: string; scale: string };
   /** Whether it has to be painted again: it moved this frame, or was given a new place or look. */
   stale: boolean;
 }
@@ -366,7 +366,7 @@ export class Stage {
         x: new Tween(node.x), y: new Tween(node.y), w: new Tween(node.w), h: new Tween(node.h), shown: new Tween(1),
         born, parent, leaving: false, el: null, mark: null,
         ax: node.x, ay: node.y, aw: node.w, ah: node.h, alpha: 0,
-        painted: { transform: "", width: "", height: "", opacity: "", scale: "" },
+        painted: { transform: "", width: "", height: "", radius: "", opacity: "", scale: "" },
         stale: true,
       };
       if (calm && !instant) seat.shown.from(-1, now, FAST);
@@ -445,7 +445,7 @@ export class Stage {
     if (seat) {
       seat.el = el;
       seat.mark = el.firstElementChild as HTMLElement | null;
-      seat.painted = { transform: "", width: "", height: "", opacity: "", scale: "" };
+      seat.painted = { transform: "", width: "", height: "", radius: "", opacity: "", scale: "" };
       seat.stale = true;
       this.paintSeat(seat, performance.now());
     }
@@ -558,7 +558,7 @@ export class Stage {
   private *marks(): Generator<Mark> {
     for (const seat of this.seats.values()) {
       if (seat.alpha <= 0) continue;
-      yield { x: seat.ax, y: seat.ay, w: seat.aw, h: seat.ah, alpha: seat.alpha * (this.dimmed(seat.node.key) ? DIM : 1), color: this.tint(seat.node) };
+      yield { x: seat.ax, y: seat.ay, w: seat.aw, h: seat.ah, r: corner(seat.node) * Math.min(seat.aw, seat.ah), alpha: seat.alpha * (this.dimmed(seat.node.key) ? DIM : 1), color: this.tint(seat.node) };
     }
   }
 
@@ -578,6 +578,8 @@ export class Stage {
     if (width !== painted.width) el.style.width = painted.width = width;
     const height = `${bh.toFixed(1)}px`;
     if (height !== painted.height) el.style.height = painted.height = height;
+    const radius = `${(corner(seat.node) * Math.min(bw, bh)).toFixed(2)}px`;
+    if (radius !== painted.radius) el.style.setProperty("--r", (painted.radius = radius));
     const transform = `translate(${(seat.ax - bw / 2).toFixed(1)}px, ${(seat.ay - bh / 2).toFixed(1)}px)`;
     if (transform !== painted.transform) el.style.transform = painted.transform = transform;
     if (opacity !== painted.opacity) el.style.opacity = painted.opacity = opacity;
