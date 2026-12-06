@@ -1,11 +1,13 @@
 <script module lang="ts">
   /** A unit tapped in the graph: what its tip would say, and where it leads. */
-  export interface Picked { key: string; name: string; title: string; lent?: boolean; sub?: string; href: string; color: string }
+  import type { Kind } from "./trace";
+  export interface Picked { key: string; kind: Kind; name: string; title: string; lent?: boolean; sub?: string; href: string; color: string }
 </script>
 
 <script lang="ts">
   import { onMount } from "svelte";
   import { IconButton, LabelText, Swap, fadeOut, rise } from "@stdlogits/ledger";
+  import UnitMark from "../UnitMark.svelte";
 
   // A touch has no hover, so a tap on a unit in the graph opens this card, which says what its tip says,
   // rather than leaving at once. Its button goes there. A tap on the graph outside any unit, Escape or
@@ -45,7 +47,7 @@
   <Swap key={picked.key}>
     <div class="body">
       <div class="head">
-        <span class="name meta"><i class="swatch" style:background={picked.color}></i>{picked.name}</span>
+        <span class="name meta"><UnitMark kind={picked.kind} color={picked.color} />{picked.name}</span>
         <IconButton icon="close" label="Close" onclick={close} />
       </div>
       {#if picked.title}<p class="title"><LabelText text={picked.title} lent={picked.lent} /></p>{/if}
@@ -78,7 +80,6 @@
   .body { display: grid; gap: var(--s1); }
   .head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
   .name { display: inline-flex; align-items: center; gap: var(--s1); color: var(--ink2); font-variant-numeric: tabular-nums; }
-  .swatch { width: 10px; height: 6px; border-radius: 2px; }
   .title { margin: 0; padding-right: var(--s3); font: var(--type-label); text-wrap: pretty; }
   .sub { margin: 0; padding-right: var(--s3); color: var(--ink2); font-weight: 400; }
   .go {
