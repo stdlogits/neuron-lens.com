@@ -332,9 +332,9 @@ def head_header(L, has_delta_s=False, has_delta_r=False, has_gate=False):
         trusted |= set(main_g)
         allowed |= set(DELTA_READS)
     if has_gate:
-        # A gated head's shared gate direction: what opens all its channels, read as the plan reads a channel's gate (the
-        # S-lens through its attn_gate_last, then the R-lens).
-        s_first = L <= PLAN.get("attn_gate_last", -1) or L == 0
+        # A gated head's shared gate direction: what opens all its channels, read as the plan reads a channel's gate
+        # (``attn_reads``).
+        s_first = attn_reads(L)["gate"] == ["gate_S"]
         main_g, alt_g = (["gate_S", "gate_S_neg"], ["gate_R", "gate_R_neg"]) if s_first else (["gate_R", "gate_R_neg"], ["gate_S", "gate_S_neg"])
         fams += main_g + alt_g
         trusted |= set(main_g)
@@ -433,7 +433,8 @@ def contexts_of(s):
     for c in (s or "").split(" ‖ "):
         if not c:
             continue
-        en = CONTEXT_EN.get(c)
+        # A context with the looked-at token marked (an attention neuron's) was translated without the mark.
+        en = CONTEXT_EN.get(c) or CONTEXT_EN.get(c.replace("⟪", "").replace("⟫", ""))
         out.append([c, *en] if en else [c])
     return out
 
@@ -962,12 +963,26 @@ def neuron_layer(L):
 
 # ---------- attention neurons, one layer per process
 
-def attn_lit(L):
-    """The reads an attention neuron at this depth is read through (neuron-lens's 10_labels card for attention neurons,
-    findings §31): its value read through the S-lens at every depth (what drives it), its own gate's through the S-lens
-    while the plan says the gate reads the token (``attn_gate_last``), and its write through the R-lens."""
-    lit = ["value_S", "write_R", "value_S_z", "write_R_z"]
-    return lit + (["gate_S", "gate_S_z"] if L <= PLAN.get("attn_gate_last", -1) else [])
+def attn_reads(L):
+    """An attention neuron's input reads at this depth, as neuron-lens's ``arch.attn_reads`` gives its label cards
+    (findings §31): the value's S read through the plan's ``s_last`` (and at L0), its R read after, both from ``late`` (a
+    late value often carries a token to copy, which the S read names by its form); the gate's S read through ``s_last``,
+    its R read after."""
+    s = L <= PLAN["s_last"] or L == 0
+    return {"value": ["value_S"] if s else ["value_R", "value_S"] if L >= PLAN["late"] else ["value_R"],
+            "gate": ["gate_S" if s else "gate_R"]}
+
+
+def attn_header(L):
+    """An attention neuron file's reads: the plan's value and gate reads (``attn_reads``) and the R-lens's write, lit;
+    the other lens's version of each beside it, trusted, as the cards weigh its agreement. L0 has no R input read."""
+    reads = attn_reads(L)
+    lit = [*reads["value"], *reads["gate"], "write_R"]
+    flip = lambda c: f"{c[:-1]}{'R' if c[-1] == 'S' else 'S'}"
+    fams = list(dict.fromkeys(c for b in lit for c in (b, flip(b))))
+    trusted = {c for f in fams if not (L == 0 and f.endswith("_R") and f != "write_R") for c in (f, f"{f}_z")}
+    order = [c for f in fams for c in (f, f"{f}_z")]
+    return read_header(order + [c for c in ATTN_READS if c not in order], set(lit), trusted)
 
 
 def attn_layer(L):
@@ -977,7 +992,7 @@ def attn_layer(L):
     path = lambda t: f"{catalog}/attn_neurons/{t}/L{L:02d}.parquet"
     if not os.path.exists(path("reads")):
         return None
-    lit = attn_lit(L)
+    header = attn_header(L)
     cols = [c for r in ATTN_READS for c in (f"{r}_ids", f"{r}_val")]
     reads = pq.read_table(path("reads"), columns=["neuron", "pole", "head", "channel", "vocab_skew", "vocab_kurt", "gate_shared",
                                                     "cos_write_value", "cos_write_gate", *cols])
@@ -1020,10 +1035,15 @@ def attn_layer(L):
                             "peak_tokens", "next_tokens", "contexts"]).to_pylist()
     drv_ids, drv_val = mat(drivers, "drivers_ids", np.int32), mat(drivers, "drivers_val")
     cos_value, cos_gate = col(reads, "cos_write_value").astype(float), col(reads, "cos_write_gate").astype(float)
+    # What each top firing looked at (``sources``' ``src_*``, as a head's), where the sources ran with it: the contexts
+    # with the looked-at token in ⟪ ⟫, its commonest tokens, and the share of firings that looked at the commonest.
+    looked = sources is not None and "src_contexts" in sources.column_names
+    if looked:
+        src_contexts, src_tokens = sources.column("src_contexts").to_pylist(), sources.column("src_tokens").to_pylist()
+        src_seen = (mat(sources, "src_pos", np.int32) >= 0).sum(1)
     gate_shared = col(reads, "gate_shared").astype(float)
     # A zero value row (DeltaNet taps summing to zero in bf16) has empty value reads: its reads say so by being empty.
-    header = read_header(lit + [c for c in ATTN_READS if c not in lit], {c for c in lit if not c.endswith("_z")}, set(lit))
-    stream_trusted = {f"before_{lit[0][-1]}", "attn_R", "pred"}
+    stream_trusted = {f"before_{attn_reads(L)['value'][0][-1]}", "attn_R", "pred"}
     stream_header = ([{"col": c, "trust": "primary" if c == "pred" else "trusted" if c.removesuffix("_z") in stream_trusted else "weak"}
                       for c in ATTN_STREAM_READS] if firings is not None else [])
 
@@ -1049,10 +1069,13 @@ def attn_layer(L):
                      "slices": [float(f"{a[k]:.3g}") for k in ("rate_dclm", "rate_zh", "rate_code", "rate_chat")],
                      "pos": round(a["pos_share"], 3)},
              "orth": [], "cos": [num(cos_value[i]), num(cos_gate[i])], "gateShared": num(gate_shared[i]),
-             "peaks": peaks, "next": parse_counts(a["next_tokens"], 6), "contexts": contexts_of(a["contexts"]),
+             "peaks": peaks, "next": parse_counts(a["next_tokens"], 6), "contexts": contexts_of(src_contexts[i] if looked else a["contexts"]),
              "drivers": drivers_of(drv_ids[i], drv_val[i]), "silent": bool(silent[i]),
              "detector": "token" if cur_mode[i] >= 1 / 3 else "next" if next_mode[i] >= 1 / 3 else None,
              "score": round(float(max(pole_score[i], 0)), 3)}
+        if looked:
+            p["sources"] = parse_counts(src_tokens[i], 6)
+            p["sourceShare"] = round(p["sources"][0][1] / int(src_seen[i]), 3) if p["sources"] and src_seen[i] else 0
         if firings is not None:
             p["stream"] = []
             for h in stream_header:

@@ -2,6 +2,7 @@
   import type { ModelInfo } from "../../lib/models";
   import { Context, Swap } from "@stdlogits/ledger";
   import Basket from "./Basket.svelte";
+  import ContextKeys from "./ContextKeys.svelte";
   import BasketBar from "./BasketBar.svelte";
   import Faces from "./Faces.svelte";
   import Facts from "./Facts.svelte";
@@ -88,9 +89,10 @@
 
         <Basket id="firings" title="Firings" tip={FIRINGS}>
           <div class="fires">
+            {#if pole.sources?.length}<ContextKeys hit="Where it fired" src="Where its value came from most" />{/if}
             {#each pole.contexts as context, i (i)}<Context {context} {i} />{:else}<p class="meta none">No firings recorded</p>{/each}
           </div>
-          <RealTextGrid><RealText {pole} /></RealTextGrid>
+          <RealTextGrid rows={pole.sources?.length ? 3 : 2}><RealText {pole} /></RealTextGrid>
           <div class="figures">
             <Group title="How often" tip="Share of tokens it fires on"><Facts facts={oftenFacts(pole.act, "it fires on")} /></Group>
             <Group title="How hard" tip="How large its output gets"><Facts facts={neuronStrength(pole)} /></Group>

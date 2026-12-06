@@ -3,6 +3,7 @@
   import { Context, stem } from "@stdlogits/ledger";
   import HeadMedia from "../media/HeadMedia.svelte";
   import Basket from "./Basket.svelte";
+  import ContextKeys from "./ContextKeys.svelte";
   import BasketBar from "./BasketBar.svelte";
   import Faces from "./Faces.svelte";
   import Group from "./Group.svelte";
@@ -63,10 +64,7 @@
     <Basket id="firings" title="Firings" tip={FIRINGS}>
       <HeadMedia {head} />
       <div class="fires">
-        <div class="keys">
-          <span class="meta key hit" data-tip="Where its output peaked">fired here</span>
-          <span class="meta key src" data-tip="What it looked at most from there">looked at</span>
-        </div>
+        <ContextKeys hit="Where its output peaked" src="What it looked at most from there" />
         {#each head.contexts as context, i (i)}<Context {context} {i} />{:else}<p class="meta none">No firings recorded</p>{/each}
       </div>
       <RealTextGrid><HeadRealText {head} /></RealTextGrid>
@@ -79,9 +77,5 @@
   .unit { display: grid; gap: var(--space-item); min-width: 0; }
   .stack { display: grid; gap: var(--space-section); min-width: 0; }
   .fires { display: grid; gap: var(--space-item); min-width: 0; }
-  .keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
-  .key { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; cursor: help; }
-  .key::before { content: ""; width: 12px; height: 8px; border-radius: 2px; background: color-mix(in oklch, var(--tint) 22%, transparent); }
-  .key.src::before { background: color-mix(in oklch, var(--tint) 9%, transparent); }
   .none { font-weight: 400; }
 </style>
