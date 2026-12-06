@@ -98,9 +98,13 @@ export interface Pole {
   peaks: [string, number][];
   /** The tokens that come right after its top firings, and how many times. */
   next: [string, number][];
-  /** Top firings: the text with the token marked ⟦ ⟧, then its English and language when translated. */
+  /** Top firings: the text with the token marked ⟦ ⟧ (an attention neuron's, where it looked marked ⟪ ⟫), then its English and language when translated. */
   contexts: ContextLine[];
   drivers: [string, number][];
+  /** An attention neuron: what its top firings looked at (where its value came from most) and how many times, and the
+   * share of them that looked at the commonest; absent before its sources ran with them. */
+  sources?: [string, number][];
+  sourceShare?: number;
   /** Its write with what it reads removed. */
   orth: LensRead[];
   /** The stream at its firings; absent where the model has no `firings` table yet. */
