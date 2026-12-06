@@ -331,14 +331,15 @@
   }
   @keyframes appear { from { opacity: 0; } }
   .tick.edge { display: flex; justify-content: flex-end; color: var(--ink2); }
-  /* The stage moves the link and fades it, at the size its mark is going to; the mark inside grows to fill it by a transform. */
+  /* The stage moves the link and fades it, at the size its mark is going to; the mark inside grows to fill it by a
+     transform. It sets the mark's corner too, --r (layout.ts: round in the MLP, a tile's corner in the attention). */
   .node { position: absolute; left: 0; top: 0; display: block; }
   .node::after { content: ""; position: absolute; inset: -6px; }
   .node i {
     display: block;
     width: 100%;
     height: 100%;
-    border-radius: var(--r-pill);
+    border-radius: var(--r, 50%);
     transition: opacity var(--in) var(--ease), scale var(--fast) var(--ease), background-color var(--glide) var(--ease);
   }
   /* A search: what it didn't find falls away and what it found rings once, both spreading out from the middle
@@ -350,7 +351,7 @@
     content: "";
     position: absolute;
     inset: -3px;
-    border-radius: var(--r-pill);
+    border-radius: calc(var(--r, 50%) + 3px);
     box-shadow: 0 0 0 2px var(--c);
     opacity: 0;
     pointer-events: none;
@@ -367,7 +368,7 @@
     content: "";
     position: absolute;
     inset: 30%;
-    border-radius: inherit;
+    border-radius: calc(0.4 * var(--r, 50%));
     background: var(--ink);
     animation: appear var(--glide) var(--ease) backwards;
   }

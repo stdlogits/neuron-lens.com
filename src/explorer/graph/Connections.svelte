@@ -410,9 +410,9 @@
       {#if picked}<Card {picked} close={() => (picked = null)} fixed />{/if}
       <ul class="key meta" aria-label="Key">
         {#if showsNeurons || focusKind === "neuron"}<li data-tip="A neuron side; larger carries more"><i class="dot"></i>Neuron</li>{/if}
-        {#if showsAttn}<li data-tip="An attention neuron's side, one channel of a head, in its layer's attention row above its neurons"><i class="dot"></i>Attention neuron</li>{/if}
-        {#if showsHeads}<li data-tip="An attention head, above its layer's neurons"><i class="bar"></i>Head</li>{/if}
-        {#if focusKind === "expert"}<li data-tip="An expert, in its layer's MLP row; the graph follows its neurons rather than other experts"><i class="bar"></i>Expert</li>{/if}
+        {#if showsAttn}<li data-tip="An attention neuron's side, one channel of a head, in its layer's attention row above its neurons"><i class="tile"></i>Attention neuron</li>{/if}
+        {#if showsHeads}<li data-tip="An attention head, above its layer's neurons"><i class="slab"></i>Head</li>{/if}
+        {#if focusKind === "expert"}<li data-tip="An expert, in its layer's MLP row; the graph follows its neurons rather than other experts"><i class="pill"></i>Expert</li>{/if}
         {#if shownMode !== "with"}
           <li data-tip="Raises what it leads to; heavier carries more"><i class="line"></i>Pushes for</li>
           {#if showsAgainst}<li data-tip="Lowers what it leads to"><i class="line against"></i>Pushes against</li>{/if}
@@ -489,8 +489,12 @@
   .key { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: 0; padding: 0; font-weight: 400; list-style: none; }
   .key li { display: inline-flex; align-items: center; gap: 6px; cursor: help; }
   .key i { flex: none; background: var(--tint); }
+  /* The graph's marks (layout.ts): the MLP's round, the attention's cornered at a quarter of the shorter side; a tile
+     has a dot's area. */
   .key .dot { width: 8px; height: 8px; border-radius: 50%; }
-  .key .bar { width: 18px; height: 6px; border-radius: var(--r-pill); }
+  .key .tile { width: 7px; height: 7px; border-radius: 25%; }
+  .key .slab { width: 18px; height: 6px; border-radius: 1.5px; }
+  .key .pill { width: 18px; height: 6px; border-radius: var(--r-pill); }
   .key .line { width: 18px; height: 2px; border-radius: 1px; }
   .key .against { background: repeating-linear-gradient(90deg, var(--ink3) 0 3px, transparent 3px 6px); }
   .side { display: grid; gap: 2px; }

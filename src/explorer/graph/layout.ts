@@ -52,12 +52,18 @@ export function spanOf(graph: Graph): [number, number] | null {
   return [first, last];
 }
 
-/** A node's mark: neurons and attention neurons are dots, because there are so many of them; heads and experts, which
- * hold them, are oblong. The unit itself is the largest of its kind. */
+/** A mark's corner, as a share of its shorter side: the MLP's marks are round, the attention's square-cornered,
+ * rounded at a quarter of the side as Ledger's tile is. */
+export const corner = (n: GraphNode) => (attention(n) ? 0.25 : 0.5);
+
+/** A node's mark: neurons are dots and attention neurons tiles, because there are so many of them; heads and experts,
+ * which hold them, are oblong. A tile has the area of a dot of the same weight (a square looks larger than the circle it
+ * holds). The unit itself is the largest of its kind. */
 function mark(n: GraphNode, top: number) {
   const weight = n.side === "focus" ? 1 : Math.sqrt(n.flow / top);
   const oblong = n.kind === "head" || n.kind === "expert";
-  const w = oblong ? (n.side === "focus" ? 40 : 10 + 22 * weight) : n.side === "focus" ? 18 : 5 + 8 * weight;
+  const dot = n.side === "focus" ? 18 : 5 + 8 * weight;
+  const w = oblong ? (n.side === "focus" ? 40 : 10 + 22 * weight) : n.kind === "attn" ? 0.91 * dot : dot;
   const h = oblong ? (n.side === "focus" ? 12 : 6) : w;
   return { w, h };
 }
