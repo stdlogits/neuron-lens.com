@@ -366,7 +366,7 @@
   .circuit :global(.figure > .graph) { position: absolute; left: 0; top: var(--drop); width: 340px; transform-origin: 0 0; transform: scale(var(--k)); }
   .circuit :global(.figure > .key) { position: absolute; left: 24px; bottom: 0; flex-wrap: nowrap; gap: 16px; font: 500 15.5px/20px var(--text); color: var(--ink3); white-space: nowrap; }
   .circuit :global(.figure > .key li) { gap: 7px; }
-  .circuit :global(.figure > .key .dot) { width: 10px; height: 10px; }
+  .circuit :global(.figure > .key .unit-mark) { --mark-scale: 1.25; }
   .circuit :global(.figure > .key .line) { width: 20px; height: 2.5px; }
   .circuit :global(.rail > .lists) { grid-column: 2; grid-row: 3; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; min-height: 0; padding-top: 18px; }
   .circuit :global(.lists .side) { display: block; }
@@ -376,7 +376,7 @@
   .circuit :global(.lists .side .row) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 14px; height: 36px; padding: 0; border-radius: 0; background: none; }
   .circuit :global(.lists .side .row:nth-child(n + 4)), .circuit :global(.lists .side:nth-child(n + 3) .row:nth-child(n + 3)) { display: none; }
   .circuit :global(.lists .row .id) { grid-column: 1; grid-row: 1; gap: 10px; font: 500 20px/1 var(--text); color: var(--ink2); white-space: nowrap; }
-  .circuit :global(.lists .row .swatch) { width: 14px; height: 8px; border-radius: 4px; }
+  .circuit :global(.lists .row .unit-mark) { --mark-scale: 1.4; }
   .circuit :global(.lists .row .title) { grid-column: 2; grid-row: 1; font: 400 21.5px/36px var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-wrap: nowrap; }
   .circuit :global(.lists .row .title *) { display: inline; white-space: nowrap; text-wrap: nowrap; }
   .circuit :global(.lists .row .value) { grid-column: 3; grid-row: 1; min-width: 96px; justify-content: flex-end; gap: 10px; font: 500 20px/1 var(--text); color: var(--ink2); }

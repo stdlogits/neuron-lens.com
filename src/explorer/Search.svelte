@@ -5,8 +5,10 @@
   import { useLens } from "./lens.svelte";
   import { go } from "../lib/router.svelte";
   import { findId, findLayer, findWords, type Found, type Result } from "./search/engine";
-  import { attnId, expertId, headId, loadHeadLayer, loadLayerIndex, loadNeuron, loadPoleWire, loadWords, neuronId, parseRef, poleId, type Words } from "../lib/data";
+  import { attnId, expertId, headId, loadHeadLayer, loadLayerIndex, loadNeuron, loadPoleWire, loadWords, neuronId, parseRef, poleId, type Unit, type Words } from "../lib/data";
   import { bandOf, depthColor } from "../lib/models";
+  import UnitMark from "./UnitMark.svelte";
+  import type { Kind } from "./graph/trace";
   import { ensureTerms, termFor, translation } from "../lib/translate.svelte";
   import { keys } from "../lib/keys.svelte";
 
@@ -23,6 +25,8 @@
   // looked at for a moment starts loading its unit, so it opens with its evidence already there.
   const lens = useLens();
   const SHOWN = 10;
+  /** The mark a result's unit has in the connections graph (a token has none: it keeps the depth chip). */
+  const KIND: Record<Unit, Kind | null> = { neurons: "neuron", heads: "head", attn: "attn", experts: "expert", tokens: null };
   const MOST = 50;
   const RECENT = 6;
   const RECENT_KEY = "neuron-lens:recent-searches";
@@ -554,7 +558,7 @@
                     <span class="depth" aria-hidden="true" style:--at={row.layer / Math.max(1, last)}><i></i></span>
                   {:else}
                     {@const r = row.r}
-                    <span class="id"><i class="swatch"></i>{idOf(r)}{#if r.side !== 2}{" "}<span class="sign" aria-label={r.side === 0 ? "plus side" : "minus side"}>{r.side === 0 ? "+" : "−"}</span>{/if}</span>
+                    <span class="id">{#if KIND[r.unit]}<UnitMark kind={KIND[r.unit]!} color="var(--c)" />{:else}<i class="swatch"></i>{/if}{idOf(r)}{#if r.side !== 2}{" "}<span class="sign" aria-label={r.side === 0 ? "plus side" : "minus side"}>{r.side === 0 ? "+" : "−"}</span>{/if}</span>
                     {@const title = titleOf(r)}
                     <span class="title" class:dim={!title}>{#if title}<LabelText text={title} lent={!!lens.model.labelsFrom} />{:else if r.unit === "heads" || titleKey(r) in titles}Open{:else}&nbsp;{/if}</span>
                     <span class="match" class:fuzzy={r.fuzzy} lang={matchLang(r.matched)}>{#if r.matched}{r.fuzzy ? "≈ " : ""}{r.matched}{/if}</span>

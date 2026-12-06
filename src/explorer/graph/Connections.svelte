@@ -7,6 +7,7 @@
   import { focusOf, headInput, nodeKey, siblingTip, trace, unitName, type Graph as GraphData, type Kind, type Mode, type Reach, type Shape, type Take } from "./trace";
   import { useLens } from "../lens.svelte";
   import { depthColor } from "../../lib/models";
+  import UnitMark from "../UnitMark.svelte";
   import { GATE, ROUTER, attnId, expertId, expertOfKey, headId, headOf, loadAttnWire, loadExpertWire, loadHeadWire, loadPoleWire, neuronId, percent, poleOf, type Link, type Through } from "../../lib/data";
 
   // The chosen unit among the others: its directed graph at true depth, then the strongest links on
@@ -409,10 +410,10 @@
       <Graph {graph} model={lens.model} mode={shownMode} channel={shownChannel} href={hrefFor} hovered={lit} {point} onpick={pick} />
       {#if picked}<Card {picked} close={() => (picked = null)} fixed />{/if}
       <ul class="key meta" aria-label="Key">
-        {#if showsNeurons || focusKind === "neuron"}<li data-tip="A neuron side; larger carries more"><i class="dot"></i>Neuron</li>{/if}
-        {#if showsAttn}<li data-tip="An attention neuron's side, one channel of a head, in its layer's attention row above its neurons"><i class="tile"></i>Attention neuron</li>{/if}
-        {#if showsHeads}<li data-tip="An attention head, above its layer's neurons"><i class="slab"></i>Head</li>{/if}
-        {#if focusKind === "expert"}<li data-tip="An expert, in its layer's MLP row; the graph follows its neurons rather than other experts"><i class="pill"></i>Expert</li>{/if}
+        {#if showsNeurons || focusKind === "neuron"}<li data-tip="A neuron side; larger carries more"><UnitMark kind="neuron" color="var(--tint)" />Neuron</li>{/if}
+        {#if showsAttn}<li data-tip="An attention neuron's side, one channel of a head, in its layer's attention row above its neurons"><UnitMark kind="attn" color="var(--tint)" />Attention neuron</li>{/if}
+        {#if showsHeads}<li data-tip="An attention head, above its layer's neurons"><UnitMark kind="head" color="var(--tint)" />Head</li>{/if}
+        {#if focusKind === "expert"}<li data-tip="An expert, in its layer's MLP row; the graph follows its neurons rather than other experts"><UnitMark kind="expert" color="var(--tint)" />Expert</li>{/if}
         {#if shownMode !== "with"}
           <li data-tip="Raises what it leads to; heavier carries more"><i class="line"></i>Pushes for</li>
           {#if showsAgainst}<li data-tip="Lowers what it leads to"><i class="line against"></i>Pushes against</li>{/if}
@@ -434,7 +435,7 @@
           <div class="rows">
             {#each side.rows as item, i (item.key)}
               <a class="row rise" style:--i={i} class:on={lit === item.key} href={item.href} onpointerenter={() => point(item.key)} onpointerleave={() => point(null)} onfocus={() => point(item.key)} onblur={() => point(null)}>
-                <span class="id"><i class="swatch" style:background={depthColor(lens.model, item.layer)}></i>{item.name}{#if item.mirrored}<span class="mirror" data-tip="Its other side pushes the opposite way">±</span>{/if}{#if item.through.length}<span data-tip={`The inputs of that ${item.kind === "attn" ? "attention neuron" : item.kind === "expert" ? "expert" : "head"} it reaches, strongest first`}>· {item.through.map((through) => throughName(item.kind, through)).join(", ")}</span>{/if}</span>
+                <span class="id"><UnitMark kind={item.kind} color={depthColor(lens.model, item.layer)} />{item.name}{#if item.mirrored}<span class="mirror" data-tip="Its other side pushes the opposite way">±</span>{/if}{#if item.through.length}<span data-tip={`The inputs of that ${item.kind === "attn" ? "attention neuron" : item.kind === "expert" ? "expert" : "head"} it reaches, strongest first`}>· {item.through.map((through) => throughName(item.kind, through)).join(", ")}</span>{/if}</span>
                 <span class="value" data-tip={valueTip(side.title, item)}><Meter value={Math.abs(item.value) / top(side.rows)} label={valueTip(side.title, item)} />{shownValue(side.title, item)}</span>
                 <span class="title" class:low={item.low}>{#key item.title}<span in:fadeIn>{#if item.title}<LabelText text={item.title} lent={!!lens.model.labelsFrom} />{:else}&nbsp;{/if}</span>{/key}</span>
               </a>
@@ -488,14 +489,7 @@
   @media (hover: hover) { .retry:hover { background: var(--wash2); } }
   .key { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: 0; padding: 0; font-weight: 400; list-style: none; }
   .key li { display: inline-flex; align-items: center; gap: 6px; cursor: help; }
-  .key i { flex: none; background: var(--tint); }
-  /* The graph's marks (layout.ts): the MLP's round, the attention's cornered at a quarter of the shorter side; a tile
-     has a dot's area. */
-  .key .dot { width: 8px; height: 8px; border-radius: 50%; }
-  .key .tile { width: 7px; height: 7px; border-radius: 25%; }
-  .key .slab { width: 18px; height: 6px; border-radius: 1.5px; }
-  .key .pill { width: 18px; height: 6px; border-radius: var(--r-pill); }
-  .key .line { width: 18px; height: 2px; border-radius: 1px; }
+  .key .line { flex: none; width: 18px; height: 2px; border-radius: 1px; background: var(--tint); }
   .key .against { background: repeating-linear-gradient(90deg, var(--ink3) 0 3px, transparent 3px 6px); }
   .side { display: grid; gap: 2px; }
   .side .head { padding: 0 var(--s3) var(--s1); cursor: help; }
@@ -514,7 +508,6 @@
   .row:active { scale: 0.99; }
   @media (hover: hover) { .row:hover { background: var(--wash); } }
   .id { display: inline-flex; align-items: center; gap: var(--s1); color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; }
-  .swatch { width: 10px; height: 6px; border-radius: 2px; }
   .mirror { cursor: help; }
   .value { display: inline-flex; align-items: center; gap: var(--s2); color: var(--ink2); font: var(--type-meta); font-weight: 400; font-variant-numeric: tabular-nums; cursor: help; }
   .title { grid-column: 1 / -1; font: var(--type-small); text-wrap: pretty; }
