@@ -11,9 +11,9 @@ Writes ``.neuron-lens/hub/<model>/`` (gitignored): the tables ``build-neuron-cat
 Each model's home is its family's dataset (neuron-lens 3.0 splits the release by family, ``arch.homes`` there):
 ``stdlogits/neuron-lens-<family>``. Until the 3.0 release, Qwen3's 3.0 files sit on the ``v3`` branch of the 2.x
 dataset ``stdlogits/neuron-lens``, which the release renames into ``stdlogits/neuron-lens-qwen3`` (``RELEASED``, the
-one switch: docs/v3.md). Files already here at the Hub's size are skipped, so a rerun resumes. Labels are left out
-unless ``--labels``: a 3.0 build shows its reads unlabelled until 3.0's labels are made (the v3 branch still carries
-2.x labels, written against the 2.x reads).
+one switch: docs/v3.md). Files already here as the Hub holds them are skipped, so a rerun resumes and picks up a
+stage the box reran. Labels are left out unless ``--labels``: a 3.0 build shows its reads unlabelled until 3.0's
+labels are made (the v3 branch still carries 2.x labels, written against the 2.x reads).
 """
 import argparse
 import json
@@ -76,7 +76,17 @@ def fetch(model: str, layers: set[int] | None, labels: bool, dry: bool) -> None:
     files = [f for f in api.list_repo_tree(repo, repo_type="dataset", revision=rev, path_in_repo=model, recursive=True)
              if getattr(f, "size", None) is not None and wanted(f.path, model, layers, labels)]
     dest = OUT
-    todo = [f for f in files if not ((dest / f.path).exists() and (dest / f.path).stat().st_size == f.size)]
+
+    def current(f) -> bool:
+        """Here as the Hub holds it: the download's recorded etag (an LFS file's sha256, else its git blob id) is the
+        Hub's. A size check alone keeps a rerun's table when it happens to come out the same size."""
+        meta = dest / ".cache/huggingface/download" / f"{f.path}.metadata"
+        if not (dest / f.path).exists() or not meta.exists():
+            return False
+        lines = meta.read_text().splitlines()
+        return len(lines) > 1 and lines[1] == (f.lfs.sha256 if f.lfs else f.blob_id)
+
+    todo = [f for f in files if not current(f)]
     total = sum(f.size for f in files) / 1e9
     print(f"{model}: {repo}{'@' + rev if rev else ''}, {len(files)} files, {total:.2f} GB, {len(todo)} to fetch "
           f"({sum(f.size for f in todo) / 1e9:.2f} GB)", flush=True)
