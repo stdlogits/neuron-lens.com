@@ -3,13 +3,14 @@
   import UnitLink from "./UnitLink.svelte";
   import { Swap } from "@stdlogits/ledger";
   import HeadFigures from "../../explorer/unit/HeadFigures.svelte";
-  import { ROLES, loadHeadLayer, type HeadDetail } from "../../lib/data";
+  import { ROLES, ROLE_CARRIES, ROLE_NAMES, loadHeadLayer, type HeadDetail } from "../../lib/data";
   import { MODELS, depthColor } from "../../lib/models";
   import { INDUCTION } from "./specimens";
 
   // The last of a unit, as the explorer draws it: the induction head's figures, then every role a head
-  // can be named for, its own lit.
+  // can be named for, its own lit (the image roles where its model's build has images).
   const model = MODELS[INDUCTION.model];
+  const roles = ROLES.filter((role) => model.media.length > 0 || (role.bit !== ROLE_CARRIES && role.bit !== ROLE_NAMES));
   let head = $state<HeadDetail | null>(null);
   let groupSize = $state(1);
   let failed = $state(false);
@@ -33,7 +34,7 @@
           <div class="roles">
             <h3 class="head">Roles</h3>
             <ul>
-              {#each ROLES as role (role.bit)}
+              {#each roles as role (role.bit)}
                 {@const own = (head.roles & role.bit) !== 0}
                 <!-- Focusable only so the keyboard reaches its tip: it does nothing, so it isn't a button. -->
                 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

@@ -159,14 +159,16 @@ export const MODELS: Record<ModelId, ModelInfo> = {
   "gemma-4-12b": {
     id: "gemma-4-12b",
     name: "Gemma 4 12B",
-    family: "Gemma 4", size: "12B", base: true, hub: "google/gemma-4-12B", labelled: true,
+    // Its 3.0 build is its text catalog, unlabelled: images and sound come back with the media stages under 3.0's lenses
+    // (media: ["image", "audio"]), and labels with 3.0's.
+    family: "Gemma 4", size: "12B", base: true, hub: "google/gemma-4-12B", labelled: false,
     layers: 48,
     mlp: 15360,
     heads: 16,
     poles: 2,
     bands: bandsOf("gemma-4-12b"),
     globalLayers: [5, 11, 17, 23, 29, 35, 41, 47],
-    media: ["image", "audio"],
+    media: [],
     examples: ["panda", "mosque", "Arabic", "rain", "熊猫", "L28h6"],
     start: { neurons: 23, heads: 28, attn: 28, experts: 23, tokens: 0 },
     headCard: ["fires", "attends"],

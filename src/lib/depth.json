@@ -9,7 +9,8 @@
    "heads_early": 13,
    "heads_late": 33,
    "s_read": "read_S",
-   "heads_early_read": "ov_R"
+   "heads_early_read": "ov_R",
+   "attn_s_last": null
   },
   "bands": [
    {
@@ -72,6 +73,106 @@
     ],
     "write_r": [
      0.89,
+     1.0
+    ]
+   }
+  ]
+ },
+ "gemma-4-12b-it": {
+  "plan": {
+   "layers": 48,
+   "s_last": 10,
+   "assoc_last": 30,
+   "write_edge": 11,
+   "late": 33,
+   "heads_early": 13,
+   "heads_late": 33,
+   "s_read": "read_S",
+   "heads_early_read": "ov_R",
+   "attn_s_last": null
+  },
+  "bands": [
+   {
+    "key": "sensory",
+    "first": 0,
+    "last": 10,
+    "read_s": [
+     0.05,
+     0.9
+    ],
+    "read_r": [
+     0.03,
+     0.26
+    ],
+    "next_r": [
+     -0.0,
+     0.0
+    ],
+    "write_r": [
+     0.04,
+     0.15
+    ]
+   },
+   {
+    "key": "association",
+    "first": 11,
+    "last": 30,
+    "read_s": [
+     0.01,
+     0.19
+    ],
+    "read_r": [
+     0.08,
+     0.43
+    ],
+    "next_r": [
+     0.0,
+     0.02
+    ],
+    "write_r": [
+     0.28,
+     0.48
+    ]
+   },
+   {
+    "key": "workspace",
+    "first": 31,
+    "last": 32,
+    "read_s": [
+     0.03,
+     0.05
+    ],
+    "read_r": [
+     0.12,
+     0.16
+    ],
+    "next_r": [
+     0.03,
+     0.03
+    ],
+    "write_r": [
+     0.54,
+     0.55
+    ]
+   },
+   {
+    "key": "motor",
+    "first": 33,
+    "last": 47,
+    "read_s": [
+     0.0,
+     0.1
+    ],
+    "read_r": [
+     0.11,
+     0.4
+    ],
+    "next_r": [
+     0.04,
+     0.12
+    ],
+    "write_r": [
+     0.65,
      1.0
     ]
    }
@@ -186,7 +287,8 @@
    "heads_early": 5,
    "heads_late": 24,
    "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
@@ -1551,7 +1653,8 @@
    "heads_early": 3,
    "heads_late": 20,
    "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
@@ -1650,7 +1753,8 @@
    "heads_early": 3,
    "heads_late": 20,
    "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
@@ -1749,7 +1853,8 @@
    "heads_early": 3,
    "heads_late": 20,
    "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
@@ -1827,7 +1932,8 @@
    "heads_early": 3,
    "heads_late": 20,
    "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
@@ -1905,7 +2011,8 @@
    "heads_early": 4,
    "heads_late": 28,
    "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
@@ -2004,7 +2111,8 @@
    "heads_early": 4,
    "heads_late": 28,
    "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
@@ -2202,7 +2310,8 @@
    "heads_early": 4,
    "heads_late": 26,
    "s_read": "read_S_z",
-   "heads_early_read": "ov_S"
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
@@ -2301,7 +2410,8 @@
    "heads_early": 4,
    "heads_late": 26,
    "s_read": "read_S_z",
-   "heads_early_read": "ov_S"
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
@@ -2400,7 +2510,8 @@
    "heads_early": 8,
    "heads_late": 28,
    "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
@@ -2499,7 +2610,8 @@
    "heads_early": 8,
    "heads_late": 28,
    "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
@@ -2598,7 +2710,8 @@
    "heads_early": 3,
    "heads_late": 17,
    "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
@@ -2606,19 +2719,19 @@
     "first": 0,
     "last": 8,
     "read_s": [
-     0.15,
-     0.78
+     0.14,
+     0.8
     ],
     "read_r": [
-     0.19,
-     0.61
+     0.18,
+     0.52
     ],
     "next_r": [
-     0.01,
-     0.05
+     0.02,
+     0.07
     ],
     "write_r": [
-     0.6,
+     0.58,
      0.7
     ]
    },
@@ -2628,18 +2741,18 @@
     "last": 13,
     "read_s": [
      0.11,
-     0.14
+     0.13
     ],
     "read_r": [
-     0.14,
-     0.17
+     0.12,
+     0.16
     ],
     "next_r": [
      0.01,
      0.1
     ],
     "write_r": [
-     0.71,
+     0.72,
      0.75
     ]
    },
@@ -2648,16 +2761,95 @@
     "first": 14,
     "last": 23,
     "read_s": [
-     0.14,
+     0.15,
      0.29
     ],
     "read_r": [
-     0.18,
+     0.16,
      0.3
     ],
     "next_r": [
-     0.12,
+     0.13,
      0.38
+    ],
+    "write_r": [
+     0.74,
+     1.0
+    ]
+   }
+  ]
+ },
+ "qwen3.5-0.8b-base": {
+  "plan": {
+   "layers": 24,
+   "s_last": 8,
+   "assoc_last": 15,
+   "write_edge": 0,
+   "late": 14,
+   "heads_early": 3,
+   "heads_late": 17,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
+  },
+  "bands": [
+   {
+    "key": "sensory",
+    "first": 0,
+    "last": 8,
+    "read_s": [
+     0.16,
+     0.79
+    ],
+    "read_r": [
+     0.21,
+     0.54
+    ],
+    "next_r": [
+     0.02,
+     0.06
+    ],
+    "write_r": [
+     0.55,
+     0.7
+    ]
+   },
+   {
+    "key": "association",
+    "first": 9,
+    "last": 13,
+    "read_s": [
+     0.13,
+     0.15
+    ],
+    "read_r": [
+     0.14,
+     0.17
+    ],
+    "next_r": [
+     0.01,
+     0.09
+    ],
+    "write_r": [
+     0.71,
+     0.74
+    ]
+   },
+   {
+    "key": "motor",
+    "first": 14,
+    "last": 23,
+    "read_s": [
+     0.16,
+     0.29
+    ],
+    "read_r": [
+     0.16,
+     0.29
+    ],
+    "next_r": [
+     0.13,
+     0.37
     ],
     "write_r": [
      0.75,
@@ -2676,7 +2868,8 @@
    "heads_early": 3,
    "heads_late": 17,
    "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
@@ -2685,19 +2878,19 @@
     "last": 4,
     "read_s": [
      0.35,
-     0.77
+     0.78
     ],
     "read_r": [
-     0.35,
-     0.68
+     0.33,
+     0.61
     ],
     "next_r": [
      0.02,
      0.04
     ],
     "write_r": [
-     0.51,
-     0.6
+     0.49,
+     0.58
     ]
    },
    {
@@ -2709,8 +2902,8 @@
      0.35
     ],
     "read_r": [
-     0.11,
-     0.32
+     0.1,
+     0.31
     ],
     "next_r": [
      0.0,
@@ -2726,12 +2919,12 @@
     "first": 12,
     "last": 13,
     "read_s": [
-     0.08,
+     0.09,
      0.09
     ],
     "read_r": [
      0.16,
-     0.18
+     0.17
     ],
     "next_r": [
      0.04,
@@ -2747,12 +2940,12 @@
     "first": 14,
     "last": 23,
     "read_s": [
-     0.07,
+     0.08,
      0.22
     ],
     "read_r": [
      0.18,
-     0.36
+     0.34
     ],
     "next_r": [
      0.15,
@@ -2760,6 +2953,264 @@
     ],
     "write_r": [
      0.82,
+     1.0
+    ]
+   }
+  ]
+ },
+ "qwen3.5-2b-base": {
+  "plan": {
+   "layers": 24,
+   "s_last": 4,
+   "assoc_last": 11,
+   "write_edge": 0,
+   "late": 14,
+   "heads_early": 3,
+   "heads_late": 17,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
+  },
+  "bands": [
+   {
+    "key": "sensory",
+    "first": 0,
+    "last": 4,
+    "read_s": [
+     0.37,
+     0.77
+    ],
+    "read_r": [
+     0.36,
+     0.62
+    ],
+    "next_r": [
+     0.02,
+     0.04
+    ],
+    "write_r": [
+     0.49,
+     0.59
+    ]
+   },
+   {
+    "key": "association",
+    "first": 5,
+    "last": 11,
+    "read_s": [
+     0.08,
+     0.37
+    ],
+    "read_r": [
+     0.12,
+     0.32
+    ],
+    "next_r": [
+     0.01,
+     0.04
+    ],
+    "write_r": [
+     0.62,
+     0.72
+    ]
+   },
+   {
+    "key": "workspace",
+    "first": 12,
+    "last": 13,
+    "read_s": [
+     0.1,
+     0.1
+    ],
+    "read_r": [
+     0.18,
+     0.19
+    ],
+    "next_r": [
+     0.05,
+     0.07
+    ],
+    "write_r": [
+     0.74,
+     0.78
+    ]
+   },
+   {
+    "key": "motor",
+    "first": 14,
+    "last": 23,
+    "read_s": [
+     0.09,
+     0.23
+    ],
+    "read_r": [
+     0.17,
+     0.34
+    ],
+    "next_r": [
+     0.16,
+     0.39
+    ],
+    "write_r": [
+     0.82,
+     1.0
+    ]
+   }
+  ]
+ },
+ "qwen3.5-4b": {
+  "plan": {
+   "layers": 32,
+   "s_last": 7,
+   "assoc_last": 22,
+   "write_edge": 0,
+   "late": 20,
+   "heads_early": 3,
+   "heads_late": 23,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S",
+   "attn_s_last": 4
+  },
+  "bands": [
+   {
+    "key": "sensory",
+    "first": 0,
+    "last": 7,
+    "read_s": [
+     0.27,
+     0.79
+    ],
+    "read_r": [
+     0.35,
+     0.62
+    ],
+    "next_r": [
+     0.02,
+     0.05
+    ],
+    "write_r": [
+     0.37,
+     0.5
+    ]
+   },
+   {
+    "key": "association",
+    "first": 8,
+    "last": 19,
+    "read_s": [
+     0.03,
+     0.15
+    ],
+    "read_r": [
+     0.08,
+     0.29
+    ],
+    "next_r": [
+     0.01,
+     0.1
+    ],
+    "write_r": [
+     0.56,
+     0.78
+    ]
+   },
+   {
+    "key": "motor",
+    "first": 20,
+    "last": 31,
+    "read_s": [
+     0.04,
+     0.13
+    ],
+    "read_r": [
+     0.15,
+     0.44
+    ],
+    "next_r": [
+     0.17,
+     0.33
+    ],
+    "write_r": [
+     0.84,
+     1.0
+    ]
+   }
+  ]
+ },
+ "qwen3.5-4b-base": {
+  "plan": {
+   "layers": 32,
+   "s_last": 7,
+   "assoc_last": 22,
+   "write_edge": 0,
+   "late": 20,
+   "heads_early": 3,
+   "heads_late": 23,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S",
+   "attn_s_last": 4
+  },
+  "bands": [
+   {
+    "key": "sensory",
+    "first": 0,
+    "last": 7,
+    "read_s": [
+     0.27,
+     0.78
+    ],
+    "read_r": [
+     0.37,
+     0.64
+    ],
+    "next_r": [
+     0.03,
+     0.05
+    ],
+    "write_r": [
+     0.41,
+     0.52
+    ]
+   },
+   {
+    "key": "association",
+    "first": 8,
+    "last": 19,
+    "read_s": [
+     0.04,
+     0.19
+    ],
+    "read_r": [
+     0.1,
+     0.32
+    ],
+    "next_r": [
+     0.01,
+     0.11
+    ],
+    "write_r": [
+     0.57,
+     0.8
+    ]
+   },
+   {
+    "key": "motor",
+    "first": 20,
+    "last": 31,
+    "read_s": [
+     0.05,
+     0.14
+    ],
+    "read_r": [
+     0.14,
+     0.44
+    ],
+    "next_r": [
+     0.18,
+     0.32
+    ],
+    "write_r": [
+     0.85,
      1.0
     ]
    }

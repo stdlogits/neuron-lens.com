@@ -970,10 +970,11 @@ def neuron_layer(L):
 
 def attn_reads(L):
     """An attention neuron's input reads at this depth, as neuron-lens's ``arch.attn_reads`` gives its label cards
-    (findings §31): the value's S read through the plan's ``s_last`` (and at L0), its R read after, both from ``late`` (a
-    late value often carries a token to copy, which the S read names by its form); the gate's S read through ``s_last``,
-    its R read after."""
-    s = L <= PLAN["s_last"] or L == 0
+    (findings §31): the value's S read through the plan's ``attn_s_last`` (its ``s_last`` where the plan sets none;
+    Qwen3.5-4B's attention neurons turn to the R-lens three layers before its neurons) and at L0, its R read after, both
+    from ``late`` (a late value often carries a token to copy, which the S read names by its form); the gate's S read
+    through the same layer, its R read after."""
+    s = L <= (PLAN["s_last"] if PLAN.get("attn_s_last") is None else PLAN["attn_s_last"]) or L == 0
     return {"value": ["value_S"] if s else ["value_R", "value_S"] if L >= PLAN["late"] else ["value_R"],
             "gate": ["gate_S" if s else "gate_R"]}
 
