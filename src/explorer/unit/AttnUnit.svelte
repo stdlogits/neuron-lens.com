@@ -29,13 +29,14 @@
     return detail.poles.length === 1 ? 0 : held;
   });
   const pole = $derived(detail.poles[side] ?? detail.poles[0]);
-  const labelled = $derived(detail.poles.some((p) => p.label?.fires || p.label?.writes));
+  // A side the labeller left unlabelled (or a model without labels) shows its tokens instead.
+  const named = (p: AttnDetail["poles"][number]) => !!(p.label?.fires || p.label?.writes);
 
   const rows = $derived(detail.poles.map((p) => ({
     sign: p.pole > 0 ? "+" : "−",
     name: p.pole > 0 ? "Positive side" : "Negative side",
     tip: `Where its output is ${p.pole > 0 ? "positive" : "negative"}`,
-    cells: labelled
+    cells: named(p)
       ? [{ label: p.label.fires, confidence: p.label.fc }, { label: p.label.writes, confidence: p.label.wc }]
       : [tokenCell(p.peaks.map(([token]) => token)), tokenCell(primaryTokens(p.reads, "write_"))],
   })));
@@ -59,7 +60,7 @@
 </script>
 
 <div class="unit" data-link-scope>
-  <Faces columns={["Fires on", "Writes"]} {rows} bind:selected={() => side, (next) => lens.setSide(next as 0 | 1)} {model} {labelled} note={labelled ? pole.label.note : ""} {panel} />
+  <Faces columns={["Fires on", "Writes"]} {rows} bind:selected={() => side, (next) => lens.setSide(next as 0 | 1)} {model} labelled={detail.poles.some(named)} {panel} />
   <BasketBar {baskets} />
 
   <div class="side" id={panel} role="tabpanel" aria-label={rows[side].name}>

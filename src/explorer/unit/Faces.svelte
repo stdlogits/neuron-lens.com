@@ -10,24 +10,21 @@
 </script>
 
 <script lang="ts">
-  import { LabelText, Swap, glide } from "@stdlogits/ledger";
+  import { glide } from "@stdlogits/ledger";
   import LabelCell from "./LabelCell.svelte";
   import { useLens } from "../lens.svelte";
   import { MODELS, type ModelInfo } from "../../lib/models";
 
   // The faces table: a sign column, then one column per label ("Fires on", "Writes"; heads add
   // "Attends to"). A neuron's two sides are tabs, the chosen one on a wash that glides between them;
-  // a head's single row simply sits on the wash. Labels are Haiku's: its note on the chosen row
-  // beneath, crossfading as the row changes, then the credit.
-  let { columns, rows, selected = $bindable(0), model, labelled = true, note = "", panel }: {
+  // a head's single row simply sits on the wash. Where a row holds labels, the credit sits beneath.
+  let { columns, rows, selected = $bindable(0), model, labelled = true, panel }: {
     columns: string[];
     rows: FaceRow[];
     selected?: number;
     /** The model the rows were read from, when it may no longer be the explorer's. */
     model?: ModelInfo;
     labelled?: boolean;
-    /** The labeller's note on the chosen row. */
-    note?: string;
     /** The tab panel the rows control, when they are tabs. */
     panel?: string;
   } = $props();
@@ -71,7 +68,6 @@
   </div>
   {#if labelled}
     <div class="byline">
-      <Swap key={note}>{#if note}<p class="note"><LabelText text={note} interactive lent={!!from} /></p>{/if}</Swap>
       <p class="meta">Labels by Claude Haiku 5.5{#if from}, written for {from}{/if}</p>
     </div>
   {/if}
@@ -110,7 +106,6 @@
   .sign { justify-self: center; font: var(--type-lead); font-family: var(--display); font-weight: 600; }
   .byline { display: grid; gap: var(--s1); padding-left: calc(32px + var(--s5)); }
   .byline > .meta { font-weight: 400; }
-  .note { color: var(--ink2); font: var(--type-small); text-wrap: pretty; }
   @container unit (max-width: 600px) {
     .faces { grid-template-columns: 32px minmax(0, 1fr); column-gap: var(--s2); }
     .th { display: none; }

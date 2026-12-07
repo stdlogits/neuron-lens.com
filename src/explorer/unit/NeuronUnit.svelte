@@ -28,13 +28,15 @@
     return detail.poles.length === 1 ? 0 : held;
   });
   const pole = $derived(detail.poles[side] ?? detail.poles[0]);
+  // The labeller may leave a side unlabelled: its tokens stand in, as an unlabelled model's do.
+  const named = (p: NeuronDetail["poles"][number]) => labelled && !!(p.label.fires || p.label.writes);
 
   const rows = $derived(detail.poles.map((p) => ({
     sign: detail.poles.length > 1 ? (p.pole > 0 ? "+" : "−") : "",
     name: detail.poles.length > 1 ? (p.pole > 0 ? "Positive side" : "Negative side") : "Neuron",
     tip: detail.poles.length > 1 ? `Where its activation is ${p.pole > 0 ? "positive" : "negative"}` : undefined,
     // Unlabelled, its peak tokens and its write's primary read stand in.
-    cells: labelled
+    cells: named(p)
       ? [{ label: p.label.fires, confidence: p.label.fc }, { label: p.label.writes, confidence: p.label.wc }]
       : [tokenCell(p.peaks.map(([token]) => token)), tokenCell(primaryTokens(p.reads, "write_"))],
   })));
@@ -49,7 +51,7 @@
 </script>
 
 <div class="unit" data-link-scope>
-  <Faces columns={["Fires on", "Writes"]} {rows} bind:selected={() => side, (next) => lens.setSide(next as 0 | 1)} {model} {labelled} note={pole.label.note} {panel} />
+  <Faces columns={["Fires on", "Writes"]} {rows} bind:selected={() => side, (next) => lens.setSide(next as 0 | 1)} {model} labelled={detail.poles.some(named)} {panel} />
   <BasketBar {baskets} />
 
   <div class="side" id={panel} role={rows.length > 1 ? "tabpanel" : undefined} aria-label={rows.length > 1 ? rows[side].name : undefined}>

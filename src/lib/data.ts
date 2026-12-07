@@ -84,7 +84,7 @@ export interface LensRead extends ReadInfo {
   tokens: LensToken[];
 }
 
-export interface NeuronLabel { fires: string; fc: number; writes: string; wc: number; note: string }
+export interface NeuronLabel { fires: string; fc: number; writes: string; wc: number }
 export interface Pole {
   pole: 1 | -1;
   reads: LensRead[];
@@ -145,7 +145,7 @@ export interface NeuronDetail { n: number; poles: [Pole] | [Pole, Pole]; sharedG
 /** An attention neuron: channel `c` of head `h`, n = h · width + c, read as a neuron is. */
 export interface AttnDetail extends NeuronDetail { h: number; c: number }
 
-export interface HeadLabel { fires: string; fc: number; attends: string; ac: number; writes: string; wc: number; note: string }
+export interface HeadLabel { fires: string; fc: number; attends: string; ac: number; writes: string; wc: number }
 export interface HeadDetail {
   h: number;
   kv: number;
@@ -395,7 +395,7 @@ export const loadHeadIndex = (model: ModelId) => memo(`${model}/heads`, async ()
 export type ExpertRow = [number, number, string, string, string, number, number, number, number, number, number, number];
 /** An expert row's fields, by name. */
 export const EXPERT_ROW = { title: 2, chosenFor: 3, writes: 4, routed: 8, weight: 9, rate: 10, score: 11 } as const;
-export interface ExpertLabel { fires: string; fc: number; routed: string; rc: number; writes: string; wc: number; note: string }
+export interface ExpertLabel { fires: string; fc: number; routed: string; rc: number; writes: string; wc: number }
 export interface ExpertDetail {
   e: number;
   label: ExpertLabel;

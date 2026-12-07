@@ -258,7 +258,7 @@ async function toolUnit(input, signal) {
     if (!head) throw new ToolRefusal(`${base.id} of ${model.name} isn't in the catalog.`);
     return {
       ...base,
-      ...(model.labels ? { firesOn: label.fires, firesOnSure: sure(label.fc), attendsTo: label.attends, attendsToSure: sure(label.ac), writes: label.writes, writesSure: sure(label.wc), ...(label.note ? { labellerNote: label.note } : {}) } : {}),
+      ...(model.labels ? { firesOn: label.fires, firesOnSure: sure(label.fc), attendsTo: label.attends, attendsToSure: sure(label.ac), writes: label.writes, writesSure: sure(label.wc) } : {}),
       roles: HEAD_ROLES.filter(([bit]) => (head.roles & bit) !== 0).map(([, name]) => name),
       pattern: Object.fromEntries(HEAD_PATTERN.map((name, i) => [name, head.pattern?.[i] ?? null])),
       kvHead: head.kv,
@@ -279,7 +279,7 @@ async function toolUnit(input, signal) {
     const [drivenBy, drives] = await Promise.all([named(DRIVEN), named(DRIVES)]);
     return {
       ...facts,
-      ...(model.labels ? { firesOn: label.fires, firesOnSure: sure(label.fc), makesTheModelSay: label.writes, makesTheModelSaySure: sure(label.wc), ...(label.note ? { labellerNote: label.note } : {}) } : {}),
+      ...(model.labels ? { firesOn: label.fires, firesOnSure: sure(label.fc), makesTheModelSay: label.writes, makesTheModelSaySure: sure(label.wc) } : {}),
       firesOnShareOfTokens: pole.act?.rate ?? null,
       topTokens: (pole.peaks ?? []).slice(0, 12).map(([token]) => token),
       firings: (pole.contexts ?? []).slice(0, 5).map(toolFiring),
