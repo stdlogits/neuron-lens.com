@@ -56,7 +56,7 @@
 </script>
 
 <div class="unit" data-link-scope>
-  <Faces columns={["Fires on", "Chosen on", "Writes"]} {rows} {model} {labelled} note={expert.label.note} />
+  <Faces columns={["Fires on", "Chosen on", "Writes"]} {rows} {model} {labelled} />
   <BasketBar {baskets} />
 
   <div class="stack">

@@ -21,11 +21,13 @@
   // what it looks at there, how it handles images and sound, how often and how hard.
   let { head, model, labelled, groupSize }: { head: HeadDetail; model: ModelInfo; labelled: boolean; groupSize: number } = $props();
 
+  // The labeller may leave a head unlabelled: its tokens stand in, as an unlabelled model's do.
+  const named = $derived(labelled && !!(head.label.fires || head.label.attends || head.label.writes));
   const rows = $derived([{
     sign: "",
     name: "Labels",
     // Unlabelled, its peak query tokens, the keys it attends to most and its OV map's primary read stand in.
-    cells: labelled
+    cells: named
       ? [{ label: head.label.fires, confidence: head.label.fc }, { label: head.label.attends, confidence: head.label.ac }, { label: head.label.writes, confidence: head.label.wc }]
       : [tokenCell(head.peaks.map(([token]) => token)), tokenCell(head.keys.map(([token]) => token)), tokenCell(primaryTokens(head.reads, "ov_"))],
   }]);
@@ -43,7 +45,7 @@
 </script>
 
 <div class="unit" data-link-scope>
-  <Faces columns={["Fires on", "Attends to", "Writes"]} {rows} {model} {labelled} note={head.label.note} />
+  <Faces columns={["Fires on", "Attends to", "Writes"]} {rows} {model} labelled={named} />
   <BasketBar {baskets} />
 
   <div class="stack">

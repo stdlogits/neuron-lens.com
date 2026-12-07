@@ -412,6 +412,11 @@ LIMIT = {"primary": 24, "trusted": 12, "weak": 8}
 PEAK = re.compile(r"^('(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")×(\d+)$", re.S)
 
 
+def sure(v):
+    """A labeller's confidence, 0 for a unit it left unlabelled (NaN)."""
+    return 0.0 if v is None or v != v else float(v)
+
+
 def parse_counts(s, limit=8):
     """"'tok'×3 | 'tok'×2" -> [[tok, 3], ...] (tokens are Python reprs)."""
     out = []
@@ -771,11 +776,11 @@ def neuron_layer(L):
     next_mode = np.nan_to_num(col(acts, "next_mode").astype(float))
     detector = (cur_mode >= 1 / 3) | (next_mode >= 1 / 3)
     if labels is not None:
-        fires, writes, note = (labels.column(c).to_pylist() for c in ("fires", "writes", "note"))
+        fires, writes = ([x or "" for x in labels.column(c).to_pylist()] for c in ("fires", "writes"))
         fc = np.nan_to_num(col(labels, "fires_conf").astype(float))
         wc = np.nan_to_num(col(labels, "writes_conf").astype(float))
     else:
-        fires, writes, note = [""] * n, [""] * n, [""] * n
+        fires, writes = [""] * n, [""] * n
         fc, wc = np.zeros(n), np.zeros(n)
     # Easiest to read: how sure the labeller was, of the pole's title label first, then of its other label.
     pole_score = np.where(silent, -1.0, np.maximum(fc, wc) + np.minimum(fc, wc) / 3)
@@ -826,7 +831,7 @@ def neuron_layer(L):
         every = set().union(*fams) if fams else set()
         p = {"pole": int(pole[i]), "reads": [[v, encoded(toks, shared, meas)] for v, toks in rd],
              "shared": sorted(shared)[:12], "measured": sorted(meas & every)[:12],
-             "label": {"fires": fires[i], "fc": round(float(fc[i]), 2), "writes": writes[i], "wc": round(float(wc[i]), 2), "note": note[i]},
+             "label": {"fires": fires[i], "fc": round(float(fc[i]), 2), "writes": writes[i], "wc": round(float(wc[i]), 2)},
              "act": {"top": round(a["act_top"], 3), "max": round(a["act_max"], 3), "rate": float(f"{a['rate']:.3g}"),
                      "slices": [float(f"{a[k]:.3g}") for k in ("rate_dclm", "rate_zh", "rate_code", "rate_chat")],
                      "pos": round(a["pos_share"], 3)},
@@ -848,9 +853,9 @@ def neuron_layer(L):
         return p
 
     def title(i):
-        """The pole's clearer label, shortened; True when it is the writes label. Unlabelled, its reliable
-        media label or its peak tokens stand in."""
-        if labels is None:
+        """The pole's clearer label, shortened; True when it is the writes label. Unlabelled (or left unlabelled),
+        its reliable media label or its peak tokens stand in."""
+        if not (fires[i] or writes[i]):
             for m, rows in media.items():
                 if rows and rows[i]["reliable"]:
                     return f"{m}: {rows[i]['label']}", False, 0.0
@@ -1022,11 +1027,11 @@ def attn_layer(L):
     next_mode = np.nan_to_num(col(acts, "next_mode").astype(float))
     detector = (cur_mode >= 1 / 3) | (next_mode >= 1 / 3)
     if labels is not None:
-        fires, writes, note = (labels.column(c).to_pylist() for c in ("fires", "writes", "note"))
+        fires, writes = ([x or "" for x in labels.column(c).to_pylist()] for c in ("fires", "writes"))
         fc = np.nan_to_num(col(labels, "fires_conf").astype(float))
         wc = np.nan_to_num(col(labels, "writes_conf").astype(float))
     else:
-        fires, writes, note = [""] * n, [""] * n, [""] * n
+        fires, writes = [""] * n, [""] * n
         fc, wc = np.zeros(n), np.zeros(n)
     # Most legible, as a neuron: how sure the labeller was of the pole's title label, then of its other.
     pole_score = np.where(silent, -1.0, np.maximum(fc, wc) + np.minimum(fc, wc) / 3)
@@ -1064,7 +1069,7 @@ def attn_layer(L):
         every = set().union(*fams) if fams else set()
         p = {"pole": int(pole[i]), "reads": [[v, encoded(toks, shared, meas)] for v, toks in rd],
              "shared": sorted(shared)[:12], "measured": sorted(meas & every)[:12],
-             "label": {"fires": fires[i], "fc": round(float(fc[i]), 2), "writes": writes[i], "wc": round(float(wc[i]), 2), "note": note[i]},
+             "label": {"fires": fires[i], "fc": round(float(fc[i]), 2), "writes": writes[i], "wc": round(float(wc[i]), 2)},
              "act": {"top": round(a["act_top"], 3), "max": round(a["act_max"], 3), "rate": float(f"{a['rate']:.3g}"),
                      "slices": [float(f"{a[k]:.3g}") for k in ("rate_dclm", "rate_zh", "rate_code", "rate_chat")],
                      "pos": round(a["pos_share"], 3)},
@@ -1126,7 +1131,7 @@ def attn_layer(L):
         for i in idxs:
             wires[i]["pack"], wires[i]["off"], wires[i]["len"] = pack, written, len(record)
             # Its clearer label, or unlabelled its peak tokens.
-            title = (((shorten(writes[i]), True, wc[i]) if wc[i] > fc[i] else (shorten(fires[i]), False, fc[i])) if labels is not None
+            title = (((shorten(writes[i]), True, wc[i]) if wc[i] > fc[i] else (shorten(fires[i]), False, fc[i])) if fires[i] or writes[i]
                      else (", ".join(t.strip() for t, _ in parse_counts(act_rows[i]["peak_tokens"], 4)), False, 0.0))
             wires[i]["title"] = utf8_fit(title[0], 110)
             wires[i]["conf"] = int(round(title[2] * 100))
@@ -1263,8 +1268,9 @@ def heads():
                  | (ROLE_SINK if A["sink"] > 0.9 else 0)
                  | (ROLE_CARRIES if (img.get("content") or 0) > 3 else 0)
                  | (ROLE_NAMES if img.get("writeQ") is not None and img["writeQ"] <= Q else 0))
-        B = B or {"fires": "", "fires_conf": 0, "attends": "", "attends_conf": 0, "writes": "", "writes_conf": 0, "note": ""}
-        conf = [float(B["fires_conf"] or 0), float(B["attends_conf"] or 0), float(B["writes_conf"] or 0)]
+        got = B or {}
+        B = {k: got.get(k) or "" for k in ("fires", "attends", "writes")}
+        conf = [sure(got.get(f"{k}_conf")) for k in ("fires", "attends", "writes")]
         modes = [float(A["cur_mode"] or 0), float(A["src_mode"] or 0)]
         score = max(conf) + sum(conf) / 9  # how sure the labeller was: its surest label, then all three
         pattern = [round(A[k], 3) for k in ("sink", "prev", "self", "induction", "duplicate")]
@@ -1272,7 +1278,7 @@ def heads():
         detail = {
             "h": h, "kv": int(A["kv_head"]),
             "label": {"fires": B["fires"], "fc": round(conf[0], 2), "attends": B["attends"], "ac": round(conf[1], 2),
-                      "writes": B["writes"], "wc": round(conf[2], 2), "note": B["note"]},
+                      "writes": B["writes"], "wc": round(conf[2], 2)},
             "pattern": pattern, "roles": roles,
             "act": {"top": round(A["out_top"], 2), "max": round(A["out_max"], 2), "rate": float(f"{A['rate']:.3g}"),
                     "slices": [float(f"{A[k]:.3g}") for k in ("rate_dclm", "rate_zh", "rate_code", "rate_chat")]},
@@ -1305,7 +1311,7 @@ def heads():
     for i in range(n):
         B = lab[i] or {}
         wires[slots[i]]["title"] = utf8_fit(shorten(B.get("writes"), 110), 110)
-        wires[slots[i]]["conf"] = int(round(float(B.get("writes_conf") or 0) * 100))
+        wires[slots[i]]["conf"] = int(round(sure(B.get("writes_conf")) * 100))
     if sources is not None:
         for c, into, mix in (("v", "", "mix"), ("q", "q_", "mix_q"), ("k", "k_", "mix_k")):
             wires[f"{into}driven"]["id"][slots] = pole_ids(*(mat(sources, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole")))[:, :K]
@@ -1460,15 +1466,16 @@ def experts():
     rows, details, titles = [], collections.defaultdict(list), []
     for i, A in enumerate(acts.to_pylist()):
         L, e = int(layer[i]), int(expert[i])
-        B = lab[i] or {"fires": "", "fires_conf": 0, "routed": "", "routed_conf": 0, "writes": "", "writes_conf": 0, "note": ""}
-        conf = [float(B[f"{k}_conf"] or 0) for k in ("fires", "routed", "writes")]
-        score = max(conf) + sum(conf) / 9 if lab[i] else 0.0  # as a head's: its surest label, then all three
+        B = {k: (lab[i] or {}).get(k) or "" for k in ("fires", "routed", "writes")}
+        conf = [sure((lab[i] or {}).get(f"{k}_conf")) for k in ("fires", "routed", "writes")]
+        has_label = any(B.values())  # the labeller may leave an expert unlabelled: its peak tokens stand in
+        score = max(conf) + sum(conf) / 9 if has_label else 0.0  # as a head's: its surest label, then all three
         peaks = parse_counts(A["peak_tokens"], 6)
         peak_title = ", ".join(t.strip() for t, _ in peaks[:4])
         detail = {
             "e": e,
             "label": {"fires": B["fires"], "fc": round(conf[0], 2), "routed": B["routed"], "rc": round(conf[1], 2),
-                      "writes": B["writes"], "wc": round(conf[2], 2), "note": B["note"]},
+                      "writes": B["writes"], "wc": round(conf[2], 2)},
             "act": {"rate": g3(A["rate"]), "slices": [g3(A[f"rate_{x}"]) for x in SLICES],
                     "routed": g3(A["routed"]), "routedSlices": [g3(A[f"routed_{x}"]) for x in SLICES],
                     "weight": round(float(A["weight"]), 3), "top": r3(A["out_top"]), "max": r3(A["out_max"])},
@@ -1484,9 +1491,9 @@ def experts():
             detail["stream"] = [[int(f_pct[h["col"]][i]), tokens_of(h["col"], i, f_ids, f_hubs, h["trust"])] for h in stream_headers[L]]
             detail["firings"] = int(col(firings, "n_firings")[i])
         details[L].append(detail)
-        rows.append([L, e, shorten(B["fires"], 72) if lab[i] else peak_title, shorten(B["routed"], 72), shorten(B["writes"], 72),
+        rows.append([L, e, shorten(B["fires"], 72) if has_label else peak_title, shorten(B["routed"], 72), shorten(B["writes"], 72),
                      *[int(round(c * 100)) for c in conf], g3(A["routed"]), round(float(A["weight"]), 3), g3(A["rate"]), round(score, 3)])
-        titles.append((B["writes"], conf[2]) if lab[i] else (peak_title, 0.0))
+        titles.append((B["writes"], conf[2]) if has_label else (peak_title, 0.0))
     os.makedirs(f"{out}/experts", exist_ok=True)
     for L, xs in details.items():
         obj = {"layer": L, "reads": headers[L], "experts": xs}

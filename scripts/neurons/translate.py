@@ -209,12 +209,12 @@ def collect(args) -> None:
         if "contexts" in parts:
             add_contexts(pq.read_table(path, columns=["contexts"]).column(0).to_pylist())
         if "labels" in parts:
-            add_label_runs(cat / "neurons" / "labels" / path.name, ["fires", "writes", "note"])
+            add_label_runs(cat / "neurons" / "labels" / path.name, ["fires", "writes"])
         print(f"{path.stem}: terms {len(terms)} contexts {len(contexts)}", flush=True)
     if "contexts" in parts:
         add_contexts(pq.read_table(cat / "heads" / "acts.parquet", columns=["contexts"]).column(0).to_pylist())
     if "labels" in parts:
-        add_label_runs(cat / "heads" / "labels.parquet", ["fires", "attends", "writes", "note"])
+        add_label_runs(cat / "heads" / "labels.parquet", ["fires", "attends", "writes"])
     if "captions" in parts:
         for path in sorted((cat / "media").glob("*_docs.parquet")):
             for c in pq.read_table(path, columns=["caption"]).column(0).to_pylist():

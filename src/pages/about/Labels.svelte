@@ -8,8 +8,7 @@
   import { MODELS, depthColor } from "../../lib/models";
   import { GROUPS, OWL } from "./specimens";
 
-  // The top of a unit, as the explorer draws it: its ID, depth and tags, then its labels with the
-  // labeller's note. The owl neuron's two sides are tabs, as there; the groups head has one row of three.
+  // The top of a unit, as the explorer draws it: its ID, depth and tags, then its labels. The owl neuron's two sides are tabs, as there; the groups head has one row of three.
   const qwen = MODELS[OWL.model];
   const gemma = MODELS[GROUPS.model];
   let neuron = $state<NeuronDetail | null>(null);
@@ -56,14 +55,14 @@
               <UnitLink model={OWL.model} layer={OWL.layer} neuron={OWL.n} />
               {#if neuronTagList.length}<p class="meta tags">{#each neuronTagList as tag (tag.label)}<span class="tag" data-tip={tag.tip}><span class="dot" aria-hidden="true">·</span>{tag.label}</span>{/each}</p>{/if}
             </div>
-            <Faces columns={["Fires on", "Writes"]} rows={neuronRows} bind:selected={side} note={neuron.poles[side].label.note} />
+            <Faces columns={["Fires on", "Writes"]} rows={neuronRows} bind:selected={side} />
           </div>
           <div class="pg-unit" data-link-scope style:--tint={depthColor(gemma, GROUPS.layer)}>
             <div class="top">
               <UnitLink model={GROUPS.model} layer={GROUPS.layer} head={GROUPS.h} />
               {#if headTagList.length}<p class="meta tags">{#each headTagList as tag (tag.label)}<span class="tag" data-tip={tag.tip}><span class="dot" aria-hidden="true">·</span>{tag.label}</span>{/each}</p>{/if}
             </div>
-            <Faces columns={["Fires on", "Attends to", "Writes"]} rows={headRows} note={head.label.note} />
+            <Faces columns={["Fires on", "Attends to", "Writes"]} rows={headRows} />
           </div>
         </div>
       {:else}

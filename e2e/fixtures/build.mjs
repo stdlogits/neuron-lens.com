@@ -262,8 +262,8 @@ async function cut(model) {
   // terms.json: the kept tokens, and terms quoted in the kept labels.
   const terms = await read(model, "terms.json");
   const tokens = new Set(smallVocab.map((t) => t.trim()));
-  const labels = [...units.values()].flat().flatMap(({ neuron }) => neuron.poles.flatMap((p) => [p.label.fires, p.label.writes, p.label.note, ...p.peaks.map(([t]) => t), ...p.next.map(([t]) => t)]))
-    .concat([...headFiles.values()].flatMap((file) => file.heads.flatMap((h) => [h.label.fires, h.label.attends, h.label.writes, h.label.note, ...h.peaks.map(([t]) => t), ...h.sources.map(([t]) => t)])))
+  const labels = [...units.values()].flat().flatMap(({ neuron }) => neuron.poles.flatMap((p) => [p.label.fires, p.label.writes, ...p.peaks.map(([t]) => t), ...p.next.map(([t]) => t)]))
+    .concat([...headFiles.values()].flatMap((file) => file.heads.flatMap((h) => [h.label.fires, h.label.attends, h.label.writes, ...h.peaks.map(([t]) => t), ...h.sources.map(([t]) => t)])))
     .concat(positions.flatMap((i) => [easiest.get(i)[2], easiest.get(i)[3]]))
     .join("\n");
   const keptTerms = Object.fromEntries(Object.entries(terms).filter(([key]) => tokens.has(key) || labels.includes(key)));

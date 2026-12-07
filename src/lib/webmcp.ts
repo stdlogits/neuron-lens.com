@@ -135,7 +135,7 @@ function poleFacts(pole: Pole) {
   if (pole.silent) return { nearSilent: true };
   const { label } = pole;
   return {
-    firesOn: label.fires, firesOnSure: pct(label.fc), makesTheModelSay: label.writes, makesTheModelSaySure: pct(label.wc), ...(label.note ? { labellerNote: label.note } : {}),
+    firesOn: label.fires, firesOnSure: pct(label.fc), makesTheModelSay: label.writes, makesTheModelSaySure: pct(label.wc),
     firesOnShareOfTokens: pole.act.rate,
     topTokens: pole.peaks.slice(0, 12).map(([token]) => token),
     firings: pole.contexts.slice(0, 5).map(firing),
@@ -149,7 +149,6 @@ function headFacts(head: HeadDetail) {
   const { label } = head;
   return {
     firesOn: label.fires, firesOnSure: pct(label.fc), attendsTo: label.attends, attendsToSure: pct(label.ac), writes: label.writes, writesSure: pct(label.wc),
-    ...(label.note ? { labellerNote: label.note } : {}),
     roles: rolesOf(head.roles).map((role) => role.name),
     pattern: Object.fromEntries(PATTERN_NAMES.map((name, i) => [name.toLowerCase(), head.pattern[i]])),
     kvHead: head.kv,
