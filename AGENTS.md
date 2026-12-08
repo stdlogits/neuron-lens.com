@@ -338,8 +338,10 @@ script's docstring has the full invocation):
    and media captions with Claude Haiku 5.5 on the Batch API (`collect`, `pilot`, `submit --cap`,
    `results`, then `fill` for what Haiku skipped). Each run keeps its state in its own folder,
    `.neuron-lens/<model>` by default (gitignored); `--parts` and `--known` let a later run (a model's
-   labels, once labelled, as in `.neuron-lens/gemma-4-12b-labels`) skip what earlier runs sent. Rerun it
-   only when a catalog's vocabulary, labels or contexts change.
+   labels, once labelled, as in `.neuron-lens/gemma-4-12b-labels`) skip what earlier runs sent. 3.0's run,
+   `.neuron-lens/3.0`, is every model's collect with `--known` set to every earlier run's items, merged into one
+   folder: each model's new contexts, its labels' terms and each tokenizer's vocabulary, all but Pythia's contexts
+   (mostly byte fragments, a9's call). Rerun it only when a catalog's vocabulary, labels or contexts change.
 2. Gemma 4 only: `scripts/neurons/media.py <catalog> catalog/gemma-4-12b` packs the images and
    sounds of the collections whose licences allow showing them (its `ALLOWED` table), matched to the
    catalog by SHA-1, and their credits. The synthetic images come from the catalog folder's `media/image_synth.parquet`,
@@ -349,8 +351,9 @@ script's docstring has the full invocation):
    and the packs) there first, or its media documents list nothing as shown.
 3. `scripts/neurons/build-neuron-catalog.py <catalog> <tokenizer.json> catalog
    <translations.jsonl,...>` writes every neuron and head into `catalog/<model>/`, given every
-   translation run under `.neuron-lens/` (a term means the same whichever model's run translated it; the runs
-   added since only reach `terms.json` and the word index, so an earlier build's other files rebuild the same). The
+   translation run under `.neuron-lens/` (a term or a context means the same whichever model's run translated it,
+   so every run reaches every model that shows the item; a run's contexts sit in the detail files, so a new one
+   means rebuilding every model). The
    model's profile (geometry, the reads that fail on it, its QK switch) sits at the top of the builder, and
    its reading plan and bands in `src/lib/depth.json`, which `scripts/neurons/bands.py <neuron-lens data/summary>
    [<model>]` copies from neuron-lens's `depth.json` (rerun `python -m neuron_lens.arch` there first if its plans
@@ -359,9 +362,7 @@ script's docstring has the full invocation):
    run writes (its QK switch is the 8B's at the same relative depth), after neuron-lens's catalog queue has run its
    reads-at-firings and steering checks. A change to a plan changes which reads are lit, so every build it covers
    needs rebuilding. It is
-   labelled once its release record lists labels of both sides (`labelled` in `ladder.json`); its labels' terms
-   get a translation run of their own (`.neuron-lens/<model>-lean-labels`), and Qwen3-8B's runs serve the rest (one
-   tokenizer; contexts the 8B never showed stay untranslated). A profile's `size` is always the parameter count,
+   labelled once its release record lists labels of both sides (`labelled` in `ladder.json`). A profile's `size` is always the parameter count,
    `base` whether the model was only pretrained (every Pythia, OLMo 3's 1025 release, a Qwen3 -Base), and `stage`
    its training stage where a family names them (OLMo 3: Base, Instruct and Think, each SFT, DPO and final), all from
    its Hub id (`model_identity` in `bands.py`); the picker's third row reads them (`kindOf` in `models.ts`).
@@ -535,7 +536,9 @@ Paths are relative to the model's folder in `stdlogits/neuron-lens-<family>`.
   link previews get the page as it is.
 - **Gemma 4's images and sounds** come back when its media tables are built under 3.0's lenses (`media` in
   `models.ts`, which About, Credits and the deployment check read).
-- **Translations** of 3.0's labels: the language switch shows them in English until `translate.py` runs on them.
+- **Translations.** Haiku at low effort hands back about one context in ten as a copy of itself, which the builder
+  drops, so those stay untranslated (about 200,000 in 3.0's run); a pass that asks for them again, as `fill` does,
+  would recover most. Pythia's contexts weren't sent.
 
 ### On R2
 
