@@ -2,7 +2,7 @@
 // Checks a deployed neuron-lens.com: every path answers as Cloudflare Pages should serve this build,
 // with the headers public/_headers sets and the files the site serves about itself; the catalog builds
 // src/lib/catalog.json names answer from R2 as the explorer reads them (each build's manifest, then the objects it names); and the explorer shows images,
-// plays sounds and draws a unit's link card under that CSP (the dev server sends no CSP, so only a deployed site can fail that way).
+// plays sounds (while it shows Gemma 4's media) and draws a unit's link card under that CSP (the dev server sends no CSP, so only a deployed site can fail that way).
 //
 //   node scripts/verify-deployment.mjs [origin]      default https://neuron-lens.com
 //     --build dist     also require the live page to be this local build (scripts/deploy.sh passes it)
@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 import catalog from "../src/lib/catalog.json" with { type: "json" };
 import units from "./site/sitemap.json" with { type: "json" };
+import { MODELS } from "../src/lib/models.ts";
 import { HOME_TITLE, ORIGIN as SITE_ORIGIN } from "../src/lib/site.ts";
 
 const root = resolve(fileURLToPath(import.meta.url), "../..");
@@ -501,7 +502,9 @@ export async function checkGraphRanges(site) {
 
 // ---------- Browser smoke
 
-// A Gemma 4 neuron whose top images and sounds include ones this site hosts.
+// A Gemma 4 neuron whose top images and sounds include ones this site hosts, while the site shows Gemma 4's media
+// (models.ts): until its 3.0 media tables are built, the smoke checks the card and the CSP alone.
+const MEDIA = (MODELS["gemma-4-12b"]?.media.length ?? 0) > 0;
 const SMOKE_PATH = "/gemma-4-12b/L33/n12225";
 const IMAGE = 'img[src^="blob:"]';
 const AUDIO = 'audio[src^="blob:"]';
@@ -533,42 +536,10 @@ export async function browserSmoke(origin) {
     page.on("console", (message) => { if (message.type() === "error") consoleErrors.push(message.text()); });
     page.on("pageerror", (error) => problems.push(`uncaught: ${error.message}`));
 
-    await page.goto(new URL(SMOKE_PATH, origin).href, { waitUntil: "load" });
-    await page.waitForFunction(
-      (selector) => [...document.querySelectorAll(selector)].some((img) => img.complete && img.naturalWidth > 0),
-      IMAGE,
-      { timeout: 60_000 },
-    ).catch(() => problems.push(`no ${IMAGE} loaded at ${SMOKE_PATH} within 60 s`));
-
-    // A sound: an audio element already in the page, else the first play button. Sound tiles render
-    // once their documents load, after the images, so wait for one to appear.
-    await page.locator(AUDIO).or(page.getByRole("button", { name: PLAY_BUTTON })).first().waitFor({ timeout: 30_000 }).catch(() => undefined);
-    let started = true;
-    if (await page.locator(AUDIO).count()) await page.locator(AUDIO).first().evaluate((audio) => { audio.muted = true; return audio.play(); });
-    else {
-      const button = page.getByRole("button", { name: PLAY_BUTTON }).first();
-      if (await button.count()) await button.click();
-      else {
-        started = false;
-        problems.push(`no ${AUDIO} and no play button at ${SMOKE_PATH}`);
-      }
+    if (MEDIA) {
+      await mediaSmoke(page, origin, problems);
+      for (const violation of await page.evaluate(() => /** @type {any} */ (window).__csp)) problems.push(`CSP at ${SMOKE_PATH}: ${violation}`);
     }
-    if (started) {
-      await page.waitForFunction(
-        () => /** @type {any} */ (window).__plays.some((media) => media.src.startsWith("blob:") && !media.error && media.readyState >= 2 && media.currentTime > 0),
-        null,
-        { timeout: 20_000 },
-      ).then(async () => {
-        const played = await page.evaluate(() => /** @type {any} */ (window).__plays.map((m) => `${m.duration.toFixed(2)} s`));
-        console.log(`      played a sound (${played.join(", ")})`);
-      }, async () => {
-        const state = await page.evaluate(() => /** @type {any} */ (window).__plays.map((m) => `${m.src.slice(0, 30)} ready=${m.readyState} t=${m.currentTime} error=${m.error?.code ?? "none"}`));
-        problems.push(`no blob: sound played within 20 s (${state.join("; ") || "play() never called"})`);
-      });
-    }
-
-    const csp = await page.evaluate(() => /** @type {any} */ (window).__csp);
-    for (const violation of csp) problems.push(`CSP: ${violation}`);
 
     // A unit's link card, the page the hosted browser photographs: it says when it is drawn (LinkCard.svelte).
     await page.goto(new URL(CARD_PATH, origin).href, { waitUntil: "load" });
@@ -582,6 +553,43 @@ export async function browserSmoke(origin) {
     await browser.close();
   }
   assert.equal(problems.length, 0, problems.join("\n"));
+}
+
+/** At SMOKE_PATH, an image and a sound load and play from blob: URLs. */
+async function mediaSmoke(page, origin, problems) {
+  await page.goto(new URL(SMOKE_PATH, origin).href, { waitUntil: "load" });
+  await page.waitForFunction(
+    (selector) => [...document.querySelectorAll(selector)].some((img) => img.complete && img.naturalWidth > 0),
+    IMAGE,
+    { timeout: 60_000 },
+  ).catch(() => problems.push(`no ${IMAGE} loaded at ${SMOKE_PATH} within 60 s`));
+
+  // A sound: an audio element already in the page, else the first play button. Sound tiles render
+  // once their documents load, after the images, so wait for one to appear.
+  await page.locator(AUDIO).or(page.getByRole("button", { name: PLAY_BUTTON })).first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+  let started = true;
+  if (await page.locator(AUDIO).count()) await page.locator(AUDIO).first().evaluate((audio) => { audio.muted = true; return audio.play(); });
+  else {
+    const button = page.getByRole("button", { name: PLAY_BUTTON }).first();
+    if (await button.count()) await button.click();
+    else {
+      started = false;
+      problems.push(`no ${AUDIO} and no play button at ${SMOKE_PATH}`);
+    }
+  }
+  if (started) {
+    await page.waitForFunction(
+      () => /** @type {any} */ (window).__plays.some((media) => media.src.startsWith("blob:") && !media.error && media.readyState >= 2 && media.currentTime > 0),
+      null,
+      { timeout: 20_000 },
+    ).then(async () => {
+      const played = await page.evaluate(() => /** @type {any} */ (window).__plays.map((m) => `${m.duration.toFixed(2)} s`));
+      console.log(`      played a sound (${played.join(", ")})`);
+    }, async () => {
+      const state = await page.evaluate(() => /** @type {any} */ (window).__plays.map((m) => `${m.src.slice(0, 30)} ready=${m.readyState} t=${m.currentTime} error=${m.error?.code ?? "none"}`));
+      problems.push(`no blob: sound played within 20 s (${state.join("; ") || "play() never called"})`);
+    });
+  }
 }
 
 // ---------- main
@@ -630,11 +638,11 @@ async function main() {
       ["assets, theme-preflight.js, robots.txt, the site's files", () => checkAssets(opts.origin, rules, html, opts.build)],
       ["the catalog on R2: its builds, CORS, missing files", () => checkData(opts.origin, rules)],
       ["the MCP server, its Server Card, the AI Catalog and the API catalog", () => checkMcp(opts.origin)],
-      ["media packs by range", () => checkMediaRanges(opts.origin)],
+      ...(MEDIA ? [["media packs by range", () => checkMediaRanges(opts.origin)]] : []),
       ["neurons by range", () => checkGraphRanges(opts.origin)],
     );
   }
-  if (opts.browser) steps.push(["browser smoke: images, a sound, a unit's card, no CSP violation", () => browserSmoke(opts.origin)]);
+  if (opts.browser) steps.push([`browser smoke: ${MEDIA ? "images, a sound, " : ""}a unit's card, no CSP violation`, () => browserSmoke(opts.origin)]);
 
   // Just after an upload the domain may still serve the last build for a moment.
   if (opts.http && opts.build) await waitForBuild(opts.origin, opts.build);
