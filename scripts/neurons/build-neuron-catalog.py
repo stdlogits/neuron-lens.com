@@ -279,14 +279,25 @@ JUNK = np.array([t.startswith("\u0001") or junk_text(t) for t in TOKS])
 
 # ---------- translations (translate.py): vocabulary terms, whole contexts and media captions
 TERMS, CONTEXT_EN, CAPTION_EN = {}, {}, {}
+
+
+def foreign_letters(s):
+    """How many letters of s are of a script other than Latin (translate.py's foreign_letter)."""
+    return sum(unicodedata.category(c)[0] in "LM" and ord(c) > 0x7F and "LATIN" not in unicodedata.name(c, "") for c in s)
+
+
 for translations_path in translation_paths:
     if not os.path.exists(translations_path):
         continue
     for line in open(translations_path, encoding="utf-8"):
         r = json.loads(line)
-        # Drop answers that add nothing: English after all, the source echoed back, or (for a term) a
-        # note such as "(fragment)" in place of a meaning.
+        # Drop answers that add nothing: English after all, the source echoed back (whole, or keeping half its
+        # letters of other scripts: Haiku at low effort copies about one context in ten), or (for a
+        # term) a note such as "(fragment)" in place of a meaning.
         if r.get("lang") == "en" or r["en"].casefold() == r["s"].strip().casefold():
+            continue
+        source = foreign_letters(r["s"])
+        if source and 2 * foreign_letters(r["en"]) >= source:
             continue
         if r["k"] == "term":
             if not r["en"].startswith("("):
