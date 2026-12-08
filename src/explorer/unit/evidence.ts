@@ -102,7 +102,6 @@ export function neuronTags(flags: number): { label: string; tip: string }[] {
   if (flags & FLAG_AUDIO) tags.push({ label: "Sound", tip: "One kind of sound" });
   if (flags & FLAG_PREDICTS) tags.push({ label: "Predicts", tip: "Fires before the word it pushes" });
   if (flags & FLAG_SUPPRESSES) tags.push({ label: "Suppresses", tip: "Holds back the word about to come" });
-  if (flags & FLAG_DETECTOR) tags.push({ label: "Fires on one token", tip: "Mostly one token" });
   return tags;
 }
 

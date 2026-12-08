@@ -24,19 +24,16 @@
         { label: `Fires on ${percent(expert.act.rate)} of tokens`, tip: "Output past a quarter of its peak" },
         { label: `Chosen for ${percent(expert.act.routed)}`, tip: "Routed share" },
         { label: `Weight ${expert.act.weight.toFixed(2)}`, tip: "Mean routing weight" },
-        ...(expert.modes[0] >= 1 / 3 ? [{ label: "Fires on one token", tip: "Mostly one token" }] : []),
       ] : [];
     }
     if (lens.unit === "attn") {
       const place = lens.attnPlace;
-      const pole = lens.attnDetail?.poles.find((p) => p.detector);
       return [
         ...(place ? [{ label: `Head ${place.head}, channel ${place.channel}`, tip: `Channel ${place.channel} of ${place.width}`,
           href: lens.unitHref("heads", lens.layer, place.head) }] : []),
         ...(lens.attnHeadDelta === null ? [] : [lens.attnHeadDelta
           ? { label: "DeltaNet", tip: "Linear attention with memory" }
           : { label: "Full attention", tip: "Gated" }]),
-        ...(pole ? [{ label: "Fires on one token", tip: "Mostly one token" }] : []),
       ];
     }
     if (lens.unit === "heads") {

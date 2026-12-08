@@ -18,12 +18,12 @@
   const lens = new Lens();
   provideLens(lens);
 
-  // The tabs: neurons, heads and tokens. Beside them the tab's scopes: All, its every unit (a gated model's Heads tab,
-  // its attention neurons; an ungated one's, its heads), and where a model has them its experts or heads, each opening
-  // its units under the atlas (Members.svelte). Tokens, read end to end, stand outside the layers.
+  // The tabs: the MLPs, attention and tokens. Beside them the tab's scopes: All, its every unit (the MLPs' neurons; a
+  // gated model's attention neurons, an ungated one's heads), and where a model has them its experts or heads, each
+  // opening its units under the atlas (Members.svelte). Tokens, read end to end, stand outside the layers.
   const units = $derived<{ value: Tab; label: string }[]>([
-    { value: "neurons", label: "Neurons" },
-    { value: "heads", label: "Heads" },
+    { value: "neurons", label: "MLP" },
+    { value: "heads", label: "Attention" },
     ...(lens.hasTokens ? [{ value: "tokens" as const, label: "Tokens" }] : []),
   ]);
   // Until the index says how many, the count holds a four-figure count's width (figure and punctuation spaces), so the

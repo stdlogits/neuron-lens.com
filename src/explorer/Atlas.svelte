@@ -8,7 +8,7 @@
   import { depthColor, type ModelId, type ModelInfo } from "../lib/models";
   import { theme } from "../lib/theme";
 
-  // The map of every layer, a column a layer. All draws every neuron of a layer (on the Heads tab of a gated model,
+  // The map of every layer, a column a layer. All draws every neuron of a layer (on the Attention tab of a gated model,
   // every attention neuron) as a field of cells in index order on a canvas, each as strong as the labeller was sure of
   // it (`atlas/levels.ts`). Experts are a field too, a cell each in expert order, as strong as the labeller was sure of
   // it (before labels, as often as it is chosen); heads are short bars, the surest at the top. Click a unit to open it, a
@@ -315,13 +315,11 @@
     return { layer: p.layer, slot, spot: null };
   });
 
-  /** All mode: the selected neuron's row, marked by an ink bar as wide as a selected bar. */
+  /** A field: the selected unit's cell, marked by an ink dot ringed in paper, as the strip under the atlas marks its own. */
   const pin = $derived.by(() => {
     if (!isField(view.mode) || view.unit === null || view.unit >= perLayer || width === 0) return null;
-    const column = width / count;
-    const { y } = cell(view.layer, view.unit);
-    const wide = narrow ? 1 : 0.86;
-    return { x: (view.layer + (1 - wide) / 2) * column, y: y + grid.ch / 2 - bar / 2, w: column * wide };
+    const { x, y } = cell(view.layer, view.unit);
+    return { x: x + grid.cw / 2, y: y + grid.ch / 2 };
   });
 
   // ---------- motion: the page's first plot arrives column by column. After it, the bars move into another
@@ -542,7 +540,7 @@
         {/if}
       </div>
     {/key}
-    {#if pin}<span class="pin" style:width="{pin.w}px" style:transform="translate({pin.x}px, {pin.y}px)"></span>{/if}
+    {#if pin}<span class="spot on" style:transform="translate({pin.x}px, {pin.y}px)"></span>{/if}
     {#if spotted && isField(view.mode)}<span class="spot" style:transform="translate({spotted.x}px, {spotted.y}px)"></span>{/if}
     {#if peeked?.spot && !spotted}<span class="spot" style:transform="translate({peeked.spot.x}px, {peeked.spot.y}px)"></span>{/if}
     <span class="probe" bind:this={probe} aria-hidden="true"></span>
@@ -628,18 +626,8 @@
   .field { position: absolute; left: 0; top: 0; }
   .arrive .field { animation: wipe calc(var(--count) * 16ms + var(--in)) var(--ease) backwards; }
   @keyframes wipe { from { clip-path: inset(0 100% 0 0); } }
-  /* The selected neuron's row: an ink bar like a selected bar, gliding as the selection moves. */
-  .pin {
-    position: absolute;
-    left: 0;
-    top: 0;
-    height: var(--bar);
-    border-radius: 2px;
-    background: var(--ink);
-    pointer-events: none;
-    transition: transform var(--glide) var(--ease), width var(--glide) var(--ease);
-  }
-  /* The pointed neuron: a small ink dot over its cell. */
+  /* The pointed unit: a small ink dot over its cell; the selected one's is ringed in paper so it holds on a dense
+     field, and glides as the selection moves. */
   .spot {
     position: absolute;
     left: -3px;
@@ -651,6 +639,7 @@
     pointer-events: none;
     transition: transform var(--fast) var(--ease);
   }
+  .spot.on { box-shadow: 0 0 0 2px var(--paper); transition-duration: var(--glide); }
   .probe { position: absolute; width: 0; height: 0; overflow: hidden; }
 
   /* Arriving: each column's bars fade in and grow from the left, 16 ms after the one before. */
