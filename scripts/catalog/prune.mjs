@@ -84,10 +84,16 @@ const call = async (url, init = {}) => {
     const wait = next - Date.now();
     next = Math.max(next, Date.now()) + SPACING;
     if (wait > 0) await sleep(wait);
-    const res = await fetch(url, { ...init, headers: { Authorization: `Bearer ${token}` } });
-    if (res.ok || res.status === 404 || tri === 8 || (res.status !== 429 && res.status < 500)) return res;
+    // A call that hangs is given up after a minute and tried again, as a 5xx is (status 0).
+    const res = await fetch(url, { ...init, headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(60_000) })
+      .catch((error) => ({ ok: false, status: 0, error, headers: new Headers() }));
+    if (res.ok || res.status === 404 || tri === 8 || (res.status && res.status !== 429 && res.status < 500)) return res;
     const after = Number(res.headers.get("retry-after"));
-    await sleep(after > 0 ? after * 1000 : 15_000 * tri);
+    const ms = after > 0 ? after * 1000 : 15_000 * tri;
+    // Said aloud, so a run that waits can be told from one that hangs.
+    console.log(`prune: ${res.status || res.error.name} on ${init.method ?? "GET"} ${url.includes("/objects/") ? decodeURIComponent(url.split("/objects/")[1]) : "the listing"}; try ${tri + 1} in ${ms / 1000} s`);
+    await res.body?.cancel();
+    await sleep(ms);
   }
 };
 
@@ -141,9 +147,11 @@ const worker = async () => {
   for (let o; (o = order.shift());) {
     // A 404: already gone (a run before this one).
     const res = await call(api(o.key), { method: "DELETE" });
+    await res.body?.cancel(); // an unread body holds its connection
     if (res.ok || res.status === 404) deleted.push(o);
     else failed.push(`${o.key} (${res.status})`);
-    if ((deleted.length + failed.length) % 500 === 0) console.log(`prune: ${deleted.length} of ${goes.length} deleted`);
+    if ((deleted.length + failed.length) % 500 === 0)
+      console.log(`prune: ${deleted.length} of ${goes.length} deleted${failed.length ? `, ${failed.length} failed` : ""}`);
   }
 };
 await Promise.all(Array.from({ length: JOBS }, worker));
