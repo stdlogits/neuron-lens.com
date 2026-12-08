@@ -421,13 +421,13 @@ Ledger's `stem()`, so the two must stay the same.
 ### Units past neurons and heads
 
 The units form a hierarchy, experts : neurons :: heads : attention neurons. The main units are neurons and attention
-neurons, heads only where a model's attention has no gate (a9's call). The toolbar has three tabs, Neurons, Heads and
+neurons, heads only where a model's attention has no gate (a9's call). The toolbar has three tabs, MLP, Attention and
 Tokens, and beside them the tab's scopes:
 
 | Tab | Scopes | All |
 | --- | --- | --- |
-| Neurons | All · Experts (a sparse model) | every neuron |
-| Heads | All · Heads (a gated model) | every attention neuron; an ungated model's heads |
+| MLP | All · Experts (a sparse model) | every neuron |
+| Attention | All · Heads (a gated model) | every attention neuron; an ungated model's heads |
 | Tokens | All | every kept token (models whose release has `tokens/reads.parquet`) |
 
 - **All** draws every unit of each layer as a field of cells in index order, each as strong as the labeller was sure
@@ -452,7 +452,7 @@ Tokens, and beside them the tab's scopes:
 
   Its bar says how often it fires and is chosen, and its weight. A neuron's bar names its expert, and links to it.
 - **An attention neuron** is `/<model>/L<l>/a<n>`, with `n = head · width + channel` (`?head` shows it in its head);
-  the level, the Heads tab's All, is `/<model>/attn` or `/<model>/L<l>/attn`. Its page is laid out like a neuron's: its two signs, what its value carries and what opens its
+  the level, the Attention tab's All, is `/<model>/attn` or `/<model>/L<l>/attn`. Its page is laid out like a neuron's: its two signs, what its value carries and what opens its
   gate, its write, the stream at its firings, and its contexts. Its bar names its head (a link) and channel, and
   whether the layer is DeltaNet or full attention. A gated head's page shows its gates (the memory gates, and the
   output gate's shared direction) beside QK and OV.

@@ -58,7 +58,7 @@ export class Lens {
   readonly tab = $derived<Tab>(tabOf(this.unit));
   readonly layer = $derived<number>(this.route.layer ?? this.model.start[this.unit]);
   /** The tab's second scope, beside All: a sparse model's experts (Neurons) or a gated model's heads (Heads), each
-   * opening its units under the atlas. An ungated model's heads are its Heads tab's All. */
+   * opening its units under the atlas. An ungated model's heads are its Attention tab's All. */
   readonly grouped = $derived<boolean>(
     this.unit === "experts" || (this.unit === "heads" && !!this.model.attn) || ((this.unit === "neurons" || this.unit === "attn") && this.route.group));
   /** The unit's connections, full screen. */
@@ -71,9 +71,9 @@ export class Lens {
   // ---------- what has loaded (each tagged with the model it belongs to)
 
   heads = $state<HeadRow[] | null>(null);
-  /** Per layer, one byte per neuron, its legibility 0–255 (the Neurons tab's All). */
+  /** Per layer, one byte per neuron, its legibility 0–255 (the MLP tab's All). */
   scores = $state<Uint8Array[] | null>(null);
-  /** The same for attention neurons (the Heads tab's All on a gated model). */
+  /** The same for attention neurons (the Attention tab's All on a gated model). */
   attnScores = $state<{ model: ModelId; scores: AttnScores } | null>(null);
   /** Every neuron of the current layer. */
   layerRows = $state<{ model: ModelId; layer: number; rows: IndexRow[] } | null>(null);
@@ -583,7 +583,7 @@ export class Lens {
     const clip = (value: number | null, size: number) => (value === null ? null : Math.min(value, size - 1));
     const layer = clip(this.route.layer, to.layers);
     // A level the other model lacks (attention neurons, experts) gives way to the one above or beside it, and an ungated
-    // model's heads (its Heads tab's All) to a gated one's attention neurons; a token's id means nothing in another
+    // model's heads (its Attention tab's All) to a gated one's attention neurons; a token's id means nothing in another
     // tokenizer.
     const unit = this.unit === "attn" && !to.attn ? "heads" : this.unit === "experts" && !to.experts ? "neurons"
       : this.unit === "heads" && !this.model.attn && to.attn ? "attn" : this.unit;
@@ -598,7 +598,7 @@ export class Lens {
     const group = this.route.group && (unit === "neurons" ? !!to.experts : unit === "attn");
     go(this.hrefFor({ model, unit, layer, index, group }));
   };
-  /** Another tab, at its All: a gated model's Heads tab opens on its attention neurons. Tokens have no layer, so from
+  /** Another tab, at its All: a gated model's Attention tab opens on its attention neurons. Tokens have no layer, so from
    * them a tab opens at its starting layer. */
   setTab = (tab: Tab) => {
     if (tab === this.tab) return;
