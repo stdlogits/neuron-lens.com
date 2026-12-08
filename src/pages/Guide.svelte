@@ -114,7 +114,7 @@ python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cud
     <p>Lenses are already fitted for every model here, each family's with its catalog:</p>
     <ul class="homes">
       {#each homes as home (home.family)}
-        <li>{home.phrase}{#if home.family === "Gemma 4" && media}, in text, images and sound{/if}: <a class="prose-link" href={home.lenses} rel="external noreferrer">lenses</a> · <a class="prose-link" href={home.catalog} rel="external noreferrer">catalog</a></li>
+        <li>{home.phrase}{#if home.family === "Gemma 4"}{media ? ", in text, images and sound" : ", with S-lenses for images and sound too"}{/if}: <a class="prose-link" href={home.lenses} rel="external noreferrer">lenses</a> · <a class="prose-link" href={home.catalog} rel="external noreferrer">catalog</a></li>
       {/each}
     </ul>
     <p>For another model built like the ones catalogued (Qwen3, dense or mixture-of-experts, Qwen3.5, Gemma 4, OLMo 3 and Pythia, training checkpoints included), fit both lenses:</p>
