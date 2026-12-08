@@ -76,8 +76,8 @@ draws for itself.
 Follow Ledger exactly: flat and borderless, the depth tint as the one accent and only as fill, Wix
 Madefor only with tabular numbers, motion on one curve through its actions and `Swap`/`MorphText`, show
 rather than tell (no explanatory paragraphs or provenance in the explorer; tips and the About page
-hold the words). The only credit in the explorer is "Labels by Claude Haiku 5.5" (on a base model, "…, written for
-Qwen3-8B" or its size); above it sits the
+hold the words). The only credit in the explorer is "Labels by Claude Haiku 5.5" (on a borrower, "…, written for
+Qwen3-8B" or whichever sibling lent them); above it sits the
 labeller's note on the chosen labels, which is evidence for them, not an explanation of the site. A
 unit's view shows all of its evidence on one page, with nothing behind a "more" button, sorted into
 baskets under a bar that stays in reach, in this order: Weights (every read the labeller saw, and what it adds
@@ -126,7 +126,7 @@ its parent, post-trained or base, a neuron goes to its traced counterpart, provi
 where none is traced (a near-silent neuron, or one the pruning cut) (a9's call, 2026-11-16). Heads keep their numbers,
 which are the parent's. A pruned model's neuron also names its parent at the end of its meta line, and a parent's its
 child or that it was cut (`UnitBar.svelte`; DESIGN.md).
-A base model whose post-trained model is labelled (`labelsFrom` in `models.ts`) shows that model's labels, ratings, Most legible
+A model whose labelled sibling (`labelsFrom` in `models.ts`, neuron-lens's 10_labels `sibling`: a base model's post-trained model, OLMo 3 7B Instruct for OLMo 3's base and other stages) shows that model's labels, ratings, Most legible
 and search over its own evidence (a9's call: the two are empirically close enough that the labels hold), its labels in
 italic wherever they show, as lent (Ledger's `lent`; a9's call). Its build stays
 unlabelled; `src/lib/data.ts`'s loaders merge the lender's build into it (titles, scores and confidences in the rows,

@@ -57,7 +57,7 @@
       ];
       return [...headTags, ...roles];
     }
-    // A base model's listed rows carry its post-trained model's flags (lib/data.ts): its tags, which are
+    // A borrower's listed rows carry its sibling's flags (lib/data.ts): its tags, which are
     // measurements and not labels, come from its own detail.
     const nTags = lens.model.labelsFrom
       ? (lens.neuronDetail ? neuronTags(flagsOf(lens.neuronDetail)) : [])

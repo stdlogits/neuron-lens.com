@@ -393,7 +393,7 @@
     scale: var(--s);
     transition: opacity var(--in) var(--ease), color var(--fast) var(--ease);
   }
-  /* A base model's titles were written for its post-trained model: italic, as a lent label is. */
+  /* A borrower's titles were written for its sibling: italic, as a lent label is. */
   .label.lent { font-style: italic; }
   .label.below { top: 100%; left: 50%; transform-origin: top center; translate: -50% calc(3px * var(--s)); }
   .label.above { bottom: 100%; left: 50%; transform-origin: bottom center; translate: -50% calc(-3px * var(--s)); }

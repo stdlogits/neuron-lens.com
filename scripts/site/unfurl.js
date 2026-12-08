@@ -313,7 +313,7 @@ async function readWire(source, path, slot, count, allowed, fallback, signal) {
 async function describe({ id, model, layer, kind, index }, signal) {
   // Whether its page asks to be indexed: only a model's own labels, and only where they are sure (pageWords, below).
   const sure = model.labels === id && kind === "n" ? easiestOf(id, signal).then((set) => set.has(`${layer}:${index}`), () => false) : null;
-  // A base model is shown with its post-trained model's labels (labelsFrom, src/lib/models.ts); its own are empty.
+  // A borrower is shown with its labelled sibling's labels (labelsFrom, src/lib/models.ts), not its own.
   const source = model.labels ?? id, lent = source !== id;
   const name = `L${layer}·${kind}${index}`;
   const band = model.bands.find((b) => layer <= b.last) ?? model.bands[model.bands.length - 1];
@@ -474,7 +474,7 @@ function rewrite(page, words, card, circuit, origin) {
 // explorer shows first there, as plain HTML with links to the views around it. It is never more than the explorer
 // shows, and it says the labels are Claude Haiku's. A page asks to be indexed only where the labels are the model's own
 // and sure: a model's, its layers', its easiest neurons' (the ones the labeller was surest of) and its heads whose
-// labels it was SURE of. A base model's units and layers (lent labels), an unlabelled model's, and every other unit
+// labels it was SURE of. A borrower's units and layers (lent labels), an unlabelled model's, and every other unit
 // ask not to be, and are still followed.
 
 const ROBOTS = "index, follow, max-image-preview:large, max-snippet:-1";

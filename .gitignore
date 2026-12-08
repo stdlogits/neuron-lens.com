@@ -9,4 +9,4 @@ playwright-report/
 /catalog/
 /catalog.old/
 # Translation runs: each keeps its state and Batch API results here.
-.neuron-lens/
+.neuron-lens

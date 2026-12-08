@@ -8,7 +8,7 @@
   "layers": 28,
   "mlp": 3072,
   "heads": 16,
-  "labelled": false,
+  "labelled": true,
   "self": 15
  },
  "qwen3-1.7b": {
@@ -20,7 +20,7 @@
   "layers": 28,
   "mlp": 6144,
   "heads": 16,
-  "labelled": false,
+  "labelled": true,
   "self": 15
  },
  "qwen3-4b": {
@@ -32,7 +32,7 @@
   "layers": 36,
   "mlp": 9728,
   "heads": 32,
-  "labelled": false,
+  "labelled": true,
   "self": 20
  },
  "qwen3-14b": {
@@ -44,7 +44,7 @@
   "layers": 40,
   "mlp": 17408,
   "heads": 40,
-  "labelled": false,
+  "labelled": true,
   "self": 22
  },
  "qwen3-30b-a3b": {
@@ -70,7 +70,7 @@
   "layers": 28,
   "mlp": 3072,
   "heads": 16,
-  "labelled": false,
+  "labelled": true,
   "self": 15
  },
  "qwen3-1.7b-base": {
@@ -82,7 +82,7 @@
   "layers": 28,
   "mlp": 6144,
   "heads": 16,
-  "labelled": false,
+  "labelled": true,
   "self": 15
  },
  "qwen3-4b-base": {
@@ -94,7 +94,7 @@
   "layers": 36,
   "mlp": 9728,
   "heads": 32,
-  "labelled": false,
+  "labelled": true,
   "self": 20
  },
  "qwen3-8b-base": {
@@ -106,7 +106,7 @@
   "layers": 36,
   "mlp": 12288,
   "heads": 32,
-  "labelled": false,
+  "labelled": true,
   "self": 20
  },
  "qwen3-14b-base": {
@@ -130,7 +130,7 @@
   "layers": 24,
   "mlp": 3584,
   "heads": 16,
-  "labelled": false,
+  "labelled": true,
   "self": 13,
   "totalHeads": 336,
   "attn": 2048
@@ -144,7 +144,7 @@
   "layers": 24,
   "mlp": 6144,
   "heads": 16,
-  "labelled": false,
+  "labelled": true,
   "self": 13,
   "totalHeads": 336,
   "attn": 2048
@@ -158,7 +158,7 @@
   "layers": 32,
   "mlp": 9216,
   "heads": 32,
-  "labelled": false,
+  "labelled": true,
   "self": 18,
   "totalHeads": 896,
   "attn": 4096
@@ -172,7 +172,7 @@
   "layers": 32,
   "mlp": 12288,
   "heads": 32,
-  "labelled": false,
+  "labelled": true,
   "self": 18,
   "totalHeads": 896,
   "attn": 4096
@@ -186,7 +186,7 @@
   "layers": 24,
   "mlp": 3584,
   "heads": 16,
-  "labelled": false,
+  "labelled": true,
   "self": 13,
   "totalHeads": 336,
   "attn": 2048
@@ -200,7 +200,7 @@
   "layers": 24,
   "mlp": 6144,
   "heads": 16,
-  "labelled": false,
+  "labelled": true,
   "self": 13,
   "totalHeads": 336,
   "attn": 2048
@@ -214,7 +214,7 @@
   "layers": 32,
   "mlp": 9216,
   "heads": 32,
-  "labelled": false,
+  "labelled": true,
   "self": 18,
   "totalHeads": 896,
   "attn": 4096
@@ -228,7 +228,7 @@
   "layers": 48,
   "mlp": 15360,
   "heads": 16,
-  "labelled": false,
+  "labelled": true,
   "self": 27,
   "global": [
    5,
@@ -250,7 +250,7 @@
   "layers": 32,
   "mlp": 11008,
   "heads": 32,
-  "labelled": false,
+  "labelled": true,
   "self": 18,
   "stage": "Instruct SFT"
  },
@@ -263,7 +263,7 @@
   "layers": 32,
   "mlp": 11008,
   "heads": 32,
-  "labelled": false,
+  "labelled": true,
   "self": 18,
   "stage": "Instruct DPO"
  },
@@ -276,7 +276,7 @@
   "layers": 32,
   "mlp": 11008,
   "heads": 32,
-  "labelled": false,
+  "labelled": true,
   "self": 18,
   "stage": "Instruct"
  },
@@ -289,7 +289,7 @@
   "layers": 32,
   "mlp": 11008,
   "heads": 32,
-  "labelled": false,
+  "labelled": true,
   "self": 18,
   "stage": "Think SFT"
  },
@@ -302,7 +302,7 @@
   "layers": 32,
   "mlp": 11008,
   "heads": 32,
-  "labelled": false,
+  "labelled": true,
   "self": 18,
   "stage": "Think DPO"
  },
@@ -315,7 +315,7 @@
   "layers": 32,
   "mlp": 11008,
   "heads": 32,
-  "labelled": false,
+  "labelled": true,
   "self": 18,
   "stage": "Think"
  },
@@ -328,7 +328,7 @@
   "layers": 32,
   "mlp": 11008,
   "heads": 32,
-  "labelled": false,
+  "labelled": true,
   "self": 18,
   "stage": "Base"
  },

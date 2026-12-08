@@ -43,11 +43,13 @@ export interface ModelInfo {
   stage?: string;
   /** Its Hugging Face id. */
   hub: string;
-  /** Labelled by Claude Haiku (or, for a base model, shown with its post-trained model's labels); an unlabelled
-   * model lists every neuron (no Most legible) and searches heads and addresses. */
+  /** Labelled by Claude Haiku (or shown with its labelled sibling's labels: labelsFrom); an unlabelled model lists
+   * every neuron (no Most legible) and searches heads and addresses. */
   labelled: boolean;
-  /** A base model shown with its post-trained model's labels, ratings, easiest and search (lib/data.ts), its
-   * own evidence otherwise: the two are close enough that the labels hold (a9's call). */
+  /** A model shown with its labelled sibling's labels, ratings, easiest and search (lib/data.ts), its own evidence
+   * otherwise: the two are close enough that the labels hold (a9's call; neuron-lens findings §32). The sibling is
+   * neuron-lens's (10_labels' inherit): a base model's post-trained model, and OLMo 3 7B Instruct for OLMo 3's base
+   * and other checkpoints. */
   labelsFrom?: ModelId;
   layers: number;
   mlp: number;
@@ -143,8 +145,7 @@ export const MODELS: Record<ModelId, ModelInfo> = {
   "qwen3-8b": {
     id: "qwen3-8b",
     name: "Qwen3-8B",
-    // 3.0's labels aren't made yet: the preview shows its reads and contexts unlabelled. Back to true with the labels.
-    family: "Qwen3", size: "8B", base: false, hub: "Qwen/Qwen3-8B", labelled: false,
+    family: "Qwen3", size: "8B", base: false, hub: "Qwen/Qwen3-8B", labelled: true,
     layers: 36,
     mlp: 12288,
     heads: 32,
@@ -159,9 +160,9 @@ export const MODELS: Record<ModelId, ModelInfo> = {
   "gemma-4-12b": {
     id: "gemma-4-12b",
     name: "Gemma 4 12B",
-    // Its 3.0 build is its text catalog, unlabelled: images and sound come back with the media stages under 3.0's lenses
-    // (media: ["image", "audio"]), and labels with 3.0's.
-    family: "Gemma 4", size: "12B", base: true, hub: "google/gemma-4-12B", labelled: false,
+    // Its 3.0 build is its text catalog: images and sound come back with the media stages under 3.0's lenses
+    // (media: ["image", "audio"]).
+    family: "Gemma 4", size: "12B", base: true, hub: "google/gemma-4-12B", labelled: true,
     layers: 48,
     mlp: 15360,
     heads: 16,
@@ -190,9 +191,14 @@ function fromLadder(id: ModelId, m: Ladder): ModelInfo {
   };
 }
 for (const [id, m] of Object.entries(ladder as Record<string, Ladder>)) MODELS[id] ??= fromLadder(id, m);
+/** The labelled model whose labels this one shows (neuron-lens's 10_labels `sibling`). Gemma 4 12B and its IT are each
+ * labelled on their own. A borrower's own labels tables, its sibling's copied row for row, aren't read: lending keeps
+ * whose labels they are in view. */
+const siblingOf = (model: ModelInfo): ModelId | undefined =>
+  model.family === "OLMo 3" ? "olmo-3-7b-instruct" : model.base ? model.id.replace(/-base$/, "") : undefined;
 for (const model of Object.values(MODELS)) {
-  const post = model.base ? MODELS[model.id.replace(/-base$/, "")] : undefined;
-  if (!model.labelled && post?.labelled && post.id in catalog.builds) Object.assign(model, { labelled: true, labelsFrom: post.id });
+  const sibling = siblingOf(model), lender = sibling && sibling !== model.id ? MODELS[sibling] : undefined;
+  if (lender?.labelled && !lender.labelsFrom && lender.id in catalog.builds) Object.assign(model, { labelled: true, labelsFrom: lender.id });
 }
 
 /** The pruned pairs (neuron-lens findings §20; scripts/neurons/lineage.py): the pruned model, then its parent. */

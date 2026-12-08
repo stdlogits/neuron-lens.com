@@ -153,7 +153,7 @@ const toolLabels = (id, model) => (!model.labels ? "none" : model.labels === id 
 /** A firing: its text with the token it fires on marked ⟦ ⟧ (and a head's attended token ⟪ ⟫), and its English. */
 const toolFiring = ([text, en]) => (en ? { text, english: en } : { text });
 const sure = (value) => (typeof value === "number" ? Math.round(percent(value)) : null);
-/** A layer's heads' rows, with a base model's lent labels. */
+/** A layer's heads' rows, with a borrower's lent labels. */
 async function toolHeadRows(id, model, signal) {
   const own = (await json(id, "heads/index.json", signal)).heads;
   if (!model.labels || model.labels === id) return own;
