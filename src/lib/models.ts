@@ -232,23 +232,29 @@ export const MODEL_ORDER: ModelId[] = Object.keys(catalog.builds).filter((id) =>
   return FAMILIES.indexOf(x.family) - FAMILIES.indexOf(y.family) || Number(x.base) - Number(y.base) || sizeOf(x) - sizeOf(y) || kindRank(x) - kindRank(y);
 });
 export const DEFAULT_MODEL: ModelId = "qwen3-8b";
-/** The models listed, in words, grouped by family. */
-export const COVERAGE = (() => {
-  const listed = MODEL_ORDER.map((id) => MODELS[id]);
-  const phrases: string[] = [];
-  for (const family of FAMILIES) {
-    const group = listed.filter((model) => model.family === family);
-    if (!group.length) continue;
-    if (group.length === 1) { phrases.push(group[0].name); continue; }
-    if (family === "OLMo 3") { phrases.push(`OLMo 3 7B (${group.length} stages)`); continue; }
-    const sizes = group.map(sizeOf);
-    const label = (n: number) => group.find((model) => sizeOf(model) === n)!.size;
-    const both = group.some((model) => model.base) && group.some((model) => !model.base);
-    const lo = label(Math.min(...sizes)), hi = label(Math.max(...sizes));
-    phrases.push(lo === hi ? `${family} ${lo}${both ? " (post-trained and base)" : ""}` : `${family} from ${lo} to ${hi}${both ? " (post-trained and base)" : ""}`);
-  }
-  return new Intl.ListFormat("en").format(phrases);
-})();
+/** The models listed, in words: a phrase for each family with a model up, in the picker's order. */
+export const COVERED: { family: ModelInfo["family"]; phrase: string }[] = FAMILIES.flatMap((family) => {
+  const group = MODEL_ORDER.map((id) => MODELS[id]).filter((model) => model.family === family);
+  if (!group.length) return [];
+  if (group.length === 1) return [{ family, phrase: group[0].name }];
+  if (family === "OLMo 3") return [{ family, phrase: `OLMo 3 7B (${group.length} stages)` }];
+  const sizes = group.map(sizeOf), bases = group.filter((model) => model.base).map(sizeOf);
+  const label = (n: number) => group.find((model) => sizeOf(model) === n)!.size;
+  const lo = label(Math.min(...sizes)), hi = label(Math.max(...sizes)), range = lo === hi ? `${family} ${lo}` : `${family} from ${lo} to ${hi}`;
+  // Base models beside the post-trained ones: at every size, or up to the largest base up.
+  const both = bases.length > 0 && bases.length < group.length;
+  const kinds = !both ? "" : Math.max(...bases) === Math.max(...sizes) ? " (post-trained and base)" : ` (post-trained, and base to ${label(Math.max(...bases))})`;
+  return [{ family, phrase: range + kinds }];
+});
+export const COVERAGE = new Intl.ListFormat("en").format(COVERED.map(({ phrase }) => phrase));
+
+/** Each family's two repos on the Hugging Face Hub (neuron-lens's arch.homes), each with a card covering the family's
+ * models: its catalog, a dataset, and its lenses. */
+const HUB_NAME: Record<ModelInfo["family"], string> = { Qwen3: "qwen3", "Qwen3.5": "qwen3.5", "Gemma 4": "gemma-4", "OLMo 3": "olmo-3", Pythia: "pythia" };
+export const hubHomes = (family: ModelInfo["family"]) => ({
+  catalog: `https://huggingface.co/datasets/stdlogits/neuron-lens-${HUB_NAME[family]}`,
+  lenses: `https://huggingface.co/stdlogits/rs-lenses-${HUB_NAME[family]}`,
+});
 
 export const isModelId = (value: string | null): value is ModelId => value !== null && MODEL_ORDER.includes(value);
 

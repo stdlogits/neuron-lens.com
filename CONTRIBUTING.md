@@ -11,9 +11,10 @@ draws the explorer's shell and shows an error where the data should be; `VITE_CA
 reads the live catalog from `data.neuron-lens.com` instead, which is enough for any change that doesn't
 touch the catalog's build. The e2e specs (`npm run test:e2e`) bring their own small mock catalog.
 
-To see real units, build the catalog from neuron-lens's public Hub release,
-[`stdlogits/neuron-lens`](https://huggingface.co/datasets/stdlogits/neuron-lens): download a model's
-folder and run `scripts/neurons/build-neuron-catalog.py` on it with that model's `tokenizer.json`.
+To see real units, build the catalog from neuron-lens's public Hub release, a dataset for each family
+(such as [`stdlogits/neuron-lens-qwen3`](https://huggingface.co/datasets/stdlogits/neuron-lens-qwen3)):
+`scripts/neurons/fetch.py <model>` downloads a model's folder and its `tokenizer.json`, and
+`scripts/neurons/build-neuron-catalog.py` builds it.
 `NEURON_LAYERS=8,21` builds only those layers. Translations are optional. Gemma 4's images and sounds
 need `scripts/neurons/media.py` first. The script's docstring and AGENTS.md ("The catalog") have the
 full steps.

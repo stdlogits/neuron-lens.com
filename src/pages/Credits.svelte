@@ -3,7 +3,7 @@
   import { onMount } from "svelte";
   import { reveal } from "./reveal";
   import { loadMediaCredits, type MediaCredits } from "../lib/data";
-  import { MODELS, MODEL_ORDER } from "../lib/models";
+  import { COVERED, MODELS, MODEL_ORDER, hubHomes } from "../lib/models";
 
   /** The other models with a build up, grouped by family beside the two written out below. */
   const qwenLadder = MODEL_ORDER.map((id) => MODELS[id]).filter((model) => model.family === "Qwen3" && model.id !== "qwen3-8b");
@@ -82,8 +82,9 @@
     id: "code",
     title: "Data and code",
     lines: [
-      { name: ext("Catalog", "https://huggingface.co/datasets/stdlogits/neuron-lens"), detail: [ext("stdlogits/neuron-lens", "https://huggingface.co/datasets/stdlogits/neuron-lens"), ext("Hugging Face")] },
-      { name: ext("Lenses", "https://huggingface.co/stdlogits/rs-lenses"), detail: [ext("stdlogits/rs-lenses", "https://huggingface.co/stdlogits/rs-lenses"), ext("Hugging Face")] },
+      // On Hugging Face, a dataset and a lens repo for each family (each name kept on one line).
+      { name: ext("Catalog"), detail: COVERED.map(({ family }) => ext(family.replaceAll(" ", "\u00a0"), hubHomes(family).catalog)), licence: licence("CC BY 4.0") },
+      { name: ext("Lenses"), detail: COVERED.map(({ family }) => ext(family.replaceAll(" ", "\u00a0"), hubHomes(family).lenses)), licence: licence("CC BY 4.0") },
       { name: ext("Research and findings", "https://github.com/stdlogits/neuron-lens"), detail: [ext("stdlogits/neuron-lens", "https://github.com/stdlogits/neuron-lens"), ext("GitHub")] },
       { name: ext("This site", "https://github.com/stdlogits/neuron-lens.com"), detail: [ext("stdlogits/neuron-lens.com", "https://github.com/stdlogits/neuron-lens.com"), ext("GitHub")], licence: ext("AGPL-3.0", "https://www.gnu.org/licenses/agpl-3.0.html") },
     ],
@@ -140,7 +141,7 @@
           {#each group.lines as line (line.name.text)}
             <li>
               <span class="name">{@render link(line.name)}</span>
-              <span class="detail">{#each line.detail as part, i (part.text)}{#if i > 0}<span class="sep" aria-hidden="true">·</span>{/if}{@render link(part)}{/each}</span>
+              <span class="detail">{#each line.detail as part, i (part.text)}{#if i > 0}<span class="sep" aria-hidden="true">·</span><wbr />{/if}{@render link(part)}{/each}</span>
               <span class="licence">{#if line.licence}{@render link(line.licence)}{/if}</span>
             </li>
           {/each}
