@@ -34,15 +34,15 @@
   const rows = $derived(detail.poles.map((p) => ({
     sign: detail.poles.length > 1 ? (p.pole > 0 ? "+" : "−") : "",
     name: detail.poles.length > 1 ? (p.pole > 0 ? "Positive side" : "Negative side") : "Neuron",
-    tip: detail.poles.length > 1 ? `Where its activation is ${p.pole > 0 ? "positive" : "negative"}` : undefined,
+    tip: detail.poles.length > 1 ? `${p.pole > 0 ? "Positive" : "Negative"} activation` : undefined,
     // Unlabelled, its peak tokens and its write's primary read stand in.
     cells: named(p)
       ? [{ label: p.label.fires, confidence: p.label.fc }, { label: p.label.writes, confidence: p.label.wc }]
       : [tokenCell(p.peaks.map(([token]) => token)), tokenCell(primaryTokens(p.reads, "write_"))],
   })));
   const panel = $props.id();
-  const FIRINGS = "What it does in real text";
-  const STREAM = "The stream where it fires, before and after its layer";
+  const FIRINGS = "In real text";
+  const STREAM = "Where it fires";
   const baskets = $derived([
     { value: "weights", label: "Weights", hint: WEIGHTS_BASKET },
     ...(pole.stream ? [{ value: "stream", label: "Stream", hint: STREAM }] : []),
@@ -74,8 +74,8 @@
           </div>
           <RealTextGrid><RealText {pole} /></RealTextGrid>
           <div class="figures">
-            <Group title="How often" tip="Share of tokens it fires on"><Facts facts={oftenFacts(pole.act, "it fires on")} /></Group>
-            <Group title="How hard" tip="How large its activation gets"><Facts facts={neuronStrength(pole)} /></Group>
+            <Group title="How often" tip="Share of tokens"><Facts facts={oftenFacts(pole.act)} /></Group>
+            <Group title="How hard" tip="Activation size"><Facts facts={neuronStrength(pole)} /></Group>
           </div>
         </Basket>
       </div>

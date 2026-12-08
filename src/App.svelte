@@ -33,7 +33,7 @@
   const page = $derived(router.route.page);
   // A unit's address with ?card is its link card and nothing else: no header, no footer (explorer/LinkCard.svelte).
   const card = $derived(router.route.page === "explore" && Boolean(router.route.card) && router.route.index !== null);
-  // Every view's address, without the ?all that only changes how much of a layer it lists. The
+  // Every view's address, without the query that only says how it is shown (?head, ?expert, ?graph). The
   // missing page has none and asks not to be indexed (scripts/site/unfurl.js also answers it 404).
   const canonical = $derived(page === "missing" ? null : ORIGIN + href(router.route).split("?")[0]);
   // One canonical link: the page may arrive with one (scripts/site/unfurl.js writes it for a model, a layer or a unit,

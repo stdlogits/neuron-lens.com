@@ -43,7 +43,7 @@ try {
 
     // the atlas and the lists, as a wide window shows them; a neuron among all of its layer's, where each has a place
     const wide = await browser.newPage({ viewport: { width: 1440, height: 1100 }, deviceScaleFactor: 3, colorScheme: "dark" });
-    await wide.goto(`${origin}${path}${neuron ? "?all" : ""}`, { waitUntil: "networkidle" });
+    await wide.goto(`${origin}${path}`, { waitUntil: "networkidle" });
     await settle(wide);
     const plot = wide.locator(".atlas .plot");
     await plot.scrollIntoViewIfNeeded();

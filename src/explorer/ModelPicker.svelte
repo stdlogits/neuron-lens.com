@@ -13,10 +13,12 @@
   const lens = useLens();
 
   const listed = MODEL_ORDER.map((id) => MODELS[id]);
-  const shape = ({ layers, mlp, heads, media }: ModelInfo) => `${layers} layers of ${formatCount(mlp)} neurons and ${heads} heads. ${media.length ? "Also images and sound." : "Text only."}`;
+  // Its units a layer: neurons and attention neurons (or heads, where its attention has no gate).
+  const shape = ({ layers, mlp, heads, attn, media }: ModelInfo) =>
+    `${layers} layers of ${formatCount(mlp)} neurons and ${attn ? `${formatCount(attn)} attention neurons` : `${heads} heads`}${media.length ? ", with images and sound" : ""}`;
   const KIND_HINTS: Record<string, string> = {
-    "Post-trained": "The model as released, trained to chat",
-    Base: "Pretrained only, before any post-training",
+    "Post-trained": "Trained to chat",
+    Base: "Pretrained only",
   };
   const kindOption = (kind: string) => ({ value: kind, label: kind, hint: KIND_HINTS[kind] });
   const byKind = (a: ModelInfo, b: ModelInfo) => kindRank(a) - kindRank(b);

@@ -59,8 +59,8 @@ It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redire
   so change it with them. Security reports go through private advisories only, with no email. The
   issue forms send the analysis to `stdlogits/neuron-lens` and the design to `stdlogits/ledger`.
 
-Addresses: `/`, `/<model>`, `/<model>/L<layer>`, `/<model>/L<layer>/n<neuron>` (`?all` lists every
-neuron of the layer), `/<model>/heads`, `/<model>/L<layer>/heads`, `/<model>/L<layer>/h<head>`,
+Addresses: `/`, `/<model>`, `/<model>/L<layer>`, `/<model>/L<layer>/n<neuron>`, `/<model>/heads`,
+`/<model>/L<layer>/heads`, `/<model>/L<layer>/h<head>` (and the levels past them, below: "Units past neurons and heads"),
 `/about`, `/guide`, `/credits`. A unit's address with `?graph` opens its connections full screen, and with `?card` is its link card alone (below, "What the site says about itself"). The worker also answers `/mcp` (the MCP server), `/mcp/server-card`, `/.well-known/ai-catalog.json` and `/.well-known/api-catalog`. Anything else is the missing page, which says what is wrong with it (below, "The missing page"), answered with a 404. Bare addresses are Qwen3-8B.
 
 ## Design
@@ -119,21 +119,21 @@ names its stages, as OLMo 3's Base, Instruct and Think do), a row with one optio
 call, 2026-12-01). Where every family's rows fit as Ledger's pills they are pills; where any would run off the row (a
 phone), all three stand as rows of one width and height, family and size as the system's menu and the training row as
 a segmented pill across the row (`Picker.svelte`). About's depth figure picks among the labelled ones as the pills do. Another model keeps the place (a9's call): the same layer and neuron or
-head number, clipped to its shape and never matched to a similar unit, Most legible or All as it was (a trip through a base model,
-which lists all, changes neither), and the side being read. The one exception is a pruning
+head number, clipped to its shape and never matched to a similar unit, in the scope it was in where the other model has
+it, and the side being read. The one exception is a pruning
 (neuron-lens findings §20): Qwen3-4B and Qwen3-0.6B were pruned from Qwen3-8B and Qwen3-1.7B, so between a pruned model and
 its parent, post-trained or base, a neuron goes to its traced counterpart, provisional or not, and to the same number only
 where none is traced (a near-silent neuron, or one the pruning cut) (a9's call, 2026-11-16). Heads keep their numbers,
 which are the parent's. A pruned model's neuron also names its parent at the end of its meta line, and a parent's its
 child or that it was cut (`UnitBar.svelte`; DESIGN.md).
-A model with a labelled sibling (`labelsFrom` in `models.ts`, neuron-lens's 10_labels `sibling`: a base model's post-trained model, OLMo 3 7B Instruct for OLMo 3's base and other stages) shows that model's labels, ratings, Most legible
+A model with a labelled sibling (`labelsFrom` in `models.ts`, neuron-lens's 10_labels `sibling`: a base model's post-trained model, OLMo 3 7B Instruct for OLMo 3's base and other stages) shows that model's labels, ratings
 and search over its own evidence (a9's call: the two are empirically close enough that the labels hold), its labels in
 italic wherever they show, as lent (Ledger's `lent`; a9's call). Its build stays
 unlabelled; `src/lib/data.ts`'s loaders merge the lender's build into it (titles, scores and confidences in the rows,
-graph records and details; the Most legible list, the scores texture, the terms and the word index), so nothing above them
+graph records and details; the easiest list, the scores texture, the terms and the word index), so nothing above them
 knows, and a borrower's graph reads two records a node.
-An unlabelled model (a size whose labels aren't released yet, and its base) has no Most legible list: its layers list every neuron, and its
-search finds heads and addresses only (a9's calls).
+An unlabelled model (a size whose labels aren't released yet, and its base) draws every unit faint, and its search finds
+heads, tokens and addresses only (a9's calls).
 Phone widths down to 320 px must not scroll sideways.
 Spacing between blocks takes one of the site's three steps (`src/styles/site.css`; DESIGN.md), on every page alike
 (Luna's call, 2026-12-01): `--space-group` between a group's rows (a picker's, a field and its hint, a label and its
@@ -173,7 +173,7 @@ without script reads the page whole. `main.ts` takes the words a page arrives wi
 (`holdSnapshot`, `src/lib/snapshot.ts`) and puts them back where the view would be only if its first view can't load
 (the catalog unreachable, or refused to a crawler's renderer), so that reader is left with the page's words rather
 than an empty explorer. `App.svelte` keeps one canonical link, the one the page arrives with, changed as the view
-changes (`?all` and `?graph` dropped), and marks the missing page `noindex`. There is no `og:url`: every address is
+changes (its query dropped), and marks the missing page `noindex`. There is no `og:url`: every address is
 served this page, so a static one would name the home page for all of them.
 
 The site describes the project and points at the Hub release. Until 2026-12-01 it wrote no unit's data as text (a9's
@@ -233,7 +233,7 @@ project is set to fail open, so past the allowance a page is served without its 
 
 A shared link to a unit also carries the unit's own picture since 2026-11-23 (Luna's call), where the
 project is set up to draw them, and the site's card otherwise. `src/explorer/LinkCard.svelte` is the
-picture: a unit's address with `?card` (a neuron's with `?all&card`) draws only its link card, 1200 × 630
+picture: a unit's address with `?card` draws only its link card, 1200 × 630
 in the dark tokens (DESIGN.md), and sets `data-card="drawn"` once it has, or `failed` if it hasn't in 6 s. `unfurl.js` names
 `/card/<the unit's address>.webp?v=<version>` as the page's `og:image` and answers it. The first request
 has Cloudflare's hosted browser (Browser Run's REST screenshot endpoint; Pages Functions get no browser
@@ -404,11 +404,13 @@ media documents it read (`recent`), and the atlas the rows of its 8 most recent 
 The search reads the word index (`search/`, `write_search` in the builder): `words.json` lists every word a unit is found
 by, as `stem()` keys it, sorted and front-coded, with how many units each has and how it shows; it loads whole on the
 search's first hover or focus (0.6–1.2 MB gzipped). `p<NN>.bin` packs (4 MiB) hold each word's postings, a uint32 each
-(the unit's id, whether it is a head, whether the word is in its title, the word's weight), a word's best first, so a
-search reads only the head of a long list by range (the engine's `EXACT` and `NEAR`). A labelled model indexes every
-pole's label words, and its most legible neurons' poles and its heads by all their words (reads, peaks, translations), as
-the curated search did before it; an unlabelled one, its heads. A result outside the most legible gets its title from its
-graph record as it shows. A neuron's ID needs its L or its n (`L8 344`, `8n344`) and a head's its h, so a bare number
+(the unit's id, whether the word is in its title, the word's weight, and two bits for what the unit is: a neuron's pole,
+a head, an attention neuron's pole or an expert), a word's best first, so a search reads only the head of a long list by
+range (the engine's `EXACT` and `NEAR`). A labelled model indexes every neuron's and attention neuron's pole by its
+label words and every expert by its labels', and its most legible neurons' poles and its heads by all their words
+(reads, peaks, translations); an unlabelled one, its heads. A result without a title in the index (a neuron outside the
+most legible, an attention neuron, an expert) gets its title from its graph record as it shows. The same field finds kept
+tokens by their text (`findTokens`), lit in the tokens' field. A neuron's ID needs its L or its n (`L8 344`, `8n344`) and a head's its h, so a bare number
 (`3.14`) is searched as a word; a unit's address pasted whole opens in the model it names (`parseRef` in `data.ts`).
 
 The types in `src/lib/data.ts` mirror the builder's output. Change both together, then regenerate the
@@ -418,25 +420,25 @@ Ledger's `stem()`, so the two must stay the same.
 
 ### Units past neurons and heads
 
-The units form a hierarchy, experts : neurons :: heads : attention neurons. The toolbar has three tabs, Neurons, Heads
-and Tokens, and beside them the scopes, Most legible and All:
+The units form a hierarchy, experts : neurons :: heads : attention neurons. The main units are neurons and attention
+neurons, heads only where a model's attention has no gate (a9's call). The toolbar has three tabs, Neurons, Heads and
+Tokens, and beside them the tab's scopes:
 
-| Tab | Scopes | What All opens on |
+| Tab | Scopes | All |
 | --- | --- | --- |
-| Neurons | (Most legible) · All | a sparse model's experts; a dense model's neurons |
-| Heads | (Most legible) · All | the heads, and on a gated-attention model (Qwen3.5) under each its attention neurons |
-| Tokens | Kept | models whose release has `tokens/reads.parquet` |
+| Neurons | All · Experts (a sparse model) | every neuron |
+| Heads | All · Heads (a gated model) | every attention neuron; an ungated model's heads |
+| Tokens | All | every kept token (models whose release has `tokens/reads.parquet`) |
 
-- **The level under a head or an expert.** Where a model has it, All opens on the experts (Neurons) or the heads
-  (Heads). Choosing one opens a field of its units under the atlas, a cell each in index order (an expert's neurons, a
-  gated head's attention neurons), each as strong as its legibility score, as the atlas draws units. Pointing at a cell
-  names it; a click opens it. Once a unit is open, the field dots it, and the name over the field goes back up to the
-  head or expert. In All, j/k step within the head or expert; in Most legible they step through the list. Before labels
-  every cell draws faint, and the line over the field says so; a layer whose units aren't in the build says that.
-  Dense models and ungated heads open no field and look as they did.
-- **Most legible** lists the 48 most legible units of each layer, sorted by expert or head where the
-  model has them. It shows once a model is labelled. On the Heads tab it lists attention neurons, and shows once a
-  model's `attn_neurons/labels/` exist. A layer with nothing on the list says so.
+- **All** draws every unit of each layer as a field of cells in index order, each as strong as the labeller was sure
+  of it (neurons from `scores.json`, attention neurons from `attn/scores.json`); j/k step through the layer most
+  legible first. There is no list of the most legible (a9's call); `index.json`'s easiest neurons remain for the
+  search, the sitemap and the worker's words.
+- **Experts and Heads.** The second scope draws a sparse model's experts (a field) or a gated model's heads (bars).
+  Choosing one opens a field of its units under the atlas, square cells of one size (64 to a row on a wide screen, so
+  a head of 256 channels stands twice as tall as one of 128), each as strong as its legibility, in index order.
+  Pointing at a cell names it; a click opens it, shown in its expert or head (`?expert`, `?head`), where j/k step within
+  it. Switching scope keeps a neuron or attention neuron open; the strip shows in this scope only.
 - **An expert** is `/<model>/L<l>/e<n>`; the level is `/<model>/experts` or `/<model>/L<l>/experts`. In the atlas each
   layer's experts are a field of cells, shaded by how legible each is once labelled, as heads are, and before that by
   how often the router chooses each. Its page has a row of faces (labelled: what it fires on, what the router chooses it
@@ -449,14 +451,14 @@ and Tokens, and beside them the scopes, Most legible and All:
     top output and its mean routing weight.
 
   Its bar says how often it fires and is chosen, and its weight. A neuron's bar names its expert, and links to it.
-- **An attention neuron** is `/<model>/L<l>/a<n>`, with `n = head · width + channel`; the level is `/<model>/attn` or
-  `/<model>/L<l>/attn`. Its page is laid out like a neuron's: its two signs, what its value carries and what opens its
+- **An attention neuron** is `/<model>/L<l>/a<n>`, with `n = head · width + channel` (`?head` shows it in its head);
+  the level, the Heads tab's All, is `/<model>/attn` or `/<model>/L<l>/attn`. Its page is laid out like a neuron's: its two signs, what its value carries and what opens its
   gate, its write, the stream at its firings, and its contexts. Its bar names its head (a link) and channel, and
   whether the layer is DeltaNet or full attention. A gated head's page shows its gates (the memory gates, and the
   output gate's shared direction) beside QK and OV.
 - **Tokens.** `/<model>/tokens` draws every kept token as one wide field, a cell each in id order, as strong as its
-  rank by how often it's seen (a token the catalog doesn't keep leaves its cell blank). A find field over it lights its
-  matches in the field and lists them under it. `/<model>/tokens/<id>` is one token's page, its cell dotted:
+  rank by how often it's seen (a token the catalog doesn't keep leaves its cell blank). The search finds tokens by their
+  text and lights them there. `/<model>/tokens/<id>` is one token's page, its cell dotted:
   - its embedding row read forward ("Leads the model to say", `write_R`);
   - its unembedding row read back ("Said after", `read_S`);
   - each with a Distinctive switch for the `_z` lists;
@@ -526,12 +528,13 @@ Paths are relative to the model's folder in `stdlogits/neuron-lens-<family>`.
 - **Labels**: `neurons/labels/L<l>.parquet`, `heads/labels.parquet` and `attn_neurons/labels/L<l>.parquet`, row for
   row as the unit's other tables: `fires` and `writes` (a head's `attends` too, an expert's `routed`), each with its
   `_conf`, and `labelled_on`; no `note`. A unit the labeller left has empty labels and NaN confidences, and shows its
-  tokens as an unlabelled model's units do. With them an attention neuron's titles are its labels and each layer's 48
-  most legible go into the index (`attn.neurons`), as a layer's neurons do.
+  tokens as an unlabelled model's units do. With them an attention neuron's titles are its labels, its legibility goes
+  to `attn/scores.json` and its label words to the word index, as a neuron's do.
 
 ### Not yet
 
-- **Search** finds attention neurons, experts and tokens only by address; their words aren't indexed yet.
+- **Search** finds attention neurons and experts by their words only in builds whose word index holds them (the
+  builder writes them since the scopes changed); an older build finds them by address.
 - **Agents and pages.** The WebMCP tools, About and the unfurl worker's cards don't describe experts, attention
   neurons or tokens yet; `llms.md` describes attention neurons and tokens (not experts) and gives their addresses. The
   unfurl worker answers 200 for their addresses (as the router reads them) but has no words for them: crawlers and

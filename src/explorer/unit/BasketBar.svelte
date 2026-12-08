@@ -9,7 +9,7 @@
   let { baskets }: { baskets: { value: string; label: string; hint?: string }[] } = $props();
   let active = $state(untrack(() => baskets[0]?.value ?? ""));
   let under = $state(false);
-  const CONNECTIONS = { value: "connections", label: "Connections", hint: "What it is wired to, driven by and fires with" };
+  const CONNECTIONS = { value: "connections", label: "Connections", hint: "Wired to, driven by, fires with" };
   const shown = $derived(under ? [...baskets, CONNECTIONS] : baskets);
 
   let queue = () => {};

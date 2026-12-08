@@ -23,7 +23,7 @@
   <div class="col">
     <h4 class="col-head head">What reaches it</h4>
     <Group level={5} title="Where it fires" tip={`The stream entering ${into}, over ${firings} top firings`}><Reads reads={inputs} skipEmpty /></Group>
-    {#if facts.length}<Group level={5} title="Against what it reads" tip="How much it scales its read, and adds off it"><Facts {facts} /></Group>{/if}
+    {#if facts.length}<Group level={5} title="Against what it reads" tip="Along and off its read"><Facts {facts} /></Group>{/if}
   </div>
   <div class="col">
     <h4 class="col-head head">What leaves it</h4>

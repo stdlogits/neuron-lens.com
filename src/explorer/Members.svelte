@@ -32,20 +32,17 @@
   });
   const loaded = $derived(group && rows?.key === keyOf() ? rows : null);
   const cells = $derived(group && loaded?.rows ? loaded.rows.slice(group.first, group.first + group.count) : null);
-  /** No unit here has a score: labels haven't come, so every cell draws faint. */
-  const unlabelled = $derived(!!cells?.length && cells.every((row) => !(row[4] > 0)));
   // A shared expert has no row of its own in the experts tables, so no page to go up to.
   const shared = $derived(group?.kind === "expert" && group.index >= (lens.model.experts ?? 0));
   const groupId = $derived(!group ? "" : shared ? `L${group.layer}'s shared expert` : (group.kind === "head" ? headId : expertId)(group.layer, group.index));
   const idOf = (n: number) => (memberUnit === "attn" ? attnId : neuronId)(group!.layer, n);
   const noun = $derived(group?.kind === "head" ? (group.count === 1 ? "attention neuron" : "attention neurons") : group?.count === 1 ? "neuron" : "neurons");
   const part = $derived(memberUnit === "attn" ? "channel" : "neuron");
-  // The field grows with its units, so each cell keeps about the area a head's 128 channels get on a wide screen, from a
-  // short field up to twice its height: 40 to 80 px for a head's channels, 64 to 128 for an expert's hundreds of neurons.
-  const CELL = 300;
+  // Square cells of one size whatever the head or expert holds, so more units only make the field taller: as many to a
+  // row as fit at 10 px or more, a power of two up to 64 (a head's 128 channels in two rows of 64 on a wide screen).
   let width = $state(0);
-  const short = $derived((group?.count ?? 0) > 256 ? 64 : 40);
-  const tall = $derived(Math.round(Math.min(2 * short, Math.max(short, width > 0 ? ((group?.count ?? 0) * CELL) / width : 0))));
+  const columns = $derived(width > 0 ? Math.min(64, 2 ** Math.floor(Math.log2(Math.max(1, width / 10)))) : 64);
+  const tall = $derived(Math.ceil((group?.count ?? 0) / columns) * (width > 0 ? width / columns : 15));
 
   const shade = (i: number) => (cells?.[i] ? strength("neuron", cells[i][4]) : NaN);
   const tip = (i: number) => {
@@ -68,11 +65,11 @@
         <a href={lens.unitHref(group.kind === "head" ? "heads" : "experts", group.layer, group.index)}>{groupId}</a>
         <span>{part} {formatCount(group.member - group.first)} of {formatCount(group.count)}</span>
       {/if}
-      {#if loaded && !loaded.rows}<span>· not in this build</span>{:else if unlabelled}<span>· shaded by how legible each is, once labelled</span>{/if}
+      {#if loaded && !loaded.rows}<span>· not in this build</span>{/if}
     </p>
     {#if cells}
       <PixelField n={cells.length} strength={shade} color={depthColor(lens.model, group.layer)} selected={group.member === null ? null : group.member - group.first}
-        {tall} {tip} {open} label={`${groupId}'s ${noun}`} />
+        {tall} {columns} {tip} {open} label={`${groupId}'s ${noun}`} />
     {:else if !loaded}
       <div class="waiting" style:height="{tall}px" aria-hidden="true"></div>
     {/if}

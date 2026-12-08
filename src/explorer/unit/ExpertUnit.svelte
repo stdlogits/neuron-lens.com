@@ -39,12 +39,12 @@
   const counted = (list: [string, number][]) => list.map(([token, times]) => ({ token, times, flags: lit(token) }));
   const size = (value: number | null) => (value === null ? "—" : formatValue(value));
   const much = $derived<Fact[]>([
-    { k: "Typical output", v: size(expert.act.top), tip: "Typical size of its output at its top firings, its routing weight included" },
-    { k: "Top", v: size(expert.act.max), tip: "The largest output seen" },
-    { k: "Routing weight", v: expert.act.weight.toFixed(2), tip: "Its mean weight among the experts chosen, where the router chooses it" },
+    { k: "Typical output", v: size(expert.act.top), tip: "At its top firings" },
+    { k: "Top", v: size(expert.act.max), tip: "Largest seen" },
+    { k: "Routing weight", v: expert.act.weight.toFixed(2), tip: "Mean, where chosen" },
   ]);
-  const FIRINGS = "What it does in real text";
-  const STREAM = "The stream where it fires: entering its MLP, and what it and its MLP write";
+  const FIRINGS = "In real text";
+  const STREAM = "Where it fires";
   const MAP = "Its neurons' maps added at their mean strengths where it is chosen, read as a head's OV map is";
   const ROUTER = "Read from the router's row for it, less the experts' mean row: the margin that sets the routing";
   const hasStream = $derived((expert.stream?.length ?? 0) > 0);
@@ -69,7 +69,7 @@
         <div class="col">
           <h3 class="col-head head">Writes</h3>
           {#if map.length}<Group title="Its mean map" tip={MAP}><Reads reads={map} {agree} scope="the layer's experts" /></Group>{/if}
-          <Group title="Copying" tip="How much its mean map copies what it reads"><Facts facts={headCopying(expert)} /></Group>
+          <Group title="Copying" tip="From its mean map"><Facts facts={headCopying(expert)} /></Group>
         </div>
       </div>
     </Basket>
@@ -85,21 +85,21 @@
         {#each expert.contexts as context, i (i)}<Context {context} {i} />{:else}<p class="meta none">No firings recorded</p>{/each}
       </div>
       <RealTextGrid>
-        <Group title="In real text" tip="Tokens where its output is largest" items={measured(expert.drivers)} empty="None measured" />
+        <Group title="In real text" tip="Largest output" items={measured(expert.drivers)} empty="None measured" />
         {#if expert.peaks.length}
-          <Group title="Peaks on" tip="Where its top firings land" items={counted(expert.peaks)}
+          <Group title="Peaks on" tip="Its top firings" items={counted(expert.peaks)}
             share={{ value: expert.modes[0], label: `${percent(expert.modes[0])} of its top firings on one token` }} />
         {/if}
-        <Group title="Routed on" tip="Tokens where the router weighs it most" items={measured(expert.routes)} empty="None measured" />
+        <Group title="Routed on" tip="Router weighs it most" items={measured(expert.routes)} empty="None measured" />
         {#if expert.next.length}
-          <Group title="Comes next" tip="What comes right after its top firings" items={counted(expert.next)}
+          <Group title="Comes next" tip="Right after its top firings" items={counted(expert.next)}
             share={{ value: expert.modes[1], label: `${percent(expert.modes[1])} of its top firings before one token` }} />
         {/if}
       </RealTextGrid>
       <div class="figures">
-        <Group title="How often it fires" tip="Share of tokens where its output passes a quarter of its typical top output"><Facts facts={oftenFacts(expert.act, "where it fires")} /></Group>
-        <Group title="How often it is chosen" tip="Share of tokens the router sends to it"><Facts facts={oftenFacts({ rate: expert.act.routed, slices: expert.act.routedSlices }, "the router sends to it")} /></Group>
-        <Group title="How much" tip="How large its output gets, and its weight where it is chosen"><Facts facts={much} /></Group>
+        <Group title="How often it fires" tip="Output past a quarter of its peak"><Facts facts={oftenFacts(expert.act)} /></Group>
+        <Group title="How often it is chosen" tip="Routed share"><Facts facts={oftenFacts({ rate: expert.act.routed, slices: expert.act.routedSlices })} /></Group>
+        <Group title="How much" tip="Output size and routing weight"><Facts facts={much} /></Group>
       </div>
     </Basket>
   </div>

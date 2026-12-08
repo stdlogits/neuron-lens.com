@@ -235,8 +235,8 @@ export interface CatalogIndex {
   /** The easiest neurons to read: the ones the labeller was surest of. */
   neurons: IndexRow[];
   /** A gated-attention model's attention neurons: as many to a layer as its widest attention layer has, their records'
-   * width, each layer's shape and reads, and once labelled the most legible of each layer (as `neurons` are). */
-  attn?: { perLayer: number; wire: number; layerMeta: AttnLayerMeta[]; neurons?: IndexRow[] };
+   * width, and each layer's shape and reads. */
+  attn?: { perLayer: number; wire: number; layerMeta: AttnLayerMeta[] };
   /** A sparse model's experts: how many to a layer, how many neurons each holds, the bytes in an expert's record of
    * `experts/graph.bin` (whose presence also says neuron, head and attention neuron records end with their links to
    * experts), and whether the labeller has read them. */
@@ -254,9 +254,11 @@ interface WordFile { forms: string; counts: number[]; shown: string; packs: numb
 /** A model's word index: each word, how many units it has, how it shows, and where its postings start (its
  * pack, and its byte offset there). */
 export interface Words { source: ModelId; forms: string[]; counts: number[]; shown: string[]; pack: Uint16Array; offset: Float64Array }
-/** A posting, a uint32: the unit's id (a pole's as in graph.bin, a head's layer × heads + head), whether it is
- * a head, whether the word is in its title, and the word's weight for it. A word's postings come best first. */
-export const POSTING = { id: (1 << 22) - 1, head: 1 << 22, said: 1 << 23, weightShift: 24 } as const;
+/** A posting, a uint32: the unit's id (a neuron's pole as in graph.bin, a head's layer × heads + head, an attention
+ * neuron's pole as attnPoleId numbers it, an expert's layer × experts + expert), whether the word is in its title, the
+ * word's weight for it, and what it is: `head` alone a head, `unit` alone an attention neuron's pole, both an expert,
+ * neither a neuron's pole. A word's postings come best first. */
+export const POSTING = { id: (1 << 22) - 1, head: 1 << 22, said: 1 << 23, weightShift: 24, weightMask: 15, unit: 1 << 28 } as const;
 /** Token or quoted term -> [English, romanization, ISO 639-1 language]. */
 export type Terms = Record<string, [string, string, string]>;
 /** An image or sound: its collection, labels, caption, link; a translated caption ([English, language]); and,
@@ -376,6 +378,13 @@ export const loadAttnRows = (model: ModelId, layer: number) => layers(`${model}/
   (await fetchJson<{ layer: number; neurons: RawRow[] }>(model, `attn/L${pad(layer)}/index.json`)).neurons.map((row): IndexRow => [layer, ...row]));
 /** Per layer, a base64 string of one byte per neuron: its readability, 0–255 (a borrower's are its lender's). */
 export const loadScores = (model: ModelId) => memo(`${model}/scores`, async () => (await load<{ layers: string[] }>(labelled(model), "scores.json")).layers.map(decodeScores));
+/** A gated model's attention neurons' legibility, as `loadScores` gives the neurons': a byte each, per layer (none
+ * where a layer has no attention neurons), and the score the bytes are scaled to. Its own, as its titles are. */
+export interface AttnScores { top: number; layers: Uint8Array[] }
+export const loadAttnScores = (model: ModelId) => memo(`${model}/attn-scores`, async (): Promise<AttnScores> => {
+  const { top, layers } = await load<{ top: number; layers: string[] }>(model, "attn/scores.json");
+  return { top, layers: layers.map(decodeScores) };
+});
 const ownHeadRows = (model: ModelId) => load<{ heads: HeadRow[] }>(model, "heads/index.json");
 /** Every head's row; a borrower's with the lender's labels, confidences and score, and its own roles and pattern. */
 export const loadHeadIndex = (model: ModelId) => memo(`${model}/heads`, async () => {
@@ -1018,17 +1027,17 @@ export const LENSES: Record<ReadColumn, LensInfo> = {
   before_R_z: { short: "before·R z", name: "Distinctive ideas in the stream", side: "input", describe: "The same, against the layer's other sides." },
   before_S: { short: "before·S", name: "Words that put them there", side: "input", describe: "Input tokens the stream looks like where it fires." },
   before_S_z: { short: "before·S z", name: "Distinctive words that put them there", side: "input", describe: "The same, against the layer's other units." },
-  src_R: { short: "src·R", name: "Ideas where it looks", side: "input", describe: "What the model is about to say at the attended position." },
+  src_R: { short: "src·R", name: "Ideas where it looks", side: "input", describe: "About to say where it looks." },
   src_R_z: { short: "src·R z", name: "Distinctive ideas where it looks", side: "input", describe: "The same, against the layer's other heads." },
-  src_S: { short: "src·S", name: "Words where it looks", side: "input", describe: "Input tokens the stream looks like at the attended position." },
+  src_S: { short: "src·S", name: "Words where it looks", side: "input", describe: "Tokens the stream looks like where it looks." },
   src_S_z: { short: "src·S z", name: "Distinctive words where it looks", side: "input", describe: "The same, against the layer's other heads." },
   mlp_R: { short: "mlp·R", name: "Its layer writes", side: "output", describe: "What its whole layer writes where it fires." },
   mlp_R_z: { short: "mlp·R z", name: "Its layer distinctively writes", side: "output", describe: "The same, against the layer's other sides." },
   mlp_S: { short: "mlp·S", name: "Footprints its layer writes", side: "output", describe: "Input tokens its layer's output imitates there." },
   mlp_S_z: { short: "mlp·S z", name: "Distinctive footprints its layer writes", side: "output", describe: "The same, against the layer's other sides." },
-  attn_R: { short: "attn·R", name: "Its attention layer writes", side: "output", describe: "What the whole attention layer writes where this head fires." },
+  attn_R: { short: "attn·R", name: "Its attention layer writes", side: "output", describe: "Its whole attention layer's write." },
   attn_R_z: { short: "attn·R z", name: "Its attention layer distinctively writes", side: "output", describe: "The same, against the layer's other heads." },
-  attn_S: { short: "attn·S", name: "Footprints its attention layer writes", side: "output", describe: "Input tokens the whole attention layer's output imitates there." },
+  attn_S: { short: "attn·S", name: "Footprints its attention layer writes", side: "output", describe: "Tokens its attention layer's write imitates." },
   attn_S_z: { short: "attn·S z", name: "Distinctive footprints its attention layer writes", side: "output", describe: "The same, against the layer's other heads." },
   out_R: { short: "out·R", name: "It writes", side: "output", describe: "What its own output makes the model say where it fires." },
   out_R_z: { short: "out·R z", name: "It distinctively writes", side: "output", describe: "The same, against the layer's other experts." },
@@ -1052,45 +1061,45 @@ export const LENSES: Record<ReadColumn, LensInfo> = {
   qk_self_S_z: { short: "QK self·S z", name: "Distinctively seeks itself", side: "input", describe: "The same, against the layer's other heads." },
   qk_self_R: { short: "QK self·R", name: "Seeks what it's about to say", side: "input", describe: "Tokens it looks back for when about to say them." },
   qk_self_R_z: { short: "QK self·R z", name: "Distinctively seeks what it's about to say", side: "input", describe: "The same, against the layer's other heads." },
-  beta_R: { short: "β·R", name: "Writes harder when about to say", side: "input", describe: "What the model is about to say when this DeltaNet head writes harder into memory." },
+  beta_R: { short: "β·R", name: "Writes harder when about to say", side: "input", describe: "About to say as it writes harder." },
   beta_R_z: { short: "β·R z", name: "Distinctively writes harder when about to say", side: "input", describe: "The same, against the layer's other heads." },
-  beta_R_neg: { short: "β·R −", name: "Holds back writing when about to say", side: "input", describe: "What the model is about to say when this head writes less into memory." },
+  beta_R_neg: { short: "β·R −", name: "Holds back writing when about to say", side: "input", describe: "About to say as it writes less." },
   beta_R_neg_z: { short: "β·R − z", name: "Distinctively holds back writing when about to say", side: "input", describe: "The same, against the layer's other heads." },
-  beta_S: { short: "β·S", name: "Writes harder on", side: "input", describe: "Input tokens whose footprint makes this DeltaNet head write harder into memory." },
+  beta_S: { short: "β·S", name: "Writes harder on", side: "input", describe: "Tokens that make it write harder." },
   beta_S_z: { short: "β·S z", name: "Distinctively writes harder on", side: "input", describe: "The same, against the layer's other heads." },
-  beta_S_neg: { short: "β·S −", name: "Holds back writing on", side: "input", describe: "Input tokens whose footprint makes this head write less into memory." },
+  beta_S_neg: { short: "β·S −", name: "Holds back writing on", side: "input", describe: "Tokens that make it write less." },
   beta_S_neg_z: { short: "β·S − z", name: "Distinctively holds back writing on", side: "input", describe: "The same, against the layer's other heads." },
-  decay_R: { short: "α·R", name: "Forgets faster when about to say", side: "input", describe: "What the model is about to say when this DeltaNet head forgets its state faster." },
+  decay_R: { short: "α·R", name: "Forgets faster when about to say", side: "input", describe: "About to say as it forgets faster." },
   decay_R_z: { short: "α·R z", name: "Distinctively forgets faster when about to say", side: "input", describe: "The same, against the layer's other heads." },
-  decay_R_neg: { short: "α·R −", name: "Keeps memory when about to say", side: "input", describe: "What the model is about to say when this head holds onto its memory." },
+  decay_R_neg: { short: "α·R −", name: "Keeps memory when about to say", side: "input", describe: "About to say as it keeps its memory." },
   decay_R_neg_z: { short: "α·R − z", name: "Distinctively keeps memory when about to say", side: "input", describe: "The same, against the layer's other heads." },
-  decay_S: { short: "α·S", name: "Forgets faster on", side: "input", describe: "Input tokens whose footprint makes this DeltaNet head forget faster." },
+  decay_S: { short: "α·S", name: "Forgets faster on", side: "input", describe: "Tokens that make it forget faster." },
   decay_S_z: { short: "α·S z", name: "Distinctively forgets faster on", side: "input", describe: "The same, against the layer's other heads." },
-  decay_S_neg: { short: "α·S −", name: "Keeps memory on", side: "input", describe: "Input tokens whose footprint makes this head hold onto its memory." },
+  decay_S_neg: { short: "α·S −", name: "Keeps memory on", side: "input", describe: "Tokens that make it keep its memory." },
   decay_S_neg_z: { short: "α·S − z", name: "Distinctively keeps memory on", side: "input", describe: "The same, against the layer's other heads." },
-  value_S: { short: "value·S", name: "Carries", side: "input", describe: "Input tokens whose footprint, where its head looks, it carries forward." },
+  value_S: { short: "value·S", name: "Carries", side: "input", describe: "Tokens it carries from where its head looks." },
   value_S_z: { short: "value·S z", name: "Distinctively carries", side: "input", describe: "The same, against the layer's other attention neurons." },
-  value_R: { short: "value·R", name: "Carries what is about to be said", side: "input", describe: "What the model is about to say at the positions whose value it carries." },
+  value_R: { short: "value·R", name: "Carries what is about to be said", side: "input", describe: "About to say where its value comes from." },
   value_R_z: { short: "value·R z", name: "Distinctively carries what is about to be said", side: "input", describe: "The same, against the layer's other attention neurons." },
-  gate_S: { short: "gate·S", name: "Opens on", side: "input", describe: "Input tokens whose footprint opens its gate." },
+  gate_S: { short: "gate·S", name: "Opens on", side: "input", describe: "Tokens that open its gate." },
   gate_S_z: { short: "gate·S z", name: "Distinctively opens on", side: "input", describe: "The same, against the layer's other units." },
-  gate_R: { short: "gate·R", name: "Opens when about to say", side: "input", describe: "What the model is about to say when its gate opens." },
+  gate_R: { short: "gate·R", name: "Opens when about to say", side: "input", describe: "About to say as its gate opens." },
   gate_R_z: { short: "gate·R z", name: "Distinctively opens when about to say", side: "input", describe: "The same, against the layer's other units." },
-  gate_S_neg: { short: "gate·S −", name: "Closes on", side: "input", describe: "Input tokens whose footprint closes its gate." },
+  gate_S_neg: { short: "gate·S −", name: "Closes on", side: "input", describe: "Tokens that close its gate." },
   gate_S_neg_z: { short: "gate·S − z", name: "Distinctively closes on", side: "input", describe: "The same, against the layer's other heads." },
-  gate_R_neg: { short: "gate·R −", name: "Closes when about to say", side: "input", describe: "What the model is about to say when its gate closes." },
+  gate_R_neg: { short: "gate·R −", name: "Closes when about to say", side: "input", describe: "About to say as its gate closes." },
   gate_R_neg_z: { short: "gate·R − z", name: "Distinctively closes when about to say", side: "input", describe: "The same, against the layer's other heads." },
-  shared_R: { short: "shared·R", name: "Opens when about to say", side: "input", describe: "What the model is about to say when this layer's shared expert gate opens." },
+  shared_R: { short: "shared·R", name: "Opens when about to say", side: "input", describe: "About to say as the shared expert opens." },
   shared_R_z: { short: "shared·R z", name: "Distinctively opens when about to say", side: "input", describe: "The same, against the layer's routed experts." },
-  shared_R_neg: { short: "shared·R −", name: "Closes when about to say", side: "input", describe: "What the model is about to say when this layer's shared expert gate closes." },
+  shared_R_neg: { short: "shared·R −", name: "Closes when about to say", side: "input", describe: "About to say as the shared expert closes." },
   shared_R_neg_z: { short: "shared·R − z", name: "Distinctively closes when about to say", side: "input", describe: "The same, against the layer's routed experts." },
-  shared_S: { short: "shared·S", name: "Opens on", side: "input", describe: "Input tokens whose footprint opens this layer's shared expert gate." },
+  shared_S: { short: "shared·S", name: "Opens on", side: "input", describe: "Tokens that open the shared expert." },
   shared_S_z: { short: "shared·S z", name: "Distinctively opens on", side: "input", describe: "The same, against the layer's routed experts." },
-  shared_S_neg: { short: "shared·S −", name: "Closes on", side: "input", describe: "Input tokens whose footprint closes this layer's shared expert gate." },
+  shared_S_neg: { short: "shared·S −", name: "Closes on", side: "input", describe: "Tokens that close the shared expert." },
   shared_S_neg_z: { short: "shared·S − z", name: "Distinctively closes on", side: "input", describe: "The same, against the layer's routed experts." },
-  router_S: { short: "router·S", name: "Chosen on", side: "input", describe: "Input tokens whose footprint makes the router choose this expert." },
+  router_S: { short: "router·S", name: "Chosen on", side: "input", describe: "Tokens that get it chosen." },
   router_S_z: { short: "router·S z", name: "Distinctively chosen on", side: "input", describe: "The same, against the layer's other experts." },
-  router_R: { short: "router·R", name: "Chosen when about to say", side: "input", describe: "What the model is about to say where the router chooses this expert." },
+  router_R: { short: "router·R", name: "Chosen when about to say", side: "input", describe: "About to say where it's chosen." },
   router_R_z: { short: "router·R z", name: "Distinctively chosen when about to say", side: "input", describe: "The same, against the layer's other experts." },
 };
 

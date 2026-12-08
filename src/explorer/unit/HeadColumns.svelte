@@ -36,21 +36,21 @@
   {:else if gateInputs.length || openInputs.length}
     <div class="col">
       <h3 class="col-head head">Gates</h3>
-      {#if gateInputs.length}<Group title="Memory gates" tip="When this DeltaNet head writes into memory or forgets it"><Reads reads={gateInputs} {agree} scope="all heads" /></Group>{/if}
-      {#if openInputs.length}<Group title="Output gate" tip="What opens or closes all its attention neurons at once: the direction their gates share"><Reads reads={openInputs} {agree} scope="all heads" /></Group>{/if}
+      {#if gateInputs.length}<Group title="Memory gates" tip="Memory writes and forgetting"><Reads reads={gateInputs} {agree} scope="all heads" /></Group>{/if}
+      {#if openInputs.length}<Group title="Output gate" tip="Its channels' shared gate"><Reads reads={openInputs} {agree} scope="all heads" /></Group>{/if}
     </div>
   {/if}
   <div class="col">
     <h3 class="col-head head">Attends to</h3>
     {#if measured}<HeadRealText {head} input="key" />{/if}
     {#if qkInputs.length}<Group title="From its weights" tip={WEIGHTS}><Reads reads={qkInputs} {agree} scope="all heads" /></Group>{/if}
-    {#if measured && gateInputs.length}<Group title="Memory gates" tip="When this DeltaNet head writes into memory or forgets it"><Reads reads={gateInputs} {agree} scope="all heads" /></Group>{/if}
+    {#if measured && gateInputs.length}<Group title="Memory gates" tip="Memory writes and forgetting"><Reads reads={gateInputs} {agree} scope="all heads" /></Group>{/if}
     {#if !measured}<Group title="How it attends" tip={ATTENDING}><Facts facts={headAttending(head, groupSize)} /></Group>{/if}
   </div>
   <div class="col">
     <h3 class="col-head head">Writes</h3>
     {#if measured && head.outRz.length}
-      <Group title="In real text" tip="What its output pushes the model to say"
+      <Group title="In real text" tip="Its output"
         items={head.outRz.map(([token, count]) => ({ token, count, flags: lit(token) }))} />
     {/if}
     {#if outputs.length}<Group title="From its weights" tip={WEIGHTS}><Reads reads={outputs} {agree} scope="all heads" /></Group>{/if}

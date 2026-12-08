@@ -20,13 +20,13 @@
   const says = $derived(next ? oneOfEach((pole.stream ?? []).filter((read) => family(read.col) === "pred"), reading.distinctive)[0] : undefined);
 </script>
 
-<Group title="In real text" tip="Tokens that make it fire most" items={drivers} empty="None measured" />
-{#if peaks.length}<Group title="Peaks on" tip="Where its top firings land" items={peaks} />{/if}
+<Group title="In real text" tip="Its strongest drivers" items={drivers} empty="None measured" />
+{#if peaks.length}<Group title="Peaks on" tip="Its top firings" items={peaks} />{/if}
 {#if looked.length}
-  <Group title="Looked at" tip="Where its value came from most at its top firings" items={looked}
+  <Group title="Looked at" tip="Its value's source" items={looked}
     share={{ value: pole.sourceShare ?? 0, label: `${percent(pole.sourceShare ?? 0)} of its top firings look at one token` }} />
 {/if}
-{#if next && after.length}<Group title="Comes next" tip="What comes right after its top firings" items={after} />{/if}
+{#if next && after.length}<Group title="Comes next" tip="Right after its top firings" items={after} />{/if}
 {#if says?.tokens.length}
   <Group title={LENSES[says.col].name} morph tip={readTip(says)} share={{ value: says.pct / 100, label: `${nth(says.pct)} percentile of the layer` }}>
     <div use:fit>

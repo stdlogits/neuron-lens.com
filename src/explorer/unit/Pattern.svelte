@@ -6,13 +6,13 @@
   let { pattern }: { pattern: HeadDetail["pattern"] } = $props();
 
   const TIPS = [
-    "Looks at the first token",
-    "Looks at the token just before",
-    "Looks at its own position",
-    "On repeats, looks just past the earlier copy",
-    "On repeats, looks at the earlier copy",
+    "The first token",
+    "The token before",
+    "Itself",
+    "Just past an earlier copy",
+    "An earlier copy",
   ];
-  const rows = $derived(PATTERN_NAMES.map((name, i) => ({ name, value: pattern[i], on: pattern[i] > PATTERN_THRESHOLDS[i], tip: `${TIPS[i]}. Named past ${PATTERN_THRESHOLDS[i]}.` })));
+  const rows = $derived(PATTERN_NAMES.map((name, i) => ({ name, value: pattern[i], on: pattern[i] > PATTERN_THRESHOLDS[i], tip: TIPS[i] })));
 </script>
 
 <dl class="pat">

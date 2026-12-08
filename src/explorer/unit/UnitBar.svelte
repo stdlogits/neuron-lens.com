@@ -21,22 +21,22 @@
     if (lens.unit === "experts") {
       const expert = lens.expertDetail;
       return expert ? [
-        { label: `Fires on ${percent(expert.act.rate)} of tokens`, tip: "Share of tokens where its output passes a quarter of its typical top output" },
-        { label: `Chosen for ${percent(expert.act.routed)}`, tip: "Share of tokens the router sends to it" },
-        { label: `Weight ${expert.act.weight.toFixed(2)}`, tip: "Its mean routing weight where it is chosen" },
-        ...(expert.modes[0] >= 1 / 3 ? [{ label: "Fires on one token", tip: "A third or more of its top firings land on one token" }] : []),
+        { label: `Fires on ${percent(expert.act.rate)} of tokens`, tip: "Output past a quarter of its peak" },
+        { label: `Chosen for ${percent(expert.act.routed)}`, tip: "Routed share" },
+        { label: `Weight ${expert.act.weight.toFixed(2)}`, tip: "Mean routing weight" },
+        ...(expert.modes[0] >= 1 / 3 ? [{ label: "Fires on one token", tip: "Mostly one token" }] : []),
       ] : [];
     }
     if (lens.unit === "attn") {
       const place = lens.attnPlace;
       const pole = lens.attnDetail?.poles.find((p) => p.detector);
       return [
-        ...(place ? [{ label: `Head ${place.head}, channel ${place.channel}`, tip: `Output channel ${place.channel} of head ${place.head}, one of its ${place.width}, its gate applied`,
+        ...(place ? [{ label: `Head ${place.head}, channel ${place.channel}`, tip: `Channel ${place.channel} of ${place.width}`,
           href: lens.unitHref("heads", lens.layer, place.head) }] : []),
         ...(lens.attnHeadDelta === null ? [] : [lens.attnHeadDelta
-          ? { label: "DeltaNet", tip: "A Gated DeltaNet layer: linear attention whose memory each head writes and forgets" }
-          : { label: "Full attention", tip: "A gated full-attention layer" }]),
-        ...(pole ? [{ label: "Fires on one token", tip: "Most top firings land on one token" }] : []),
+          ? { label: "DeltaNet", tip: "Linear attention with memory" }
+          : { label: "Full attention", tip: "Gated" }]),
+        ...(pole ? [{ label: "Fires on one token", tip: "Mostly one token" }] : []),
       ];
     }
     if (lens.unit === "heads") {
@@ -48,11 +48,11 @@
         const shared = others.length === lens.headRows.length - 1
           ? `all ${others.length} other heads in this layer`
           : others.map((h) => `h${h}`).join(", ");
-        return [{ label: `KV head ${lens.selectedKv}`, tip: `Grouped-query attention: shares key-value head ${lens.selectedKv} with ${shared}` }];
+        return [{ label: `KV head ${lens.selectedKv}`, tip: `Shared with ${shared}` }];
       })();
       const headTags = [
-        ...(lens.globalLayer ? [{ label: "Global attention", tip: "Sees the whole text; other layers see the last 1,024 tokens" }] : []),
-        ...(lens.isDeltaNetHead ? [{ label: "DeltaNet", tip: "Gated linear attention head with per-position write strength (β) and decay (α)" }] : []),
+        ...(lens.globalLayer ? [{ label: "Global attention", tip: "Sees the whole text" }] : []),
+        ...(lens.isDeltaNetHead ? [{ label: "DeltaNet", tip: "Linear attention with memory" }] : []),
         ...kvTag,
       ];
       return [...headTags, ...roles];
@@ -65,14 +65,14 @@
     const expert = lens.selectedExpert;
     if (expert?.kind === "routed") {
       const hasPage = lens.index?.id === lens.modelId && !!lens.index.experts;
-      return [{ label: `Expert ${expert.expert}`, tip: `Routed expert ${expert.expert} of ${expert.total} (neuron ${expert.local} of ${expert.width} in this expert)`,
+      return [{ label: `Expert ${expert.expert}`, tip: `Neuron ${expert.local} of ${expert.width}`,
         ...(hasPage ? { href: lens.unitHref("experts", lens.layer, expert.expert) } : {}) }, ...nTags];
     }
     if (expert?.kind === "shared") {
-      return [{ label: "Shared expert", tip: `Always-on shared expert (neuron ${expert.local} of ${expert.width}), scaled by this layer's shared expert gate` }, ...nTags];
+      return [{ label: "Shared expert", tip: `Always on; neuron ${expert.local} of ${expert.width}` }, ...nTags];
     }
     return lens.isSharedNeuron
-      ? [{ label: "Shared expert", tip: "Always-on shared expert neuron, scaled by this layer's shared expert gate" }, ...nTags]
+      ? [{ label: "Shared expert", tip: "Always on" }, ...nTags]
       : nTags;
   });
   // Across a pruning (neuron-lens findings §20): a pruned model's neuron or head names its parent, a parent's its child or
@@ -84,26 +84,23 @@
     const pruned = `${child} was pruned from ${parent}.`;
     if (place.unit === "heads" && place.head !== null) {
       const id = headId(lens.layer, place.head);
-      const tip = `${pruned} Heads stayed one-for-one in the same layers and indices.`;
+      const tip = pruned;
       return place.role === "parent"
         ? { text: `From ${place.model.name} `, id, href: place.href, go: null, tip }
         : { text: `Kept in ${place.model.name} as `, id, href: place.href, go: null, tip };
     }
     const sure = place.status === "identified";
     const id = place.neuron === null ? "" : neuronId(lens.layer, place.neuron);
-    if (place.status === "cut") return { text: `Cut from ${place.model.name}`, tip: `${pruned} It didn't keep this neuron.` };
+    if (place.status === "cut") return { text: `Cut from ${place.model.name}`, tip: pruned };
     if (place.status === "near-silent") {
       return place.role === "parent"
-        ? { text: `From ${place.model.name}, near-silent`, tip: `${pruned} Its near-silent neurons match ${parent}'s as a group, not one by one.` }
-        : { text: `Kept in ${place.model.name} or cut`, tip: `${pruned} It kept some of this layer's near-silent neurons and cut the rest; which ones isn't traced.` };
+        ? { text: `From ${place.model.name}, near-silent`, tip: `${pruned} Matched as a group.` }
+        : { text: `Kept in ${place.model.name} or cut`, tip: `${pruned} Not traced one by one.` };
     }
-    const how = sure ? "matched by their weights, and how the two fire or what they write agrees"
-      : "matched by their weights alone; how the two fire and what they write don't confirm it yet";
+    const tip = sure ? pruned : `${pruned} Matched by weights alone.`;
     return place.role === "parent"
-      ? { text: `${sure ? "From" : "Likely from"} ${place.model.name} `, id, href: place.href, go: [place.model.id, place.neuron] as const,
-          tip: `${pruned} Its ${sure ? "" : "likeliest "}neuron there, ${how}.` }
-      : { text: `${sure ? "Kept" : "Likely kept"} in ${place.model.name} as `, id, href: place.href, go: [place.model.id, place.neuron] as const,
-          tip: `${pruned} This neuron's ${sure ? "" : "likeliest "}counterpart there, ${how}.` };
+      ? { text: `${sure ? "From" : "Likely from"} ${place.model.name} `, id, href: place.href, go: [place.model.id, place.neuron] as const, tip }
+      : { text: `${sure ? "Kept" : "Likely kept"} in ${place.model.name} as `, id, href: place.href, go: [place.model.id, place.neuron] as const, tip };
   });
 
   const prev = $derived(lens.stepTo(-1));
@@ -136,10 +133,10 @@
     </p>
   </div>
   <div class="tools">
-    <Switch checked={reading.distinctive} onchange={setDistinctive} label="Distinctive" hint="Score each read against the layer's other units, so what they all share drops out" />
-    <Switch checked={translation.on} onchange={setTranslate} label="English" hint="Show text in other languages in English" />
+    <Switch checked={reading.distinctive} onchange={setDistinctive} label="Distinctive" hint="Against the rest of the layer" />
+    <Switch checked={translation.on} onchange={setTranslate} label="English" hint="Translate other languages" />
     <span class="gap" aria-hidden="true"></span>
-    {#if where}<span class="meta where" data-tip={keys.on ? "Its place in this list (j, k to step)" : "Its place in this list"}><span aria-hidden="true"><MorphText text={where} /></span><span class="sr-only">{lens.position + 1} of {lens.order.length}</span></span>{/if}
+    {#if where}<span class="meta where" data-tip={keys.on ? "j, k to step" : undefined}><span aria-hidden="true"><MorphText text={where} /></span><span class="sr-only">{lens.position + 1} of {lens.order.length}</span></span>{/if}
     <IconButton icon="up" label={`Previous ${noun}`} href={prev === null ? undefined : lens.unitHref(lens.unit, lens.layer, prev)} replace disabled={prev === null} />
     <IconButton icon="down" label={`Next ${noun}`} href={next === null ? undefined : lens.unitHref(lens.unit, lens.layer, next)} replace disabled={next === null} />
     <IconButton icon={copied ? "check" : "link"} label={copied ? "Link copied" : "Copy link"} onclick={copy} />

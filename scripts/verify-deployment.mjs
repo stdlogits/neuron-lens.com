@@ -511,7 +511,7 @@ const AUDIO = 'audio[src^="blob:"]';
 // A clip from a media pack, not the optimised sound (made in the page as a WAV).
 const PLAY_BUTTON = /^play (?!the sound optimised)/i;
 // A unit's link card and the mark it sets once drawn.
-const CARD_PATH = `${UNIT}?all&card`;
+const CARD_PATH = `${UNIT}?card`;
 const CARD_DRAWN = '[data-card="drawn"]';
 
 export async function browserSmoke(origin) {

@@ -1,19 +1,18 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import Scale from "./atlas/Scale.svelte";
-  import { matchKey, useLens, type Matches } from "./lens.svelte";
+  import { anyMatch, matchKey, useLens } from "./lens.svelte";
   import { ALL_ROWS, FAINT, byteStrengths, field, strength } from "./atlas/levels";
   import { GLIDE, IN, ease, fadeOut, glide, hideTip, showTip, type TipContent } from "@stdlogits/ledger";
-  import { EXPERT_ROW, attnId, expertId, formatCount, headId, loadLayerIndex, neuronId, type ExpertRow, type HeadRow, type IndexRow, type Unit } from "../lib/data";
+  import { EXPERT_ROW, attnId, expertId, formatCount, headId, loadAttnRows, loadLayerIndex, neuronId, type ExpertRow, type HeadRow, type IndexRow, type Unit } from "../lib/data";
   import { depthColor, type ModelId, type ModelInfo } from "../lib/models";
   import { theme } from "../lib/theme";
 
-  // The map of every layer: a column a layer, a short bar a unit, the labeller's surest at the top, each
-  // as strong as the labeller was sure of it (`atlas/levels.ts`). Neurons (the 48 most legible a layer) and heads share one look;
-  // All mode draws every neuron of a dense layer instead, a cell each in neuron order, on a canvas. A sparse model's All is its
-  // experts, a cell each in expert order, as strong as the labeller was sure of it (before labels, as often as it is chosen); a gated model's most legible attention neurons stand
-  // by head, as a sparse model's most legible neurons do by expert. Click a bar to open its unit, a column to open its layer;
-  // press and drag to scrub through layers. As a slider: ←/→ layer, ↑/↓ unit, Enter opens.
+  // The map of every layer, a column a layer. All draws every neuron of a layer (on the Heads tab of a gated model,
+  // every attention neuron) as a field of cells in index order on a canvas, each as strong as the labeller was sure of
+  // it (`atlas/levels.ts`). Experts are a field too, a cell each in expert order, as strong as the labeller was sure of
+  // it (before labels, as often as it is chosen); heads are short bars, the surest at the top. Click a unit to open it, a
+  // column to open its layer; press and drag to scrub through layers. As a slider: ←/→ layer, ↑/↓ unit, Enter opens.
   const lens = useLens();
 
   // The plot's top and bottom padding (--s2) and the gap between bars, in px, for pointing.
@@ -25,8 +24,8 @@
   type Mode = "heads" | "all" | "easiest" | "experts" | "attn";
   /** The kind of unit a mode's bars stand for. */
   const UNIT_OF: Record<Mode, Unit> = { heads: "heads", all: "neurons", easiest: "neurons", experts: "experts", attn: "attn" };
-  /** The modes drawn as a field of cells, a unit each in index order: every neuron of a dense layer, or a sparse layer's experts. */
-  const isField = (m: Mode) => m === "all" || m === "experts";
+  /** The modes drawn as a field of cells, a unit each in index order: every neuron or attention neuron of a layer, or its experts. */
+  const isField = (m: Mode) => m === "all" || m === "experts" || m === "attn";
   /** A bar: its unit, its opacity and its labels (for the tip). */
   interface Bar { unit: number; o: number; body?: string; sub?: string }
   /** What the plot draws: one model's units in one mode, and the place it marks (the selected unit's slot in its column). */
@@ -35,21 +34,24 @@
   const last = $derived(lens.model.layers - 1);
   const indexReady = $derived(lens.index?.id === lens.modelId);
   const headsReady = $derived(lens.heads?.length === lens.totals.heads);
-  /** All mode: each confidence byte's strength, once every layer's scores and the model's top score are in. */
+  /** All: each confidence byte's strength, once every layer's scores and the model's top score are in. */
   const byteStrength = $derived<Float32Array | null>(lens.scores?.length === lens.model.layers && indexReady ? byteStrengths(lens.index!.neurons.reduce((top, row) => Math.max(top, row[4]), 0)) : null);
+  const attnScores = $derived(lens.attnScores?.model === lens.modelId ? lens.attnScores.scores : null);
+  const attnStrength = $derived<Float32Array | null>(attnScores ? byteStrengths(attnScores.top) : null);
   /** The mode asked for, whether its units are in, and whether they failed (so there is nothing to wait for). */
-  // (All mode waits for the layer's rows too, which place its selected neuron.)
+  // (All waits for the layer's rows too, which place its selected unit.)
   const expertsReady = $derived(lens.experts?.model === lens.modelId);
   const want = $derived<Mode>(
-    lens.tab === "heads" ? (lens.all ? "heads" : "attn")
-    : lens.unit === "experts" || (lens.all && lens.expertPages) ? "experts"
-    : lens.all ? "all" : "easiest");
-  const wanted = $derived(want === "heads" ? headsReady : want === "experts" ? expertsReady : want === "all" ? byteStrength !== null && lens.selected !== null : indexReady);
+    lens.tab === "heads" ? (lens.unit === "attn" && !lens.grouped ? "attn" : "heads")
+    : lens.grouped ? "experts" : "all");
+  const wanted = $derived(want === "heads" ? headsReady : want === "experts" ? expertsReady
+    : want === "all" ? byteStrength !== null && lens.selected !== null : attnStrength !== null && lens.selected !== null);
   const failed = $derived(lens.failed || (want === "heads" ? lens.failures.includes(lens.headIndexKey) : want === "experts" ? lens.failures.includes(lens.expertIndexKey)
-    : want === "all" && lens.failures.some((key) => key === lens.scoresKey || key === lens.rowsKey)));
-  // All mode shows the most legible neurons until every layer's scores are in, then crossfades.
+    : want === "all" ? lens.failures.some((key) => key === lens.scoresKey || key === lens.rowsKey)
+    : lens.failures.some((key) => key === lens.attnScoresKey || key === lens.attnRowsKey)));
+  // All shows the neurons the labeller was surest of as bars until every layer's scores are in, then crossfades.
   const mode = $derived<Mode>(want === "all" && !byteStrength ? "easiest" : want);
-  const ready = $derived(mode === "heads" ? headsReady : mode === "experts" ? expertsReady : mode === "all" || indexReady);
+  const ready = $derived(mode === "heads" ? headsReady : mode === "experts" ? expertsReady : mode === "attn" ? attnStrength !== null : mode === "all" || indexReady);
 
   function byLayer<T extends IndexRow | HeadRow>(rows: T[], col: number, asc = false): T[][] {
     const out: T[][] = Array.from({ length: lens.model.layers }, () => []);
@@ -57,9 +59,7 @@
     for (const column of out) column.sort((a, b) => asc ? (a[col] as number) - (b[col] as number) : (b[col] as number) - (a[col] as number));
     return out;
   }
-  // Sorted as the layer list sorts them (by expert or head where the model has them), so a bar's place matches the list's.
-  const neuronColumns = $derived(byLayer(indexReady ? lens.index!.neurons : [], 4).map((column) => lens.byGroup(column, "neurons")));
-  const attnColumns = $derived(byLayer(lens.attnLegible ? lens.index!.attn!.neurons! : [], 4).map((column) => lens.byGroup(column, "attn")));
+  const neuronColumns = $derived(byLayer(indexReady ? lens.index!.neurons : [], 4));
   const headColumns = $derived(byLayer(headsReady ? lens.heads! : [], 1, true));
   const expertColumns = $derived(byLayer(expertsReady ? lens.experts!.rows as unknown as IndexRow[] : [], 1, true) as unknown as ExpertRow[][]);
   /** An expert's strength: once labelled, how sure the labeller was of it, as a head's; before, how often the router
@@ -69,49 +69,55 @@
   const expertStrength = (row: ExpertRow) => (expertsLabelled ? strength("head", row[EXPERT_ROW.score]) : busiest > 0 ? Math.sqrt(row[EXPERT_ROW.routed] / busiest) : 0);
 
   // A search narrows the map: what it finds keeps its place at full strength, everything else fades.
-  const matches = $derived(want === "heads" ? lens.matches.heads : want === "attn" ? lens.matches.attn ?? new Set<string>() : want === "experts" ? new Set<string>() : lens.matches.neurons);
+  const matches = $derived(want === "heads" ? lens.matches.heads : want === "attn" ? lens.matches.attn : want === "experts" ? lens.matches.experts : lens.matches.neurons);
   function opacity(s: number, matched: boolean) {
     if (matches.size) return matched ? 1 : FAINT;
     return FAINT + (1 - FAINT) * s;
   }
 
-  // All mode names a neuron from its layer's full index, loaded the first time it's wanted.
-  let known = $state.raw<Record<number, IndexRow[]>>({});
+  // A field names a unit from its layer's full index (neurons' or attention neurons'), loaded the first time it's wanted.
+  type Kind = "neurons" | "attn";
+  let known = $state.raw<Record<string, IndexRow[]>>({});
   const asked = new Set<string>();
   // A layer's rows are megabytes: the last few layers looked at are kept (and the current one), the rest read again if asked.
   const KNOWN = 8;
-  let order: number[] = [];
-  const keep = (layer: number, rows: IndexRow[]) => {
-    const byNeuron: IndexRow[] = [];
-    for (const row of rows) byNeuron[row[1]] = row;
-    const next = { ...known, [layer]: byNeuron };
-    order = [...order.filter((L) => L !== layer), layer];
+  let order: string[] = [];
+  const keep = (kind: Kind, layer: number, rows: IndexRow[]) => {
+    const byIndex: IndexRow[] = [];
+    for (const row of rows) byIndex[row[1]] = row;
+    const key = `${kind}:${layer}`, current = `${kind}:${lens.layer}`;
+    const next = { ...known, [key]: byIndex };
+    order = [...order.filter((k) => k !== key), key];
     while (order.length > KNOWN) {
-      const old = order.find((L) => L !== lens.layer)!;
-      order = order.filter((L) => L !== old);
+      const old = order.find((k) => k !== current)!;
+      order = order.filter((k) => k !== old);
       delete next[old];
       asked.delete(`${lens.modelId}:${old}`);
     }
     known = next;
   };
-  function peek(layer: number) {
+  function peek(kind: Kind, layer: number) {
     const model = lens.modelId;
-    if (known[layer] || asked.has(`${model}:${layer}`)) return;
-    asked.add(`${model}:${layer}`);
-    loadLayerIndex(model, layer).then((rows) => {
+    if (known[`${kind}:${layer}`] || asked.has(`${model}:${kind}:${layer}`)) return;
+    asked.add(`${model}:${kind}:${layer}`);
+    (kind === "attn" ? loadAttnRows : loadLayerIndex)(model, layer).then((rows) => {
       if (lens.modelId !== model) return;
-      keep(layer, rows);
+      keep(kind, layer, rows);
       if (pointed?.layer === layer) point(pointed.layer, pointed.slot, pointed.along, pointed.x, pointed.y, true);
-    }, () => asked.delete(`${model}:${layer}`));
+    }, () => asked.delete(`${model}:${kind}:${layer}`));
   }
   $effect(() => {
     void lens.modelId;
     untrack(() => { known = {}; order = []; asked.clear(); });
   });
-  // The current layer's rows, which the list loads in All mode anyway.
+  // The current layer's rows, which the lens loads anyway.
   $effect(() => {
     const rows = lens.layerRows;
-    if (rows?.model === lens.modelId && !untrack(() => known[rows.layer])) untrack(() => keep(rows.layer, rows.rows));
+    if (rows?.model === lens.modelId && !untrack(() => known[`neurons:${rows.layer}`])) untrack(() => keep("neurons", rows.layer, rows.rows));
+  });
+  $effect(() => {
+    const rows = lens.attnRows;
+    if (rows?.model === lens.modelId && !untrack(() => known[`attn:${rows.layer}`])) untrack(() => keep("attn", rows.layer, rows.rows));
   });
 
   /** The plot's height in bars: the length most columns share. A column the catalog gives a unit more (Qwen3-8B's
@@ -133,7 +139,6 @@
     let columns: Bar[][] = [];
     if (ready && mode === "heads") columns = headColumns.map((column) => column.map((row) => ({ unit: row[1], o: opacity(strength("head", row[10]), matches.has(matchKey(row[0], row[1]))), body: row[3], sub: row[4] })));
     else if (ready && mode === "easiest") columns = neuronColumns.map((column) => column.map((row) => ({ unit: row[1], o: opacity(strength("neuron", row[4]), matches.has(matchKey(row[0], row[1]))), body: row[2], sub: row[3] })));
-    else if (ready && mode === "attn") columns = attnColumns.map((column) => column.map((row) => ({ unit: row[1], o: opacity(strength("neuron", row[4]), matches.has(matchKey(row[0], row[1]))), body: row[2], sub: row[3] })));
     // A unit shown in its head or expert marks that head's or expert's bar.
     const unit = lens.group && UNIT_OF[mode] !== lens.unit ? lens.group.index : lens.selected;
     const slot = unit === null || isField(mode) ? -1 : columns[lens.layer]?.findIndex((item) => item.unit === unit) ?? -1;
@@ -175,8 +180,8 @@
   // ---------- All mode: every neuron a cell, in neuron order, across the bars' width of its column
 
   const share = $derived(narrow ? 0.7 : 0.62);
-  /** Cells to a layer: its neurons, or its experts. */
-  const perLayer = $derived(view.mode === "experts" ? view.model.experts ?? 0 : view.model.mlp);
+  /** Cells to a layer: its neurons, attention neurons or experts. */
+  const perLayer = $derived(view.mode === "experts" ? view.model.experts ?? 0 : view.mode === "attn" ? view.model.attn ?? 0 : view.model.mlp);
   const grid = $derived(field(perLayer, (width / count) * share, height - PAD * 2));
   const left = (L: number) => (L + (1 - share) / 2) * (width / count);
   /** A neuron's cell, in px from the plot's corner. */
@@ -217,7 +222,7 @@
   // Each neuron's opacity, as the bars': lit by a search; a cell takes the brightest neuron that falls in it.
   $effect(() => {
     if (!isField(view.mode) || holding || !canvas || !probe || width === 0) return;
-    if (view.mode === "all" ? !byteStrength || !lens.scores : !expertsReady) return;
+    if (view.mode === "all" ? !byteStrength || !lens.scores : view.mode === "attn" ? !attnStrength || !attnScores : !expertsReady) return;
     void theme.mode;
     const scale = dpr;
     const W = Math.round(width * scale);
@@ -234,15 +239,16 @@
     const px = image.data;
     const { g, cw, ch } = grid;
     for (const L of layers) {
-      // A neuron's opacity is its readability's; an expert's, as `expertStrength` says.
-      const bytes = view.mode === "all" ? lens.scores![L] : null;
+      // A neuron's or attention neuron's opacity is its legibility's; an expert's, as `expertStrength` says.
+      const bytes = view.mode === "all" ? lens.scores![L] : view.mode === "attn" ? attnScores!.layers[L] : null;
+      const byByte = view.mode === "all" ? byteStrength! : attnStrength!;
       const experts = expertColumns[L] ?? [];
       const n = bytes ? bytes.length : experts.length;
       const [r, gr, b] = rgb(depthColor(view.model, L));
       const lit = hits.get(L);
       const x0 = left(L);
       for (let i = 0; i < n; i += 1) {
-        const s = bytes ? byteStrength![bytes[i]] : expertStrength(experts[i]);
+        const s = bytes ? byByte[bytes[i]] : expertStrength(experts[i]);
         const a = Math.round(255 * opacity(s, lit?.has(i) ?? false));
         const cx = i % g;
         const cy = (i - cx) / g;
@@ -271,7 +277,7 @@
   const SWEEP_MOST = 300;
   let sweeping = $state(false);
   let sweepTimer = 0;
-  const any = (m: Matches) => m.neurons.size + m.heads.size > 0;
+  const any = anyMatch;
   let litBy = untrack(() => lens.matches);
   $effect.pre(() => {
     const now = lens.matches;
@@ -393,13 +399,14 @@
         ? { title: expertId(L, unit), body: row[EXPERT_ROW.title] || undefined, sub: row[EXPERT_ROW.chosenFor] || undefined }
         : { title: expertId(L, unit), body: row[EXPERT_ROW.title] || undefined, sub: `Chosen for ${formatShare(row[EXPERT_ROW.routed])} of tokens` };
     }
-    if (view.mode === "all") {
-      const row = known[L]?.[unit];
-      if (!row) peek(L);
-      return { title: neuronId(L, unit), body: row?.[2], sub: row?.[3], lent };
+    if (view.mode === "all" || view.mode === "attn") {
+      const kind = view.mode === "attn" ? "attn" : "neurons";
+      const row = known[`${kind}:${L}`]?.[unit];
+      if (!row) peek(kind, L);
+      return { title: (kind === "attn" ? attnId : neuronId)(L, unit), body: row?.[2], sub: row?.[3], lent: kind === "attn" ? undefined : lent };
     }
     const item = view.columns[L]?.[slot];
-    const id = { heads: headId, experts: expertId, attn: attnId, all: neuronId, easiest: neuronId }[view.mode];
+    const id = { heads: headId, experts: expertId, all: neuronId, easiest: neuronId }[view.mode];
     return { title: id(L, unit), body: item?.body, sub: item?.sub, lent };
   }
 

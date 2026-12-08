@@ -36,7 +36,7 @@
   </div>
   <div class="col">
     <h4 class="col-head head">What leaves it</h4>
-    {#if written.length}<Group level={5} title="This head writes" tip="What this head's own output pushes the model to say" items={written} />{/if}
+    {#if written.length}<Group level={5} title="This head writes" tip="Its own output" items={written} />{/if}
     {#if attn.length}<Group level={5} title="Its whole attention layer" tip={`The whole attention layer's output where this head fires${over}`}><Reads reads={attn} {agree} scope="all heads" skipEmpty /></Group>{/if}
   </div>
 </div>

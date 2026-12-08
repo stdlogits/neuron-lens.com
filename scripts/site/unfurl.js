@@ -690,7 +690,7 @@ async function picture(request, env, context, url) {
     if (request.method === "HEAD" || Date.now() - (failed.get(key) ?? 0) < FAILED) return await instead();
     let drawing = drawings.get(key);
     if (!drawing) {
-      drawing = draw(env, `${url.origin}${pathOf(unit)}?${circuit ? "card=circuit" : unit.kind === "n" ? "all&card" : "card"}`);
+      drawing = draw(env, `${url.origin}${pathOf(unit)}?${circuit ? "card=circuit" : "card"}`);
       drawings.set(key, drawing);
       // Kept whether or not any request waits for it (it goes out as soon as it is drawn, and is put away after).
       context.waitUntil(drawing.bytes

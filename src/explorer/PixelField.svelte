@@ -8,7 +8,7 @@
   // a search lights some, those at full strength and the rest faint. Cells big enough to tell apart keep a pixel
   // between them. The unit shown wears an ink dot; pointing names a cell in a tip, a click or tap opens it, and from
   // the keyboard the arrows open the one beside it.
-  let { n, strength, color, selected = null, tall, tip, open, label, lit = null }: {
+  let { n, strength, color, selected = null, tall, columns = null, tip, open, label, lit = null }: {
     n: number;
     /** Each cell's strength, 0 to 1; NaN leaves it blank. */
     strength: (i: number) => number;
@@ -17,6 +17,8 @@
     selected?: number | null;
     /** The field's height in px: the cells share it, about square. */
     tall: number;
+    /** Cells to a row, where the caller sets them (and sizes `tall` to match); else as many as keep them about square. */
+    columns?: number | null;
     tip: (i: number) => TipContent;
     /** Open a cell's unit; `step` when the keyboard moved to it, so the move can replace the history entry. */
     open: (i: number, step: boolean) => void;
@@ -29,6 +31,7 @@
   // 128 channels in two rows of 64, not 66 and 62).
   const grid = $derived.by(() => {
     const w = Math.max(1, width);
+    if (columns) return { g: columns, r: Math.ceil(n / columns), cw: w / columns, ch: tall / Math.max(1, Math.ceil(n / columns)) };
     let { g } = field(n, w, tall);
     if (n <= 4096) {
       let best = g, off = Infinity;
