@@ -219,6 +219,20 @@
   "totalHeads": 896,
   "attn": 4096
  },
+ "qwen3.5-9b-base": {
+  "name": "Qwen3.5-9B-Base",
+  "hub": "Qwen/Qwen3.5-9B-Base",
+  "family": "Qwen3.5",
+  "size": "9B",
+  "base": true,
+  "layers": 32,
+  "mlp": 12288,
+  "heads": 32,
+  "labelled": false,
+  "self": 18,
+  "totalHeads": 896,
+  "attn": 4096
+ },
  "gemma-4-12b-it": {
   "name": "Gemma 4 12B IT",
   "hub": "google/gemma-4-12B-it",

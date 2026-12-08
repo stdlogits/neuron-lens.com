@@ -2,11 +2,11 @@
 
 ## What this is
 
-The source of [neuron-lens.com](https://neuron-lens.com): the Neuron Lens explorer of the neurons and attention
-heads of Qwen3 from 0.6B to 30B-A3B (post-trained and base), Qwen3.5 0.8B and 2B, Gemma 4 12B, OLMo 3 7B and Pythia
-from 14M to 6.9B (`src/lib/catalog.json` names each build; Qwen3-8B and Gemma 4 12B
-carry labels, as do Qwen3 0.6B to 14B; the Qwen3 bases borrow their post-trained models'; Qwen3-30B-A3B, Qwen3.5, OLMo 3
-and Pythia are unlabelled), with its About, Guide and Credits pages. A static single-page app
+The source of [neuron-lens.com](https://neuron-lens.com): the Neuron Lens explorer of the neurons, attention neurons
+and attention heads of Qwen3 from 0.6B to 14B and Qwen3.5 from 0.8B to 9B (post-trained and base), Gemma 4 12B (base
+and IT), OLMo 3 7B's checkpoints and Pythia from 14M to 6.9B (`src/lib/catalog.json` names each build; every model but
+Pythia carries labels, the Qwen bases and OLMo 3's other checkpoints a sibling's; the mixtures of experts come later),
+with its About, Guide and Credits pages. A static single-page app
 (Vite 8, Svelte 5 runes, TypeScript; no SvelteKit, and no server code but `scripts/site/unfurl.js` and the MCP
 server joined to it, below) over a prebuilt catalog of static files.
 It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redirects its old
