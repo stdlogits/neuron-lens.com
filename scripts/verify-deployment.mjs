@@ -179,9 +179,10 @@ export async function checkHtml(origin, rules, buildDir) {
     assert.equal(response.status, 404, `${path}: HTTP ${response.status}, not 404`);
     await response.body?.cancel();
   }
-  // So do the levels the router reads that the worker has no words for: tokens, attention neurons, experts.
+  // So do the levels the router reads that the worker has no words for: tokens and attention neurons (and experts, such
+  // as /qwen3-30b-a3b/L24/e17, once a sparse model is up).
   for (const path of ["/neurons?model=qwen3-8b&layer=8&neuron=344", "/?model=gemma-4-12b", "/qwen3-8b/tokens", "/qwen3-8b/tokens/9625",
-    "/qwen3.5-2b/attn", "/qwen3.5-2b/L10/a371", "/qwen3-30b-a3b/L24/experts", "/qwen3-30b-a3b/L24/e17"]) {
+    "/qwen3.5-2b/attn", "/qwen3.5-2b/L10/a371"]) {
     const response = await get(origin, path);
     assert.equal(response.status, 200, `${path}: HTTP ${response.status}, though the router reads it`);
     await response.body?.cancel();

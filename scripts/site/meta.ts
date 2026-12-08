@@ -14,7 +14,7 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createServer, type HtmlTagDescriptor, type Plugin, type ResolvedConfig } from "vite";
 import catalog from "../../src/lib/catalog.json" with { type: "json" };
-import { COVERAGE, DEFAULT_MODEL, MODELS, MODEL_ORDER, bandRange, type ModelId } from "../../src/lib/models.ts";
+import { COVERAGE, COVERED, DEFAULT_MODEL, MODELS, MODEL_ORDER, bandRange, hubHomes, type ModelId } from "../../src/lib/models.ts";
 import { HOME_TITLE, ORIGIN, SITE_NAME, WEBMCP_ORIGIN_TRIAL } from "../../src/lib/site.ts";
 import units from "./sitemap.json" with { type: "json" };
 import { AGENT_INSTRUCTIONS, AGENT_TOOLS } from "../../src/lib/agent-tools.ts";
@@ -24,9 +24,11 @@ const DESCRIPTION = `What each neuron and attention head inside ${COVERAGE} resp
 const FAMILY_LIST = [...new Set(MODEL_ORDER.map((id) => MODELS[id].family))];
 const SNIPPET = `What each neuron and attention head in ${FAMILY_LIST.slice(0, -1).join(", ")} and ${FAMILY_LIST.at(-1)} responds to and makes the model say, with the evidence beside each label.`;
 if (SNIPPET.length > 160) throw new Error(`meta.ts: the home page's description is ${SNIPPET.length} characters, over 160`);
-const CATALOG = "https://huggingface.co/datasets/stdlogits/neuron-lens";
+// The catalog and the lenses are on the Hub in two repos for each family (models.ts hubHomes), each with a card
+// covering the family's models; the catalog as a whole is this site's.
+const CATALOG = `${ORIGIN}/#catalog`;
+const HOMES = COVERED.map(({ family }) => ({ family, ...hubHomes(family) }));
 const RESEARCH = "https://github.com/stdlogits/neuron-lens";
-const LENSES = "https://huggingface.co/stdlogits/rs-lenses";
 const SOURCE = "https://github.com/stdlogits/neuron-lens.com";
 // public/card.webp, drawn by scripts/site/render.mjs. Its address carries a version made from its bytes, so a new
 // card has a new address: link previews (Discord's, Slack's, X's) keep a copy of the image they fetched under its
@@ -40,6 +42,8 @@ const CARD = {
 };
 
 const count = (n: number) => n.toLocaleString("en-US");
+/** Gemma 4 12B's images and sounds, where its build has them (models.ts media). */
+const MEDIA = (MODELS["gemma-4-12b"]?.media.length ?? 0) > 0;
 const neurons = (id: ModelId) => MODELS[id].layers * MODELS[id].mlp;
 const heads = (id: ModelId) => MODELS[id].totalHeads ?? MODELS[id].layers * MODELS[id].heads;
 
@@ -90,11 +94,11 @@ function jsonLd() {
       {
         "@type": "Dataset",
         "@id": CATALOG,
-        url: CATALOG,
+        url: `${ORIGIN}/guide#data`,
         name: "neuron-lens",
         alternateName: "The Neuron Lens catalog",
-        // The release's main holds the labelled models; the other Qwen3 sizes are on its qwen3-ladder branch until released.
-        description: `Every MLP neuron and attention head of ${models.filter((m) => m.labelled).map((m) => `${m.name} (${count(neurons(m.id))} neurons, ${count(heads(m.id))} heads)`).join(" and ")}, read three ways: from the weights through the R-lens and S-lens, from activations over 15M tokens of web, Chinese, Python and chat text, and from the exact tokens that drive each unit. Gemma 4 12B's neurons are also read through 49,694 images and 46,932 sounds. Every neuron pole and head has labels in words by Claude Haiku 5.5.`,
+        // The labelled models (a base shown with its post-trained model's labels among them).
+        description: `Every MLP neuron and attention head of ${models.filter((m) => m.labelled).map((m) => `${m.name} (${count(neurons(m.id))} neurons, ${count(heads(m.id))} heads)`).join(" and ")}, read three ways: from the weights through the R-lens and S-lens, from activations over 15M tokens of web, Chinese, Python and chat text, and from the exact tokens that drive each unit.${MEDIA ? " Gemma 4 12B's neurons are also read through 49,694 images and 49,703 sounds." : ""} Every neuron pole and head has labels in words by Claude Haiku 5.5.`,
         keywords: ["mechanistic interpretability", "neurons", "attention heads", "language models", "logit lens", "Jacobian lens", "R-lens", "S-lens", ...models.map((m) => m.name)],
         license: "https://creativecommons.org/licenses/by/4.0/",
         isAccessibleForFree: true,
@@ -107,12 +111,13 @@ function jsonLd() {
         // named there.
         isBasedOn: [
           ...models.filter((m) => m.labelled).map((m) => `https://huggingface.co/${m.hub}`),
-          { "@type": "CreativeWork", "@id": LENSES, url: LENSES, name: "rs-lenses", description: "The R-lens and S-lens for each model", license: "https://creativecommons.org/licenses/by/4.0/" },
+          ...HOMES.map(({ family, lenses }) => ({ "@type": "CreativeWork", "@id": lenses, url: lenses, name: lenses.split("/").at(-1), description: `The R-lens and S-lens for each ${family} model`, license: "https://creativecommons.org/licenses/by/4.0/" })),
         ],
+        hasPart: HOMES.map(({ catalog }) => catalog),
         citation: RESEARCH,
         measurementTechnique: ["R-lens and S-lens reads of weights", "activation statistics over 15M tokens", "exact token drivers by substitution", "labels by Claude Haiku 5.5"],
         variableMeasured: ["weight-only lens reads", "activations and top contexts", "exact token drivers", "tests of each read", "labels"],
-        distribution: [{ "@type": "DataDownload", contentUrl: CATALOG, encodingFormat: "application/vnd.apache.parquet" }],
+        distribution: HOMES.map(({ catalog }) => ({ "@type": "DataDownload", contentUrl: catalog, encodingFormat: "application/vnd.apache.parquet" })),
       },
       A9LIM,
       TREETOWN,
@@ -168,7 +173,7 @@ function summary() {
         <p>Every address names a view: /qwen3-8b/L8/n344 is neuron 344 of layer 8 in Qwen3-8B, and /gemma-4-12b/L35/h14 head 14 of layer 35 in Gemma 4 12B. The explorer draws them in the browser, with JavaScript.</p>
         <ul>
           <li><a class="prose-link" href="/llms.txt">Neuron Lens for language models</a>: the method and the findings</li>
-          <li><a class="prose-link" href="${CATALOG}">The catalog</a> on Hugging Face, every unit's data</li>
+          <li>The catalog on Hugging Face, every unit's data: ${HOMES.map(({ family, catalog }) => `<a class="prose-link" href="${catalog}">${family}</a>`).join(" · ")}</li>
           <li><a class="prose-link" href="${RESEARCH}">Research and findings</a></li>
           <li><a class="prose-link" href="/guide">Guide</a>: how to find out what a neuron does, use the catalog from an AI assistant or from code, and label another model's neurons</li>
           <li><a class="prose-link" href="/about">About</a> and <a class="prose-link" href="/credits">Credits</a></li>
@@ -197,6 +202,11 @@ function llms() {
         : []),
     ].join(""),
     links: `${new Intl.ListFormat("en").format(models.map((m) => `[${m.name}](https://huggingface.co/${m.hub})`))}: the models, ${models.length > 2 ? "all" : "both"} Apache 2.0`,
+    catalogs: HOMES.map(({ family, catalog }) => `[${family}](${catalog})`).join(", "),
+    lenses: HOMES.map(({ family, lenses }) => `[${family}](${lenses})`).join(", "),
+    media: MEDIA
+      ? "Gemma 4 12B is also run on 49,694 labelled images and 49,703 labelled sounds."
+      : "Gemma 4 12B was also run on 49,694 labelled images and 49,703 labelled sounds for the findings below; those tables aren't in the catalog or the explorer yet.",
     depth: models
       .map((m) => [`- ${m.name}, ${m.layers} layers:`, ...m.bands.map((b) => `  - ${bandRange(b)}, ${b.name.toLowerCase()}: ${b.summary} ${b.reading}`)].join("\n"))
       .join("\n"),
@@ -265,7 +275,7 @@ function unfurlWorker(card: string[]): string {
   const models = Object.fromEntries(MODEL_ORDER.map((id) => {
     const model = MODELS[id];
     return [id, {
-      name: model.name, hub: model.hub, layers: model.layers, mlp: model.mlp, heads: model.heads, totalHeads: model.totalHeads, attn: model.attn ?? 0, experts: model.experts ?? 0,
+      name: model.name, hub: model.hub, catalog: hubHomes(model.family).catalog, layers: model.layers, mlp: model.mlp, heads: model.heads, totalHeads: model.totalHeads, attn: model.attn ?? 0, experts: model.experts ?? 0,
       poles: model.poles, headCard: model.headCard,
       bands: model.bands.map((band) => ({ name: band.short, full: band.name, summary: band.summary, first: band.first, last: band.last })),
       labels: model.labelled ? model.labelsFrom ?? id : null,
@@ -278,7 +288,7 @@ function unfurlWorker(card: string[]): string {
   // Its tools are the agents' tools that need no page (src/lib/agent-tools.ts).
   const tools = AGENT_TOOLS.filter((tool) => !tool.page).map(({ name, title, description, inputSchema, outputSchema }) => ({ name, title, description, inputSchema, ...(outputSchema ? { outputSchema } : {}) }));
   const site = {
-    name: SITE_NAME, title: HOME_TITLE, description: DESCRIPTION, snippet: SNIPPET, origin: ORIGIN, picture: CARD.url, catalog: catalog.origin, catalogPage: CATALOG,
+    name: SITE_NAME, title: HOME_TITLE, description: DESCRIPTION, snippet: SNIPPET, origin: ORIGIN, picture: CARD.url, catalog: catalog.origin,
     defaultModel: DEFAULT_MODEL, order: MODEL_ORDER, builds, models, card,
     source: SOURCE, mcpName: MCP_NAME, mcpVersion: MCP_VERSION, instructions: AGENT_INSTRUCTIONS, tools,
   };

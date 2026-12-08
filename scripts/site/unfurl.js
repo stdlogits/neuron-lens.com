@@ -501,7 +501,8 @@ function labelling(id, model) {
   return `Every neuron and head of ${esc(model.name)} is labelled by Claude Haiku 5.5 from the evidence the explorer shows beside it.`;
 }
 const crumbs = (id, model, layer, heads) => `<nav aria-label="Breadcrumb">${[where("/", SITE.name), where(modelPath(id), model.name), ...(layer === null ? [] : [where(`/${id}/L${layer}${heads ? "/heads" : ""}`, `Layer ${layer}${heads ? " heads" : ""}`)])].join(" › ")}</nav>`;
-const footer = `<p>Every unit's data is in the ${where(SITE.catalogPage, "neuron-lens catalog")} on Hugging Face (CC BY 4.0). ${where("/guide", "Guide: using Neuron Lens in research, from an AI assistant (MCP) or from code")} · ${where("/about", "How to read a unit")} · ${where("/llms.txt", "the method and findings")}</p>`;
+/** The line closing a model's pages: where its data is (its family's dataset on the Hub), and the site's guides. */
+const footer = (model) => `<p>Every unit's data is in the ${where(model.catalog, "neuron-lens catalog")} on Hugging Face (CC BY 4.0). ${where("/guide", "Guide: using Neuron Lens in research, from an AI assistant (MCP) or from code")} · ${where("/about", "How to read a unit")} · ${where("/llms.txt", "the method and findings")}</p>`;
 const plusMinus = (plus, minus) => [plus && `+ ${esc(plus)}`, minus && `− ${esc(minus)}`].filter(Boolean).join("; ");
 
 /** A unit's page: where it is, its labels with how sure the labeller was, a firing, its peak tokens, its other side,
@@ -523,7 +524,7 @@ function pageOf({ id, model, layer, kind, index, name, what, band, side, credit,
     doc.driven.length ? `<h2>Driven by</h2><ul>${rows(doc.driven)}</ul>` : "",
     doc.drives.length ? `<h2>Drives</h2><ul>${rows(doc.drives)}</ul>` : "",
     `<p>${esc(credit)}. The explorer shows ${head ? "this head's" : "this neuron's"} weight reads, firings and connections beside the labels.</p>`,
-    footer,
+    footer(model),
   ].filter(Boolean).join("\n");
 }
 
@@ -567,7 +568,7 @@ async function layerWords({ id, model, layer, heads }, signal) {
       !heads && items.length ? `<h2>The neurons the labeller was surest of</h2>` : "",
       items.length ? `<ul>${items.join("")}</ul>` : "",
       `<p>${near}</p>`,
-      footer,
+      footer(model),
     ].filter(Boolean).join("\n"),
   };
 }
@@ -610,7 +611,7 @@ async function modelWords({ id, model, heads, home }, signal) {
       best.length ? `<h2>${heads ? "The heads the labeller was surest of" : "The neurons the labeller was surest of"}</h2><ul>${best.join("")}</ul>` : "",
       `<p>${where(heads ? modelPath(id) : `/${id}/heads`, heads ? `${model.name}'s neurons` : `${model.name}'s attention heads`)}</p>`,
       `<h2>Other models</h2><p>${others}</p>`,
-      footer,
+      footer(model),
     ].filter(Boolean).join("\n"),
   };
 }

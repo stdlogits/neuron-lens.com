@@ -3,7 +3,7 @@
   import UnitLink from "./UnitLink.svelte";
   import { Icon, Token } from "@stdlogits/ledger";
   import { headline, loadHeadLayer, loadNeuron, type LensRead, type LensToken, type ReadColumn } from "../../lib/data";
-  import { MODELS, depthColor } from "../../lib/models";
+  import { MODELS, depthColor, hubHomes } from "../../lib/models";
   import { BRITISH, OWL } from "./specimens";
 
   // The lens family on the model's depth: a lens turns a direction inside the model into a ranking of
@@ -19,7 +19,7 @@
     R: "https://www.lesswrong.com/posts/nv8oedrnLXKRzNEL9/r-lens-making-j-lens-more-faithful-on-early-layers",
     K: "https://x.com/voooooogel/status/2084858861551526002",
     RelP: "https://arxiv.org/abs/2508.21258",
-    lenses: "https://huggingface.co/stdlogits/rs-lenses",
+    lenses: hubHomes(model.family).lenses,  // the specimens' family's lenses
   };
   const back = [
     { name: "K-lens", href: LINKS.K, tip: "Theia Vogel, 2026" },

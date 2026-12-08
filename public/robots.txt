@@ -1,6 +1,6 @@
 # Every crawler is welcome, search and AI alike. The explorer's working copy of the catalog is on
 # data.neuron-lens.com, which only search engines that draw these pages read (its files are not for
-# search results); the catalog itself is https://huggingface.co/datasets/stdlogits/neuron-lens.
+# search results); the catalog itself is on https://huggingface.co/stdlogits, a dataset for each family.
 # Content signals (https://contentsignals.org): these pages may be used for search, as input to AI answers, and to
 # train AI models.
 User-agent: *

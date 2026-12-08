@@ -2,19 +2,24 @@
   import "./pages.css";
   import Part from "./Part.svelte";
   import { reveal } from "./reveal";
-  import { COVERAGE } from "../lib/models";
+  import { COVERAGE, COVERED, MODELS, hubHomes } from "../lib/models";
 
   // How to use Neuron Lens in research, for a researcher (or the assistant working for one) who wants to know what a
   // neuron does, find the units behind an idea or a behaviour, use the catalog from an assistant or from code, or run
   // the same pipeline on another model. Each part answers one such question, in the order someone new would ask them;
   // every claim is the research repository's (its README and docs/findings.md), linked where it is made.
   const REPO = "https://github.com/stdlogits/neuron-lens";
-  const FINDINGS = `${REPO}/blob/main/docs/findings.md`;
-  const DATA = "https://huggingface.co/datasets/stdlogits/neuron-lens";
-  const LENSES = "https://huggingface.co/stdlogits/rs-lenses";
+  // The findings are a document per topic, each section under its global number (the index, docs/findings/README.md).
+  const FINDINGS = `${REPO}/blob/main/docs/findings`;
+  // Each family has its catalog and its lenses in repos of its own on the Hub, with a card covering its models; every
+  // model here has both (the lenses are fitted before a model is catalogued).
+  const QWEN3 = hubHomes("Qwen3");
+  const homes = COVERED.map(({ family, phrase }) => ({ family, phrase, ...hubHomes(family) }));
+  // Gemma 4 12B's images and sound, where its build has them.
+  const media = (MODELS["gemma-4-12b"]?.media.length ?? 0) > 0;
   const QUERY = `import pandas as pd
 
-base = "hf://datasets/stdlogits/neuron-lens/qwen3-8b"
+base = "hf://datasets/stdlogits/neuron-lens-qwen3/qwen3-8b"
 labels = pd.read_parquet(f"{base}/neurons/labels/L08.parquet")
 labels.query("neuron == 344 and pole == 1")[["fires", "fires_conf", "writes", "writes_conf"]]`;
   const FIT = `uv pip install -e .
@@ -25,7 +30,7 @@ python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cud
   author = {a9lim and treetown and Claude},
   year   = {2026},
   url    = {https://neuron-lens.com},
-  note   = {Code: https://github.com/stdlogits/neuron-lens; data: https://huggingface.co/datasets/stdlogits/neuron-lens}
+  note   = {Code: https://github.com/stdlogits/neuron-lens; data and lenses: https://huggingface.co/stdlogits}
 }`;
 
   $effect(() => { document.title = "Guide · Neuron Lens"; });
@@ -69,7 +74,7 @@ python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cud
     {#snippet caption()}
       <p>{COVERAGE}.</p>
     {/snippet}
-    <p>Pick a family, then a size: the explorer keeps your place, the same layer and unit, clipped to the new model's shape. Each Qwen3 size has its base model beside it, shown with the post-trained model's labels over its own evidence, so what post-training changed can be read unit by unit. Qwen3-4B and Qwen3-0.6B were pruned from Qwen3-8B and Qwen3-1.7B, and a neuron of either names its traced counterpart in the other (<a class="prose-link" href="{FINDINGS}#20-qwen3-4b-and-06b-are-pruned-from-the-8b-and-the-17b" rel="external noreferrer">findings §20</a>). Gemma 4 12B's neurons are also read through about 50,000 images and 50,000 sounds.</p>
+    <p>Pick a family, then a size: the explorer keeps your place, the same layer and unit, clipped to the new model's shape. Most Qwen3 and Qwen3.5 sizes have their base model beside them, shown with the post-trained model's labels over its own evidence, so what post-training changed can be read unit by unit, and OLMo 3 7B is here at seven stages of its training, from its base through Instruct and Think. Qwen3-4B and Qwen3-0.6B were pruned from Qwen3-8B and Qwen3-1.7B, and a neuron of either names its traced counterpart in the other (<a class="prose-link" href="{FINDINGS}/qwen3-sizes.md#20-qwen3-4b-and-06b-are-pruned-from-the-8b-and-the-17b" rel="external noreferrer">findings §20</a>).{#if media} Gemma 4 12B's neurons are also read through about 50,000 images and 50,000 sounds.{/if}</p>
   </Part>
 
   <Part id="safety" title="Uses in safety, alignment and interpretability research">
@@ -77,12 +82,12 @@ python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cud
       <p>What the catalog has been used for so far, each with the finding that shows it.</p>
     {/snippet}
     <ul class="uses">
-      <li><b>Check a claimed unit against its evidence.</b> Before building on a neuron someone has named, see where it fires. Comparing outside labels with the catalog's, a refusal neuron found by gradients (L14 n7924 +) fires on light, playful framing of a request (<a class="prose-link" href="{FINDINGS}#14-outside-labels" rel="external noreferrer">§14</a>).</li>
-      <li><b>Find units tied to a behaviour.</b> L9 n8548 − fires on an AI assistant's self-reference, such as "my training" and "been programmed" (<a class="prose-link" href="{FINDINGS}#13-labels-from-the-evidence" rel="external noreferrer">§13</a>). Search the labels, then read the firings.</li>
-      <li><b>See what post-training changed.</b> Every Qwen3 size is read the same way as its base model (<a class="prose-link" href="{FINDINGS}#19-the-qwen3-family-what-changes-with-size" rel="external noreferrer">§19</a>).</li>
-      <li><b>Trace how a model answers.</b> Ten kinds of question, self-knowledge, knowing what it knows and theory of mind among them, were traced exactly through Qwen3-8B's neurons and heads, and removing the top units flips the answers (<a class="prose-link" href="{FINDINGS}#26-circuits-by-task-ten-kinds-of-question-traced" rel="external noreferrer">§26</a>).</li>
-      <li><b>Know what pushing a neuron will do, before running the model.</b> A neuron's write, read through the R-lens, predicts what steering it does: a median correlation of 0.9 or more from layer 22 of Qwen3-8B (<a class="prose-link" href="{FINDINGS}#3-a-writes-lens-read-predicts-what-steering-it-does" rel="external noreferrer">§3</a>). <a class="prose-link" href="https://drowse.ai" rel="external noreferrer">Drowse</a> steers models and monitors traits with the same lenses.</li>
-      <li><b>Know where the lenses fall short.</b> Some directions the R-lens barely reads (<a class="prose-link" href="{FINDINGS}#21-the-dark-sector-what-the-r-lens-barely-reads" rel="external noreferrer">§21</a>), and every label is a model's reading of the evidence, with its confidence.</li>
+      <li><b>Check a claimed unit against its evidence.</b> Before building on a neuron someone has named, see where it fires. Comparing outside labels with the catalog's, a refusal neuron found by gradients (L14 n7924 +) fires on light, playful framing of a request (<a class="prose-link" href="{FINDINGS}/labels.md#14-outside-labels" rel="external noreferrer">§14</a>).</li>
+      <li><b>Find units tied to a behaviour.</b> L9 n8548 − fires on an AI assistant's self-reference, such as "my training" and "been programmed" (<a class="prose-link" href="{FINDINGS}/labels.md#13-labels-from-the-evidence" rel="external noreferrer">§13</a>). Search the labels, then read the firings.</li>
+      <li><b>See what post-training changed.</b> Every Qwen3 size is read the same way as its base model (<a class="prose-link" href="{FINDINGS}/qwen3-sizes.md#19-the-qwen3-family-what-changes-with-size" rel="external noreferrer">§19</a>).</li>
+      <li><b>Trace how a model answers.</b> Ten kinds of question, self-knowledge, knowing what it knows and theory of mind among them, were traced exactly through Qwen3-8B's neurons and heads, and removing the top units flips the answers (<a class="prose-link" href="{FINDINGS}/task-circuits.md#26-circuits-by-task-ten-kinds-of-question-traced" rel="external noreferrer">§26</a>).</li>
+      <li><b>Know what pushing a neuron will do, before running the model.</b> A neuron's write, read through the R-lens, predicts what steering it does: a median correlation of 0.9 or more from layer 23 of Qwen3-8B (<a class="prose-link" href="{FINDINGS}/reading-neurons.md#3-a-writes-lens-read-predicts-what-steering-it-does" rel="external noreferrer">§3</a>). <a class="prose-link" href="https://drowse.ai" rel="external noreferrer">Drowse</a> steers models and monitors traits with the same lenses.</li>
+      <li><b>Know where the lenses fall short.</b> Some directions the R-lens barely reads (<a class="prose-link" href="{FINDINGS}/residual-geometry.md#21-the-dark-sector-what-the-r-lens-barely-reads" rel="external noreferrer">§21</a>), and every label is a model's reading of the evidence, with its confidence.</li>
     </ul>
   </Part>
 
@@ -96,19 +101,25 @@ python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cud
 
   <Part id="data" title="Use the data in code">
     {#snippet caption()}
-      <p>Every unit's evidence is a row in the catalog on Hugging Face, under CC BY 4.0, and its <a class="prose-link" href={DATA} rel="external noreferrer">dataset card</a> documents every column.</p>
+      <p>Every unit's evidence is a row in the catalog on Hugging Face, under CC BY 4.0, a dataset for each family (<a class="prose-link" href={QWEN3.catalog} rel="external noreferrer">Qwen3's</a> below), whose card documents every column.</p>
     {/snippet}
     <pre class="code" aria-label="Python: read a neuron's labels from the catalog">{QUERY}</pre>
-    <p>The tables hold each neuron's and head's lens reads, activation statistics and top firings, exact token drivers, connections and labels, by model and layer. The lenses themselves are <a class="prose-link" href={LENSES} rel="external noreferrer">stdlogits/rs-lenses</a>: the research repository's README reads a neuron's write and its drivers with them in a few lines.</p>
+    <p>The tables hold each neuron's and head's lens reads, activation statistics and top firings, exact token drivers, connections and labels, by model and layer. The lenses themselves are in a repo for each family beside it, such as <a class="prose-link" href={QWEN3.lenses} rel="external noreferrer">stdlogits/rs-lenses-qwen3</a>: the research repository's README reads a neuron's write and its drivers with them in a few lines.</p>
   </Part>
 
   <Part id="your-model" title="Label neurons and fit the lenses for another model">
     {#snippet caption()}
       <p>The pipeline that built the catalog is open source, under the MIT licence.</p>
     {/snippet}
-    <p>Lenses are already fitted for Qwen3 from 0.6B to 14B, post-trained and base, Gemma 4 12B in text, images and sound, Pythia from 14M to 6.9B, OLMo 3 7B and Qwen3.5-0.8B. For another model built like the ones catalogued (Qwen3, dense or mixture-of-experts, Qwen3.5, Gemma 4, OLMo 3 and Pythia, training checkpoints included), fit both lenses:</p>
+    <p>Lenses are already fitted for every model here, each family's with its catalog:</p>
+    <ul class="homes">
+      {#each homes as home (home.family)}
+        <li>{home.phrase}{#if home.family === "Gemma 4" && media}, in text, images and sound{/if}: <a class="prose-link" href={home.lenses} rel="external noreferrer">lenses</a> · <a class="prose-link" href={home.catalog} rel="external noreferrer">catalog</a></li>
+      {/each}
+    </ul>
+    <p>For another model built like the ones catalogued (Qwen3, dense or mixture-of-experts, Qwen3.5, Gemma 4, OLMo 3 and Pythia, training checkpoints included), fit both lenses:</p>
     <pre class="code" aria-label="Shell: fit the R-lens and the S-lens for a model">{FIT}</pre>
-    <p>A lens has no training objective: it is an average of exact linearizations over 1,000 documents, about three hours per lens for an 8B model on one H100. The rest of the pipeline reads every unit's activations, exact drivers, weights and firings in a few hours on one GPU, and <b>scripts/10_labels.py</b> labels every neuron and head with Claude Haiku 5.5 on the Batch API, about $53 for Qwen3-8B, from a card holding the reads that model's reading plan trusts at that depth and the unit's top firings. The labels were checked blind (<a class="prose-link" href="{FINDINGS}#13-labels-from-the-evidence" rel="external noreferrer">§13</a>). A Mac runs everything but the fits and the GPU passes. The <a class="prose-link" href={REPO} rel="external noreferrer">README</a> lists each stage with its cost; a new architecture needs its geometry described in the package (neuron_lens/arch.py).</p>
+    <p>A lens has no training objective: it is an average of exact linearizations over 1,000 documents, about three hours per lens for an 8B model on one H100. The rest of the pipeline reads every unit's activations, exact drivers, weights and firings in a few hours on one GPU, and <b>scripts/10_labels.py</b> labels every neuron and head with Claude Haiku 5.5 on the Batch API, about $53 for Qwen3-8B, from a card holding the reads that model's reading plan trusts at that depth and the unit's top firings. The labels were checked blind (<a class="prose-link" href="{FINDINGS}/labels.md#13-labels-from-the-evidence" rel="external noreferrer">§13</a>). A Mac runs everything but the fits and the GPU passes. The <a class="prose-link" href={REPO} rel="external noreferrer">README</a> lists each stage with its cost; a new architecture needs its geometry described in the package (neuron_lens/arch.py).</p>
   </Part>
 
   <Part id="cite" title="Contribute, report a label, cite">
@@ -129,7 +140,9 @@ python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cud
 <style>
   /* (Each step and use is an item of its part, on the site's spacing steps: site.css.) */
   .steps, .uses { display: grid; gap: var(--space-item); }
-  .steps li, .uses li { color: var(--ink2); }
+  /* The families' repos: one short line each, read as one list. */
+  .homes { display: grid; gap: var(--s2); }
+  .steps li, .uses li, .homes li { color: var(--ink2); }
   .steps b, .uses b, p b { color: var(--ink); font-weight: 600; }
   p { color: var(--ink2); }
   /* Code as Ledger sets all text, in Wix Madefor (it has no monospace), kept to its lines: a long one scrolls inside
