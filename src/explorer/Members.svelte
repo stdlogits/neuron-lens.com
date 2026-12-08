@@ -40,8 +40,12 @@
   const idOf = (n: number) => (memberUnit === "attn" ? attnId : neuronId)(group!.layer, n);
   const noun = $derived(group?.kind === "head" ? (group.count === 1 ? "attention neuron" : "attention neurons") : group?.count === 1 ? "neuron" : "neurons");
   const part = $derived(memberUnit === "attn" ? "channel" : "neuron");
-  // A head's few channels stand in a short field, an expert's hundreds in a taller one.
-  const tall = $derived((group?.count ?? 0) > 256 ? 64 : 40);
+  // The field grows with its units, so each cell keeps about the area a head's 128 channels get on a wide screen, from a
+  // short field up to twice its height: 40 to 80 px for a head's channels, 64 to 128 for an expert's hundreds of neurons.
+  const CELL = 300;
+  let width = $state(0);
+  const short = $derived((group?.count ?? 0) > 256 ? 64 : 40);
+  const tall = $derived(Math.round(Math.min(2 * short, Math.max(short, width > 0 ? ((group?.count ?? 0) * CELL) / width : 0))));
 
   const shade = (i: number) => (cells?.[i] ? strength("neuron", cells[i][4]) : NaN);
   const tip = (i: number) => {
@@ -56,7 +60,7 @@
 </script>
 
 {#if group}
-  <section class="members" aria-label={`${groupId}'s ${noun}`} transition:expand>
+  <section class="members" aria-label={`${groupId}'s ${noun}`} bind:clientWidth={width} transition:expand>
     <p class="meta line">
       {#if group.member === null || shared}
         <b>{groupId}</b> <span>{group.member === null ? `holds ${formatCount(group.count)} ${noun}` : `${part} ${formatCount(group.member - group.first)} of ${formatCount(group.count)}`}</span>
