@@ -1,21 +1,22 @@
 // The search's matching, kept apart from its view. Words are matched against the word index's forms
-// (lib/data.ts Words: every pole's label words, and every word of the easiest neurons' poles and of every
-// head), and each matched form's units are read best first from its postings, the head of a long list only; an ID
+// (lib/data.ts Words: every neuron's and attention neuron's pole's label words, every expert's, and every word of the
+// easiest neurons' poles and of every head), and each matched form's units are read best first from its postings, the
+// head of a long list only; kept tokens are matched by their text (findTokens); an ID
 // such as "L33 12225", "L28h6" or a unit's pasted address resolves to its unit directly, and "L8" or
 // "layer 8" to its layer. A query in another script is also looked up in its English, so 熊猫 finds
 // what panda finds. Each word of a query counts: units that match every word come first, and one whose
 // title holds the whole phrase rises. A word with nothing close among the forms is matched within a
 // typo or two of one, marked ≈, and a query that finds nothing offers the nearest word it could mean.
 import { FOREIGN, stem } from "@stdlogits/ledger";
-import { matchKey, type Matches } from "../lens.svelte";
-import { POSTING, loadPostings, parseRef, poleOf, type CatalogIndex, type HeadRow, type Terms, type Unit, type Words } from "../../lib/data";
+import { matchKey, noMatches, type Matches } from "../lens.svelte";
+import { POSTING, attnPoleOf, loadPostings, parseRef, poleOf, type CatalogIndex, type HeadRow, type Terms, type TokenIndex, type Unit, type Words } from "../../lib/data";
 import type { ModelInfo } from "../../lib/models";
 
 export interface Result {
   unit: Unit;
   layer: number;
   index: number;
-  /** 0 the + pole, 1 the − pole, 2 a head. */
+  /** 0 the + pole, 1 the − pole, 2 a unit without poles (a head, an expert, a token). */
   side: 0 | 1 | 2;
   /** The matching pole's or head's label; empty when the unit isn't labelled, or (for a neuron outside the
    * easiest) not read yet: its record has it (loadPoleWire). */
@@ -45,7 +46,7 @@ export interface Found {
   more?: boolean;
 }
 
-const NONE: Found = { results: [], matches: { neurons: new Set(), heads: new Set() }, byId: false, terms: [] };
+const NONE: Found = { results: [], matches: noMatches(), byId: false, terms: [] };
 
 /** A head's clearest label among the two this model's checks trust (the card's). */
 export function headTitle(row: HeadRow, model: ModelInfo): string {
@@ -54,10 +55,36 @@ export function headTitle(row: HeadRow, model: ModelInfo): string {
   return (b[1] > a[1] ? b : a)[0];
 }
 
-function matchesOf(list: Result[]): Matches {
-  const keys: Matches = { neurons: new Set(), heads: new Set() };
-  for (const r of list) if (r.unit !== "tokens" && r.unit !== "experts") (keys[r.unit] ??= new Set()).add(matchKey(r.layer, r.index));
+export function matchesOf(list: Result[]): Matches {
+  const keys = noMatches();
+  for (const r of list) {
+    if (r.unit === "tokens") keys.tokens.add(r.index);
+    else keys[r.unit].add(matchKey(r.layer, r.index));
+  }
   return keys;
+}
+
+/** A token result has no layer. */
+export const TOKEN_LAYER = -1;
+const TOKENS_SHOWN = 120;
+/** Kept tokens whose text holds the query: matched whole first, then from its start, then anywhere in it, each most
+ * often seen first (the index lists them so); the first of them as results, and every one to light the tokens' field. */
+export function findTokens(query: string, vocab: string[], index: TokenIndex): { results: Result[]; lit: Set<number> } {
+  const q = query.trim().toLowerCase();
+  const lit = new Set<number>();
+  if (!q) return { results: [], lit };
+  const whole: number[] = [], start: number[] = [], within: number[] = [];
+  for (const id of index.ids) {
+    const text = vocab[id]?.trim().toLowerCase() ?? "";
+    if (!text.includes(q)) continue;
+    lit.add(id);
+    if (text === q) whole.push(id);
+    else if (text.startsWith(q)) { if (start.length < TOKENS_SHOWN) start.push(id); }
+    else if (within.length < TOKENS_SHOWN) within.push(id);
+  }
+  const results = [...whole, ...start, ...within].slice(0, TOKENS_SHOWN).map((id, i): Result =>
+    ({ unit: "tokens", layer: TOKEN_LAYER, index: id, side: 2, title: vocab[id] ?? "", matched: "", score: -i, titled: i < whole.length }));
+  return { results, lit };
 }
 
 /** Resolves an ID, or null when the query isn't one. */
@@ -187,15 +214,15 @@ export async function findWords(query: string, model: ModelInfo, index: CatalogI
   const postings = await loadPostings(words, wanted);
   const more = [...postings].some(([form, list]) => list.length < words.counts[form]);
 
-  // Keyed by unit: a pole by its id, a head by HEAD + layer × heads + head.
-  const HEAD = 2 ** 23;
+  // Keyed by unit: its id with its kind's bits (lib/data.ts POSTING).
+  const KIND = POSTING.id | POSTING.head | POSTING.unit;
   const perWord = plans.map((plan) => {
     const scores = new Map<number, Hit>();
     for (const { form, factor, fuzzy } of plan.reached) {
       const shown = words.shown[form];
       for (const p of postings.get(form) ?? []) {
-        const id = p & POSTING.head ? HEAD + (p & POSTING.id) : p & POSTING.id;
-        const v = (p >>> POSTING.weightShift) * factor;
+        const id = (p & KIND) >>> 0;
+        const v = ((p >>> POSTING.weightShift) & POSTING.weightMask) * factor;
         const said = (p & POSTING.said) !== 0;
         const previous = scores.get(id);
         if (!previous) scores.set(id, { score: v, matched: shown, fuzzy, said });
@@ -227,8 +254,19 @@ export async function findWords(query: string, model: ModelInfo, index: CatalogI
   for (const [id, hit] of combined) {
     let r: Result;
     let titled: boolean, said: boolean;
-    if (id >= HEAD) {
-      const ref = id - HEAD;
+    const ref = id & POSTING.id, head = (id & POSTING.head) !== 0, other = (id & POSTING.unit) !== 0;
+    if (other) {
+      // An attention neuron's pole or an expert: its title comes from its record (as a neuron's outside the easiest).
+      if (head) {
+        const experts = model.experts ?? 1;
+        r = { unit: "experts", layer: Math.floor(ref / experts), index: ref % experts, side: 2, title: "", matched: "", score: 0 };
+      } else {
+        const { layer, neuron, pole } = attnPoleOf(index.attn?.perLayer ?? model.attn ?? 1, ref);
+        r = { unit: "attn", layer, index: neuron, side: pole < 0 ? 1 : 0, title: "", matched: "", score: 0 };
+      }
+      titled = whole.length >= 3 && hit.said === asked.length;
+      said = hit.said > 0;
+    } else if (head) {
       const row = headRow.get(ref);
       r = { unit: "heads", layer: Math.floor(ref / model.heads), index: ref % model.heads, side: 2, title: row ? headTitle(row, model) : "", matched: "", score: 0 };
       const title = fold(r.title);

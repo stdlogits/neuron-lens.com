@@ -38,12 +38,13 @@ Output, JSON unless named otherwise:
   and key, what fires with it and what it drives);
 - ``search/words.json`` and ``search/p<NN>.bin``: the word index (``write_search``): every word a unit is
   found by, and per word its units, best first, read by HTTP range. A labelled model indexes every pole's
-  label words, and its easiest neurons' poles and its heads by all their words (``search_weights``);
-  an unlabelled one indexes its heads only;
+  label words (a neuron's, an attention neuron's) and every expert's, and its easiest neurons' poles and its heads by
+  all their words (``search_weights``); an unlabelled one indexes its heads only;
 - ``terms.json``: token -> English; ``vocab.json``: every token decoded, which the details name by id;
 - ``attn/L<layer>/{index.json,graph.bin,units-<pack>.bin}``: attention neurons as a layer's neurons are written
-  (``ATTN_WIRE`` records: each one's value links, then its gate's, then its write's), and ``index.json``'s ``attn``
-  their shape, each layer's reads and, once labelled, the KEEP_PER_LAYER most legible of each layer; neuron and head records end with their links to them (``RELATIONS_ATTN``,
+  (``ATTN_WIRE`` records: each one's value links, then its gate's, then its write's), ``attn/scores.json`` their
+  legibility as ``scores.json`` holds the neurons' (with the top score its bytes are scaled to), and ``index.json``'s
+  ``attn`` their shape and each layer's reads; neuron and head records end with their links to them (``RELATIONS_ATTN``,
   ``HEAD_ATTN_RELATIONS``);
 - ``experts/{index.json,L<layer>.json,graph.bin}``: a sparse model's experts, units as heads are: a row each in the
   index, each layer's details in one file (its labels, where the router chooses it, its mean map's reads, the stream
@@ -624,22 +625,26 @@ def label_weights(texts):
     return weights, display
 
 
+# What a posting's unit is (write_search): a neuron's pole, a head, an attention neuron's pole or an expert.
+POLE, HEAD, ATTN, EXPERT = 0, 1, 2, 3
+
+
 class Postings:
-    """The word index's rows as gathered, one layer (or the heads) at a time: word, unit, weight, whether
-    the word is in the unit's title, and how surely it was labelled (which orders a word's units)."""
+    """The word index's rows as gathered, one layer (or the heads, or the experts) at a time: word, unit and its kind,
+    weight, whether the word is in the unit's title, and how surely it was labelled (which orders a word's units)."""
 
     def __init__(self):
         self.forms, self.display, self.rows = {}, collections.defaultdict(collections.Counter), []
 
-    def add(self, unit, head, weights, shown, said, rank):
+    def add(self, unit, kind, weights, shown, said, rank):
         for k, w in weights.items():
             if "\n" in k or "\r" in k:
                 continue  # a token with a line break inside: nothing anyone types, and the index is a word a line
             self.display[k][shown.get(k, k)] += 1  # each way the word was written, counted: the commonest shows
-            self.rows.append((self.forms.setdefault(k, len(self.forms)), unit, head, w, k in said, rank))
+            self.rows.append((self.forms.setdefault(k, len(self.forms)), unit, kind, w, k in said, rank))
 
     def packed(self):
-        rows = np.array(self.rows, dtype=[("f", "<u4"), ("id", "<u4"), ("head", "?"), ("w", "u1"), ("said", "?"), ("rank", "<f4")])
+        rows = np.array(self.rows, dtype=[("f", "<u4"), ("id", "<u4"), ("kind", "u1"), ("w", "u1"), ("said", "?"), ("rank", "<f4")])
         return {"forms": list(self.forms), "display": self.display, "rows": rows}
 
 
@@ -939,7 +944,7 @@ def neuron_layer(L):
             else:
                 weights, shown = label_weights(texts)
             said = {stem(w) for w in label_words(writes[i] if wc[i] > fc[i] else fires[i])}  # its title's words (title())
-            postings.add(L * 2 * MLP + i, False, weights, shown, said, pole_score[i])
+            postings.add(L * 2 * MLP + i, POLE, weights, shown, said, pole_score[i])
         record = zlib.compress(json.dumps({"n": nrn, "poles": poles}, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 9)
         if written + len(record) > PACK:
             stream.close()
@@ -1005,7 +1010,8 @@ def attn_header(L):
 def attn_layer(L):
     """A layer's attention neurons as ``neuron_layer`` writes its neurons, under ``attn/L<layer>/``: an index row each,
     a ``ATTN_WIRE`` record per pole and their details in units packs, no media. Labelled (``attn_neurons/labels/``, a
-    neuron's columns), its titles are its labels and its KEEP_PER_LAYER most legible are listed as a layer's neurons are."""
+    neuron's columns), its titles are its labels, and its legibility and label words go to ``attn/scores.json`` and the
+    word index as a layer's neurons' do."""
     path = lambda t: f"{catalog}/attn_neurons/{t}/L{L:02d}.parquet"
     if not os.path.exists(path("reads")):
         return None
@@ -1045,7 +1051,7 @@ def attn_layer(L):
     else:
         fires, writes = [""] * n, [""] * n
         fc, wc = np.zeros(n), np.zeros(n)
-    # Most legible, as a neuron: how sure the labeller was of the pole's title label, then of its other.
+    # Its legibility, as a neuron's: how sure the labeller was of the pole's title label, then of its other.
     pole_score = np.where(silent, -1.0, np.maximum(fc, wc) + np.minimum(fc, wc) / 3)
     neuron_score = np.maximum(pole_score[:per], pole_score[per:]) + 0.25 * np.minimum(pole_score[:per], pole_score[per:])
     act_rows = acts.select(["act_top", "act_max", "rate", "rate_dclm", "rate_zh", "rate_code", "rate_chat", "pos_share",
@@ -1129,10 +1135,16 @@ def attn_layer(L):
             wires[relation]["id"], wires[relation]["v"] = found[own], values[own].astype("<f2")
 
     pack, written, stream = 0, 0, open(f"{d_out}/units-{0:02d}.bin", "wb")
-    rows = []
+    rows, postings = [], Postings()
     for nrn in range(per):
         idxs = (nrn, per + nrn)
         poles = [pole_detail(i) for i in idxs]
+        # Its words for search, labelled: each pole's label words, as a neuron's outside the easiest. A pole's id is as
+        # the explorer reads it, its layer's + poles then − poles on the widest layer's grid (attn_neurons.width).
+        for side, i in enumerate(idxs) if labels is not None else ():
+            weights, shown = label_weights([fires[i], writes[i]])
+            said = {stem(w) for w in label_words(writes[i] if wc[i] > fc[i] else fires[i])}
+            postings.add(L * 2 * ATTN_N + side * ATTN_N + nrn, ATTN, weights, shown, said, pole_score[i])
         record = zlib.compress(json.dumps({"n": nrn, "h": int(head[nrn]), "c": int(channel[nrn]), "poles": poles},
                                           ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 9)
         if written + len(record) > PACK:
@@ -1157,12 +1169,11 @@ def attn_layer(L):
     wires.tofile(f"{d_out}/graph.bin")
     json.dump({"layer": L, "neurons": rows}, open(f"{d_out}/index.json", "w"), ensure_ascii=False, separators=(",", ":"))
     heads_n, width = ATTN_SHAPE[L]
-    chosen = sorted(range(per), key=lambda k: -neuron_score[k])[:KEEP_PER_LAYER] if labels is not None else []
-    meta = {"layer": L, "band": band(L), "heads": heads_n, "width": width, "count": len(chosen), "reads": header, "stream": stream_header,
+    meta = {"layer": L, "band": band(L), "heads": heads_n, "width": width, "reads": header, "stream": stream_header,
             "stats": {"silent": round(float(silent.mean()), 4), "detector": round(float((detector & ~silent).mean()), 4),
                       "conf": round(float(np.maximum(fc, wc).mean()), 4)}}
-    print(f"attn L{L:02d}: {per} attention neurons ({heads_n} heads × {width}), silent {meta['stats']['silent']:.2f}, most legible {len(chosen)}", flush=True)
-    return {"meta": meta, "curated": [[L, *rows[k]] for k in chosen]}
+    print(f"attn L{L:02d}: {per} attention neurons ({heads_n} heads × {width}), silent {meta['stats']['silent']:.2f}", flush=True)
+    return {"meta": meta, "scores": neuron_score.astype(np.float32), "postings": postings.packed()}
 
 
 # ---------- tokens: each kept token's two rows read end to end (findings §28)
@@ -1316,7 +1327,7 @@ def heads():
         rows.append([L, h, int(A["kv_head"]), shorten(B["fires"], 72), shorten(B["attends"], 72), shorten(B["writes"], 72),
                      *[int(round(c * 100)) for c in conf], roles, round(score, 3), pattern])
         weights, shown = search_weights(header, rd, peaks, [B["fires"], B["attends"], B["writes"]])
-        postings.add(L * HEADS + h, True, dict(weights.most_common(40)), shown, (), score)
+        postings.add(L * HEADS + h, HEAD, dict(weights.most_common(40)), shown, (), score)
     os.makedirs(f"{out}/heads", exist_ok=True)
     slots = (layer * HEADS + head).astype(np.int64)
     wires = blank_wires(LAYERS * HEADS, HEAD_WIRE, (*HEAD_RELATIONS, *HEAD_LINKS))
@@ -1442,7 +1453,7 @@ def experts():
     positions past a quarter of its typical top output, its routed share the share the router sends it. Returns the
     index's ``experts`` field, or None."""
     if not HAS_EXPERTS:
-        return None
+        return None, None
     path = lambda t: f"{catalog}/experts/{t}.parquet"
     acts = pq.read_table(path("acts"), columns=["layer", "expert", "routed", *[f"routed_{x}" for x in SLICES], "rate", *[f"rate_{x}" for x in SLICES],
                                                 "weight", "out_top", "out_max", "peak_tokens", "next_tokens", "contexts", "cur_mode", "next_mode"])
@@ -1475,7 +1486,7 @@ def experts():
     r3 = lambda v: None if v != v else round(float(v), 3)
     g3 = lambda v: float(f"{float(v):.3g}")
     tokens_of = lambda c, i, idx, hub, trust: encoded(merged([int(t) for t in idx[c][i] if t >= 0 and not hub[c][t]], limit=LIMIT[trust]))
-    rows, details, titles = [], collections.defaultdict(list), []
+    rows, details, titles, postings = [], collections.defaultdict(list), [], Postings()
     for i, A in enumerate(acts.to_pylist()):
         L, e = int(layer[i]), int(expert[i])
         B = {k: (lab[i] or {}).get(k) or "" for k in ("fires", "routed", "writes")}
@@ -1506,6 +1517,9 @@ def experts():
         rows.append([L, e, shorten(B["fires"], 72) if has_label else peak_title, shorten(B["routed"], 72), shorten(B["writes"], 72),
                      *[int(round(c * 100)) for c in conf], g3(A["routed"]), round(float(A["weight"]), 3), g3(A["rate"]), round(score, 3)])
         titles.append((B["writes"], conf[2]) if has_label else (peak_title, 0.0))
+        if has_label:  # its words for search: its labels' words, as a neuron's outside the easiest
+            weights, shown = label_weights(B.values())
+            postings.add(L * EXPERTS + e, EXPERT, weights, shown, {stem(w) for w in label_words(B["writes"])}, score)
     os.makedirs(f"{out}/experts", exist_ok=True)
     for L, xs in details.items():
         obj = {"layer": L, "reads": headers[L], "experts": xs}
@@ -1544,7 +1558,7 @@ def experts():
     labelled = labels is not None
     print(f"experts: {n} ({EXPERTS} a layer × {width} neurons){', labelled' if labelled else ''}"
           f"{', sources' if sources is not None else ''}{', edges' if edges is not None else ''}{', firings' if firings is not None else ''}", flush=True)
-    return {"perLayer": EXPERTS, "width": int(width), "wire": EXPERT_WIRE.itemsize, "labelled": labelled}
+    return {"perLayer": EXPERTS, "width": int(width), "wire": EXPERT_WIRE.itemsize, "labelled": labelled}, postings.packed()
 
 
 # ---------- Gemma 4's media documents
@@ -1662,10 +1676,12 @@ def invert_sources():
         print(f"sources inverted: {(DRIVES['pole', 'pole'][0][:, 0] != NONE).mean():.2f} of poles drive a pole, {(DRIVES.get(('pole', 'head'), (np.full((1, K), NONE),))[0][:, 0] != NONE).mean():.3f} a head", flush=True)
 
 
-# A posting: the unit's id in the low ID_BITS (a pole's as in graph.bin, a head's layer × heads + head), then
-# whether it is a head, whether the word is in its title, and the word's weight for it (search_weights).
+# A posting: the unit's id in the low ID_BITS (a pole's as in graph.bin, a head's layer × heads + head, an attention
+# neuron pole's as the explorer numbers them, an expert's layer × experts + expert), then whether it is a head, whether
+# the word is in its title, the word's weight for it (search_weights), and whether it is an attention neuron's pole
+# (UNIT_BIT alone) or an expert (with HEAD_BIT): a neuron's pole has neither bit.
 ID_BITS = 22
-HEAD_BIT, SAID_BIT, WEIGHT_SHIFT = 1 << ID_BITS, 1 << (ID_BITS + 1), ID_BITS + 2
+HEAD_BIT, SAID_BIT, WEIGHT_SHIFT, UNIT_BIT = 1 << ID_BITS, 1 << (ID_BITS + 1), ID_BITS + 2, 1 << (ID_BITS + 6)
 
 
 def front_coded(words):
@@ -1720,7 +1736,8 @@ def write_search(parts):
     assert rows["w"].max(initial=0) < 16
     order = np.lexsort((-rows["rank"], ~rows["said"], -rows["w"].astype(int), f))
     rows = rows[order]
-    postings = (rows["id"].astype(np.uint32) | np.where(rows["head"], HEAD_BIT, 0).astype(np.uint32)
+    postings = (rows["id"].astype(np.uint32) | np.where(np.isin(rows["kind"], (HEAD, EXPERT)), HEAD_BIT, 0).astype(np.uint32)
+                | np.where(np.isin(rows["kind"], (ATTN, EXPERT)), UNIT_BIT, 0).astype(np.uint32)
                 | np.where(rows["said"], SAID_BIT, 0).astype(np.uint32) | (rows["w"].astype(np.uint32) << WEIGHT_SHIFT)).astype("<u4")
     counts = np.bincount(f, minlength=len(words))
     os.makedirs(f"{out}/search", exist_ok=True)
@@ -1745,7 +1762,7 @@ def main():
     invert_sources()
     head_rows, head_postings = heads()
     shared_start, shared_by_layer = shared_gates()
-    expert_meta = experts()
+    expert_meta, expert_postings = experts()
     media_docs()
     with multiprocessing.get_context("fork").Pool(min(6, len(ONLY))) as pool:
         layers = dict(zip(ONLY, pool.map(neuron_layer, ONLY)))
@@ -1768,16 +1785,22 @@ def main():
         values = np.zeros(MLP, np.uint8) if not res or top <= 0 else np.clip(np.round(255 * (np.maximum(res["scores"], 0) / top) ** 0.8), 0, 255).astype(np.uint8)
         scores.append(base64.b64encode(values.tobytes()).decode())
     json.dump({"layers": scores}, open(f"{out}/scores.json", "w"), separators=(",", ":"))
+    if HAS_ATTN:
+        attn_top = max((float(res["scores"].max()) for res in attn_layers.values() if res), default=0.0)
+        attn_scores = ["" if not (res := attn_layers.get(L)) else base64.b64encode(
+            (np.zeros(len(res["scores"]), np.uint8) if attn_top <= 0 else np.clip(np.round(255 * (np.maximum(res["scores"], 0) / attn_top) ** 0.8), 0, 255).astype(np.uint8)).tobytes()).decode()
+            for L in range(LAYERS)]
+        json.dump({"top": round(attn_top, 4), "layers": attn_scores}, open(f"{out}/attn/scores.json", "w"), separators=(",", ":"))
 
-    forms = write_search([head_postings, *(res["postings"] for res in layers.values() if res)])
+    forms = write_search([head_postings, *(res["postings"] for res in layers.values() if res),
+                          *(res["postings"] for res in attn_layers.values() if res), *([expert_postings] if expert_postings else [])])
     json.dump(TERMS, open(f"{out}/terms.json", "w"), ensure_ascii=False, separators=(",", ":"))
     json.dump(TOKS, open(f"{out}/vocab.json", "w"), ensure_ascii=False, separators=(",", ":"))
     json.dump({"model": P["name"], "id": MODEL, "layers": LAYERS, "neuronsPerLayer": MLP, "headsPerLayer": HEADS, "wire": WIRE.itemsize, "headWire": HEAD_WIRE.itemsize, "connections": K,
                "docBlock": DOC_BLOCK, "labelled": LABELLED, "media": P["media"],
                **({"sharedStart": shared_start} if shared_start is not None else {}),
                **({"attn": {"perLayer": ATTN_N, "wire": ATTN_WIRE.itemsize,
-                            "layerMeta": [(attn_layers.get(L) or {"meta": {"layer": L, "missing": True}})["meta"] for L in range(LAYERS)],
-                            "neurons": [row for res in attn_layers.values() if res for row in res["curated"]]}}
+                            "layerMeta": [(attn_layers.get(L) or {"meta": {"layer": L, "missing": True}})["meta"] for L in range(LAYERS)]}}
                   if HAS_ATTN else {}),
                **({"experts": expert_meta} if expert_meta else {}),
                **({"tokens": {"kept": n_tokens, "block": TOKEN_BLOCK}} if HAS_TOKENS else {}),

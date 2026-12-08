@@ -34,8 +34,8 @@
   const agree = $derived(headAgreement(head));
   const written = $derived(head.outRz.map(([token, count]) => ({ token, count, flags: agree.has(stem(token)) ? 1 : 0 })));
 
-  const FIRINGS = "What it does in real text";
-  const STREAM = "The stream where it fires, before, where it looks, and after its attention layer";
+  const FIRINGS = "In real text";
+  const STREAM = "Where it fires";
   const hasStream = $derived(written.length > 0 || (head.stream?.length ?? 0) > 0);
   const baskets = $derived([
     { value: "weights", label: "Weights", hint: WEIGHTS_BASKET },
@@ -58,7 +58,7 @@
         {#if head.stream?.length}
           <HeadStream reads={head.stream} {written} {agree} firings={head.firings} />
         {:else}
-          <Group title="Pushes the model to say" tip="What its output pushes the model to say" items={written} />
+          <Group title="Pushes the model to say" tip="Its output" items={written} />
         {/if}
       </Basket>
     {/if}
@@ -66,7 +66,7 @@
     <Basket id="firings" title="Firings" tip={FIRINGS}>
       <HeadMedia {head} />
       <div class="fires">
-        <ContextKeys hit="Where its output peaked" src="What it looked at most from there" />
+        <ContextKeys hit="Its output peaked" src="Looked at most" />
         {#each head.contexts as context, i (i)}<Context {context} {i} />{:else}<p class="meta none">No firings recorded</p>{/each}
       </div>
       <RealTextGrid><HeadRealText {head} /></RealTextGrid>

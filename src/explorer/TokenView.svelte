@@ -51,10 +51,10 @@
       </p>
     </div>
     <div class="tools">
-      <Switch checked={reading.distinctive} onchange={setDistinctive} label="Distinctive" hint="Score each read against every token's, so what they all share drops out" />
-      <Switch checked={translation.on} onchange={setTranslate} label="English" hint="Show text in other languages in English" />
+      <Switch checked={reading.distinctive} onchange={setDistinctive} label="Distinctive" hint="Against every token" />
+      <Switch checked={translation.on} onchange={setTranslate} label="English" hint="Translate other languages" />
       <span class="gap" aria-hidden="true"></span>
-      {#if where}<span class="meta where" data-tip={keys.on ? "Its place by how often it's seen (j, k to step)" : "Its place by how often it's seen"}><span aria-hidden="true"><MorphText text={where} /></span><span class="sr-only">{rank + 1} of {lens.order.length}</span></span>{/if}
+      {#if where}<span class="meta where" data-tip={keys.on ? "By how often seen; j, k to step" : "By how often seen"}><span aria-hidden="true"><MorphText text={where} /></span><span class="sr-only">{rank + 1} of {lens.order.length}</span></span>{/if}
       <IconButton icon="up" label="More often seen token" href={prev === null ? undefined : lens.unitHref("tokens", 0, prev)} replace disabled={prev === null} />
       <IconButton icon="down" label="Less often seen token" href={next === null ? undefined : lens.unitHref("tokens", 0, next)} replace disabled={next === null} />
       <IconButton icon={copied ? "check" : "link"} label={copied ? "Link copied" : "Copy link"} onclick={copy} />
@@ -70,13 +70,13 @@
     <Swap key={`${detail?.id ?? "waiting"}/${reading.distinctive}`}>
       <div class="cols" data-link-scope>
         <section class="col">
-          <h3 class="head" data-tip="Its embedding row read forward, end to end: what the model says next on this token, as far as its row decides">Leads the model to say</h3>
+          <h3 class="head" data-tip="Its embedding row, read forward">Leads the model to say</h3>
           <div class="list">
             {#each leads as item, i (item.id)}<a href={href(item)}><Token token={item.token} count={item.count} flags={item.flags} {i} /></a>{:else}{#if detail}<p class="meta none">Nothing distinctive</p>{/if}{/each}
           </div>
         </section>
         <section class="col">
-          <h3 class="head" data-tip="Its unembedding row read back, end to end: the input tokens that set the model up to say it">Said after</h3>
+          <h3 class="head" data-tip="Its unembedding row, read back">Said after</h3>
           <div class="list">
             {#each after as item, i (item.id)}<a href={href(item)}><Token token={item.token} count={item.count} flags={item.flags} {i} /></a>{:else}{#if detail}<p class="meta none">Nothing distinctive</p>{/if}{/each}
           </div>

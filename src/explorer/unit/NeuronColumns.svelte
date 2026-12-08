@@ -24,9 +24,9 @@
   <div class="col">
     <h3 class="col-head head">Fires on</h3>
     {#if inputs.length}<Group title="From its weights" tip={WEIGHTS}><Reads reads={inputs} /></Group>{/if}
-    {#if !measured && sharedReads.length}<Group title="Shared expert gate" tip="What opens or closes this layer's shared expert"><Reads reads={sharedReads} scope="all layers" /></Group>{/if}
+    {#if !measured && sharedReads.length}<Group title="Shared expert gate" tip="Its gate"><Reads reads={sharedReads} scope="all layers" /></Group>{/if}
     {#if measured}<RealText {pole} next={false} />{/if}
-    {#if !measured && facts.length}<Group title="Against what it reads" tip="How its write lines up with its read"><Facts {facts} /></Group>{/if}
+    {#if !measured && facts.length}<Group title="Against what it reads" tip="Write against read"><Facts {facts} /></Group>{/if}
   </div>
   <div class="col">
     <h3 class="col-head head">Writes</h3>

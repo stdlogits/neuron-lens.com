@@ -152,11 +152,11 @@
     query.addEventListener("change", look);
     return () => query.removeEventListener("change", look);
   });
-  const FIRES_WITH = { value: "with" as const, label: "Fires with", hint: "Earlier neurons active when it fires" };
+  const FIRES_WITH = { value: "with" as const, label: "Fires with", hint: "Active with it" };
   const hasHeadWeights = $derived((lens.index?.headWire ?? 0) > 1004);
   const modes = $derived<{ value: Mode; label: string; hint: string }[]>([
-    { value: "context", label: tight ? "Context" : "In context", hint: "What feeds it and what it feeds, in real text" },
-    ...(!isHead || hasHeadWeights ? [{ value: "weights" as const, label: tight ? "Weights" : "In the weights", hint: "Direct links, from the weights alone" }] : []),
+    { value: "context", label: tight ? "Context" : "In context", hint: "In real text" },
+    ...(!isHead || hasHeadWeights ? [{ value: "weights" as const, label: tight ? "Weights" : "In the weights", hint: "From the weights" }] : []),
     FIRES_WITH,
   ]);
   // A view one kind of unit doesn't have stays chosen for when the page is on the other kind again.
@@ -164,24 +164,24 @@
   const shownChannel = $derived<Through>(isHead ? (channel === GATE || channel === ROUTER ? 0 : channel) : isAttn && channel === GATE ? GATE : isExpert && channel === ROUTER ? ROUTER : 0);
   const CHANNEL_KEYS = ["value", "query", "key", "gate", "router"] as const;
   const channels = $derived<{ value: string; label: string; hint: string }[]>(isHead ? [
-    { value: "value", label: "Value", hint: shownMode === "weights" ? "Wired into what it writes, by weight" : "Where what it copies comes from, and goes" },
-    { value: "query", label: "Query", hint: shownMode === "weights" ? "Wired into its query, by weight" : "What sets where it looks, from its query" },
-    { value: "key", label: "Key", hint: shownMode === "weights" ? "Wired into its keys, by weight" : "What sets where it looks, from its keys" },
+    { value: "value", label: "Value", hint: shownMode === "weights" ? "Into its output" : "What it copies" },
+    { value: "query", label: "Query", hint: shownMode === "weights" ? "Into its query" : "Sets where it looks" },
+    { value: "key", label: "Key", hint: shownMode === "weights" ? "Into its keys" : "What it looks at" },
   ] : isAttn ? [
-    { value: "value", label: "Value", hint: shownMode === "weights" ? "Wired into what it carries, by weight" : "Where what it carries comes from, and goes" },
-    { value: "gate", label: "Gate", hint: shownMode === "weights" ? "Wired into its gate, by weight" : "What opens its gate" },
+    { value: "value", label: "Value", hint: shownMode === "weights" ? "Into its value" : "What it carries" },
+    { value: "gate", label: "Gate", hint: shownMode === "weights" ? "Into its gate" : "Opens its gate" },
   ] : isExpert ? [
-    { value: "value", label: "Output", hint: shownMode === "weights" ? "Wired into what it writes, by weight" : "Where what it writes comes from" },
-    { value: "router", label: "Router", hint: shownMode === "weights" ? "Wired into the router's choice of it, by weight" : "What makes the router choose it" },
+    { value: "value", label: "Output", hint: shownMode === "weights" ? "Into its output" : "What it writes" },
+    { value: "router", label: "Router", hint: shownMode === "weights" ? "Into its router" : "Gets it chosen" },
   ] : []);
   const setChannel = (value: string) => {
     const idx = CHANNEL_KEYS.indexOf(value as (typeof CHANNEL_KEYS)[number]);
     channel = (idx >= 0 ? idx : 0) as Through;
   };
   const reaches: { value: Reach; label: string; hint: string }[] = [
-    { value: "near", label: "Near", hint: "Only its strongest links" },
-    { value: "far", label: "Far", hint: "Followed until the flow is faint" },
-    { value: "all", label: "All", hint: "Every link strong enough to draw" },
+    { value: "near", label: "Near", hint: "Strongest links" },
+    { value: "far", label: "Far", hint: "Until faint" },
+    { value: "all", label: "All", hint: "Every link" },
   ];
 
   // Wait for the build's index (what the walk can follow) and for a neuron's or attention neuron's detail, so its clearer
@@ -316,17 +316,17 @@
     if (!focusWire) return [];
     const { links } = focusWire;
     const byStrength = (rows: Row[]) => rows.sort((a, b) => Math.abs(b.value) - Math.abs(a.value)).slice(0, SHOWN);
-    const drives = { title: "Drives", tip: "Later units it drives most", rows: byStrength([...links.drives.map((link) => row("neuron", link)), ...headTargets(links.drivesHeads), ...attnTargets(links.drivesAttn), ...expertTargets(links.drivesExperts)]) };
+    const drives = { title: "Drives", tip: "Later units", rows: byStrength([...links.drives.map((link) => row("neuron", link)), ...headTargets(links.drivesHeads), ...attnTargets(links.drivesAttn), ...expertTargets(links.drivesExperts)]) };
     // Only once the walk has looked for them, so the list doesn't say None before it has.
     const siblings = graph?.settled || siblingRows.length ? [{ title: "Siblings", tip: siblingsTip, rows: siblingRows }] : [];
-    if (shownMode === "with") return [{ title: "Fires with", tip: "Earlier neurons active when it fires, beyond their usual rate", rows: links.with.slice(0, SHOWN).map((link) => row("neuron", link)) }];
+    if (shownMode === "with") return [{ title: "Fires with", tip: "Active with it", rows: links.with.slice(0, SHOWN).map((link) => row("neuron", link)) }];
     const from = isHead && input === 1 ? focusWire.query! : isHead && input === 2 ? focusWire.key! : isAttn && input === GATE ? focusWire.gate! : isExpert && input === ROUTER ? focusWire.router!
       : { ...links, inHeads: links.inHeads ?? [] };
     const perInput = isHead || isAttn || isExpert;
     if (shownMode === "weights") return [
       { title: "Wired from", tip: perInput ? WIRED_FROM_TIPS[input] : "Earlier units that move it most, by weight",
         rows: byStrength([...collapsed(from.in), ...fineHeads(from.inHeads).map((link) => row("head", link)), ...from.inAttn.map((link) => row("attn", link)), ...from.inExperts.map((link) => row("expert", link))]) },
-      { title: "Wired to", tip: "Later units it moves most, by weight", rows: byStrength([...collapsed(links.out), ...headTargets(links.outHeads), ...attnTargets(links.outAttn), ...expertTargets(links.outExperts)]) },
+      { title: "Wired to", tip: "By weight", rows: byStrength([...collapsed(links.out), ...headTargets(links.outHeads), ...attnTargets(links.outAttn), ...expertTargets(links.outExperts)]) },
       ...siblings,
     ];
     return [
@@ -347,7 +347,7 @@
   const UNITS = { neuron: "neurons", head: "heads", attn: "attn", expert: "experts" } as const;
   const hrefFor = (kind: Kind, layer: number, index: number) => lens.unitHref(UNITS[kind], layer, index);
   // In the full-screen graph, a unit's mark opens it there.
-  const graphHref = (kind: Kind, layer: number, index: number) => lens.hrefFor({ unit: UNITS[kind], layer, index, all: kind === "neuron" && lens.all, graph: true });
+  const graphHref = (kind: Kind, layer: number, index: number) => lens.hrefFor({ unit: UNITS[kind], layer, index, group: (kind === "neuron" || kind === "attn") && lens.grouped && lens.tab === (kind === "neuron" ? "neurons" : "heads"), graph: true });
   const focusNode = $derived(navGraph?.nodes.find((node) => node.side === "focus") ?? null);
   const focusName = $derived(focusNode ? unitName(focusNode) : "");
   const shownValue = (title: string, { value, kind, shares }: Row) => {
@@ -410,13 +410,13 @@
       <Graph {graph} model={lens.model} mode={shownMode} channel={shownChannel} href={hrefFor} hovered={lit} {point} onpick={pick} />
       {#if picked}<Card {picked} close={() => (picked = null)} fixed />{/if}
       <ul class="key meta" aria-label="Key">
-        {#if showsNeurons || focusKind === "neuron"}<li data-tip="A neuron side; larger carries more"><UnitMark kind="neuron" color="var(--tint)" />Neuron</li>{/if}
-        {#if showsAttn}<li data-tip="An attention neuron's side, one channel of a head, in its layer's attention row above its neurons"><UnitMark kind="attn" color="var(--tint)" />Attention neuron</li>{/if}
-        {#if showsHeads}<li data-tip="An attention head, above its layer's neurons"><UnitMark kind="head" color="var(--tint)" />Head</li>{/if}
-        {#if focusKind === "expert"}<li data-tip="An expert, in its layer's MLP row; the graph follows its neurons rather than other experts"><UnitMark kind="expert" color="var(--tint)" />Expert</li>{/if}
+        {#if showsNeurons || focusKind === "neuron"}<li data-tip="Larger is stronger"><UnitMark kind="neuron" color="var(--tint)" />Neuron</li>{/if}
+        {#if showsAttn}<li data-tip="One channel of a head"><UnitMark kind="attn" color="var(--tint)" />Attention neuron</li>{/if}
+        {#if showsHeads}<li data-tip="Above its layer's neurons"><UnitMark kind="head" color="var(--tint)" />Head</li>{/if}
+        {#if focusKind === "expert"}<li data-tip="Followed through its neurons"><UnitMark kind="expert" color="var(--tint)" />Expert</li>{/if}
         {#if shownMode !== "with"}
-          <li data-tip="Raises what it leads to; heavier carries more"><i class="line"></i>Pushes for</li>
-          {#if showsAgainst}<li data-tip="Lowers what it leads to"><i class="line against"></i>Pushes against</li>{/if}
+          <li data-tip="Heavier is stronger"><i class="line"></i>Pushes for</li>
+          {#if showsAgainst}<li data-tip="Lowers its target"><i class="line against"></i>Pushes against</li>{/if}
         {/if}
       </ul>
     {:else if failed}
@@ -435,7 +435,7 @@
           <div class="rows">
             {#each side.rows as item, i (item.key)}
               <a class="row rise" style:--i={i} class:on={lit === item.key} href={item.href} onpointerenter={() => point(item.key)} onpointerleave={() => point(null)} onfocus={() => point(item.key)} onblur={() => point(null)}>
-                <span class="id"><UnitMark kind={item.kind} color={depthColor(lens.model, item.layer)} />{item.name}{#if item.mirrored}<span class="mirror" data-tip="Its other side pushes the opposite way">±</span>{/if}{#if item.through.length}<span data-tip={`The inputs of that ${item.kind === "attn" ? "attention neuron" : item.kind === "expert" ? "expert" : "head"} it reaches, strongest first`}>· {item.through.map((through) => throughName(item.kind, through)).join(", ")}</span>{/if}</span>
+                <span class="id"><UnitMark kind={item.kind} color={depthColor(lens.model, item.layer)} />{item.name}{#if item.mirrored}<span class="mirror" data-tip="Other side pushes opposite">±</span>{/if}{#if item.through.length}<span data-tip={`The inputs of that ${item.kind === "attn" ? "attention neuron" : item.kind === "expert" ? "expert" : "head"} it reaches, strongest first`}>· {item.through.map((through) => throughName(item.kind, through)).join(", ")}</span>{/if}</span>
                 <span class="value" data-tip={valueTip(side.title, item)}><Meter value={Math.abs(item.value) / top(side.rows)} label={valueTip(side.title, item)} />{shownValue(side.title, item)}</span>
                 <span class="title" class:low={item.low}>{#key item.title}<span in:fadeIn>{#if item.title}<LabelText text={item.title} lent={!!lens.model.labelsFrom} />{:else}&nbsp;{/if}</span>{/key}</span>
               </a>

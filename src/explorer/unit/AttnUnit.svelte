@@ -35,7 +35,7 @@
   const rows = $derived(detail.poles.map((p) => ({
     sign: p.pole > 0 ? "+" : "−",
     name: p.pole > 0 ? "Positive side" : "Negative side",
-    tip: `Where its output is ${p.pole > 0 ? "positive" : "negative"}`,
+    tip: `${p.pole > 0 ? "Positive" : "Negative"} output`,
     cells: named(p)
       ? [{ label: p.label.fires, confidence: p.label.fc }, { label: p.label.writes, confidence: p.label.wc }]
       : [tokenCell(p.peaks.map(([token]) => token)), tokenCell(primaryTokens(p.reads, "write_"))],
@@ -45,13 +45,13 @@
   const gate = $derived(reads.filter((read) => read.col.startsWith("gate_")));
   const writes = $derived(reads.filter((read) => read.col.startsWith("write_")));
   const facts = $derived<Fact[]>([
-    ...(pole.cos[0] === null ? [] : [{ k: "Toward its value", v: signed(pole.cos[0]), tip: "Cosine of its write with its value read" }]),
-    ...(pole.cos[1] === null ? [] : [{ k: "Toward its gate", v: signed(pole.cos[1]), tip: "Cosine of its write with its gate read" }]),
-    ...(pole.gateShared == null ? [] : [{ k: "Gate its head's", v: `${Math.round(pole.gateShared * 100)}%`, tip: "How much of its gate row is the direction its head's channels share" }]),
+    ...(pole.cos[0] === null ? [] : [{ k: "Toward its value", v: signed(pole.cos[0]), tip: "Cosine with its value read" }]),
+    ...(pole.cos[1] === null ? [] : [{ k: "Toward its gate", v: signed(pole.cos[1]), tip: "Cosine with its gate read" }]),
+    ...(pole.gateShared == null ? [] : [{ k: "Gate its head's", v: `${Math.round(pole.gateShared * 100)}%`, tip: "Shared with its head's channels" }]),
   ]);
   const panel = $props.id();
-  const FIRINGS = "What it does in real text";
-  const STREAM = "The stream where it fires, before and after its layer";
+  const FIRINGS = "In real text";
+  const STREAM = "Where it fires";
   const baskets = $derived([
     { value: "weights", label: "Weights", hint: WEIGHTS_BASKET },
     ...(pole.stream ? [{ value: "stream", label: "Stream", hint: STREAM }] : []),
@@ -71,9 +71,9 @@
             <span aria-hidden="true"></span>
             <div class="col">
               <h3 class="col-head head">Fires on</h3>
-              {#if value.length}<Group title="Its value carries" tip="Read from its value row: what it carries from where its head looks"><Reads reads={value} /></Group>{/if}
-              {#if gate.length}<Group title="Its gate opens on" tip="Read from its own gate row, with its head's shared direction taken out"><Reads reads={gate} /></Group>{/if}
-              {#if facts.length}<Group title="Against what it reads" tip="How its write lines up with its value and gate"><Facts {facts} /></Group>{/if}
+              {#if value.length}<Group title="Its value carries" tip="Its value row"><Reads reads={value} /></Group>{/if}
+              {#if gate.length}<Group title="Its gate opens on" tip="Its gate row, less its head's"><Reads reads={gate} /></Group>{/if}
+              {#if facts.length}<Group title="Against what it reads" tip="Write against value and gate"><Facts {facts} /></Group>{/if}
             </div>
             <div class="col">
               <h3 class="col-head head">Writes</h3>
@@ -90,13 +90,13 @@
 
         <Basket id="firings" title="Firings" tip={FIRINGS}>
           <div class="fires">
-            {#if pole.sources?.length}<ContextKeys hit="Where it fired" src="Where its value came from most" />{/if}
+            {#if pole.sources?.length}<ContextKeys hit="It fired" src="Its value's source" />{/if}
             {#each pole.contexts as context, i (i)}<Context {context} {i} />{:else}<p class="meta none">No firings recorded</p>{/each}
           </div>
           <RealTextGrid rows={pole.sources?.length ? 3 : 2}><RealText {pole} /></RealTextGrid>
           <div class="figures">
-            <Group title="How often" tip="Share of tokens it fires on"><Facts facts={oftenFacts(pole.act, "it fires on")} /></Group>
-            <Group title="How hard" tip="How large its output gets"><Facts facts={neuronStrength(pole)} /></Group>
+            <Group title="How often" tip="Share of tokens"><Facts facts={oftenFacts(pole.act)} /></Group>
+            <Group title="How hard" tip="Output size"><Facts facts={neuronStrength(pole)} /></Group>
           </div>
         </Basket>
       </div>

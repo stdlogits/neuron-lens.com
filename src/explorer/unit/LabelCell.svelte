@@ -12,7 +12,7 @@
 <span class="lab" class:low={confidence !== undefined && confidence < 0.25}>
   <span class="col head">{column}<span class="sr-only">: </span></span>
   <span class="t"><LabelText text={label} {interactive} {lent} /></span>
-  {#if pct !== null}<span class="c meta" data-tip="The labeller's confidence">{pct}%<span class="sr-only"> confident</span></span>{/if}
+  {#if pct !== null}<span class="c meta" data-tip="Confidence">{pct}%<span class="sr-only"> confident</span></span>{/if}
 </span>
 
 <style>
