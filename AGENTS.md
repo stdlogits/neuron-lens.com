@@ -341,7 +341,9 @@ script's docstring has the full invocation):
    labels, once labelled, as in `.neuron-lens/gemma-4-12b-labels`) skip what earlier runs sent. 3.0's run,
    `.neuron-lens/3.0`, is every model's collect with `--known` set to every earlier run's items, merged into one
    folder: each model's new contexts, its labels' terms and each tokenizer's vocabulary, all but Pythia's contexts
-   (mostly byte fragments, a9's call). Rerun it only when a catalog's vocabulary, labels or contexts change.
+   (mostly byte fragments, a9's call). Rerun it only when a catalog's vocabulary, labels or contexts change. A model
+   appended to 3.0 later gets a run of its own, `.neuron-lens/3.0-<model>`, collected the same way (with `3.0`'s items
+   among the known): Qwen3-14B-Base's contexts were 608,000, of which 58,000 no earlier run had sent.
 2. Gemma 4 only: `scripts/neurons/media.py <catalog> catalog/gemma-4-12b` packs the images and
    sounds of the collections whose licences allow showing them (its `ALLOWED` table), matched to the
    catalog by SHA-1, and their credits. The synthetic images come from the catalog folder's `media/image_synth.parquet`,
