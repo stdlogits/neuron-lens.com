@@ -1145,18 +1145,18 @@ export function expertSpan(model: ModelInfo, expert: number): [number, number] {
 /** The expert a sparse layer's neuron belongs to. */
 export const expertOf = (model: ModelInfo, neuron: number) => Math.min(Math.floor(neuron / (model.expertWidth ?? 1)), model.experts ?? 0);
 
-export const neuronId = (layer: number, neuron: number) => `L${layer}·n${neuron}`;
-export const headId = (layer: number, head: number) => `L${layer}·h${head}`;
+export const neuronId = (layer: number, neuron: number) => `L${layer}n${neuron}`;
+export const headId = (layer: number, head: number) => `L${layer}h${head}`;
 /** An attention neuron's ID: `a` for attention, as neuron-lens's own catalog browser names them. */
-export const attnId = (layer: number, neuron: number) => `L${layer}·a${neuron}`;
-export const expertId = (layer: number, expert: number) => `L${layer}·e${expert}`;
+export const attnId = (layer: number, neuron: number) => `L${layer}a${neuron}`;
+export const expertId = (layer: number, expert: number) => `L${layer}e${expert}`;
 
 export type UnitRef = { unit: "neurons" | "heads" | "attn" | "experts"; layer: number; index: number } & {
   /** A pasted address of another model's unit names that model. */
   model?: ModelId;
 };
 
-/** "L8 344", "l8/n344", "8n344", "L8·n344" -> a neuron; "L20h17", "L20 h17", "20.h17" -> a head; "L3a17", "L3·a17" -> an
+/** "L8 344", "l8/n344", "8n344", "L8n344" (or 3.0's "L8·n344") -> a neuron; "L20h17", "L20 h17", "20.h17" -> a head; "L3a17" -> an
  * attention neuron and "L24e17" an expert, on a model that has them; a unit's address
  * pasted whole -> its unit, in its own model. Bare numbers ("3.14", "9/11", "1,000") are words, not IDs: an ID needs
  * its L or its n. */
@@ -1188,7 +1188,7 @@ export function parseRef(query: string, model: ModelInfo): UnitRef | null {
     const index = Number(expert[2]);
     return layer < model.layers && index < expertCount(model) ? { unit: "experts", layer, index, ...(named ? { model: named } : {}) } : null;
   }
-  // "L8 344", "L8·n344", "L8n344", and without the L only with the n ("8n344", "8.n344").
+  // "L8 344", "L8n344", "L8·n344", and without the L only with the n ("8n344", "8.n344").
   const neuron = text.match(/^l\s*(\d{1,2})\s*(?:[\s./·:,_-]\s*n?|n)\s*(\d{1,6})$/i) ?? text.match(/^(\d{1,2})\s*[\s./·:,_-]?\s*n\s*(\d{1,6})$/i);
   if (!neuron) return null;
   const layer = Number(neuron[1]);

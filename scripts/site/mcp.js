@@ -184,7 +184,7 @@ async function toolSearch(input, signal) {
   const { id, model } = toolModel(input);
   const out = (results, note) => ({ model: id, query, results, ...(note ? { note } : {}) });
   if (!query) return out([], "Give some words to find, or a unit's id.");
-  // An id ("L8 n344", "L8·n344", "8n344", "L20h17") or a unit's address, as the explorer's search reads one.
+  // An id ("L8 n344", "L8n344", "8n344", "L20h17") or a unit's address, as the explorer's search reads one.
   const ref = query.match(/^(?:https?:\/\/[^/]+)?\/?(?:([a-z0-9.-]+)\/)?(?:L(\d{1,2})\s*[·./ ]?\s*|(\d{1,2})(?=[nh]))([nh])\s*(\d{1,6})$/i);
   if (ref) {
     const there = ref[1] && Object.hasOwn(SITE.models, ref[1].toLowerCase()) ? ref[1].toLowerCase() : id, at = SITE.models[there];
@@ -192,7 +192,7 @@ async function toolSearch(input, signal) {
     if (layer >= at.layers || index >= (unitKind === "head" ? at.heads : at.mlp)) return { model: there, query, results: [], note: `${at.name} has no ${unitKind} ${index} in layer ${layer}.` };
     return {
       model: there, query,
-      results: [{ id: `L${layer}·${unitKind === "head" ? "h" : "n"}${index}`, model: there, kind: unitKind, layer, index, label: "", address: toolAddress(toolUnitPath(there, layer, unitKind, index)) }],
+      results: [{ id: `L${layer}${unitKind === "head" ? "h" : "n"}${index}`, model: there, kind: unitKind, layer, index, label: "", address: toolAddress(toolUnitPath(there, layer, unitKind, index)) }],
       note: "Matched by its id: read it with get_unit.",
     };
   }
@@ -216,14 +216,14 @@ async function toolSearch(input, signal) {
     for (const [layer, n, plus, minus, , , plusSure, minusSure] of (await json(model.labels, "index.json", signal)).neurons) {
       for (const [side, label, certainty] of [["+", plus, plusSure], ["−", minus, minusSure]]) {
         const matched = label ? score(label) : 0;
-        if (matched) hits.push({ matched, certainty, result: { id: `L${layer}·n${n}`, model: id, kind: "neuron", layer, index: n, side, label, address: toolAddress(toolUnitPath(id, layer, "neuron", n)) } });
+        if (matched) hits.push({ matched, certainty, result: { id: `L${layer}n${n}`, model: id, kind: "neuron", layer, index: n, side, label, address: toolAddress(toolUnitPath(id, layer, "neuron", n)) } });
       }
     }
   }
   if (kind !== "neuron") {
     for (const [layer, h, , fires, attends, writes, fc, ac, wc] of await toolHeadRows(id, model, signal)) {
       const label = [fires, attends, writes].filter(Boolean).join(" · "), matched = label ? score(label) : 0;
-      if (matched) hits.push({ matched, certainty: Math.max(fc, ac, wc), result: { id: `L${layer}·h${h}`, model: id, kind: "head", layer, index: h, label, address: toolAddress(toolUnitPath(id, layer, "head", h)) } });
+      if (matched) hits.push({ matched, certainty: Math.max(fc, ac, wc), result: { id: `L${layer}h${h}`, model: id, kind: "head", layer, index: h, label, address: toolAddress(toolUnitPath(id, layer, "head", h)) } });
     }
   }
   const all = hits.filter((hit) => Math.floor(hit.matched) === asked.length), best = all.length ? all : hits;
@@ -247,7 +247,7 @@ async function toolUnit(input, signal) {
   if (!Number.isInteger(index) || index < 0 || index >= most) throw new ToolRefusal(`Layer ${layer} of ${model.name} has ${kind}s 0 to ${most - 1}.`);
   const source = model.labels ?? id, band = toolBand(model, layer);
   const base = {
-    id: `L${layer}·${kind === "head" ? "h" : "n"}${index}`, model: id, modelName: model.name, kind, layer, index, band: band.full,
+    id: `L${layer}${kind === "head" ? "h" : "n"}${index}`, model: id, modelName: model.name, kind, layer, index, band: band.full,
     address: toolAddress(toolUnitPath(id, layer, kind, index)),
     labelledBy: !model.labels ? null : model.labels === id ? "Claude Haiku 5.5" : `Claude Haiku 5.5, written for ${SITE.models[model.labels].name}`,
   };
@@ -297,14 +297,14 @@ async function toolGetLayer(input, signal) {
     const rows = (await toolHeadRows(id, model, signal)).filter((row) => row[0] === layer).sort((a, b) => a[1] - b[1]);
     return {
       ...facts,
-      heads: rows.map(([, h, kv, fires, attends, writes, fc, ac, wc]) => ({ id: `L${layer}·h${h}`, index: h, kvHead: kv, firesOn: fires, firesOnSure: fc, attendsTo: attends, attendsToSure: ac, writes, writesSure: wc, address: toolAddress(toolUnitPath(id, layer, "head", h)) })),
+      heads: rows.map(([, h, kv, fires, attends, writes, fc, ac, wc]) => ({ id: `L${layer}h${h}`, index: h, kvHead: kv, firesOn: fires, firesOnSure: fc, attendsTo: attends, attendsToSure: ac, writes, writesSure: wc, address: toolAddress(toolUnitPath(id, layer, "head", h)) })),
     };
   }
   if (!model.labels) return { ...facts, neurons: [], note: `${model.name} isn't labelled yet: the explorer lists every neuron of the layer with its evidence at ${facts.address}.` };
   const rows = (await json(model.labels, "index.json", signal)).neurons.filter((row) => row[0] === layer).sort((a, b) => a[1] - b[1]);
   return {
     ...facts, listed: "the neurons the labeller was surest of",
-    neurons: rows.map(([, n, plus, minus, , , plusSure, minusSure]) => ({ id: `L${layer}·n${n}`, index: n, plus, plusSure, minus, minusSure, address: toolAddress(toolUnitPath(id, layer, "neuron", n)) })),
+    neurons: rows.map(([, n, plus, minus, , , plusSure, minusSure]) => ({ id: `L${layer}n${n}`, index: n, plus, plusSure, minus, minusSure, address: toolAddress(toolUnitPath(id, layer, "neuron", n)) })),
   };
 }
 

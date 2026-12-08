@@ -36,12 +36,12 @@ for (const path of ["/no-such-page", "/qwen3-8b/L99", "/gemma-4-12b/L8/n99999"])
 for (const [path, heading, way, to] of [
   ["/no-such-page", "Nothing fires here", "Open the explorer", "/"],
   ["/abuot", "Nothing fires here", "Did you mean About?", "/about"],
-  ["/qwen-8b/L8/n344", "Did you mean Qwen3-8B?", "Open L8·n344", "/qwen3-8b/L8/n344"],
-  ["/Gemma-4-12B/L14/n8313", "Did you mean Gemma 4 12B?", "Open L14·n8313", "/gemma-4-12b/L14/n8313"],
+  ["/qwen-8b/L8/n344", "Did you mean Qwen3-8B?", "Open L8n344", "/qwen3-8b/L8/n344"],
+  ["/Gemma-4-12B/L14/n8313", "Did you mean Gemma 4 12B?", "Open L14n8313", "/gemma-4-12b/L14/n8313"],
   ["/qwen3-8b/L99", "There is no layer 99", "Open layer 35", "/qwen3-8b/L35"],
-  ["/qwen3-8b/L52/n344", "There is no layer 52", "Open L35·n344", "/qwen3-8b/L35/n344"],
-  ["/gemma-4-12b/L8/n99999", "There is no neuron 99,999", "Open L8·n15359", "/gemma-4-12b/L8/n15359"],
-  ["/qwen3-8b/L20/h40", "There is no head 40", "Open L20·h31", "/qwen3-8b/L20/h31"],
+  ["/qwen3-8b/L52/n344", "There is no layer 52", "Open L35n344", "/qwen3-8b/L35/n344"],
+  ["/gemma-4-12b/L8/n99999", "There is no neuron 99,999", "Open L8n15359", "/gemma-4-12b/L8/n15359"],
+  ["/qwen3-8b/L20/h40", "There is no head 40", "Open L20h31", "/qwen3-8b/L20/h31"],
 ] as const) {
   test(`the missing page says what is wrong with ${path}`, async ({ page }) => {
     await page.goto(path);
@@ -52,7 +52,7 @@ for (const [path, heading, way, to] of [
 
 test("a missing page's way back opens the place", async ({ page }) => {
   await page.goto("/qwen3-8b/L52/n344");
-  await page.getByRole("navigation", { name: "Ways back" }).getByRole("link", { name: "Open L35·n344", exact: true }).click();
+  await page.getByRole("navigation", { name: "Ways back" }).getByRole("link", { name: "Open L35n344", exact: true }).click();
   // A neuron outside the easiest opens with every neuron of its layer listed (?all).
   await expect(page).toHaveURL(/\/qwen3-8b\/L35\/n344(\?all)?$/);
   await expect(explorerTitle(page)).toBeVisible();

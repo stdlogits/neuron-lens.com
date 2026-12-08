@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Takes from the site what the social card shows of the explorer: the card's model's atlas as the explorer draws it
 // (atlas.webp, at the size the card shows it, twice over), and where the explorer pins each of the card's neurons in
-// its layer's column (atlas.json: 0 the column's top, 1 its foot). The atlas is taken with L8·n344 chosen, the neuron
+// its layer's column (atlas.json: 0 the column's top, 1 its foot). The atlas is taken with L8n344 chosen, the neuron
 // the site opens on, so that layer shows as chosen. Run it when the explorer's atlas or the card's neurons (card.json)
 // change, then scripts/site/render.mjs. Encoding the atlas needs Python with Pillow (PYTHON, or python3).
 //
@@ -39,7 +39,7 @@ try {
   const pins = {};
   for (const unit of card.units) {
     const plot = await open(unit);
-    pins[`L${unit.layer}·n${unit.neuron}`] = await plot.evaluate((el) => {
+    pins[`L${unit.layer}n${unit.neuron}`] = await plot.evaluate((el) => {
       const box = el.getBoundingClientRect(), pin = el.querySelector(".pin").getBoundingClientRect();
       return Math.round(((pin.y + pin.height / 2 - box.y) / box.height) * 1e4) / 1e4;
     });

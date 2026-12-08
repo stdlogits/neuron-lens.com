@@ -292,10 +292,8 @@
 
   /** The input of a head this view is about: its value, unless it is on the query or the key (an attention neuron's: its value or its gate). */
   const input = $derived<Through>(shownChannel);
-  const DRIVEN_TIPS = ["Earlier units that make up most of what it writes", "Earlier units that set where it looks, at its query", "Earlier units that set where it looks, at its keys", "Earlier units that open its gate",
-    "Earlier units that make up most of the router's margin for it"];
-  const WIRED_FROM_TIPS = ["Earlier units that move its value most, by weight", "Earlier units that move its query most, by weight", "Earlier units that move its keys most, by weight", "Earlier units that move its gate most, by weight",
-    "Earlier units that move the router's margin for it most, by weight"];
+  const DRIVEN_TIPS = ["Into what it writes", "Into its query", "Into its keys", "Into its gate", "Into its router"];
+  const WIRED_FROM_TIPS = ["Into its value, by weight", "Into its query, by weight", "Into its keys, by weight", "Into its gate, by weight", "Into its router, by weight"];
   const THROUGH = ["value", "query", "key", "gate", "router"];
   /** An input's name, an expert's value being its output. */
   const throughName = (kind: Kind, through: Through) => (kind === "expert" && through === 0 ? "output" : THROUGH[through]);
@@ -311,7 +309,7 @@
     .slice(0, SHOWN)
     .map((node): Row => ({ ...row(node.kind, [node.id, node.flow]), shares: node.shares })));
   const SIBLING_NAMES: Record<Kind, string> = { neuron: "Neurons", head: "Heads", attn: "Attention neurons", expert: "Experts" };
-  const siblingsTip = $derived(`${SIBLING_NAMES[focusKind]} in its layer ${shownMode === "weights" ? "wired from and to the same units" : "driven by the same units, and driving the same"}`);
+  const siblingsTip = $derived(shownMode === "weights" ? "Same wiring, same layer" : "Same drivers, same layer");
   const sides = $derived.by(() => {
     if (!focusWire) return [];
     const { links } = focusWire;
@@ -324,13 +322,13 @@
       : { ...links, inHeads: links.inHeads ?? [] };
     const perInput = isHead || isAttn || isExpert;
     if (shownMode === "weights") return [
-      { title: "Wired from", tip: perInput ? WIRED_FROM_TIPS[input] : "Earlier units that move it most, by weight",
+      { title: "Wired from", tip: perInput ? WIRED_FROM_TIPS[input] : "By weight",
         rows: byStrength([...collapsed(from.in), ...fineHeads(from.inHeads).map((link) => row("head", link)), ...from.inAttn.map((link) => row("attn", link)), ...from.inExperts.map((link) => row("expert", link))]) },
       { title: "Wired to", tip: "By weight", rows: byStrength([...collapsed(links.out), ...headTargets(links.outHeads), ...attnTargets(links.outAttn), ...expertTargets(links.outExperts)]) },
       ...siblings,
     ];
     return [
-      { title: "Driven by", tip: perInput ? DRIVEN_TIPS[input] : "Earlier units that make up most of its activation", rows: byStrength([...from.driven.map((link) => row("neuron", link)), ...fineHeads(from.heads).map((link) => row("head", link)), ...from.drivenAttn.map((link) => row("attn", link))]) },
+      { title: "Driven by", tip: perInput ? DRIVEN_TIPS[input] : "Its activation's sources", rows: byStrength([...from.driven.map((link) => row("neuron", link)), ...fineHeads(from.heads).map((link) => row("head", link)), ...from.drivenAttn.map((link) => row("attn", link))]) },
       // An expert drives what it does through its neurons: nothing lists the expert itself.
       ...(isExpert ? [] : [drives]),
       ...siblings,
@@ -395,8 +393,8 @@
 
     {#if mix}
       <div class="mix" data-tip={mixTip} transition:expand>
-        <div class="bar" aria-hidden="true"><i style:flex-grow={Math.max(mix[0], 0)}></i><i class="two" style:flex-grow={Math.max(mix[1], 0)}></i></div>
-        <p class="meta"><MorphText text={`Neurons ${signedPercent(mix[0])} · ${shape.attnLayers.size ? "attention" : "heads"} ${signedPercent(mix[1])} · embedding ${signedPercent(mix[2])}`} /></p>
+        <div class="bar" aria-hidden="true"><i style:flex-grow={Math.max(mix[0], 0)}></i><i class="two" style:flex-grow={Math.max(mix[1], 0)}></i><i class="three" style:flex-grow={Math.max(mix[2], 0)}></i></div>
+        <p class="meta"><MorphText text={`MLP ${signedPercent(mix[0])} · attention ${signedPercent(mix[1])} · embedding ${signedPercent(mix[2])}`} /></p>
       </div>
     {/if}
 
@@ -469,6 +467,7 @@
   .mix .bar { display: flex; gap: 2px; height: 6px; }
   .mix i { flex: 0 1 0; border-radius: 2px; background: var(--tint); transition: flex-grow var(--glide) var(--ease); }
   .mix i.two { background: color-mix(in oklch, var(--tint) 40%, transparent); }
+  .mix i.three { background: color-mix(in oklch, var(--tint) 18%, transparent); }
   .mix .meta { font-weight: 400; }
   .waiting { height: 780px; }
   .opener { display: contents; }

@@ -1,4 +1,4 @@
-// What a search in the full-screen graph finds among the units it shows: a unit by its ID (L8·n344, n344,
+// What a search in the full-screen graph finds among the units it shows: a unit by its ID (L8n344, n344,
 // L8 for a whole layer, h3, L8h3, a40, e17), or by its words: in its title, or among what the search finds for them
 // (search/engine.ts: every pole's label words, and every word of the easiest neurons and the heads), so a word
 // finds a unit whose shown title doesn't say it. A word in another script also looks for its English.

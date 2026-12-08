@@ -11,7 +11,7 @@
   // Page: an address the router can't read. "404" drawn in 404 dots, each a Qwen3-8B neuron whose label names an
   // absence (absent.json, from scripts/site/absent.mjs). They arrive where they sit in the model, a column a layer, then
   // travel into the figure, early layers first, while the name under it runs through a dozen of them and lands on
-  // L18·n3025, the not-found neuron. A lens follows the pointer over them, the dot under it a link to its neuron, and
+  // L18n3025, the not-found neuron. A lens follows the pointer over them, the dot under it a link to its neuron, and
   // "In the model" sends them back to their places.
   let { parts }: { parts: string[] } = $props();
 
@@ -265,13 +265,13 @@
 </script>
 
 <section class="ms" style:--tint={depthColor(model, unit[0])}>
-<div class="field" class:model={mode === "model"} tabindex="0" role="slider" aria-label="404 drawn in 404 dots, each a Qwen3-8B neuron whose label names an absence" aria-valuemin={0} aria-valuemax={N - 1} aria-valuenow={shown} aria-valuetext="L{unit[0]}·n{unit[1]}: {unit[3]}" onpointermove={point} onpointerdown={point} onpointerleave={leave} onkeydown={key}>
+<div class="field" class:model={mode === "model"} tabindex="0" role="slider" aria-label="404 drawn in 404 dots, each a Qwen3-8B neuron whose label names an absence" aria-valuemin={0} aria-valuemax={N - 1} aria-valuenow={shown} aria-valuetext="L{unit[0]}n{unit[1]}: {unit[3]}" onpointermove={point} onpointerdown={point} onpointerleave={leave} onkeydown={key}>
   <canvas bind:this={canvas}></canvas>
   <a class="hit" bind:this={hit} href="/{model.id}/L{unit[0]}/n{unit[1]}" tabindex="-1" aria-hidden="true" hidden></a>
   <p class="axis" aria-hidden="true"><span>L0</span><span>L{LAYERS - 1}</span></p>
 </div>
 <div class="ms-row">
-  <Readout id="L{unit[0]}·n{unit[1]} {unit[2] ? '−' : '+'}" label={unit[3]} href="/{model.id}/L{unit[0]}/n{unit[1]}" {quiet} />
+  <Readout id="L{unit[0]}n{unit[1]} {unit[2] ? '−' : '+'}" label={unit[3]} href="/{model.id}/L{unit[0]}/n{unit[1]}" {quiet} />
   <Segmented label="Where the dots sit" options={[{ value: "figure", label: "404" }, { value: "model", label: "In the model" }]} value={mode} onchange={(value) => { if (value !== mode) travel(value); }} />
 </div>
 <div class="ms-text">

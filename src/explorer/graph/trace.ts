@@ -81,7 +81,7 @@ export const headInput = (who: string, through: Through) => (through === 0 ? `wh
 
 export const nodeKey = (kind: Kind, id: number) => `${kind[0]}${id}`;
 
-/** A node's name: L8·n344 +, L20·h17, L3·a40 −, L24·e17. */
+/** A node's name: L8n344 +, L20h17, L3a40 −, L24e17. */
 export const unitName = (n: { kind: Kind; layer: number; index: number; pole: number }) =>
   n.kind === "head" ? headId(n.layer, n.index) : n.kind === "expert" ? expertId(n.layer, n.index)
   : `${(n.kind === "attn" ? attnId : neuronId)(n.layer, n.index)} ${n.pole > 0 ? "+" : "−"}`;

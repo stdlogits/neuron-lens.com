@@ -17,7 +17,7 @@ export function clip(model: ModelInfo, rest: string[]): Place {
   if (!unit) return { path: `/${model.id}/L${layer}`, label: `layer ${layer}` };
   const kind = unit[1].toLowerCase();
   const index = Math.min(Number(unit[2]), (kind === "h" ? model.heads : model.mlp) - 1);
-  return { path: `/${model.id}/L${layer}/${kind}${index}`, label: `L${layer}·${kind}${index}` };
+  return { path: `/${model.id}/L${layer}/${kind}${index}`, label: `L${layer}${kind}${index}` };
 }
 
 /** One typed digit too many: a doubled digit first, then the last, then any other; the first that fits the width. */
@@ -42,7 +42,7 @@ function named(parts: string[]): string {
   if (second === undefined) return model.name;
   if (second === "heads") return `${model.name}’s heads`;
   if (third === undefined) return `layer ${second.slice(1)} of ${model.name}`;
-  return third === "heads" ? `the heads of ${second}` : `${second}·${third}`;
+  return third === "heads" ? `the heads of ${second}` : `${second}${third}`;
 }
 
 /** The nearest real address when the fix is small: the right case, no leading zeros, a page or model a typo or two

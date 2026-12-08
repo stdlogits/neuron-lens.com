@@ -32,7 +32,7 @@ async function cardData() {
     layers: plan.layers,
     bands: bands.map(({ key, first, last }) => ({ name: key[0].toUpperCase() + key.slice(1), first, last })),
     atlas: file("atlas.webp"),
-    units: card.units.map((unit) => ({ ...unit, art: unit.figure, figure: file(`figures/${unit.figure}.png`), pin: pins[`L${unit.layer}·n${unit.neuron}`] })),
+    units: card.units.map((unit) => ({ ...unit, art: unit.figure, figure: file(`figures/${unit.figure}.png`), pin: pins[`L${unit.layer}n${unit.neuron}`] })),
   };
 }
 

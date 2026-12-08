@@ -137,7 +137,7 @@
         const cap = document.createElement("div");
         cap.className = "cap";
         cap.style.cssText = `left:${x}px;top:${ROW.caption}px;--c:rgb(${c})`;
-        cap.innerHTML = `<b>${unit.word}${unit.also ? `<small>${unit.also}</small>` : ""}</b><span>L${unit.layer}·n${unit.neuron}</span>`;
+        cap.innerHTML = `<b>${unit.word}${unit.also ? `<small>${unit.also}</small>` : ""}</b><span>L${unit.layer}n${unit.neuron}</span>`;
         caps.append(cap);
 
         // its layer lit in the atlas, and the neuron pinned where the explorer pins it

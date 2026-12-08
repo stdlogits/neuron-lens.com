@@ -290,8 +290,8 @@ writes it into every page, and none is set yet). A change to a tool changes both
 quality 92, as a9l.im's cards are) and, from `favicon.svg`, `favicon.ico`, `apple-touch-icon.png` and the
 manifest's icons. The card is the site's own drawing, not one of Ledger's painted cards (its DESIGN.md, "The marks
 and the cards"), though its type is Ledger's `card.css`: flat paper like the site, the name and the model, then six
-of Qwen3-8B's neurons (`scripts/site/card/card.json`: L3·n10265 coffee, L8·n344 owl, L12·n11885 tree, L20·n11348
-bell, L24·n10369 moon, L30·n10935 cat; the labeller was sure of each, 85 to 95 of 100), each a small figure of
+of Qwen3-8B's neurons (`scripts/site/card/card.json`: L3n10265 coffee, L8n344 owl, L12n11885 tree, L20n11348
+bell, L24n10369 moon, L30n10935 cat; the labeller was sure of each, 85 to 95 of 100), each a small figure of
 what it fires on drawn as dots in its layer's colour, with the tokens it fires on and its ID beneath, and a thread
 from each down to its layer in the model's atlas, the neuron pinned where the explorer pins it.
 `scripts/site/card.html` lays it out. `scripts/site/card/figures.py` draws the figures into `figures/`: each is

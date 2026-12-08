@@ -262,7 +262,7 @@
   <header class="top">
     <span class="term">
       <span class="alpha">{lens.model.name}</span>
-      <span>L{lens.layer}<i>·</i>{head ? "h" : "n"}{lens.selected}</span>
+      <span>L{lens.layer}{head ? "h" : "n"}{lens.selected}</span>
       {#if !head && pole && lens.model.poles > 1}<span class="sign">{lens.side ? "−" : "+"}</span>{/if}
     </span>
     <span class="wordmark">{SITE_NAME}</span>
@@ -319,7 +319,6 @@
   .top { display: flex; align-items: center; justify-content: space-between; height: 52px; }
   .wordmark { font: 600 30px/1 var(--display); letter-spacing: -0.035em; }
   .term { display: inline-flex; align-items: center; gap: 12px; height: 52px; padding: 0 20px 0 7px; border-radius: 999px; background: var(--wash); font: 500 24px/1 var(--text); font-variant-numeric: tabular-nums; }
-  .term i { font-style: normal; color: var(--ink3); }
   .alpha { display: grid; place-items: center; height: 38px; padding: 0 14px; border-radius: 999px; background: var(--wash2); font-weight: 600; }
   .sign { display: grid; place-items: center; width: 36px; height: 36px; margin: 0 -10px 0 2px; border-radius: 50%; font: 600 24px/1 var(--display); background: color-mix(in oklch, var(--tint) 46%, transparent); }
 
