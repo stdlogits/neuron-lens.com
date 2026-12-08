@@ -151,7 +151,7 @@ export async function checkHtml(origin, rules, buildDir) {
   // Each page's own words, title and one canonical address; and whether it asks to be indexed.
   assert.ok(home.includes(`<title>${HOME_TITLE}</title>`), `/ isn't titled "${HOME_TITLE}"`);
   assert.deepEqual(canonicals(home), [`${SITE_ORIGIN}/`], "/: its canonical link");
-  assert.match(summaryText(home), /The neurons the labeller was surest of .*L\d+·n\d+/, "/ lists no neurons in its words: unfurl.js isn't running there, or couldn't read the catalog");
+  assert.match(summaryText(home), /The neurons the labeller was surest of .*L\d+n\d+/, "/ lists no neurons in its words: unfurl.js isn't running there, or couldn't read the catalog");
   assert.deepEqual(canonicals(about), [`${SITE_ORIGIN}/about`], "/about: its canonical link");
   assert.ok(about.includes("<title>About · Neuron Lens</title>") && summaryText(about).length > 3000, "/about doesn't carry the About page (the build's about.html)");
   assert.deepEqual(canonicals(layer), [`${SITE_ORIGIN}${LAYER}`], `${LAYER}: its canonical link`);
@@ -163,7 +163,7 @@ export async function checkHtml(origin, rules, buildDir) {
   // preview's heading and lines, its layer's colour, and its labels and links. Its headers were checked above.
   const EMBED = /<script id="discord:component-embed" type="application\/json">([\s\S]*?)<\/script>/;
   assert.deepEqual(canonicals(unit), [`${SITE_ORIGIN}${UNIT}`], `${UNIT}: its canonical link`);
-  assert.match(summaryText(unit), /^Neuron Lens › Qwen3-8B › Layer 8 L8·n344: .+Fires on .+Labels by Claude Haiku 5\.5/, `${UNIT}'s body doesn't carry its words`);
+  assert.match(summaryText(unit), /^Neuron Lens › Qwen3-8B › Layer 8 L8n344: .+Fires on .+Labels by Claude Haiku 5\.5/, `${UNIT}'s body doesn't carry its words`);
   const easiest = units.models["qwen3-8b"]?.neurons["8"]?.includes(344);
   assert.match(robotsOf(unit) ?? "", easiest ? /^index, follow/ : /^noindex, follow$/, `${UNIT}: robots ${robotsOf(unit)}, where it is ${easiest ? "" : "not "}among the easiest`);
   // Each fits a search result: Bing flags a title past 70 characters and a description past 160 (unfurl.js, meta.ts).
@@ -211,14 +211,14 @@ export async function checkHtml(origin, rules, buildDir) {
   assert.equal(embed.component.type, 17, `${UNIT}'s Discord embed isn't a Container`);
   hold(embed.component);
   assert.ok(components <= 40, `${UNIT}'s Discord embed has ${components} components: over Discord's 40`);
-  assert.ok(embed.component.components.some((part) => part.type === 10 && part.content.includes("**L8·n344**")), `${UNIT}'s Discord embed doesn't name its unit`);
+  assert.ok(embed.component.components.some((part) => part.type === 10 && part.content.includes("**L8n344**")), `${UNIT}'s Discord embed doesn't name its unit`);
   // The embed's own picture: the card of the unit's connections where the project draws them, else as the page's.
   const pictured = new URL(embed.component.components.find((part) => part.type === 12)?.items[0].media.url ?? "about:blank");
   assert.ok(["/card.webp", `/card${UNIT}.webp`, `/card/circuit${UNIT}.webp`].includes(pictured.pathname), `${UNIT}'s Discord embed pictures ${pictured.href}, which is none of its cards`);
   const circuit = await get(pictured.origin, pictured.pathname + pictured.search), circuitBytes = Buffer.from(await circuit.arrayBuffer());
   assert.ok(circuit.status === 200 && mime(circuit) === "image/webp" && startsWith(circuitBytes, "RIFF") && startsWith(circuitBytes, "WEBP", 8), `${pictured.pathname}: HTTP ${circuit.status} ${mime(circuit)}, not a WebP`);
-  assert.match(unit, /<title>L8·n344 · [^<]+ · Qwen3-8B · Neuron Lens<\/title>/, `${UNIT} isn't titled with its unit: scripts/site/unfurl.js isn't running there, or couldn't read the catalog`);
-  assert.match(unit, /<meta property="og:title" content="L8·n344 · [^"]+"/, `${UNIT}: its link preview isn't headed with its unit`);
+  assert.match(unit, /<title>L8n344 · [^<]+ · Qwen3-8B · Neuron Lens<\/title>/, `${UNIT} isn't titled with its unit: scripts/site/unfurl.js isn't running there, or couldn't read the catalog`);
+  assert.match(unit, /<meta property="og:title" content="L8n344 · [^"]+"/, `${UNIT}: its link preview isn't headed with its unit`);
   assert.match(unit, /<meta property="og:description" content="Qwen3-8B · layer 8 of 35 · association layers · [^"]+Labels by Claude Haiku 5\.5"/, `${UNIT}: its link preview doesn't describe its unit`);
   assert.notEqual(unit.match(/<meta name="theme-color" content="([^"]+)">/)?.[1], html.match(/<meta name="theme-color" content="([^"]+)">/)?.[1], `${UNIT}: its link preview has the site's colour, not its layer's`);
   // Its picture is its own card where the project draws them (unfurl.js, "the picture": a hosted browser photographs

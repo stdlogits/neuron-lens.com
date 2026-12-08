@@ -26,7 +26,7 @@ const KIND = { type: "string", enum: ["neuron", "head"], description: 'A neuron 
 const UNIT_ID = {
   type: "object",
   properties: {
-    id: { type: "string", description: 'The unit\'s id: "L8·n344" is neuron 344 of layer 8, "L20·h17" head 17 of layer 20.' },
+    id: { type: "string", description: 'The unit\'s id: "L8n344" is neuron 344 of layer 8, "L20h17" head 17 of layer 20.' },
     model: { type: "string" },
     kind: { type: "string", enum: ["neuron", "head"] },
     layer: { type: "integer" },

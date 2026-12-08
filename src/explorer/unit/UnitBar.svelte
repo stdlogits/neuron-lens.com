@@ -149,7 +149,7 @@
   .tags { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s4); clip-path: inset(-6px -6px -6px -4px); }
   .tag { position: relative; display: inline-flex; cursor: help; }
   .tag > .dot { position: absolute; left: -10px; }
-  .band, .where { cursor: help; }
+  .band, .where[data-tip] { cursor: help; }
   .dot { color: var(--ink3); }
   .tag.up { cursor: pointer; }
   .lineage a, .up a { text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; transition: color var(--fast) var(--ease), text-decoration-color var(--fast) var(--ease); }

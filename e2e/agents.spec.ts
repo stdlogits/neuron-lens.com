@@ -44,7 +44,7 @@ test("an agent reads a unit and moves the explorer", async ({ page }) => {
   await page.goto("/qwen3-8b/L8/n344");
   expect(await run(page, "get_current_view", {})).toMatchObject({ page: "explore", model: "qwen3-8b", layer: 8, index: 344, address: "https://neuron-lens.com/qwen3-8b/L8/n344" });
   const unit = await run(page, "get_unit", { model: "qwen3-8b", layer: 8, index: 344 });
-  expect(unit).toMatchObject({ id: "L8·n344", kind: "neuron", labelledBy: "Claude Haiku 5.5" });
+  expect(unit).toMatchObject({ id: "L8n344", kind: "neuron", labelledBy: "Claude Haiku 5.5" });
   expect(unit.sides[0].firesOn).toBeTruthy();
   expect(await run(page, "get_unit", { model: "qwen3-8b", layer: 99, index: 1 })).toEqual({ error: "Qwen3-8B has layers 0 to 35." });
   expect(await run(page, "open_in_explorer", { model: "qwen3-8b", layer: 20, kind: "head", index: 17 })).toEqual({ opened: "https://neuron-lens.com/qwen3-8b/L20/h17" });

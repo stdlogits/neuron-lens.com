@@ -83,7 +83,7 @@ for (let from = 0; chosen.size < COUNT && from < 700; from += 12) for (const wor
 if (chosen.size < COUNT) throw new Error(`only ${chosen.size} neurons found`);
 
 const rows = [...chosen.values()].sort((a, b) => a.layer - b.layer || a.neuron - b.neuron).map((p) => [p.layer, p.neuron, p.side, p.title]);
-if (!rows.some(([layer, neuron]) => layer === 18 && neuron === 3025)) throw new Error("L18·n3025, the not-found neuron the page names first, is not among them");
+if (!rows.some(([layer, neuron]) => layer === 18 && neuron === 3025)) throw new Error("L18n3025, the not-found neuron the page names first, is not among them");
 const out = join(root, "src/pages/missing/absent.json");
 // A label can quote U+FFFD (a byte token): written as an escape it reads the same and the file stays clean text.
 await writeFile(out, `[\n${rows.map((row) => JSON.stringify(row).replaceAll("\ufffd", "\\ufffd")).join(",\n")}\n]\n`);

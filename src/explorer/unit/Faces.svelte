@@ -77,7 +77,7 @@
     column-gap: var(--s5);
     min-width: 0;
   }
-  .th { padding-bottom: var(--s1); cursor: help; }
+  .th { padding-bottom: var(--s1); }
   .face {
     display: grid;
     grid-column: 1 / -1;

@@ -128,7 +128,7 @@
     {/each}
   </div>
   {#if row}
-    <Readout id="L{floor}·n{row[1]} {side ? '−' : '+'}" label={side ? row[3] : row[2]} href="/{id}/L{floor}/n{row[1]}" lent={!!model.labelsFrom} {quiet} />
+    <Readout id="L{floor}n{row[1]} {side ? '−' : '+'}" label={side ? row[3] : row[2]} href="/{id}/L{floor}/n{row[1]}" lent={!!model.labelsFrom} {quiet} />
   {:else}
     <Readout id="L{floor}" label="" href="/{id}/L{floor}" {quiet} />
   {/if}

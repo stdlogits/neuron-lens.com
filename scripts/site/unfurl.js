@@ -39,7 +39,7 @@ const EMBED = true;                   // every unit's page carries Discord's emb
 const LINKS = 128, PER = 16, ENTRY = 6, DRIVEN = 2, DRIVES = 3;   // a pole's record: where its links start, and which lists (src/lib/data.ts, wireOf)
 const SILENT = "near-silent neuron";
 const PICTURE = /^\/card(\/circuit)?(\/[a-z0-9.-]+\/L\d{1,2}\/[nh]\d{1,6})\.webp$/;
-const DRAWN = 3;                      // the card's look or encoding: raise it when either changes, and every card is drawn again
+const DRAWN = 4;                      // the card's look or encoding: raise it when either changes, and every card is drawn again
 const DRAW = 7500;                    // ms a picture's request waits to be drawn; past it the site's card goes out, this once
 const TAKES = 3000;                   // ms a drawing usually takes, for judging whether a busy browser's turn comes in time
 const LAST = 27000;                   // ms a drawing may take from its request, every try and wait and keeping it: waitUntil holds on 30 s past the response, which goes out no sooner
@@ -315,7 +315,7 @@ async function describe({ id, model, layer, kind, index }, signal) {
   const sure = model.labels === id && kind === "n" ? easiestOf(id, signal).then((set) => set.has(`${layer}:${index}`), () => false) : null;
   // A borrower is shown with its labelled sibling's labels (labelsFrom, src/lib/models.ts), not its own.
   const source = model.labels ?? id, lent = source !== id;
-  const name = `L${layer}·${kind}${index}`;
+  const name = `L${layer}${kind}${index}`;
   const band = model.bands.find((b) => layer <= b.last) ?? model.bands[model.bands.length - 1];
   const where = `${model.name} · layer ${layer} of ${model.layers - 1} · ${band.name.toLowerCase()} layers`;
   const credit = !model.labels ? "Not labelled yet" : lent ? `Labels by Claude Haiku 5.5, written for ${SITE.models[source].name}` : "Labels by Claude Haiku 5.5";
@@ -418,7 +418,7 @@ function links(bytes, list, model) {
 async function namedRow({ pole, against }, id, source, model, signal) {
   const layer = Math.floor(pole / (2 * model.mlp)), slot = pole % (2 * model.mlp);
   const { title } = record((await readWire(source, `neurons/L${pad(layer)}/graph.bin`, slot, (model.poles ?? 2) * model.mlp, WIRES, 992, signal)).bytes);
-  return { against, name: `L${layer}·n${slot % model.mlp}`, path: `/${id}/L${layer}/n${slot % model.mlp}`, title };
+  return { against, name: `L${layer}n${slot % model.mlp}`, path: `/${id}/L${layer}/n${slot % model.mlp}`, title };
 }
 /** A linked pole as a line of Discord's Markdown: which way it pushes, its ID as a link to it, and its title. */
 const asMarkdown = (row) => `${row.against ? "−" : "＋"} [${row.name}](${SITE.origin}${row.path})${row.title ? ` ${md(cut(row.title, 60))}` : ""}`;
@@ -538,11 +538,11 @@ async function layerWords({ id, model, layer, heads }, signal) {
     for (const row of own.sort((a, b) => a[1] - b[1])) {
       const [, , , fires, attends, writes] = lent?.get(row[1]) ?? row;
       const said = [["fires on", fires], ["attends to", attends], ["writes", writes]].filter(([, text]) => text).map(([verb, text]) => `${verb} ${esc(lower(text))}`).join("; ");
-      items.push(`<li>${where(`/${id}/L${layer}/h${row[1]}`, `L${layer}·h${row[1]}`)}${said ? `: ${said}` : ""}</li>`);
+      items.push(`<li>${where(`/${id}/L${layer}/h${row[1]}`, `L${layer}h${row[1]}`)}${said ? `: ${said}` : ""}</li>`);
     }
   } else if (model.labels) {
     const rows = (await json(source, "index.json", signal)).neurons.filter((row) => row[0] === layer).sort((a, b) => a[1] - b[1]);
-    for (const [, n, plus, minus] of rows) items.push(`<li>${where(`/${id}/L${layer}/n${n}`, `L${layer}·n${n}`)}: ${plusMinus(plus, minus)}</li>`);
+    for (const [, n, plus, minus] of rows) items.push(`<li>${where(`/${id}/L${layer}/n${n}`, `L${layer}n${n}`)}: ${plusMinus(plus, minus)}</li>`);
   }
   const what = heads ? "attention heads" : "neurons";
   const lead = heads
@@ -586,10 +586,10 @@ async function modelWords({ id, model, heads, home }, signal) {
     const sure = (row) => Math.max(row[6], row[7], row[8]);
     for (const [layer, head, , fires, attends, writes, fc, ac, wc] of (await json(id, "heads/index.json", signal)).heads.filter((row) => sure(row) >= SURE).sort((a, b) => sure(b) - sure(a)).slice(0, 20)) {
       const [text] = [[fires, fc], [attends, ac], [writes, wc]].sort((a, b) => b[1] - a[1])[0];
-      best.push(`<li>${where(`/${id}/L${layer}/h${head}`, `L${layer}·h${head}`)}: ${esc(text)}</li>`);
+      best.push(`<li>${where(`/${id}/L${layer}/h${head}`, `L${layer}h${head}`)}: ${esc(text)}</li>`);
     }
   } else if (own) {
-    for (const [layer, n, plus, minus] of [...(await json(id, "index.json", signal)).neurons].sort((a, b) => b[4] - a[4]).slice(0, 20)) best.push(`<li>${where(`/${id}/L${layer}/n${n}`, `L${layer}·n${n}`)}: ${plusMinus(plus, minus)}</li>`);
+    for (const [layer, n, plus, minus] of [...(await json(id, "index.json", signal)).neurons].sort((a, b) => b[4] - a[4]).slice(0, 20)) best.push(`<li>${where(`/${id}/L${layer}/n${n}`, `L${layer}n${n}`)}: ${plusMinus(plus, minus)}</li>`);
   }
   const others = SITE.order.filter((other) => other !== id).map((other) => where(modelPath(other), SITE.models[other].name)).join(" · ");
   const lead = heads ? `Every attention head of ${model.name}: where it looks and what it copies, read from its weights and its firings.` : `What each neuron and attention head of ${model.name} responds to, and what it makes the model say.`;
