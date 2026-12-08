@@ -53,12 +53,11 @@ for (const [path, heading, way, to] of [
 test("a missing page's way back opens the place", async ({ page }) => {
   await page.goto("/qwen3-8b/L52/n344");
   await page.getByRole("navigation", { name: "Ways back" }).getByRole("link", { name: "Open L35n344", exact: true }).click();
-  // A neuron outside the easiest opens with every neuron of its layer listed (?all).
-  await expect(page).toHaveURL(/\/qwen3-8b\/L35\/n344(\?all)?$/);
+  await expect(page).toHaveURL(/\/qwen3-8b\/L35\/n344$/);
   await expect(explorerTitle(page)).toBeVisible();
 });
 
-for (const [path, canonical] of [["/", "/"], ["/qwen3-8b", "/"], ["/gemma-4-12b/L14/n8313?all", "/gemma-4-12b/L14/n8313"], ["/neurons?layer=20&head=17", "/qwen3-8b/L20/h17"], ["/about", "/about"], ["/guide", "/guide"]]) {
+for (const [path, canonical] of [["/", "/"], ["/qwen3-8b", "/"], ["/gemma-4-12b/L14/n8313?graph", "/gemma-4-12b/L14/n8313"], ["/neurons?layer=20&head=17", "/qwen3-8b/L20/h17"], ["/about", "/about"], ["/guide", "/guide"]]) {
   test(`${path} names its canonical address`, async ({ page }) => {
     await page.goto(path);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://neuron-lens.com${canonical}`);
@@ -159,14 +158,14 @@ test("a stored theme applies on load", async ({ page }) => {
 // (A neuron's: the mock keeps too few heads for the atlas to draw them, and a card waits for its atlas.)
 test("a unit's address with ?card draws its link card and nothing else", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 630 });
-  await page.goto("/qwen3-8b/L8/n344?all&card");
+  await page.goto("/qwen3-8b/L8/n344?card");
   const card = page.locator('[data-card="drawn"]');
   await expect(card).toBeVisible();
   await expect(card).toContainText("Qwen3-8B");
   await expect(card).toContainText("Neuron Lens");
   await expect(page.getByRole("navigation", { name: "Site" })).toHaveCount(0);
   await expect(page.locator('meta[name="robots"][content="noindex"]')).toHaveCount(1);
-  expect(new URL(page.url()).search).toBe("?all&card");
+  expect(new URL(page.url()).search).toBe("?card");
 });
 
 test("with ?card=circuit a unit's address draws the card of its connections", async ({ page }) => {

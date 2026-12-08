@@ -115,7 +115,7 @@
     for (;;) {
       const plot = strip?.querySelector<HTMLElement>(".plot");
       const bars = plot?.querySelectorAll(".bars") ?? [];
-      const mark = plot?.querySelector(".pin, .stack i.sel");
+      const mark = plot?.querySelector(".spot.on, .stack i.sel");
       if (plot && mark && bars.length === 1 && bars[0].matches(".settled")) return { plot, mark };
       late();
       await frame();
@@ -148,6 +148,16 @@
     rise.addColorStop(1, tint(0));
     fill(14, rise, mid - w * 0.8, box.top - 130, w * 1.6, 130);
     const pin = mark.getBoundingClientRect(), y = pin.top + pin.height / 2;
+    if (mark.matches(".spot")) {
+      // A field's unit is a dot: it shines as one.
+      const x0 = pin.left + pin.width / 2, dot = (blur: number, style: string, radius: number) => {
+        ctx.save(); ctx.filter = `blur(${blur}px)`; ctx.fillStyle = style; ctx.beginPath(); ctx.arc(x0, y, radius, 0, 2 * Math.PI); ctx.fill(); ctx.restore();
+      };
+      dot(8, tint(0.9), 9);
+      dot(3, "rgba(255,255,255,0.8)", 5);
+      dot(0, "#fff", 3.5);
+      return;
+    }
     fill(8, tint(0.9), pin.left - 6, y - 5, pin.width + 12, 10);
     fill(3, "rgba(255,255,255,0.8)", pin.left - 1, y - 2.5, pin.width + 2, 5);
     ctx.fillStyle = "#fff";

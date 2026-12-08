@@ -113,7 +113,11 @@ async function answer(route) {
   const path = decodeURIComponent(url.pathname.slice("/data/".length));
   if (path.includes("..")) return route.fulfill({ status: 400 });
   const [model, ...rest] = path.split("/");
-  if (rest.join("/") === "scores.json") return route.fulfill({ status: 200, contentType: "application/json", body: await madeUpScores(model) });
+  // A model the mock doesn't hold (Gemma 4 12B IT) has no scores to make up: it reads as missing, as its other files do.
+  if (rest.join("/") === "scores.json") {
+    const scores = await madeUpScores(model).catch(() => null);
+    return scores === null ? route.fulfill({ status: 404 }) : route.fulfill({ status: 200, contentType: "application/json", body: scores });
+  }
 
   if (path.endsWith("/graph.bin")) return answerGraph(route, path);
   if (model === "lineage" && path.endsWith(".bin")) return answerLineage(route, path);
