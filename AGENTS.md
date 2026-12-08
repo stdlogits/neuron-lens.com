@@ -126,12 +126,12 @@ its parent, post-trained or base, a neuron goes to its traced counterpart, provi
 where none is traced (a near-silent neuron, or one the pruning cut) (a9's call, 2026-11-16). Heads keep their numbers,
 which are the parent's. A pruned model's neuron also names its parent at the end of its meta line, and a parent's its
 child or that it was cut (`UnitBar.svelte`; DESIGN.md).
-A model whose labelled sibling (`labelsFrom` in `models.ts`, neuron-lens's 10_labels `sibling`: a base model's post-trained model, OLMo 3 7B Instruct for OLMo 3's base and other stages) shows that model's labels, ratings, Most legible
+A model with a labelled sibling (`labelsFrom` in `models.ts`, neuron-lens's 10_labels `sibling`: a base model's post-trained model, OLMo 3 7B Instruct for OLMo 3's base and other stages) shows that model's labels, ratings, Most legible
 and search over its own evidence (a9's call: the two are empirically close enough that the labels hold), its labels in
 italic wherever they show, as lent (Ledger's `lent`; a9's call). Its build stays
 unlabelled; `src/lib/data.ts`'s loaders merge the lender's build into it (titles, scores and confidences in the rows,
 graph records and details; the Most legible list, the scores texture, the terms and the word index), so nothing above them
-knows, and a base unit's graph reads two records a node.
+knows, and a borrower's graph reads two records a node.
 An unlabelled model (a size whose labels aren't released yet, and its base) has no Most legible list: its layers list every neuron, and its
 search finds heads and addresses only (a9's calls).
 Phone widths down to 320 px must not scroll sideways.
@@ -323,13 +323,17 @@ a longer number is a page.
 
 ## The catalog
 
-The explorer reads static JSON (and Gemma 4's media packs), built into `catalog/<model>/` from the
-private neuron-lens catalogs (`~/Work/neuron-lens/data/catalog/<model>`, laid out as the Hub release
-`stdlogits/neuron-lens`) and gitignored like them (~6 GB, ~600 files). The dev server serves it at
+The explorer reads static JSON (and Gemma 4's media packs), built into `catalog/<model>/` from neuron-lens's release
+on the Hugging Face Hub, a dataset per family (`stdlogits/neuron-lens-<family>`, the model's folder in it), and
+gitignored (a few GB a model). The dev server serves it at
 `/data/<model>/`; the site reads it from R2 (below, "On R2"), and so does the dev server started with
 `VITE_CATALOG=live` (`src/lib/data.ts`), for work that needs real units but not a local build. Stages, from the repository root (each
 script's docstring has the full invocation):
 
+0. `scripts/neurons/fetch.py <model> ... [--labels]` downloads a model's tables and tokenizer from its family's
+   dataset into `.neuron-lens/hub/<model>` (gitignored), skipping files already here as the Hub holds them. A model
+   labelled on its own is fetched with `--labels`; one the pipeline gave its sibling's labels (`labelled_on`: a base
+   model, OLMo 3's base and other checkpoints) is built without them and lends its sibling's (`labelsFrom`, below).
 1. `scripts/neurons/translate.py` machine-translates non-English tokens, label terms, example contexts
    and media captions with Claude Haiku 5.5 on the Batch API (`collect`, `pilot`, `submit --cap`,
    `results`, then `fill` for what Haiku skipped). Each run keeps its state in its own folder,
@@ -378,12 +382,15 @@ Labels come from neuron-lens's `scripts/10_labels.py`, per model. The builder al
 titles then fall back to a unit's media label or its peak tokens.
 
 Each layer's neurons are two kinds of file, both read by HTTP range. `graph.bin` holds a fixed-width
-record per pole (`WIRE` in the builder, 992 bytes; 800 on legacy builds): its title, where its detail is, and its 16 strongest
+record per pole (`WIRE` in the builder, 992 bytes; 1376 where the model has attention neurons, and 288 more with
+experts): its title, where its detail is, and its 16 strongest
 links per relation (including head weight edges), ids and half-floats, so a pole's record costs one small request and the graph can follow
 links as far as it likes. `units-<pack>.bin` holds each neuron's detail as deflated JSON, end to end, in
 packs of at most 20 MiB. The builder inverts every `sources` table for what each pole and head drives (the
-catalog lists only what drives a unit). `heads/graph.bin` holds a record per head (`HEAD_WIRE`, 1772 bytes; 1004 on legacy builds): what drives
-it through its value, its query and its key, what fires with it, what it drives, and its direct weight edges per channel.
+catalog lists only what drives a unit). `heads/graph.bin` holds a record per head (`HEAD_WIRE`, 1772 bytes; 2156 with attention neurons, and 480 more with
+experts): what drives it through its value, its query and its key, what fires with it, what it drives, and its direct
+weight edges per channel. Attention neurons have records of their own (`ATTN_WIRE`, 96 bytes more with experts), and so
+do experts (`EXPERT_WIRE`, 1670 bytes).
 The graph's walk (`trace.ts`) goes by the finest units a build has (a layer's attention neurons in place of its heads,
 an expert's neurons in place of the expert), and settles a layer before the next, so it reads ahead: what already clears the floor
 a few layers on is asked for at once, as a read that waits behind any needed now (`range` in `data.ts`) and
@@ -405,6 +412,130 @@ The types in `src/lib/data.ts` mirror the builder's output. Change both together
 e2e mock catalog (`node e2e/fixtures/build.mjs`) so the specs see the new shape. The builder's `stem()`
 keys the word index and the variants a unit agrees on; the explorer computes the same keys with
 Ledger's `stem()`, so the two must stay the same.
+
+### Units past neurons and heads
+
+The units form a hierarchy, experts : neurons :: heads : attention neurons. The toolbar has three tabs, Neurons, Heads
+and Tokens, and beside them the scopes, Most legible and All:
+
+| Tab | Scopes | What All opens on |
+| --- | --- | --- |
+| Neurons | (Most legible) · All | a sparse model's experts; a dense model's neurons |
+| Heads | (Most legible) · All | the heads, and on a gated-attention model (Qwen3.5) under each its attention neurons |
+| Tokens | Kept | models whose release has `tokens/reads.parquet` |
+
+- **The level under a head or an expert.** Where a model has it, All opens on the experts (Neurons) or the heads
+  (Heads). Choosing one opens a field of its units under the atlas, a cell each in index order (an expert's neurons, a
+  gated head's attention neurons), each as strong as its legibility score, as the atlas draws units. Pointing at a cell
+  names it; a click opens it. Once a unit is open, the field dots it, and the name over the field goes back up to the
+  head or expert. In All, j/k step within the head or expert; in Most legible they step through the list. Before labels
+  every cell draws faint, and the line over the field says so; a layer whose units aren't in the build says that.
+  Dense models and ungated heads open no field and look as they did.
+- **Most legible** lists the 48 most legible units of each layer, sorted by expert or head where the
+  model has them. It shows once a model is labelled. On the Heads tab it lists attention neurons, and shows once a
+  model's `attn_neurons/labels/` exist. A layer with nothing on the list says so.
+- **An expert** is `/<model>/L<l>/e<n>`; the level is `/<model>/experts` or `/<model>/L<l>/experts`. In the atlas each
+  layer's experts are a field of cells, shaded by how legible each is once labelled, as heads are, and before that by
+  how often the router chooses each. Its page has a row of faces (labelled: what it fires on, what the router chooses it
+  for, what it writes; unlabelled: its peak tokens and its two primary weight reads), then three baskets:
+  - Weights: its router row's margin over the experts' mean row, read as a neuron's input is (the S-lens through
+    `s_last`, then the R-lens), and its mean map read as a head's OV map is, with its copying scores;
+  - Stream: at its top firings, the stream entering its MLP and the next word, then its own write and its whole MLP's;
+  - Firings: its contexts; where its output is largest and where the router weighs it most; where its top firings land
+    and what comes next; how often it fires and how often it is chosen (overall and by corpus slice); its typical and
+    top output and its mean routing weight.
+
+  Its bar says how often it fires and is chosen, and its weight. A neuron's bar names its expert, and links to it.
+- **An attention neuron** is `/<model>/L<l>/a<n>`, with `n = head · width + channel`; the level is `/<model>/attn` or
+  `/<model>/L<l>/attn`. Its page is laid out like a neuron's: its two signs, what its value carries and what opens its
+  gate, its write, the stream at its firings, and its contexts. Its bar names its head (a link) and channel, and
+  whether the layer is DeltaNet or full attention. A gated head's page shows its gates (the memory gates, and the
+  output gate's shared direction) beside QK and OV.
+- **Tokens.** `/<model>/tokens` draws every kept token as one wide field, a cell each in id order, as strong as its
+  rank by how often it's seen (a token the catalog doesn't keep leaves its cell blank). A find field over it lights its
+  matches in the field and lists them under it. `/<model>/tokens/<id>` is one token's page, its cell dotted:
+  - its embedding row read forward ("Leads the model to say", `write_R`);
+  - its unembedding row read back ("Said after", `read_S`);
+  - each with a Distinctive switch for the `_z` lists;
+  - every token in those lists links to its own page.
+- **Connections.** Attention neurons are a third kind of unit: pole and head records list the attention neurons they
+  are driven by, are wired to and drive. An attention neuron's own record lists its links through its value and through
+  its gate. Experts are a fourth: pole, head and attention neuron records list the experts they are wired from, are
+  wired to and drive, each named with the input it reaches (output or router). An expert's record lists what drives its
+  output and its router in context and by weight, what it is wired to, and what fires with it; nothing lists an expert
+  as what drives a unit in context (its neurons do), so it has no Drives, and its graph in context has nothing below it.
+  Every kind of unit has its graph, with its inputs to switch between (a head's Value/Query/Key, an attention neuron's
+  Value/Gate, an expert's Output/Router). The walk (`trace.ts`) goes by the finest units the build has: where a layer's
+  heads have attention neurons it follows those in place of the heads, in every record that lists both (in context
+  all do; by weight a neuron's and an attention neuron's), and it never steps through an expert, following its neurons
+  instead. A path down into an attention neuron's gate ends there, as one into a head's query or key does. Attention
+  neurons are dots in their layer's attention row; an expert is an oblong in its MLP row. The lists beside the graph
+  drop heads the same way, and keep the experts a unit is wired to, with the input each is reached through.
+
+### What a build reads
+
+Paths are relative to the model's folder in its family's dataset.
+
+Paths are relative to the model's folder in `stdlogits/neuron-lens-<family>`.
+
+- **Neurons and heads**: `neurons/<table>/L<l>.parquet` and `heads/<table>.parquet`, the penultimate R-lens in every
+  `_R` read. Where a model has attention neurons the builder also reads:
+  - neuron `sources`: `driven_attn_{layer,neuron,pole,share}`;
+  - neuron `edges`: `in_attn_*`, plus `v_out_attn_*` and `g_out_attn_*`;
+  - head `sources`: `{v,q,k}_driven_attn_*`;
+  - `heads/reads`: the `gate_*` reads.
+- **Attention neurons**: `attn_neurons/{reads,acts,drivers,firings,sources,edges}/L<l>.parquet`, row for row in the
+  order neurons use (the + poles, then the − poles).
+  - `reads`: `neuron, pole, head, channel, vocab_skew, vocab_kurt, gate_shared, cos_write_value, cos_write_gate`, plus
+    `{value,gate,write}_{S,R}{,_z}_{ids,val}`;
+  - `acts`: the neuron columns (`act_top`, `rate*`, `pos_share`, `peak_tokens`, `next_tokens`, `contexts`, the modes);
+  - `drivers`: `drivers_{ids,val}`;
+  - `firings`: the stream reads `{before,attn}_{R,S}{,_z}` and `pred{,_z}`;
+  - `sources`, for each of `v` and `g`:
+    - `{v,g}_driven_*`, `{v,g}_driven_head_*` and `{v,g}_driven_attn_*`;
+    - `{v,g}_{neurons,heads,emb}_share`;
+    - `with_*`;
+  - `edges`: `{v,g}_in_*`, `{v,g}_in_attn_*` and `out_*`.
+
+  Which reads are lit follows `attn_gate_last` in neuron-lens's reading plan (`depth.json`). `value_S` and the write
+  are lit at every depth, and `gate_S` is lit through `attn_gate_last`.
+- **Tokens**: `tokens/reads.parquet`, with `token`, `count`, `write_R{,_z}_ids` and `read_S{,_z}_ids`; and the model's
+  tokenizer (`tokenizer.json`).
+- **Experts** (a sparse model): `experts/{acts,reads}.parquet`, and where they exist `experts/{drivers,firings,sources,
+  edges,labels}.parquet`, a row per routed expert in (`layer`, `expert`) order. An expert's activation is its output's
+  norm.
+  - `acts`: `routed`, `routed_{dclm,zh,code,chat}` (the share the router sends it), `rate`, `rate_{…}` (the share
+    where it fires: past a quarter of `out_top`), `weight`, `out_top`, `out_max`, `peak_tokens`, `next_tokens`,
+    `contexts`, `cur_mode`, `next_mode`, and `mean_cg`, whose list size is the expert's width in neurons;
+  - `reads`: `router_{S,R}{,_z}_{ids,val}` (the router's row less the experts' mean row), `ov_{R,S}{,_neg}{,_z}_{ids,val}`,
+    and `ov_{R,S}_copy`;
+  - `drivers`: `drivers_{ids,val}` (where its output is largest) and `routes_{ids,val}` (where the router weighs it most);
+  - `firings`: `n_firings`, `{before,out,mlp}_{R,S}{,_z}_{ids,val}` and `pred{,_z}_{ids,val}`;
+  - `sources`: per input, `o` its output and `r` its router: `{o,r}_{neurons,heads,emb}_share`, `{o,r}_driven_*` (poles),
+    `{o,r}_driven_head_*`, `{o,r}_driven_attn_*` (a gated model); and `with_*`;
+  - `edges`: `{o,r}_in_*` (poles), `{o,r}_in_head_*`, `{o,r}_in_expert_*`, `out_*`, `{v,q,k}_out_head_*`,
+    `{o,r}_out_expert_*`; an expert list is `<side>_layer`, `<side>` (the expert), `<side>_push`, as a head list is;
+  - `labels`: `fires`, `routed`, `writes`, each with `_conf`, and `labelled_on`.
+
+  With experts, `neurons/edges` adds `in_expert_*` and `{o,r}_out_expert_*`, and `heads/edges` `{v,q,k}_in_expert_*`
+  and `{o,r}_out_expert_*`. The shared expert has no row, so it has no unit; its neurons are listed after the routed
+  experts' in each layer.
+- **Labels**: `neurons/labels/L<l>.parquet`, `heads/labels.parquet` and `attn_neurons/labels/L<l>.parquet`, row for
+  row as the unit's other tables: `fires` and `writes` (a head's `attends` too, an expert's `routed`), each with its
+  `_conf`, and `labelled_on`; no `note`. A unit the labeller left has empty labels and NaN confidences, and shows its
+  tokens as an unlabelled model's units do. With them an attention neuron's titles are its labels and each layer's 48
+  most legible go into the index (`attn.neurons`), as a layer's neurons do.
+
+### Not yet
+
+- **Search** finds attention neurons, experts and tokens only by address; their words aren't indexed yet.
+- **Agents and pages.** The WebMCP tools, About and the unfurl worker's cards don't describe experts, attention
+  neurons or tokens yet; `llms.md` describes attention neurons and tokens (not experts) and gives their addresses. The
+  unfurl worker answers 200 for their addresses (as the router reads them) but has no words for them: crawlers and
+  link previews get the page as it is.
+- **Gemma 4's images and sounds** come back when its media tables are built under 3.0's lenses (`media` in
+  `models.ts`, which About, Credits and the deployment check read).
+- **Translations** of 3.0's labels: the language switch shows them in English until `translate.py` runs on them.
 
 ### On R2
 
