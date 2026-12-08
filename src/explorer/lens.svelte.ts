@@ -49,9 +49,8 @@ export class Lens {
   /** The model's catalog index (declared here, as the level shown depends on it). */
   index = $state<CatalogIndex | null>(null);
   readonly model = $derived<ModelInfo>(MODELS[this.modelId]);
-  /** Whether a sparse model's experts are units of their own in its build, assumed until its index says. A 2.x build
-   * has none: its neurons read as a dense model's, grouped by expert. */
-  readonly expertPages = $derived<boolean>(!!this.model.experts && (this.index?.id !== this.modelId || !!this.index.experts));
+  /** Whether the model is sparse, so that its experts are units of their own. */
+  readonly expertPages = $derived<boolean>(!!this.model.experts);
   /** The level shown. A sparse model's neurons, all of them and none chosen, are its experts; attention neurons with no
    * most legible list to show are their heads. */
   readonly unit = $derived<Unit>(

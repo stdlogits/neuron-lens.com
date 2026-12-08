@@ -97,7 +97,7 @@ function jsonLd() {
         url: `${ORIGIN}/guide#data`,
         name: "neuron-lens",
         alternateName: "The Neuron Lens catalog",
-        // The labelled models (a base shown with its post-trained model's labels among them).
+        // The labelled models (one shown with a sibling's labels among them).
         description: `Every MLP neuron and attention head of ${models.filter((m) => m.labelled).map((m) => `${m.name} (${count(neurons(m.id))} neurons, ${count(heads(m.id))} heads)`).join(" and ")}, read three ways: from the weights through the R-lens and S-lens, from activations over 15M tokens of web, Chinese, Python and chat text, and from the exact tokens that drive each unit.${MEDIA ? " Gemma 4 12B's neurons are also read through 49,694 images and 49,703 sounds." : ""} Every neuron pole and head has labels in words by Claude Haiku 5.5.`,
         keywords: ["mechanistic interpretability", "neurons", "attention heads", "language models", "logit lens", "Jacobian lens", "R-lens", "S-lens", ...models.map((m) => m.name)],
         license: "https://creativecommons.org/licenses/by/4.0/",
@@ -195,7 +195,7 @@ function llms() {
     ].join("\n"),
     ladder: [
       ...(models.some((m) => m.labelsFrom)
-        ? [`- \`/${models.find((m) => m.labelsFrom)!.id}\`, …: the base models (${models.filter((m) => m.labelsFrom).map((m) => m.name).join(", ")}), shown with their post-trained models' labels, easiest and search over their own evidence\n`]
+        ? [`- \`/${models.find((m) => m.labelsFrom)!.id}\`, …: the models shown with a sibling's labels, easiest and search over their own evidence (${models.filter((m) => m.labelsFrom).map((m) => `${m.name} with ${MODELS[m.labelsFrom!].name}'s`).join(", ")})\n`]
         : []),
       ...(models.some((m) => !m.labelled)
         ? [`- \`/${models.find((m) => !m.labelled)!.id}\`, …: ${models.filter((m) => !m.labelled).map((m) => m.name).join(", ")}, unlabelled: their layers list every neuron, and their search finds heads and addresses\n`]

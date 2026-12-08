@@ -51,7 +51,7 @@ export const AGENT_TOOLS: AgentTool[] = [
             type: "object",
             properties: {
               id: { type: "string" }, name: { type: "string" }, layers: { type: "integer" }, neuronsPerLayer: { type: "integer" }, headsPerLayer: { type: "integer" },
-              labels: { type: "string", enum: ["own", "lent", "none"], description: "own: labelled; lent: a base model shown with its post-trained model's labels; none: not labelled yet." },
+              labels: { type: "string", enum: ["own", "lent", "none"], description: "own: labelled; lent: shown with a sibling's labels (a base model with its post-trained model's, OLMo 3's other stages with OLMo 3 7B Instruct's); none: not labelled yet." },
               address: { type: "string" },
             },
             required: ["id", "name", "layers", "neuronsPerLayer", "headsPerLayer", "labels", "address"],

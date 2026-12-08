@@ -326,7 +326,7 @@
   .unit { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; align-items: flex-start; }
   .label { margin: 0; text-box: trim-both cap alphabetic; font: 600 56px/64px var(--display); letter-spacing: -0.032em; text-wrap: balance; }
   .label.long { font-size: 46px; line-height: 54px; }
-  /* Written for the post-trained model and lent to this one: italic, which only the text face has. */
+  /* Written for a sibling and lent to this one: italic, which only the text face has. */
   .label.lent { font-family: var(--text); font-style: italic; }
   .reads { display: flex; align-items: flex-end; max-width: 100%; white-space: nowrap; }
   .read { display: grid; gap: 9px; min-width: 0; }

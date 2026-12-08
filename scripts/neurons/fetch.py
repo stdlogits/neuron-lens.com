@@ -8,12 +8,11 @@ Writes ``.neuron-lens/hub/<model>/`` (gitignored): the tables ``build-neuron-cat
 
     python3 scripts/neurons/build-neuron-catalog.py .neuron-lens/hub/<model> .neuron-lens/hub/<model>/tokenizer/tokenizer.json catalog <translations>
 
-Each model's home is its family's dataset (neuron-lens 3.0 splits the release by family, ``arch.homes`` there):
-``stdlogits/neuron-lens-<family>``. Until the 3.0 release, Qwen3's 3.0 files sit on the ``v3`` branch of the 2.x
-dataset ``stdlogits/neuron-lens``, which the release renames into ``stdlogits/neuron-lens-qwen3`` (``RELEASED``, the
-one switch: docs/v3.md). Files already here as the Hub holds them are skipped, so a rerun resumes and picks up a
-stage the box reran. Labels are left out unless ``--labels``: a 3.0 build shows its reads unlabelled until 3.0's
-labels are made (the v3 branch still carries 2.x labels, written against the 2.x reads).
+Each model's home is its family's dataset at ``main`` (neuron-lens 3.0 splits the release by family, ``arch.homes``
+there): ``stdlogits/neuron-lens-<family>``. Files already here as the Hub holds them are skipped, so a rerun resumes
+and picks up a stage the box reran. Labels are left out unless ``--labels``: a model labelled on its own is built with
+them, and one the pipeline gave its sibling's labels (a base model, OLMo 3's base and other checkpoints) is built
+without them and shows its sibling's (``labelsFrom`` in ``src/lib/models.ts``).
 """
 import argparse
 import json
@@ -27,7 +26,6 @@ from huggingface_hub import HfApi, hf_hub_download  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / ".neuron-lens/hub"
-RELEASED = False  # flip at the 3.0 release: Qwen3's home becomes stdlogits/neuron-lens-qwen3 at main
 FAMILIES = ("qwen3.5", "qwen3", "gemma-4", "olmo-3", "pythia")  # qwen3.5 before qwen3
 # What the builder reads (build-neuron-catalog.py). Media tables are Gemma 4's.
 TABLES = ("acts", "drivers", "reads", "firings", "edges", "sources", "image", "audio")
@@ -38,12 +36,9 @@ def family(model: str) -> str:
     return next(f for f in FAMILIES if model.startswith(f + "-"))
 
 
-def home(model: str) -> tuple[str, str | None]:
-    """``(dataset, revision)`` the model's 3.0 catalog lives at."""
-    fam = family(model)
-    if fam == "qwen3" and not RELEASED:
-        return "stdlogits/neuron-lens", "v3"
-    return f"stdlogits/neuron-lens-{fam}", None
+def home(model: str) -> str:
+    """The dataset the model's catalog lives in, at ``main``."""
+    return f"stdlogits/neuron-lens-{family(model)}"
 
 
 def hub_id(model: str) -> str:
@@ -71,9 +66,9 @@ def wanted(path: str, model: str, layers: set[int] | None, labels: bool) -> bool
 
 
 def fetch(model: str, layers: set[int] | None, labels: bool, dry: bool) -> None:
-    repo, rev = home(model)
+    repo = home(model)
     api = HfApi()
-    files = [f for f in api.list_repo_tree(repo, repo_type="dataset", revision=rev, path_in_repo=model, recursive=True)
+    files = [f for f in api.list_repo_tree(repo, repo_type="dataset", path_in_repo=model, recursive=True)
              if getattr(f, "size", None) is not None and wanted(f.path, model, layers, labels)]
     dest = OUT
 
@@ -88,13 +83,13 @@ def fetch(model: str, layers: set[int] | None, labels: bool, dry: bool) -> None:
 
     todo = [f for f in files if not current(f)]
     total = sum(f.size for f in files) / 1e9
-    print(f"{model}: {repo}{'@' + rev if rev else ''}, {len(files)} files, {total:.2f} GB, {len(todo)} to fetch "
+    print(f"{model}: {repo}, {len(files)} files, {total:.2f} GB, {len(todo)} to fetch "
           f"({sum(f.size for f in todo) / 1e9:.2f} GB)", flush=True)
     if dry:
         return
 
     def get(f):
-        hf_hub_download(repo, f.path, repo_type="dataset", revision=rev, local_dir=dest)
+        hf_hub_download(repo, f.path, repo_type="dataset", local_dir=dest)
         return f.path
 
     with ThreadPoolExecutor(8) as pool:

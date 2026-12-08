@@ -383,7 +383,7 @@
     return slot === null ? null : view.columns[L]?.[slot]?.unit ?? null;
   }
 
-  /** A unit's ID over its labels, in italic where they were written for the post-trained model. */
+  /** A unit's ID over its labels, in italic where they were written for a sibling (labelsFrom). */
   function content(L: number, slot: number, unit: number): TipContent {
     const lent = view.model.labelsFrom ? "both" : undefined;
     if (view.mode === "experts") {

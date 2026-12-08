@@ -15,10 +15,12 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(fileURLToPath(import.meta.url), "../../..");
 const catalog = JSON.parse(await readFile(join(root, "src/lib/catalog.json"), "utf8"));
-const MODEL = "qwen3-8b", MLP = 12288, WIRE = 800, COUNT = 404;
+const MODEL = "qwen3-8b", MLP = 12288, COUNT = 404;
 const build = catalog.builds[MODEL];
 const manifest = await (await fetch(`${catalog.origin}/${MODEL}/${build}.json`)).json();
 const url = (path) => `${catalog.origin}/o/${manifest[path]}`;
+/** A pole's graph record's width in this build (the builder's WIRE). */
+const { wire: WIRE } = await (await fetch(url("index.json"))).json();
 const pad = (n) => String(n).padStart(2, "0");
 async function range(path, offset, length) {
   const response = await fetch(url(path), { headers: { Range: `bytes=${offset}-${offset + length - 1}` } });

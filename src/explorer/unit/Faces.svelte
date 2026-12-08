@@ -30,7 +30,7 @@
   } = $props();
 
   const tabs = $derived(rows.length > 1);
-  // A base model's labels are its post-trained model's, written for that model's unit at this address. (The
+  // A borrower's labels are its labelled sibling's (models.ts labelsFrom), written for that model's unit at this address. (The
   // About page's specimens draw faces outside the explorer, with no lens.)
   const lens = useLens();
   const lender = $derived((model ?? lens?.model)?.labelsFrom);
