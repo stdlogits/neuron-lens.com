@@ -533,8 +533,6 @@ Paths are relative to the model's folder in `stdlogits/neuron-lens-<family>`.
 
 ### Not yet
 
-- **Search** finds attention neurons and experts by their words only in builds whose word index holds them (the
-  builder writes them since the scopes changed); an older build finds them by address.
 - **Agents and pages.** The WebMCP tools, About and the unfurl worker's cards don't describe experts, attention
   neurons or tokens yet; `llms.md` describes attention neurons and tokens (not experts) and gives their addresses. The
   unfurl worker answers 200 for their addresses (as the router reads them) but has no words for them: crawlers and
