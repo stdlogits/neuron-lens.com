@@ -2,7 +2,7 @@
   import { Segmented } from "@stdlogits/ledger";
   import Picker from "./Picker.svelte";
   import { useLens } from "./lens.svelte";
-  import { DEFAULT_MODEL, MODELS, MODEL_ORDER, kindOf, kindRank, parseSize, type ModelInfo } from "../lib/models";
+  import { FAMILY_HOME, MODELS, MODEL_ORDER, kindOf, kindRank, parseSize, type ModelInfo } from "../lib/models";
   import { formatCount } from "../lib/data";
 
   // The model, in three rows, the same for every model: its family, its size, and how far it was trained (post-trained
@@ -32,7 +32,8 @@
 
   function setFamily(family: string) {
     const group = listed.filter((model) => model.family === family);
-    const chosen = MODELS[DEFAULT_MODEL].family === family ? DEFAULT_MODEL : (group.find((model) => model.labelled) ?? (family === "Pythia" ? group[group.length - 1] : group[0]))?.id;
+    const home = FAMILY_HOME[family as ModelInfo["family"]];
+    const chosen = (group.find((model) => model.id === home) ?? group.find((model) => model.labelled) ?? (family === "Pythia" ? group[group.length - 1] : group[0]))?.id;
     if (chosen) lens.setModel(chosen);
   }
   /** The other kind at the same size, or else at the nearest size there is. */

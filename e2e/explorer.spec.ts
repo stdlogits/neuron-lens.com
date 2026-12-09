@@ -17,16 +17,16 @@ const path = (page: Page) => { const url = new URL(page.url()); return url.pathn
 /** A model's easiest neurons of one layer (the index's, which search and the sitemap read). */
 const easiest = (index: CatalogIndex, layer: number) => index.neurons.filter((row) => row[0] === layer).map((row) => row[1]);
 
-test("the explorer opens on all of Qwen3-8B's neurons", async ({ page }) => {
+test("the explorer opens on all of Qwen3.5-9B's neurons", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Explorer" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Model family" }).getByRole("button", { name: "Qwen3", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("group", { name: "Size" }).getByRole("button", { name: "8B" })).toHaveAttribute("aria-pressed", "true");
-  // 36 layers of 12,288 neurons, under the MLP tab's All.
+  await expect(page.getByRole("group", { name: "Model family" }).getByRole("button", { name: "Qwen3.5", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("group", { name: "Size" }).getByRole("button", { name: "9B" })).toHaveAttribute("aria-pressed", "true");
+  // 32 layers of 12,288 neurons, under the MLP tab's All.
   await expect(page.getByRole("group", { name: "Units" }).getByRole("button", { name: "MLP" })).toHaveAttribute("aria-pressed", "true");
   const all = page.getByRole("group", { name: "Which units" }).getByRole("button", { name: /^All/ });
   await expect(all).toHaveAttribute("aria-pressed", "true");
-  await expect(all).toContainText("442,368");
+  await expect(all).toContainText("393,216");
   await expect(page).toHaveTitle(HOME_TITLE);
   expect(path(page)).toBe("/");
 });
@@ -41,10 +41,13 @@ test("switching model changes the address, the figures and the title", async ({ 
   await expect(page.locator("main")).toContainText("737,280");
   await expect(page).toHaveTitle("Gemma 4 12B IT neurons and attention heads · Neuron Lens");
 
+  // Qwen3 opens on its 8B, Qwen3.5 on the default, whose address is /.
   await families.getByRole("button", { name: "Qwen3", exact: true }).click();
+  await expect(page).toHaveURL(/\/qwen3-8b$/);
+  await families.getByRole("button", { name: "Qwen3.5", exact: true }).click();
   await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
   await page.goBack();
-  await expect(page).toHaveURL(/\/gemma-4-12b-it$/);
+  await expect(page).toHaveURL(/\/qwen3-8b$/);
 });
 
 test("switching model keeps the place, clipped to the new model's shape", async ({ page }) => {
