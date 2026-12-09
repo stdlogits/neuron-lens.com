@@ -99,11 +99,12 @@ export function parse(pathname: string, search = ""): Route {
   return { ...route, index, group: !!model.experts && query.has("expert"), graph, card };
 }
 
-/** drowse.ai's query addresses: ?model=&layer=&neuron= or &head=, &unit=heads. One without a model meant Qwen3-8B, the
- * only model that page had. */
+/** drowse.ai's query addresses: ?model=&layer=&neuron= or &head=, &unit=heads. One that names a unit or layer and no
+ * model meant Qwen3-8B, the only model that page had; / and a bare old address are the default model. */
 function legacy(query: URLSearchParams): ExploreRoute {
   const id = query.get("model");
-  const model = MODELS[isModelId(id) ? id : "qwen3-8b"];
+  const old = ["layer", "neuron", "head", "unit"].some((key) => query.has(key));
+  const model = MODELS[isModelId(id) ? id : old ? "qwen3-8b" : DEFAULT_MODEL];
   const layer = Number(query.get("layer"));
   const neuron = query.get("neuron");
   const head = query.get("head");
