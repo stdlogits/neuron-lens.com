@@ -31,6 +31,8 @@ const KEEP = {
   // units the specs name, whatever their rank: "miami" in n3908 and n6321, 罚款 in n6321, n9658's sounds.
   "qwen3-8b": { easiest: { 8: 6 }, neurons: [[8, 344], [8, 3908], [8, 6321]], allTop: 2, heads: { 20: { top: 4, named: [17] }, 31: { top: 0, named: [0] } } },
   "gemma-4-12b": { easiest: { 23: 4 }, neurons: [[33, 12225], [14, 8313], [23, 9658]], allTop: 2, heads: { 27: { top: 0, named: [4] }, 28: { top: 4, named: [6] }, 35: { top: 1, named: [14] } } },
+  // Qwen3.5-9B, the home page: its starting layer's easiest neurons.
+  "qwen3.5-9b": { easiest: { 7: 4 }, neurons: [], allTop: 2, heads: {} },
   // Qwen3-8B's base, shown with Qwen3-8B's labels: the owl neuron and the British-spellings head.
   "qwen3-8b-base": { easiest: {}, neurons: [[8, 344]], allTop: 1, heads: { 31: { top: 0, named: [0] } } },
 };
