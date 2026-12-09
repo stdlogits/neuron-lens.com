@@ -22,8 +22,7 @@
   // depth, and other languages. Each specimen opens in the explorer.
   const neurons = MODEL_ORDER.reduce((sum, id) => sum + MODELS[id].layers * MODELS[id].mlp, 0);
   const heads = MODEL_ORDER.reduce((sum, id) => sum + (MODELS[id].totalHeads ?? MODELS[id].layers * MODELS[id].heads), 0);
-  // Images and sound appear where the media specimen's model has them in its build (Gemma 4 12B; a text-only build
-  // leaves them out until its media stages run).
+  // Images and sound appear where the media specimen's model has them in its build (Gemma 4 12B).
   const media = MODELS[APPLE.model].media.length > 0;
   const figures = [
     { value: formatCount(neurons), label: "neurons" },

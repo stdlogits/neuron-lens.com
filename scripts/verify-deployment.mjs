@@ -503,7 +503,7 @@ export async function checkGraphRanges(site) {
 // ---------- Browser smoke
 
 // A Gemma 4 neuron whose top images and sounds include ones this site hosts, while the site shows Gemma 4's media
-// (models.ts): until its 3.0 media tables are built, the smoke checks the card and the CSP alone.
+// (models.ts); without them, the smoke checks the card and the CSP alone.
 const MEDIA = (MODELS["gemma-4-12b"]?.media.length ?? 0) > 0;
 const SMOKE_PATH = "/gemma-4-12b/L33/n12225";
 const IMAGE = 'img[src^="blob:"]';

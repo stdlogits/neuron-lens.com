@@ -2,7 +2,7 @@
   "origin": "https://data.neuron-lens.com",
   "builds": {
     "qwen3-8b": "3a64f38aea12",
-    "gemma-4-12b": "43b3101fcf92",
+    "gemma-4-12b": "32678e0aa6e9",
     "qwen3-0.6b": "82b1c21368db",
     "qwen3-0.6b-base": "59c1a2e73a3d",
     "qwen3-1.7b": "4a9ec96e9a4c",

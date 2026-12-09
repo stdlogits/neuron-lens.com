@@ -102,7 +102,7 @@
 
   let media = $state<MediaCredits | null>(null);
   let mediaFailed = $state(false);
-  // The collections are credited while a build shows them (Gemma 4 12B's, once its media stages run under 3.0).
+  // The collections are credited while a build shows them (Gemma 4 12B's).
   onMount(() => {
     if (MODELS["gemma-4-12b"]?.media.length) loadMediaCredits("gemma-4-12b").then((credits) => (media = credits), () => (mediaFailed = true));
   });
