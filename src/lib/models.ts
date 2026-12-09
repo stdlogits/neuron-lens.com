@@ -215,7 +215,7 @@ export const traced = (a: ModelId, b: ModelId) => {
   return PRUNED.some(([child, parent]) => (x === child && y === parent) || (x === parent && y === child));
 };
 
-const FAMILIES: ModelInfo["family"][] = ["Qwen3", "Qwen3.5", "Gemma 4", "OLMo 3", "Pythia"];
+const FAMILIES: ModelInfo["family"][] = ["Qwen3.5", "Qwen3", "OLMo 3", "Gemma 4", "Pythia"];
 const STAGE_ORDER: Record<string, number> = { Base: 0, "Instruct SFT": 1, "Instruct DPO": 2, Instruct: 3, "Think SFT": 4, "Think DPO": 5, Think: 6 };
 /** Parameter count in billions ("14M" -> 0.014, "6.9B" -> 6.9, "30B-A3B" -> 30). */
 export const parseSize = (size: string) => {
@@ -235,7 +235,10 @@ export const MODEL_ORDER: ModelId[] = Object.keys(catalog.builds).filter((id) =>
   const [x, y] = [MODELS[a], MODELS[b]];
   return FAMILIES.indexOf(x.family) - FAMILIES.indexOf(y.family) || Number(x.base) - Number(y.base) || sizeOf(x) - sizeOf(y) || kindRank(x) - kindRank(y);
 });
-export const DEFAULT_MODEL: ModelId = "qwen3-8b";
+export const DEFAULT_MODEL: ModelId = "qwen3.5-9b";
+/** The model a family opens on in the picker, where it isn't the family's first labelled one: the default, and Qwen3-8B
+ * (the Qwen3 read in most depth). */
+export const FAMILY_HOME: Partial<Record<ModelInfo["family"], ModelId>> = { "Qwen3.5": DEFAULT_MODEL, Qwen3: "qwen3-8b" };
 /** The models listed, in words: a phrase for each family with a model up, in the picker's order. */
 export const COVERED: { family: ModelInfo["family"]; phrase: string }[] = FAMILIES.flatMap((family) => {
   const group = MODEL_ORDER.map((id) => MODELS[id]).filter((model) => model.family === family);

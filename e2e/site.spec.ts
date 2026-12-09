@@ -57,7 +57,7 @@ test("a missing page's way back opens the place", async ({ page }) => {
   await expect(explorerTitle(page)).toBeVisible();
 });
 
-for (const [path, canonical] of [["/", "/"], ["/qwen3-8b", "/"], ["/gemma-4-12b/L14/n8313?graph", "/gemma-4-12b/L14/n8313"], ["/neurons?layer=20&head=17", "/qwen3-8b/L20/h17"], ["/about", "/about"], ["/guide", "/guide"]]) {
+for (const [path, canonical] of [["/", "/"], ["/qwen3.5-9b", "/"], ["/qwen3-8b", "/qwen3-8b"], ["/gemma-4-12b/L14/n8313?graph", "/gemma-4-12b/L14/n8313"], ["/neurons?layer=20&head=17", "/qwen3-8b/L20/h17"], ["/about", "/about"], ["/guide", "/guide"]]) {
   test(`${path} names its canonical address`, async ({ page }) => {
     await page.goto(path);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://neuron-lens.com${canonical}`);

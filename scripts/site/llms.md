@@ -66,7 +66,7 @@ Qwen3-8B unless stated; numbers are medians over a layer's poles. The research R
 
 Every view of the explorer is a path:
 
-- `/qwen3-8b`, `/gemma-4-12b`: a model's atlas of layers (`/` is Qwen3-8B)
+- `/qwen3-8b`, `/gemma-4-12b`: a model's atlas of layers (`/` is Qwen3.5-9B)
 - `/qwen3-8b/L8`: a layer's neurons
 - `/qwen3-8b/L8/n344`: one neuron, here layer 8, neuron 344 of Qwen3-8B, which fires on "owl" and writes toward owls and night
 - `/gemma-4-12b/heads`, `/gemma-4-12b/L27/heads`: a model's or a layer's attention heads

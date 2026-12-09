@@ -576,7 +576,7 @@ async function layerWords({ id, model, layer, heads }, signal) {
 /** A model's page (and the home page, the default model's): its shape, its depth bands, its layers, and the units the
  *  labeller was surest of. */
 async function modelWords({ id, model, heads, home }, signal) {
-  home ||= id === SITE.defaultModel && !heads;    // /qwen3-8b is the home page, whose address is /
+  home ||= id === SITE.defaultModel && !heads;    // the default model's page is the home page, whose address is /
   const own = model.labels === id, best = [];
   const total = model.totalHeads ?? model.layers * model.heads;
   const shape = `${model.name} has ${model.layers} layers, with ${count(model.mlp)} neurons and ${model.heads} attention heads a layer: ${count(model.layers * model.mlp)} neurons and ${count(total)} heads.`;

@@ -19,7 +19,7 @@ export interface AgentTool {
 }
 
 /** The models' ids, for the inputs' descriptions (the tools check them against the site's list). */
-const MODEL = { type: "string", description: 'A model\'s id, as list_models gives it (for example "qwen3-8b", "gemma-4-12b", "pythia-1b"). Default "qwen3-8b".' };
+const MODEL = { type: "string", description: 'A model\'s id, as list_models gives it (for example "qwen3.5-9b", "qwen3-8b", "gemma-4-12b", "pythia-1b"). Default "qwen3.5-9b".' };
 const LAYER = { type: "integer", minimum: 0, description: "The layer, counted from 0." };
 const KIND = { type: "string", enum: ["neuron", "head"], description: 'A neuron of the layer\'s MLP, or an attention head. Default "neuron".' };
 
