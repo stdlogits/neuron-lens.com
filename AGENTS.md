@@ -538,9 +538,9 @@ Paths are relative to the model's folder in `stdlogits/neuron-lens-<family>`.
   unfurl worker answers 200 for their addresses (as the router reads them) but has no words for them: crawlers and
   link previews get the page as it is.
 - **Gemma 4 12B IT's images and sounds** are held: its media tables were measured in a raw prompt the IT doesn't
-  engage with, and may be measured again in its chat template. Its profile in `ladder.json` leaves out `media`,
-  which `bands.py` sets from the release's media configs, so a rerun of `bands.py` for the IT takes it out again
-  until then. Gemma 4 12B's are shown.
+  engage with, and may be measured again in its chat template. Until then the release holds none (no media tables,
+  optimised inputs or media lenses under `gemma-4-12b-it/`, no media summaries or configs in its record), so
+  `fetch.py` finds nothing to fetch and `bands.py` leaves `media` off its profile. Gemma 4 12B's are shown.
 - **Translations.** Haiku at low effort hands back about one context in ten as a copy of itself, which the builder
   drops, so those stay untranslated (about 200,000 in 3.0's run); a pass that asks for them again, as `fill` does,
   would recover most. Pythia's contexts weren't sent.
