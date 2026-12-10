@@ -19,7 +19,7 @@
 // Links from drowse.ai's old page (/neuron-lens?model=…&layer=…&neuron=…, redirected here with their
 // query) are rewritten to these paths on arrival.
 import { tick } from "svelte";
-import { DEFAULT_MODEL, MODELS, isModelId, type ModelId } from "./models";
+import { DEFAULT_MODEL, MODELS, attnAt, isModelId, type ModelId } from "./models";
 import { unknownFirst, type Missing } from "./missing";
 import type { Unit } from "./data";
 
@@ -83,7 +83,7 @@ export function parse(pathname: string, search = ""): Route {
   if (!unit) return missing({ kind: "page", parts });
   const index = Number(unit[2]);
   if (unit[1] === "a") {
-    if (!model.attn || index >= model.attn || unit[2].length > 6) return missing({ kind: "page", parts });
+    if (index >= attnAt(model, route.layer) || unit[2].length > 6) return missing({ kind: "page", parts });
     // (3.0 first wrote ?all for an attention neuron shown in its head.)
     return { ...route, unit: "attn", index, group: query.has("head") || query.has("all"), graph: query.has("graph") };
   }

@@ -5,7 +5,7 @@
   import { ALL_ROWS, FAINT, byteStrengths, field, strength } from "./atlas/levels";
   import { GLIDE, IN, ease, fadeOut, glide, hideTip, showTip, type TipContent } from "@stdlogits/ledger";
   import { EXPERT_ROW, attnId, expertId, formatCount, headId, loadAttnRows, loadLayerIndex, neuronId, type ExpertRow, type HeadRow, type IndexRow, type Unit } from "../lib/data";
-  import { depthColor, type ModelId, type ModelInfo } from "../lib/models";
+  import { attnAt, depthColor, type ModelId, type ModelInfo } from "../lib/models";
   import { theme } from "../lib/theme";
 
   // The map of every layer, a column a layer. All draws every neuron of a layer (on the Attention tab of a gated model,
@@ -192,7 +192,7 @@
     const cx = Math.max(0, Math.min(grid.g - 1, Math.floor((x - left(L)) / grid.cw)));
     const cy = Math.max(0, Math.floor((y - PAD) / grid.ch));
     const i = cy * grid.g + cx;
-    return i < perLayer ? i : null;
+    return i < (view.mode === "attn" ? attnAt(view.model, L) : perLayer) ? i : null;
   }
 
   let canvas = $state<HTMLCanvasElement>();

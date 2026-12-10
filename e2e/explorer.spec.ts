@@ -41,6 +41,10 @@ test("switching model changes the address, the figures and the title", async ({ 
   await expect(page.locator("main")).toContainText("737,280");
   await expect(page).toHaveTitle("Gemma 4 12B IT neurons and attention heads · Neuron Lens");
 
+  // Olmicro, base models only, opens on its largest.
+  await families.getByRole("button", { name: "Olmicro" }).click();
+  await expect(page).toHaveURL(/\/olmicro-2\.7b-base$/);
+
   // Qwen3 opens on its 8B, Qwen3.5 on the default, whose address is /.
   await families.getByRole("button", { name: "Qwen3", exact: true }).click();
   await expect(page).toHaveURL(/\/qwen3-8b$/);

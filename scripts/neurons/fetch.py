@@ -26,7 +26,7 @@ from huggingface_hub import HfApi, hf_hub_download  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / ".neuron-lens/hub"
-FAMILIES = ("qwen3.5", "qwen3", "gemma-4", "olmo-3", "pythia")  # qwen3.5 before qwen3
+FAMILIES = ("qwen3.5", "qwen3", "gemma-4", "olmo-3", "olmicro", "pythia")  # qwen3.5 before qwen3
 # What the builder reads (build-neuron-catalog.py). Media tables are Gemma 4's.
 TABLES = ("acts", "drivers", "reads", "firings", "edges", "sources", "image", "audio")
 HUB_IDS = {"qwen3-8b": "Qwen/Qwen3-8B", "gemma-4-12b": "google/gemma-4-12B"}

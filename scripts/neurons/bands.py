@@ -82,12 +82,10 @@ def fallback_depth(layers: int) -> dict:
 
 
 def depth(summary: Path, model: str, plans: dict) -> dict:
-    base = model.removesuffix("-base")
-    if base in plans:
-        entry = plans[base]
-    else:
-        facts = json.loads((summary / f"release_{model}.json").read_text())
-        entry = fallback_depth(facts["layers"])
+    # A model's own plan, else its post-trained model's (a base shares it), else quarters.
+    entry = plans.get(model) or plans.get(model.removesuffix("-base"))
+    if not entry:
+        entry = fallback_depth(json.loads((summary / f"release_{model}.json").read_text())["layers"])
     nums = numbers(summary, model)
     assert len(nums["write_r"]) == entry["plan"]["layers"], f"{model}: summaries and plan disagree on its layers"
     return {"plan": entry["plan"], "bands": [{"key": b["role"], "first": b["first"], "last": b["last"],
@@ -112,10 +110,22 @@ def model_identity(hub: str) -> tuple[str, str, str, bool, str | None]:
     if raw.lower().startswith("olmo-3-1025-"):
         size = raw.split("-")[-1].upper()
         return f"OLMo 3 {size}", "OLMo 3", size, True, "Base"
+    if raw.lower().startswith("olmicro-"):  # AI2's Olmicro suite: base models only, as Pythia
+        size = raw.lower().removeprefix("olmicro-").removesuffix("-base").upper()
+        return f"Olmicro {size}", "Olmicro", size, True, None
     if raw.lower().startswith("olmo-3-7b-"):
         stage = raw[len("Olmo-3-7B-"):].replace("-", " ")
         return f"OLMo 3 7B {stage}", "OLMo 3", "7B", False, stage
     raise ValueError(f"unknown model family for {hub}")
+
+
+def attn_counts(model: str) -> list[int]:
+    """Each layer's attention neurons, from the fetched ``attn_neurons/acts`` (``fetch.py``), if they are here."""
+    shards = sorted((ROOT / ".neuron-lens/hub" / model / "attn_neurons/acts").glob("L*.parquet"))
+    if not shards:
+        return []
+    import pyarrow.parquet as pq  # only for a gated model fetched here
+    return [pq.read_metadata(s).num_rows // 2 for s in shards]
 
 
 def ladder(summary: Path, model: str, plan: dict, unlabelled: bool = False) -> dict:
@@ -143,9 +153,15 @@ def ladder(summary: Path, model: str, plan: dict, unlabelled: bool = False) -> d
         out["expertWidth"] = facts["expert_width"]
     if poles != 2:
         out["poles"] = poles
-    # Attention neurons (findings §31): every layer of a gated-attention model has them, as many in each.
+    # Attention neurons (findings §31): every layer of a gated-attention model has them. Where layers differ in width
+    # (Olmicro's DeltaNet layers have twice its global layers'), the profile's count is the widest layer's, the grid
+    # the catalog numbers poles on, and `attnLayers` each layer's own: read off the fetched tables (a row per pole),
+    # which the release record doesn't list.
     if attn_rows := configs.get(f"{model}-attn-neurons-acts"):
-        out["attn"] = attn_rows // (2 * layers)
+        counts = attn_counts(model)
+        out["attn"] = max(counts) if counts else attn_rows // (2 * layers)
+        if counts and len(set(counts)) > 1:
+            out["attnLayers"] = counts
     if family == "Gemma 4":
         out["global"] = list(range(5, layers, 6))
         if (summary / f"media_tables_{model}.json").exists() or f"{model}-neurons-image" in configs:
@@ -153,7 +169,7 @@ def ladder(summary: Path, model: str, plan: dict, unlabelled: bool = False) -> d
     return out
 
 
-FAMILY_ORDER = {"Qwen3": 0, "Qwen3.5": 1, "Gemma 4": 2, "OLMo 3": 3, "Pythia": 4}
+FAMILY_ORDER = {"Qwen3.5": 0, "Qwen3": 1, "Olmicro": 2, "OLMo 3": 3, "Gemma 4": 4, "Pythia": 5}  # the site's (models.ts)
 
 
 def main():

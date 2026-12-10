@@ -35,7 +35,12 @@
     "qwen3.5-4b-base": "52062cf0a6f6",
     "qwen3.5-9b": "2ff3311af33a",
     "qwen3-14b-base": "2f5507362d44",
-    "qwen3.5-9b-base": "ef832134a57c"
+    "qwen3.5-9b-base": "ef832134a57c",
+    "olmicro-275m-base": "32a2b29bd045",
+    "olmicro-450m-base": "693dd87a6cd0",
+    "olmicro-810m-base": "53a67d888232",
+    "olmicro-1.4b-base": "805ce07cbb18",
+    "olmicro-2.7b-base": "f1759c40f0e1"
   },
   "lineage": "15c305d6ff70"
 }

@@ -178,6 +178,317 @@
    }
   ]
  },
+ "olmicro-1.4b-base": {
+  "plan": {
+   "layers": 20,
+   "s_last": 11,
+   "assoc_last": 19,
+   "write_edge": 0,
+   "late": 12,
+   "heads_early": 2,
+   "heads_late": 14,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
+  },
+  "bands": [
+   {
+    "key": "sensory",
+    "first": 0,
+    "last": 11,
+    "read_s": [
+     0.25,
+     0.96
+    ],
+    "read_r": [
+     0.04,
+     0.17
+    ],
+    "next_r": [
+     0.0,
+     0.06
+    ],
+    "write_r": [
+     0.54,
+     0.83
+    ]
+   },
+   {
+    "key": "motor",
+    "first": 12,
+    "last": 19,
+    "read_s": [
+     0.13,
+     0.38
+    ],
+    "read_r": [
+     0.03,
+     0.09
+    ],
+    "next_r": [
+     0.06,
+     0.24
+    ],
+    "write_r": [
+     0.87,
+     1.0
+    ]
+   }
+  ]
+ },
+ "olmicro-2.7b-base": {
+  "plan": {
+   "layers": 30,
+   "s_last": 12,
+   "assoc_last": 29,
+   "write_edge": 1,
+   "late": 18,
+   "heads_early": 3,
+   "heads_late": 21,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S",
+   "attn_s_last": 17
+  },
+  "bands": [
+   {
+    "key": "sensory",
+    "first": 0,
+    "last": 12,
+    "read_s": [
+     0.11,
+     0.97
+    ],
+    "read_r": [
+     0.01,
+     0.15
+    ],
+    "next_r": [
+     0.0,
+     0.03
+    ],
+    "write_r": [
+     0.27,
+     0.68
+    ]
+   },
+   {
+    "key": "association",
+    "first": 13,
+    "last": 17,
+    "read_s": [
+     0.1,
+     0.19
+    ],
+    "read_r": [
+     0.04,
+     0.08
+    ],
+    "next_r": [
+     0.02,
+     0.08
+    ],
+    "write_r": [
+     0.65,
+     0.85
+    ]
+   },
+   {
+    "key": "motor",
+    "first": 18,
+    "last": 29,
+    "read_s": [
+     0.07,
+     0.27
+    ],
+    "read_r": [
+     0.02,
+     0.1
+    ],
+    "next_r": [
+     0.07,
+     0.22
+    ],
+    "write_r": [
+     0.87,
+     1.0
+    ]
+   }
+  ]
+ },
+ "olmicro-275m-base": {
+  "plan": {
+   "layers": 10,
+   "s_last": 7,
+   "assoc_last": 9,
+   "write_edge": 0,
+   "late": 5,
+   "heads_early": 1,
+   "heads_late": 7,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S",
+   "attn_s_last": 9
+  },
+  "bands": [
+   {
+    "key": "sensory",
+    "first": 0,
+    "last": 4,
+    "read_s": [
+     0.5,
+     0.83
+    ],
+    "read_r": [
+     0.05,
+     0.1
+    ],
+    "next_r": [
+     0.04,
+     0.06
+    ],
+    "write_r": [
+     0.73,
+     0.77
+    ]
+   },
+   {
+    "key": "motor",
+    "first": 5,
+    "last": 9,
+    "read_s": [
+     0.45,
+     0.57
+    ],
+    "read_r": [
+     0.05,
+     0.08
+    ],
+    "next_r": [
+     0.06,
+     0.35
+    ],
+    "write_r": [
+     0.81,
+     1.0
+    ]
+   }
+  ]
+ },
+ "olmicro-450m-base": {
+  "plan": {
+   "layers": 15,
+   "s_last": 9,
+   "assoc_last": 14,
+   "write_edge": 0,
+   "late": 8,
+   "heads_early": 2,
+   "heads_late": 11,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
+  },
+  "bands": [
+   {
+    "key": "sensory",
+    "first": 0,
+    "last": 7,
+    "read_s": [
+     0.36,
+     0.91
+    ],
+    "read_r": [
+     0.03,
+     0.16
+    ],
+    "next_r": [
+     0.02,
+     0.08
+    ],
+    "write_r": [
+     0.68,
+     0.8
+    ]
+   },
+   {
+    "key": "motor",
+    "first": 8,
+    "last": 14,
+    "read_s": [
+     0.29,
+     0.6
+    ],
+    "read_r": [
+     0.01,
+     0.08
+    ],
+    "next_r": [
+     0.08,
+     0.33
+    ],
+    "write_r": [
+     0.88,
+     1.0
+    ]
+   }
+  ]
+ },
+ "olmicro-810m-base": {
+  "plan": {
+   "layers": 15,
+   "s_last": 9,
+   "assoc_last": 14,
+   "write_edge": 0,
+   "late": 8,
+   "heads_early": 2,
+   "heads_late": 11,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
+  },
+  "bands": [
+   {
+    "key": "sensory",
+    "first": 0,
+    "last": 7,
+    "read_s": [
+     0.27,
+     0.93
+    ],
+    "read_r": [
+     0.03,
+     0.15
+    ],
+    "next_r": [
+     0.01,
+     0.05
+    ],
+    "write_r": [
+     0.67,
+     0.8
+    ]
+   },
+   {
+    "key": "motor",
+    "first": 8,
+    "last": 14,
+    "read_s": [
+     0.21,
+     0.4
+    ],
+    "read_r": [
+     0.03,
+     0.06
+    ],
+    "next_r": [
+     0.06,
+     0.23
+    ],
+    "write_r": [
+     0.85,
+     1.0
+    ]
+   }
+  ]
+ },
  "olmo-3-1025-7b": {
   "plan": {
    "layers": 32,

@@ -10,6 +10,7 @@
   const qwen35Models = MODEL_ORDER.map((id) => MODELS[id]).filter((model) => model.family === "Qwen3.5");
   const gemmaExtra = MODEL_ORDER.map((id) => MODELS[id]).filter((model) => model.family === "Gemma 4" && model.id !== "gemma-4-12b");
   const olmoModels = MODEL_ORDER.map((id) => MODELS[id]).filter((model) => model.family === "OLMo 3");
+  const olmicroModels = MODEL_ORDER.map((id) => MODELS[id]).filter((model) => model.family === "Olmicro");
   const pythiaModels = MODEL_ORDER.map((id) => MODELS[id]).filter((model) => model.family === "Pythia");
 
   // Who made Neuron Lens and what it stands on, as a ledger: each line a name, who or what it is,
@@ -51,6 +52,7 @@
       ...(qwen35Models.length ? [{ name: ext(`${new Intl.ListFormat("en").format(qwen35Models.map((model) => model.name))}`, "https://huggingface.co/Qwen"), detail: [ext("Qwen team, Alibaba Cloud")], licence: ext("Apache 2.0", "https://www.apache.org/licenses/LICENSE-2.0") }] : []),
       ...(gemmaExtra.length ? [{ name: ext(`${new Intl.ListFormat("en").format(gemmaExtra.map((model) => model.name))}`, `https://huggingface.co/${gemmaExtra[0].hub}`), detail: [ext("Google")], licence: ext("Apache 2.0", "https://ai.google.dev/gemma/docs/gemma_4_license") }] : []),
       ...(olmoModels.length ? [{ name: ext(`${new Intl.ListFormat("en").format(olmoModels.map((model) => model.name))}`, `https://huggingface.co/${olmoModels[0].hub}`), detail: [ext("Allen Institute for AI (Ai2)")], licence: ext("Apache 2.0", "https://www.apache.org/licenses/LICENSE-2.0") }] : []),
+      ...(olmicroModels.length ? [{ name: ext(olmicroModels.length > 1 ? `Olmicro ${olmicroModels[0].size}–${olmicroModels[olmicroModels.length - 1].size}` : olmicroModels[0].name, "https://huggingface.co/allenai"), detail: [ext("Allen Institute for AI (Ai2)")], licence: ext("Apache 2.0", "https://www.apache.org/licenses/LICENSE-2.0") }] : []),
       ...(pythiaModels.length ? [{ name: ext(pythiaModels.length > 1 ? `Pythia ${pythiaModels[0].size}–${pythiaModels[pythiaModels.length - 1].size}` : pythiaModels[0].name, "https://huggingface.co/EleutherAI"), detail: [ext("EleutherAI")], licence: ext("Apache 2.0", "https://www.apache.org/licenses/LICENSE-2.0") }] : []),
     ],
   };

@@ -4,8 +4,9 @@
 
 The source of [neuron-lens.com](https://neuron-lens.com): the Neuron Lens explorer of the neurons, attention neurons
 and attention heads of Qwen3 from 0.6B to 14B and Qwen3.5 from 0.8B to 9B (post-trained and base), Gemma 4 12B (base
-and IT), OLMo 3 7B's checkpoints and Pythia from 14M to 6.9B (`src/lib/catalog.json` names each build; every model but
-Pythia carries labels, the Qwen bases and OLMo 3's other checkpoints a sibling's; the mixtures of experts come later),
+and IT), OLMo 3 7B's checkpoints, Olmicro from 275M to 2.7B (base) and Pythia from 14M to 6.9B (`src/lib/catalog.json` names each build; every model but
+Pythia carries labels, the Qwen bases and OLMo 3's other checkpoints a sibling's; the mixtures of experts, Qwen3-30B-A3B and Qwen3.5-35B-A3B, aren't shown, their
+catalogs being on the Hub only),
 with its About, Guide and Credits pages. A static single-page app
 (Vite 8, Svelte 5 runes, TypeScript; no SvelteKit, and no server code but `scripts/site/unfurl.js` and the MCP
 server joined to it, below) over a prebuilt catalog of static files.
@@ -369,9 +370,12 @@ script's docstring has the full invocation):
    reads-at-firings and steering checks. A change to a plan changes which reads are lit, so every build it covers
    needs rebuilding. It is
    labelled once its release record lists labels of both sides (`labelled` in `ladder.json`). A profile's `size` is always the parameter count,
-   `base` whether the model was only pretrained (every Pythia, OLMo 3's 1025 release, a Qwen3 -Base), and `stage`
+   `base` whether the model was only pretrained (every Olmicro and Pythia, OLMo 3's 1025 release, a Qwen3 -Base), and `stage`
    its training stage where a family names them (OLMo 3: Base, Instruct and Think, each SFT, DPO and final), all from
-   its Hub id (`model_identity` in `bands.py`); the picker's third row reads them (`kindOf` in `models.ts`).
+   its Hub id (`model_identity` in `bands.py`); the picker's third row reads them (`kindOf` in `models.ts`). Where gated
+   layers differ in width (Olmicro's attention layers have half the channels of its DeltaNet layers), `attnLayers` lists
+   each layer's attention neurons, counted from the fetched `attn_neurons/acts`, and `attn` is the widest; read a
+   layer's count with `attnAt` and the model's with `attnTotal` (`models.ts`), never `attn` times the layers.
    `NEURON_LAYERS=8,21` builds a subset for development.
 4. `scripts/catalog/upload.sh <model>` puts the build on R2 and names it in `src/lib/catalog.json`;
    commit that, deploy, then prune the build it replaced (below, "On R2"). A new Qwen3-8B build also needs `node scripts/site/absent.mjs` rerun,
