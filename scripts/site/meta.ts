@@ -22,7 +22,7 @@ import { AGENT_INSTRUCTIONS, AGENT_TOOLS } from "../../src/lib/agent-tools.ts";
 const DESCRIPTION = `What each neuron and attention head inside ${COVERAGE} responds to, and what it makes the model say.`;
 /** The page's own description, which a search result shows (Bing flags one past 160 characters): the families only. */
 const FAMILY_LIST = [...new Set(MODEL_ORDER.map((id) => MODELS[id].family))];
-const SNIPPET = `What each neuron and attention head in ${FAMILY_LIST.slice(0, -1).join(", ")} and ${FAMILY_LIST.at(-1)} responds to and makes the model say, with the evidence beside each label.`;
+const SNIPPET = `What each neuron and attention head in ${FAMILY_LIST.slice(0, -1).join(", ")} and ${FAMILY_LIST.at(-1)} responds to and makes the model say, each label with its evidence.`;
 if (SNIPPET.length > 160) throw new Error(`meta.ts: the home page's description is ${SNIPPET.length} characters, over 160`);
 // The catalog and the lenses are on the Hub in two repos for each family (models.ts hubHomes), each with a card
 // covering the family's models; the catalog as a whole is this site's.
@@ -275,7 +275,7 @@ function unfurlWorker(card: string[]): string {
   const models = Object.fromEntries(MODEL_ORDER.map((id) => {
     const model = MODELS[id];
     return [id, {
-      name: model.name, hub: model.hub, catalog: hubHomes(model.family).catalog, layers: model.layers, mlp: model.mlp, heads: model.heads, totalHeads: model.totalHeads, attn: model.attn ?? 0, experts: model.experts ?? 0,
+      name: model.name, hub: model.hub, catalog: hubHomes(model.family).catalog, layers: model.layers, mlp: model.mlp, heads: model.heads, totalHeads: model.totalHeads, attn: model.attn ?? 0, ...(model.attnLayers ? { attnLayers: model.attnLayers } : {}), experts: model.experts ?? 0,
       poles: model.poles, headCard: model.headCard,
       bands: model.bands.map((band) => ({ name: band.short, full: band.name, summary: band.summary, first: band.first, last: band.last })),
       labels: model.labelled ? model.labelsFrom ?? id : null,

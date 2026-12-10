@@ -152,7 +152,7 @@ function viewAt(pathname) {
   if (!unit) return missing;
   // An attention neuron's or an expert's index is within its layer's count, of at most 6 or 4 digits.
   if (unit[1] === "a" || unit[1] === "e") {
-    const [count, most] = unit[1] === "a" ? [model.attn, 6] : [model.experts, 4];
+    const [count, most] = unit[1] === "a" ? [model.attnLayers?.[layer] ?? model.attn, 6] : [model.experts, 4];
     return count && Number(unit[2]) < count && unit[2].length <= most ? level : missing;
   }
   if (Number(unit[2]) >= (unit[1] === "h" ? model.heads : model.mlp) || unit[2].length > 6) return missing;

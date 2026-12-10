@@ -9,7 +9,7 @@ import {
   type AttnDetail, type AttnScores, type CatalogIndex, type ExpertDetail, type ExpertRow, type HeadDetail, type HeadRow, type IndexRow, type Lineage,
   type NeuronDetail, type TokenDetail, type TokenIndex, type Unit,
 } from "../lib/data";
-import { DEFAULT_MODEL, MODELS, MODEL_ORDER, bandOf, depthColor, traced, type ModelId, type ModelInfo } from "../lib/models";
+import { DEFAULT_MODEL, MODELS, MODEL_ORDER, attnAt, attnTotal, bandOf, depthColor, traced, type ModelId, type ModelInfo } from "../lib/models";
 import { go, href, router, type ExploreRoute } from "../lib/router.svelte";
 import { setTermsModel } from "../lib/translate.svelte";
 import { HOME_TITLE, SITE_NAME } from "../lib/site";
@@ -287,7 +287,7 @@ export class Lens {
 
   readonly totals = $derived({
     neurons: this.model.layers * this.model.mlp, heads: this.model.totalHeads ?? this.model.layers * this.model.heads,
-    attn: this.model.layers * (this.model.attn ?? 0),
+    attn: attnTotal(this.model),
     experts: this.model.layers * (this.model.experts ?? 0),
     tokens: this.index?.id === this.modelId ? this.index.tokens?.kept ?? null : null,
   });
@@ -588,7 +588,7 @@ export class Lens {
     const unit = this.unit === "attn" && !to.attn ? "heads" : this.unit === "experts" && !to.experts ? "neurons"
       : this.unit === "heads" && !this.model.attn && to.attn ? "attn" : this.unit;
     let index = unit === "tokens" || unit !== this.unit ? null
-      : clip(this.route.index, unit === "heads" ? to.heads : unit === "attn" ? to.attn ?? 1 : unit === "experts" ? to.experts ?? 1 : to.mlp);
+      : clip(this.route.index, unit === "heads" ? to.heads : unit === "attn" ? attnAt(to, layer ?? to.start.attn) || 1 : unit === "experts" ? to.experts ?? 1 : to.mlp);
     if (this.unit === "neurons" && this.route.index !== null && traced(from, model)) {
       const link = this.lineage?.key === key ? this.lineage.link : await loadLineage(from, this.layer, this.route.index).catch(() => null);
       if (this.modelId !== from || this.neuronKey !== key) return; // the viewer moved on meanwhile

@@ -1,5 +1,6 @@
 <script lang="ts">
   import Part from "../Part.svelte";
+  import Picker from "../../explorer/Picker.svelte";
   import { Segmented, Swap, Tabs, glide } from "@stdlogits/ledger";
   import { loadIndex, percent, type LayerMeta } from "../../lib/data";
   import { MODELS, MODEL_ORDER, bandOf, bandRange, depthColor, type ModelId } from "../../lib/models";
@@ -16,6 +17,13 @@
   const families = [...new Set(labelled.map((m) => m.family))].map((family) => ({ value: family, label: family }));
   const sizes = $derived(labelled.filter((m) => m.family === model.family).map((m) => ({ value: m.id, label: m.size })));
   const setFamily = (family: string) => { const first = labelled.find((m) => m.family === family); if (first) modelId = first.id; };
+  // Where the pills would run off the row (a phone), they stand as the explorer's narrow pickers (Picker.svelte), measured
+  // unseen for every family's sizes, so it changes with the width there is and never with the model picked.
+  const everySize = families.map(({ value }) => labelled.filter((m) => m.family === value).map((m) => ({ value: m.id, label: m.size })));
+  let room = $state(0);
+  let familiesNeed = $state(0);
+  let sizesNeed = $state<number[]>([]);
+  const compact = $derived(room > 0 && familiesNeed > 0 && (familiesNeed > room || sizesNeed.some((need) => need > room)));
 
   let chosen = $state<Record<ModelId, string>>({ "qwen3-8b": "association", "gemma-4-12b": "association" });
   const band = $derived(model.bands.find((b) => b.key === chosen[modelId]) ?? model.bands[0]);
@@ -43,9 +51,19 @@
     <p>In motor layers, what a neuron writes often reads as the next word. At every depth the R-lens reads its write: what pushing the neuron makes the model say.</p>
   {/snippet}
   <div class="spec">
-    <div class="pick">
-      <Segmented options={families} value={model.family} onchange={setFamily} label="Model family" />
-      {#if sizes.length > 1}<Segmented options={sizes} value={modelId} onchange={(id) => (modelId = id)} label="Size" />{/if}
+    <div class="pick" class:compact>
+      <div class="room" aria-hidden="true" bind:clientWidth={room}></div>
+      <div class="ruler" aria-hidden="true" inert>
+        <div bind:clientWidth={familiesNeed}><Segmented options={families} value="" onchange={() => {}} label="" /></div>
+        {#each everySize as options, i (i)}<div bind:clientWidth={sizesNeed[i]}><Segmented {options} value="" onchange={() => {}} label="" /></div>{/each}
+      </div>
+      {#if compact}
+        <Picker options={families} value={model.family} onchange={setFamily} label="Model family" />
+        {#if sizes.length > 1}<Picker options={sizes} value={modelId} onchange={(id) => (modelId = id as ModelId)} label="Size" />{/if}
+      {:else}
+        <Segmented options={families} value={model.family} onchange={setFamily} label="Model family" />
+        {#if sizes.length > 1}<Segmented options={sizes} value={modelId} onchange={(id) => (modelId = id)} label="Size" />{/if}
+      {/if}
     </div>
     <div class="figure">
       <Swap key={modelId}>
@@ -98,7 +116,12 @@
 
 <style>
   .spec { display: grid; justify-items: stretch; gap: var(--space-item); min-width: 0; }
-  .pick { display: grid; justify-items: start; gap: var(--s2); max-width: 100%; }
+  .pick { position: relative; display: grid; justify-items: start; gap: var(--s2); max-width: 100%; min-width: 0; }
+  .compact { justify-items: stretch; }
+  .room { position: absolute; inset: 0 0 auto 0; height: 0; pointer-events: none; }
+  /* The unseen pills keep their full widths inside a box of none, so they never widen the page. */
+  .ruler { position: absolute; top: 0; left: 0; width: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+  .ruler > div { width: max-content; }
   .figure { display: grid; gap: var(--s2); min-width: 0; }
   .ramp {
     --glide-bg: var(--wash);

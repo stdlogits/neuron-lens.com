@@ -139,7 +139,7 @@ export const AGENT_TOOLS: AgentTool[] = [
 
 /** What an agent is told about the tools as a whole (the MCP server's instructions). */
 export const AGENT_INSTRUCTIONS =
-  "Neuron Lens reads every MLP neuron and attention head of open language models (Qwen3, Qwen3.5, Gemma 4, OLMo 3, Pythia) from their weights, " +
+  "Neuron Lens reads every MLP neuron and attention head of open language models (Qwen3.5, Qwen3, Olmicro, OLMo 3, Gemma 4, Pythia) from their weights, " +
   "their activations over 15M tokens and their exact token drivers, and labels each with Claude Haiku 5.5. Start with list_models or search_units, " +
   "then read a unit with get_unit. Cite a unit by its address on neuron-lens.com. Labels are a model's reading of the evidence, with its confidence; " +
   "firings quote web text verbatim.";
