@@ -27,7 +27,9 @@ Stages (state under ``--work``; nothing is sent to the API without an explicit s
 - ``pilot``: one batch of ``--n`` random requests; prints sample translations, the parse rate and
   the full run's projected cost into ``state.json``;
 - ``submit``: every remaining request, in batches under the API's limits; refuses unless a pilot
-  projected under ``--cap`` dollars;
+  projected under ``--cap`` dollars. A run without a pilot of its own is priced from its family's (the
+  family is the catalog's or a run folder's name up to the model's size): each kind's cost a request in
+  the family's newest pilot of that kind, times this run's requests of it;
 - ``status``, ``results`` (collect finished batches into ``translations.jsonl``), ``retry`` (failed
   requests, once);
 - ``fill``: after ``results``, one batch of what the first pass skipped but can't be English (items
@@ -360,12 +362,42 @@ def pilot(args) -> None:
         print(json.dumps(row, ensure_ascii=False))
 
 
+def family(name: str) -> str | None:
+    """The model family a catalog or a run's folder is named for, its name up to the model's size
+    (``3.0-qwen3.5-9b-base`` is ``qwen3.5``, ``gemma-4-12b-labels`` ``gemma-4``); None for a folder that names no model."""
+    m = re.search(r"([a-z][a-z0-9.]*(?:-\d)?)-\d+(?:\.\d+)?[mb](?:-|$)", name)
+    return m.group(1) if m else None
+
+
+def family_pilot(work: Path, model: str, allc: dict[str, list[str]]) -> dict | None:
+    """A projection for a run without a pilot of its own, from its family's other runs: each kind's cost a request
+    in the newest pilot that sent that kind, times this run's requests of it. None when the family hasn't piloted
+    every kind this run sends."""
+    fam = family(model)
+    if fam is None:
+        return None
+    runs = sorted(((d / "pilot.jsonl").stat().st_mtime, d) for d in work.parent.iterdir()
+                  if d != work and (d / "pilot.jsonl").exists() and family(d.name) == fam)
+    rate, source = {}, {}
+    for _, d in reversed(runs):
+        p = json.loads((d / "state.json").read_text())["pilot"]
+        for k, n in p["parsed"].items():
+            if n and k not in rate:
+                rate[k], source[k] = cost(p["usage"][k]) / n, d.name
+    need = collections.Counter(cid.split("-")[0] for cid in allc)
+    if not set(need) <= set(rate):
+        return None
+    return {"projected": round(sum(rate[k] * n for k, n in need.items()), 2), "from": sorted({source[k] for k in need})}
+
+
 def submit(args) -> None:
     work = Path(args.work)
     c, allc, s = client(), plan(work), load_state(work)
-    p = s.get("pilot")
+    p = s.get("pilot") or family_pilot(work, Path(args.catalog).name, allc)
     if not p or p["projected"] > args.cap:
-        raise SystemExit(f"refusing: run a pilot that projects under ${args.cap}")
+        raise SystemExit(f"refusing: run a pilot (or one for another model of this family) that projects under ${args.cap}")
+    if "from" in p:
+        print(f"priced from {', '.join(p['from'])}'s pilot: ${p['projected']}", flush=True)
     sent = {x for b in s["batches"].values() for x in b["ids"]} | set(s["done"])
     todo = [cid for cid in allc if cid not in sent]
     for j in range(0, len(todo), BATCH_REQUESTS):
