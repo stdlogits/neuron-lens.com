@@ -344,6 +344,10 @@ script's docstring has the full invocation):
    (mostly byte fragments, a9's call). Rerun it only when a catalog's vocabulary, labels or contexts change. A model
    appended to 3.0 later gets a run of its own, `.neuron-lens/3.0-<model>`, collected the same way (with `3.0`'s items
    among the known): Qwen3-14B-Base's contexts were 608,000, of which 58,000 no earlier run had sent.
+   A pilot is a sanity check of the prompt and the parse, and one a model family is enough: a model's requests
+   cost about what its family's do, so `submit` prices a run without a pilot of its own from its family's newest
+   (Olmicro 275M's pilot priced the 2.7B 17% above the 2.7B's own, and Qwen3-8B's priced
+   Qwen3-14B-Base within 6%). A new family, a new kind of item or a changed prompt is what earns a new one.
 2. Gemma 4 only: `scripts/neurons/media.py <catalog> catalog/gemma-4-12b` packs the images and
    sounds of the collections whose licences allow showing them (its `ALLOWED` table), matched to the
    catalog by SHA-1, and their credits. The synthetic images come from the catalog folder's `media/image_synth.parquet`,
