@@ -35,11 +35,12 @@ export interface ModelInfo {
   name: string;
   /** The picker's rows: the family, then its size (always the parameter count), then how far it was trained (`kindOf`):
    * post-trained or base, or the training stage where the family names its stages. */
-  family: "Qwen3" | "Qwen3.5" | "Gemma 4" | "OLMo 3" | "Olmicro" | "Pythia";
+  family: "Qwen3" | "Qwen3.5" | "Gemma 4" | "OLMo 3" | "Olmo Hybrid" | "Olmicro" | "Pythia";
   size: string;
-  /** Only pretrained, never post-trained (a Qwen3 -Base, Gemma 4 12B, OLMo 3's base, every Olmicro and Pythia). */
+  /** Only pretrained, never post-trained (a Qwen3 -Base, Gemma 4 12B, OLMo 3's and Olmo Hybrid's bases, every Olmicro and Pythia). */
   base: boolean;
-  /** Its training stage, in a family that names them (OLMo 3: Base, then Instruct and Think, each SFT, DPO and final). */
+  /** Its training stage, in a family that names them (OLMo 3: Base, then Instruct and Think, each SFT, DPO and final;
+   * Olmo Hybrid: Base, Instruct SFT and DPO, Think SFT). */
   stage?: string;
   /** Its Hugging Face id. */
   hub: string;
@@ -48,8 +49,8 @@ export interface ModelInfo {
   labelled: boolean;
   /** A model shown with its labelled sibling's labels, ratings, easiest and search (lib/data.ts), its own evidence
    * otherwise: the two are close enough that the labels hold (a9's call; neuron-lens findings §32). The sibling is
-   * neuron-lens's (10_labels' inherit): a base model's post-trained model, and OLMo 3 7B Instruct for OLMo 3's base
-   * and other checkpoints. */
+   * neuron-lens's (10_labels' inherit): a base model's post-trained model, OLMo 3 7B Instruct for OLMo 3's base and
+   * other checkpoints, and Olmo Hybrid 7B Instruct DPO for Olmo Hybrid's. */
   labelsFrom?: ModelId;
   layers: number;
   mlp: number;
@@ -59,9 +60,10 @@ export interface ModelInfo {
   /** For sparse MoE layers: routed expert count and neurons per routed expert (any neurons past experts * expertWidth belong to the shared expert). */
   experts?: number;
   expertWidth?: number;
-  /** Attention neurons to a layer, where attention is gated (Qwen3.5, Olmicro; findings §31): its heads' output channels
-   * as units. Where layers differ in width, the widest layer's (the grid poles are numbered on), and `attnLayers` each
-   * layer's own (Olmicro's global layers have half its DeltaNet layers'). */
+  /** Attention neurons to a layer, where attention is gated (Qwen3.5, Olmicro, Olmo Hybrid's DeltaNet layers; findings
+   * §31): its heads' output channels as units. Where layers differ in width, the widest layer's (the grid poles are
+   * numbered on), and `attnLayers` each layer's own (Olmicro's global layers have half its DeltaNet layers'; Olmo
+   * Hybrid's softmax layers, ungated, have none). */
   attn?: number;
   attnLayers?: number[];
   /** Poles per neuron: two for a gated MLP (SwiGLU, GEGLU), one for an ungated MLP (Pythia's GELU). */
@@ -196,7 +198,9 @@ for (const [id, m] of Object.entries(ladder as Record<string, Ladder>)) MODELS[i
  * labelled on their own, as every Olmicro is (a family of base models). A borrower's own labels tables, its sibling's copied row for row, aren't read: lending keeps
  * whose labels they are in view. */
 const siblingOf = (model: ModelInfo): ModelId | undefined =>
-  model.family === "OLMo 3" ? "olmo-3-7b-instruct" : model.base && model.family !== "Olmicro" ? model.id.replace(/-base$/, "") : undefined;
+  model.family === "OLMo 3" ? "olmo-3-7b-instruct"
+  : model.family === "Olmo Hybrid" ? "olmo-hybrid-instruct-dpo-7b"
+  : model.base && model.family !== "Olmicro" ? model.id.replace(/-base$/, "") : undefined;
 for (const model of Object.values(MODELS)) {
   const sibling = siblingOf(model), lender = sibling && sibling !== model.id ? MODELS[sibling] : undefined;
   if (lender?.labelled && !lender.labelsFrom && lender.id in catalog.builds) Object.assign(model, { labelled: true, labelsFrom: lender.id });
@@ -218,8 +222,7 @@ export const traced = (a: ModelId, b: ModelId) => {
   return PRUNED.some(([child, parent]) => (x === child && y === parent) || (x === parent && y === child));
 };
 
-// Olmo Hybrid, once on the site, goes between Olmicro and OLMo 3.
-const FAMILIES: ModelInfo["family"][] = ["Qwen3.5", "Qwen3", "Olmicro", "OLMo 3", "Gemma 4", "Pythia"];
+const FAMILIES: ModelInfo["family"][] = ["Qwen3.5", "Qwen3", "Olmicro", "Olmo Hybrid", "OLMo 3", "Gemma 4", "Pythia"];
 const STAGE_ORDER: Record<string, number> = { Base: 0, "Instruct SFT": 1, "Instruct DPO": 2, Instruct: 3, "Think SFT": 4, "Think DPO": 5, Think: 6 };
 /** Parameter count in billions ("14M" -> 0.014, "6.9B" -> 6.9, "30B-A3B" -> 30). */
 export const parseSize = (size: string) => {
@@ -241,14 +244,17 @@ export const MODEL_ORDER: ModelId[] = Object.keys(catalog.builds).filter((id) =>
 });
 export const DEFAULT_MODEL: ModelId = "qwen3.5-9b";
 /** The model a family opens on in the picker, where it isn't the family's first labelled one: the default, Qwen3-8B
- * (the Qwen3 read in most depth) and Olmicro's largest, the one size with an association band. */
-export const FAMILY_HOME: Partial<Record<ModelInfo["family"], ModelId>> = { "Qwen3.5": DEFAULT_MODEL, Qwen3: "qwen3-8b", Olmicro: "olmicro-2.7b-base" };
+ * (the Qwen3 read in most depth), Olmicro's largest, the one size with an association band, and Olmo Hybrid's
+ * Instruct DPO, the stage labelled from its own cards and the one with a reading plan. */
+export const FAMILY_HOME: Partial<Record<ModelInfo["family"], ModelId>> = {
+  "Qwen3.5": DEFAULT_MODEL, Qwen3: "qwen3-8b", Olmicro: "olmicro-2.7b-base", "Olmo Hybrid": "olmo-hybrid-instruct-dpo-7b",
+};
 /** The models listed, in words: a phrase for each family with a model up, in the picker's order. */
 export const COVERED: { family: ModelInfo["family"]; phrase: string }[] = FAMILIES.flatMap((family) => {
   const group = MODEL_ORDER.map((id) => MODELS[id]).filter((model) => model.family === family);
   if (!group.length) return [];
   if (group.length === 1) return [{ family, phrase: group[0].name }];
-  if (family === "OLMo 3") return [{ family, phrase: `OLMo 3 7B (${group.length} stages)` }];
+  if (group.every((model) => model.stage && model.size === group[0].size)) return [{ family, phrase: `${family} ${group[0].size} (${group.length} stages)` }];
   const sizes = group.map(sizeOf), bases = group.filter((model) => model.base).map(sizeOf);
   const label = (n: number) => group.find((model) => sizeOf(model) === n)!.size;
   const lo = label(Math.min(...sizes)), hi = label(Math.max(...sizes)), range = lo === hi ? `${family} ${lo}` : `${family} from ${lo} to ${hi}`;
@@ -261,7 +267,9 @@ export const COVERAGE = new Intl.ListFormat("en").format(COVERED.map(({ phrase }
 
 /** Each family's two repos on the Hugging Face Hub (neuron-lens's arch.homes), each with a card covering the family's
  * models: its catalog, a dataset, and its lenses. */
-const HUB_NAME: Record<ModelInfo["family"], string> = { Qwen3: "qwen3", "Qwen3.5": "qwen3.5", "Gemma 4": "gemma-4", "OLMo 3": "olmo-3", Olmicro: "olmicro", Pythia: "pythia" };
+const HUB_NAME: Record<ModelInfo["family"], string> = {
+  Qwen3: "qwen3", "Qwen3.5": "qwen3.5", "Gemma 4": "gemma-4", "OLMo 3": "olmo-3", "Olmo Hybrid": "olmo-hybrid", Olmicro: "olmicro", Pythia: "pythia",
+};
 export const hubHomes = (family: ModelInfo["family"]) => ({
   catalog: `https://huggingface.co/datasets/stdlogits/neuron-lens-${HUB_NAME[family]}`,
   lenses: `https://huggingface.co/stdlogits/rs-lenses-${HUB_NAME[family]}`,

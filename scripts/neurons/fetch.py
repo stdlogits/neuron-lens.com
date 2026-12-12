@@ -11,8 +11,10 @@ Writes ``.neuron-lens/hub/<model>/`` (gitignored): the tables ``build-neuron-cat
 Each model's home is its family's dataset at ``main`` (neuron-lens 3.0 splits the release by family, ``arch.homes``
 there): ``stdlogits/neuron-lens-<family>``. Files already here as the Hub holds them are skipped, so a rerun resumes
 and picks up a stage the box reran. Labels are left out unless ``--labels``: a model labelled on its own is built with
-them, and one the pipeline gave its sibling's labels (a base model, OLMo 3's base and other checkpoints) is built
-without them and shows its sibling's (``labelsFrom`` in ``src/lib/models.ts``).
+them, and one the pipeline gave its sibling's labels (a base model, OLMo 3's and Olmo Hybrid's other checkpoints) is built
+without them and shows its sibling's (``labelsFrom`` in ``src/lib/models.ts``). Attention neurons' labels come either way:
+the site lends a sibling's neuron and head labels but reads attention neurons from the model's own build, so the label
+tables the pipeline copied from its sibling give them their titles and legibility.
 """
 import argparse
 import json
@@ -26,7 +28,7 @@ from huggingface_hub import HfApi, hf_hub_download  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / ".neuron-lens/hub"
-FAMILIES = ("qwen3.5", "qwen3", "gemma-4", "olmo-3", "olmicro", "pythia")  # qwen3.5 before qwen3
+FAMILIES = ("qwen3.5", "qwen3", "gemma-4", "olmo-3", "olmo-hybrid", "olmicro", "pythia")  # qwen3.5 before qwen3
 # What the builder reads (build-neuron-catalog.py). Media tables are Gemma 4's.
 TABLES = ("acts", "drivers", "reads", "firings", "edges", "sources", "image", "audio")
 HUB_IDS = {"qwen3-8b": "Qwen/Qwen3-8B", "gemma-4-12b": "google/gemma-4-12B"}
@@ -54,7 +56,7 @@ def wanted(path: str, model: str, layers: set[int] | None, labels: bool) -> bool
     if kind in ("neurons", "attn_neurons"):
         table = rest[0]
         if table == "labels":
-            return labels
+            return labels or kind == "attn_neurons"
         if len(rest) == 1:  # neurons/<modality>_optimised.parquet
             return rest[0].endswith("_optimised.parquet")
         if table not in TABLES:

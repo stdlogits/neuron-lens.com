@@ -96,7 +96,8 @@ def depth(summary: Path, model: str, plans: dict) -> dict:
 def model_identity(hub: str) -> tuple[str, str, str, bool, str | None]:
     """(name, family, size, base, stage) from a Hugging Face repo id. Size is always the parameter count; base says
     whether it was only pretrained (Pythia never was post-trained; OLMo 3's 1025 release is its base); a family that
-    names its training stages (OLMo 3: Base, then Instruct and Think, each SFT, DPO and final) gives the stage too."""
+    names its training stages (OLMo 3: Base, then Instruct and Think, each SFT, DPO and final; Olmo Hybrid: Base,
+    Instruct SFT and DPO, Think SFT) gives the stage too."""
     raw = hub.split("/")[-1]
     if raw.startswith("Qwen3.5-"):
         return raw, "Qwen3.5", raw.removeprefix("Qwen3.5-").removesuffix("-Base"), raw.endswith("-Base"), None
@@ -116,20 +117,25 @@ def model_identity(hub: str) -> tuple[str, str, str, bool, str | None]:
     if raw.lower().startswith("olmo-3-7b-"):
         stage = raw[len("Olmo-3-7B-"):].replace("-", " ")
         return f"OLMo 3 7B {stage}", "OLMo 3", "7B", False, stage
+    if raw.lower().startswith("olmo-hybrid-"):  # Olmo-Hybrid-7B, then Olmo-Hybrid-<stage>-7B: its stages named as OLMo 3's
+        parts = raw.split("-")[2:]
+        size, stage = parts[-1].upper(), " ".join(parts[:-1])
+        return f"Olmo Hybrid {size}" + (f" {stage}" if stage else ""), "Olmo Hybrid", size, not stage, stage or "Base"
     raise ValueError(f"unknown model family for {hub}")
 
 
-def attn_counts(model: str) -> list[int]:
-    """Each layer's attention neurons, from the fetched ``attn_neurons/acts`` (``fetch.py``), if they are here."""
-    shards = sorted((ROOT / ".neuron-lens/hub" / model / "attn_neurons/acts").glob("L*.parquet"))
+def attn_counts(model: str, layers: int) -> list[int]:
+    """Each layer's attention neurons, from the fetched ``attn_neurons/acts`` (``fetch.py``), if they are here: none
+    in a layer without a table (an ungated layer: Olmo Hybrid's softmax attention)."""
+    shards = {int(s.stem[1:]): s for s in (ROOT / ".neuron-lens/hub" / model / "attn_neurons/acts").glob("L*.parquet")}
     if not shards:
         return []
     import pyarrow.parquet as pq  # only for a gated model fetched here
-    return [pq.read_metadata(s).num_rows // 2 for s in shards]
+    return [pq.read_metadata(shards[L]).num_rows // 2 if L in shards else 0 for L in range(layers)]
 
 
-def ladder(summary: Path, model: str, plan: dict, unlabelled: bool = False) -> dict:
-    """The model's profile, for ``src/lib/ladder.json``."""
+def ladder(summary: Path, model: str, plan: dict, unlabelled: bool = False, old: dict | None = None) -> dict:
+    """The model's profile, for ``src/lib/ladder.json`` (``old``: the profile it replaces)."""
     facts = json.loads((summary / f"release_{model}.json").read_text())
     name, family, size, base, stage = model_identity(facts["model"])
     layers, mlp, heads = facts["layers"], facts["neurons"], facts["heads"]
@@ -153,12 +159,13 @@ def ladder(summary: Path, model: str, plan: dict, unlabelled: bool = False) -> d
         out["expertWidth"] = facts["expert_width"]
     if poles != 2:
         out["poles"] = poles
-    # Attention neurons (findings §31): every layer of a gated-attention model has them. Where layers differ in width
-    # (Olmicro's DeltaNet layers have twice its global layers'), the profile's count is the widest layer's, the grid
-    # the catalog numbers poles on, and `attnLayers` each layer's own: read off the fetched tables (a row per pole),
-    # which the release record doesn't list.
+    # Attention neurons (findings §31): every gated layer of a gated-attention model has them. Where layers differ in
+    # width (Olmicro's DeltaNet layers have twice its global layers'; Olmo Hybrid's softmax layers, ungated, have none),
+    # the profile's count is the widest layer's, the grid the catalog numbers poles on, and `attnLayers` each layer's
+    # own: read off the fetched tables (a row per pole), which the release record doesn't list. Where they aren't
+    # here (a fetch cache cleared), the counts the profile already has stand.
     if attn_rows := configs.get(f"{model}-attn-neurons-acts"):
-        counts = attn_counts(model)
+        counts = attn_counts(model, layers) or (old or {}).get("attnLayers") or []
         out["attn"] = max(counts) if counts else attn_rows // (2 * layers)
         if counts and len(set(counts)) > 1:
             out["attnLayers"] = counts
@@ -169,7 +176,7 @@ def ladder(summary: Path, model: str, plan: dict, unlabelled: bool = False) -> d
     return out
 
 
-FAMILY_ORDER = {"Qwen3.5": 0, "Qwen3": 1, "Olmicro": 2, "OLMo 3": 3, "Gemma 4": 4, "Pythia": 5}  # the site's (models.ts)
+FAMILY_ORDER = {"Qwen3.5": 0, "Qwen3": 1, "Olmicro": 2, "Olmo Hybrid": 3, "OLMo 3": 4, "Gemma 4": 5, "Pythia": 6}  # the site's (models.ts)
 
 
 def main():
@@ -183,7 +190,7 @@ def main():
     DEPTH.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
     for m, d in out.items():
         print(f"{m}: " + ", ".join(f"{b['key']} L{b['first']}-{b['last']}" for b in d["bands"]))
-    rungs = {m: ladder(summary, m, out[m]["plan"], unlabelled) for m in sorted({*old_ladder, *named} - OWN_PROFILE)}
+    rungs = {m: ladder(summary, m, out[m]["plan"], unlabelled, old_ladder.get(m)) for m in sorted({*old_ladder, *named} - OWN_PROFILE)}
     LADDER.write_text(json.dumps(dict(sorted(rungs.items(), key=lambda kv: (FAMILY_ORDER.get(kv[1]["family"], 99), kv[1]["base"], size_key(kv[1]["size"]), STAGE_ORDER.get(kv[1].get("stage"), 0)))),
                                  indent=1, ensure_ascii=False) + "\n")
     print(f"{DEPTH.relative_to(ROOT)}: {len(out)} models; {LADDER.relative_to(ROOT)}: {len(rungs)}")

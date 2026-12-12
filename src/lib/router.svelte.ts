@@ -77,7 +77,8 @@ export function parse(pathname: string, search = ""): Route {
   route.layer = Number(layer);
   if (third === undefined) return route;
   if (third === "heads") return { ...route, unit: "heads" };
-  if (third === "attn") return model.attn ? { ...route, unit: "attn" } : missing({ kind: "page", parts });
+  // A gated model's ungated layer (Olmo Hybrid's softmax attention) has no attention neurons: its heads stand in.
+  if (third === "attn") return !model.attn ? missing({ kind: "page", parts }) : { ...route, unit: attnAt(model, route.layer) ? "attn" : "heads" };
   if (third === "experts") return model.experts ? { ...route, unit: "experts" } : missing({ kind: "page", parts });
   const unit = third.match(/^([nhae])(\d{1,7})$/);
   if (!unit) return missing({ kind: "page", parts });
@@ -140,6 +141,7 @@ export function href(route: Route): string {
   // A unit in its head or expert says so; a layer's own address is its All.
   const grouped = route.group && index !== null;
   if (unit === "attn") {
+    if (!attnAt(MODELS[model], layer)) return `${base}/heads`; // an ungated layer's heads stand in for its attention neurons
     const query = [grouped ? "head" : "", route.graph && index !== null ? "graph" : ""].filter(Boolean).join("&");
     return `${index === null ? `${base}/attn` : `${base}/a${index}`}${query ? `?${query}` : ""}`;
   }
