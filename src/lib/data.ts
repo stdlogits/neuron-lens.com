@@ -228,6 +228,9 @@ export interface CatalogIndex {
   sharedStart?: number;
   /** Bytes in a pole's record of a graph.bin file, and in a head's. */
   wire: number;
+  /** 2 where a layer's pole records outgrew one R2 object and are split by sign: graph.bin the + poles, graph-1.bin the
+   * − poles (the builder's GRAPH_CAP). */
+  graphParts?: number;
   headWire: number;
   /** Connections each record keeps per relation. */
   connections: number;
@@ -755,9 +758,10 @@ function ownPoleWire(model: ModelId, id: number, early: boolean) {
   if (!early) promote(key);
   return records(key, async () => {
     if (early) ahead.add(key);
-    const { wire, neuronsPerLayer: mlp, connections, experts } = await ownIndex(model);
-    const { layer, neuron, pole } = poleOf(mlp, id);
-    return wireOf(await range(await dataUrl(model, `neurons/L${pad(layer)}/graph.bin`), (neuron + (pole < 0 ? mlp : 0)) * wire, wire, early ? key : undefined), connections, "pole", !!experts?.wire);
+    const { wire, neuronsPerLayer: mlp, connections, experts, graphParts } = await ownIndex(model);
+    const { layer, neuron, pole } = poleOf(mlp, id), split = graphParts === 2 && pole < 0;
+    const path = `neurons/L${pad(layer)}/graph${split ? "-1" : ""}.bin`;
+    return wireOf(await range(await dataUrl(model, path), (neuron + (pole < 0 && !split ? mlp : 0)) * wire, wire, early ? key : undefined), connections, "pole", !!experts?.wire);
   });
 }
 function ownHeadWire(model: ModelId, id: number, early: boolean) {

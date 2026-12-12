@@ -55,6 +55,22 @@
   "totalHeads": 896,
   "attn": 4096
  },
+ "qwen3.5-35b-a3b": {
+  "name": "Qwen3.5-35B-A3B",
+  "hub": "Qwen/Qwen3.5-35B-A3B",
+  "family": "Qwen3.5",
+  "size": "35B-A3B",
+  "base": false,
+  "layers": 40,
+  "mlp": 131584,
+  "heads": 32,
+  "labelled": false,
+  "self": 22,
+  "totalHeads": 1120,
+  "experts": 256,
+  "expertWidth": 512,
+  "attn": 4096
+ },
  "qwen3.5-0.8b-base": {
   "name": "Qwen3.5-0.8B-Base",
   "hub": "Qwen/Qwen3.5-0.8B-Base",

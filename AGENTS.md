@@ -3,10 +3,10 @@
 ## What this is
 
 The source of [neuron-lens.com](https://neuron-lens.com): the Neuron Lens explorer of the neurons, attention neurons
-and attention heads of Qwen3 from 0.6B to 14B and Qwen3.5 from 0.8B to 9B (post-trained and base), Gemma 4 12B (base
-and IT), OLMo 3 7B's checkpoints, Olmicro from 275M to 2.7B (base) and Pythia from 14M to 6.9B (`src/lib/catalog.json` names each build; every model but
-Pythia carries labels, the Qwen bases and OLMo 3's other checkpoints a sibling's; the mixtures of experts, Qwen3-30B-A3B and Qwen3.5-35B-A3B, aren't shown, their
-catalogs being on the Hub only),
+and attention heads of Qwen3 from 0.6B to 14B and Qwen3.5 from 0.8B to 9B (post-trained and base), their mixtures of
+experts Qwen3-30B-A3B and Qwen3.5-35B-A3B, Gemma 4 12B (base and IT), OLMo 3 7B's checkpoints, Olmicro from 275M to 2.7B
+(base) and Pythia from 14M to 6.9B (`src/lib/catalog.json` names each build; every model but Pythia and the mixtures of
+experts carries labels, the Qwen bases and OLMo 3's other checkpoints a sibling's),
 with its About, Guide and Credits pages. A static single-page app
 (Vite 8, Svelte 5 runes, TypeScript; no SvelteKit, and no server code but `scripts/site/unfurl.js` and the MCP
 server joined to it, below) over a prebuilt catalog of static files.
@@ -221,7 +221,7 @@ index, vocabulary and heads index once this isolate holds the manifest). For any
 (`layerWords`: its band, and its most legible neurons or its heads with their labels) or a unit's (`describe`), and
 rewrites the page's `<title>` (as the explorer sets it), its description, robots, `og:title`, `og:description`, its
 canonical link and `#app`'s summary. It reads a unit from the catalog as the explorer does (a neuron's two sides in
-its layer's `graph.bin` and its detail in the units pack; a head's record and its layer's `heads/L<layer>.json`); a
+its layer's `graph.bin` (or `graph-1.bin`, where it is split) and its detail in the units pack; a head's record and its layer's `heads/L<layer>.json`); a
 unit's page also gets its last `theme-color` (the one `meta.ts` writes for Discord's bar), and its words are, within
 the 70 and 350 bytes Discord shows, the model, layer and band, what it fires on with one firing, what it makes the
 model say, its other side and the labels' credit, and its layer's colour on the depth ramp in Ledger's light tokens.
@@ -342,7 +342,8 @@ script's docstring has the full invocation):
    labels, once labelled, as in `.neuron-lens/gemma-4-12b-labels`) skip what earlier runs sent. 3.0's run,
    `.neuron-lens/3.0`, is every model's collect with `--known` set to every earlier run's items, merged into one
    folder: each model's new contexts, its labels' terms and each tokenizer's vocabulary, all but Pythia's contexts
-   (mostly byte fragments, a9's call). Rerun it only when a catalog's vocabulary, labels or contexts change. A model
+   (mostly byte fragments, a9's call). The mixtures of experts, unlabelled, have no run of their own: their contexts
+   are shown untranslated, except those an earlier run already translated (a9's call). Rerun it only when a catalog's vocabulary, labels or contexts change. A model
    appended to 3.0 later gets a run of its own, `.neuron-lens/3.0-<model>`, collected the same way (with `3.0`'s items
    among the known): Qwen3-14B-Base's contexts were 608,000, of which 58,000 no earlier run had sent.
    A pilot is a sanity check of the prompt and the parse, and one a model family is enough: a model's requests
@@ -378,7 +379,11 @@ script's docstring has the full invocation):
    layer's count with `attnAt` and the model's with `attnTotal` (`models.ts`), never `attn` times the layers.
    `NEURON_LAYERS=8,21` builds a subset for development.
 4. `scripts/catalog/upload.sh <model>` puts the build on R2 and names it in `src/lib/catalog.json`;
-   commit that, deploy, then prune the build it replaced (below, "On R2"). A new Qwen3-8B build also needs `node scripts/site/absent.mjs` rerun,
+   commit that, deploy, then prune the build it replaced (below, "On R2"). A build too big for this machine (the mixtures of
+   experts' fetches are 130-140 GB and their builds 26-33 GB, against 1-5 GB for a dense model's) can be fetched, built
+   and uploaded on another, with its own R2 token in `scripts/wrangler.sh`'s env file and the repository's `npm ci`;
+   the build id it writes into that checkout's `catalog.json` is the one to commit here. The builder's peak memory
+   there is about 40 GB with `BUILD_JOBS=2` (it builds six layers at once by default). A new Qwen3-8B build also needs `node scripts/site/absent.mjs` rerun,
    since the missing page's 404 neurons carry that build's labels, and a new build of any model labelled with its own
    labels needs `node scripts/site/sitemap.mjs`, since the sitemap lists its most legible neurons and surest heads.
 5. The pruned pairs' links, once, apart from any model's build: `scripts/neurons/lineage.py
@@ -396,8 +401,11 @@ Each layer's neurons are two kinds of file, both read by HTTP range. `graph.bin`
 record per pole (`WIRE` in the builder, 992 bytes; 1376 where the model has attention neurons, and 288 more with
 experts): its title, where its detail is, and its 16 strongest
 links per relation (including head weight edges), ids and half-floats, so a pole's record costs one small request and the graph can follow
-links as far as it likes. `units-<pack>.bin` holds each neuron's detail as deflated JSON, end to end, in
-packs of at most 20 MiB. The builder inverts every `sources` table for what each pole and head drives (the
+links as far as it likes. A layer whose records outgrow an R2 object (wrangler's 300 MiB; Qwen3.5-35B-A3B's are 438 MB)
+is split by sign, `graph.bin` the + poles and `graph-1.bin` the − poles, and the index says so (`graphParts`); the
+explorer, the unfurler and the MCP server read either. `units-<pack>.bin` holds each neuron's detail as deflated JSON, end to end, in
+packs of at most 20 MiB. The builder writes JSON that refuses NaN, which a browser can't parse: a list a model pads
+(a mixture of experts' drivers end in −1 and NaN) is cut at its padding. The builder inverts every `sources` table for what each pole and head drives (the
 catalog lists only what drives a unit). `heads/graph.bin` holds a record per head (`HEAD_WIRE`, 1772 bytes; 2156 with attention neurons, and 480 more with
 experts): what drives it through its value, its query and its key, what fires with it, what it drives, and its direct
 weight edges per channel. Attention neurons have records of their own (`ATTN_WIRE`, 96 bytes more with experts), and so

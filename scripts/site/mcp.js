@@ -234,8 +234,7 @@ async function toolSearch(input, signal) {
 
 /** A neuron's two records and its detail, from a build: the model's own, or the one whose labels it shows. */
 async function toolNeuron(source, model, layer, index, signal) {
-  const path = `neurons/L${pad(layer)}/graph.bin`, count = (model.poles ?? 2) * model.mlp;
-  const records = await Promise.all(Array.from({ length: model.poles ?? 2 }, (_, side) => readWire(source, path, index + side * model.mlp, count, WIRES, 992, signal)));
+  const records = await Promise.all(Array.from({ length: model.poles ?? 2 }, (_, side) => readPole(source, model, layer, index + side * model.mlp, signal)));
   const { pack, offset, length } = record(records[0].bytes);
   const detail = length ? JSON.parse(await inflate((await range(await objectUrl(source, `neurons/L${pad(layer)}/units-${pad(pack)}.bin`, signal), offset, length, signal)).bytes)) : null;
   return { records, detail };
