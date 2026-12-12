@@ -4,9 +4,9 @@
 
 The source of [neuron-lens.com](https://neuron-lens.com): the Neuron Lens explorer of the neurons, attention neurons
 and attention heads of Qwen3 from 0.6B to 14B and Qwen3.5 from 0.8B to 9B (post-trained and base), their mixtures of
-experts Qwen3-30B-A3B and Qwen3.5-35B-A3B, Gemma 4 12B (base and IT), OLMo 3 7B's checkpoints, Olmicro from 275M to 2.7B
+experts Qwen3-30B-A3B and Qwen3.5-35B-A3B, Gemma 4 12B (base and IT), OLMo 3 7B's and Olmo Hybrid 7B's checkpoints, Olmicro from 275M to 2.7B
 (base) and Pythia from 14M to 6.9B (`src/lib/catalog.json` names each build; every model but Pythia and the mixtures of
-experts carries labels, the Qwen bases and OLMo 3's other checkpoints a sibling's),
+experts carries labels, the Qwen bases and OLMo 3's and Olmo Hybrid's other checkpoints a sibling's),
 with its About, Guide and Credits pages. A static single-page app
 (Vite 8, Svelte 5 runes, TypeScript; no SvelteKit, and no server code but `scripts/site/unfurl.js` and the MCP
 server joined to it, below) over a prebuilt catalog of static files.
@@ -116,7 +116,7 @@ title; one without room waits for a closer zoom. Its Find (`find.ts`) narrows it
 A touch has no hover, so a tap on a unit in either graph opens its card rather than going there.
 The model is picked in three rows, the same for every model (`ModelPicker.svelte`): its family, its size (always the
 parameter count), and how far it was trained (`kindOf` in `models.ts`: post-trained or base, or the stage where a family
-names its stages, as OLMo 3's Base, Instruct and Think do), a row with one option showing it as a single pill (Luna's
+names its stages, as OLMo 3's and Olmo Hybrid's Base, Instruct and Think do), a row with one option showing it as a single pill (Luna's
 call, 2026-12-01). Where every family's rows fit as Ledger's pills they are pills; where any would run off the row (a
 phone), all three stand as rows of one width and height, family and size as the system's menu and the training row as
 a segmented pill across the row (`Picker.svelte`). About's depth figure picks among the labelled ones as the pills do. Another model keeps the place (a9's call): the same layer and neuron or
@@ -127,12 +127,14 @@ its parent, post-trained or base, a neuron goes to its traced counterpart, provi
 where none is traced (a near-silent neuron, or one the pruning cut) (a9's call, 2026-11-16). Heads keep their numbers,
 which are the parent's. A pruned model's neuron also names its parent at the end of its meta line, and a parent's its
 child or that it was cut (`UnitBar.svelte`; DESIGN.md).
-A model with a labelled sibling (`labelsFrom` in `models.ts`, neuron-lens's 10_labels `sibling`: a base model's post-trained model, OLMo 3 7B Instruct for OLMo 3's base and other stages) shows that model's labels, ratings
+A model with a labelled sibling (`labelsFrom` in `models.ts`, neuron-lens's 10_labels `sibling`: a base model's post-trained model, OLMo 3 7B Instruct for OLMo 3's base and other stages, Olmo Hybrid 7B Instruct DPO for Olmo Hybrid's) shows that model's labels, ratings
 and search over its own evidence (a9's call: the two are empirically close enough that the labels hold), its labels in
 italic wherever they show, as lent (Ledger's `lent`; a9's call). Its build stays
 unlabelled; `src/lib/data.ts`'s loaders merge the lender's build into it (titles, scores and confidences in the rows,
 graph records and details; the easiest list, the scores texture, the terms and the word index), so nothing above them
-knows, and a borrower's graph reads two records a node.
+knows, and a borrower's graph reads two records a node. Its attention neurons are the exception: their loaders read
+the model's own build, which carries the label tables the pipeline copied from the sibling (`fetch.py` always takes
+them).
 An unlabelled model (a size whose labels aren't released yet, and its base) draws every unit faint, and its search finds
 heads, tokens and addresses only (a9's calls).
 Phone widths down to 320 px must not scroll sideways.
@@ -334,7 +336,8 @@ script's docstring has the full invocation):
 0. `scripts/neurons/fetch.py <model> ... [--labels]` downloads a model's tables and tokenizer from its family's
    dataset into `.neuron-lens/hub/<model>` (gitignored), skipping files already here as the Hub holds them. A model
    labelled on its own is fetched with `--labels`; one the pipeline gave its sibling's labels (`labelled_on`: a base
-   model, OLMo 3's base and other checkpoints) is built without them and lends its sibling's (`labelsFrom`, below).
+   model, OLMo 3's and Olmo Hybrid's other checkpoints) is built without them and lends its sibling's (`labelsFrom`, below),
+   but for its attention neurons' tables, which come either way.
 1. `scripts/neurons/translate.py` machine-translates non-English tokens, label terms, example contexts
    and media captions with Claude Haiku 5.5 on the Batch API (`collect`, `pilot`, `submit --cap`,
    `results`, then `fill` for what Haiku skipped). Each run keeps its state in its own folder,
@@ -342,8 +345,8 @@ script's docstring has the full invocation):
    labels, once labelled, as in `.neuron-lens/gemma-4-12b-labels`) skip what earlier runs sent. 3.0's run,
    `.neuron-lens/3.0`, is every model's collect with `--known` set to every earlier run's items, merged into one
    folder: each model's new contexts, its labels' terms and each tokenizer's vocabulary, all but Pythia's contexts
-   (mostly byte fragments, a9's call). The mixtures of experts, unlabelled, have no run of their own: their contexts
-   are shown untranslated, except those an earlier run already translated (a9's call). Rerun it only when a catalog's vocabulary, labels or contexts change. A model
+   (mostly byte fragments, a9's call). The mixtures of experts, unlabelled, and Olmo Hybrid have no run of their own:
+   their contexts are shown untranslated, except those an earlier run already translated (a9's call). Rerun it only when a catalog's vocabulary, labels or contexts change. A model
    appended to 3.0 later gets a run of its own, `.neuron-lens/3.0-<model>`, collected the same way (with `3.0`'s items
    among the known): Qwen3-14B-Base's contexts were 608,000, of which 58,000 no earlier run had sent.
    A pilot is a sanity check of the prompt and the parse, and one a model family is enough: a model's requests
@@ -371,10 +374,12 @@ script's docstring has the full invocation):
    reads-at-firings and steering checks. A change to a plan changes which reads are lit, so every build it covers
    needs rebuilding. It is
    labelled once its release record lists labels of both sides (`labelled` in `ladder.json`). A profile's `size` is always the parameter count,
-   `base` whether the model was only pretrained (every Olmicro and Pythia, OLMo 3's 1025 release, a Qwen3 -Base), and `stage`
-   its training stage where a family names them (OLMo 3: Base, Instruct and Think, each SFT, DPO and final), all from
+   `base` whether the model was only pretrained (every Olmicro and Pythia, OLMo 3's 1025 release and Olmo Hybrid 7B, a Qwen3 -Base), and `stage`
+   its training stage where a family names them (OLMo 3: Base, Instruct and Think, each SFT, DPO and final; Olmo Hybrid: Base,
+   Instruct SFT and DPO, Think SFT), all from
    its Hub id (`model_identity` in `bands.py`); the picker's third row reads them (`kindOf` in `models.ts`). Where gated
-   layers differ in width (Olmicro's attention layers have half the channels of its DeltaNet layers), `attnLayers` lists
+   layers differ in width (Olmicro's attention layers have half the channels of its DeltaNet layers; Olmo Hybrid's softmax
+   layers, ungated, have none), `attnLayers` lists
    each layer's attention neurons, counted from the fetched `attn_neurons/acts`, and `attn` is the widest; read a
    layer's count with `attnAt` and the model's with `attnTotal` (`models.ts`), never `attn` times the layers.
    `NEURON_LAYERS=8,21` builds a subset for development.

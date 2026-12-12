@@ -583,10 +583,11 @@ export class Lens {
     const clip = (value: number | null, size: number) => (value === null ? null : Math.min(value, size - 1));
     const layer = clip(this.route.layer, to.layers);
     // A level the other model lacks (attention neurons, experts) gives way to the one above or beside it, and an ungated
-    // model's heads (its Attention tab's All) to a gated one's attention neurons; a token's id means nothing in another
-    // tokenizer.
-    const unit = this.unit === "attn" && !to.attn ? "heads" : this.unit === "experts" && !to.experts ? "neurons"
-      : this.unit === "heads" && !this.model.attn && to.attn ? "attn" : this.unit;
+    // model's heads (its Attention tab's All) to a gated one's attention neurons; a layer's, since a gated model may
+    // have ungated layers (Olmo Hybrid's softmax attention). A token's id means nothing in another tokenizer.
+    const gated = attnAt(to, layer ?? to.start.attn) > 0;
+    const unit = this.unit === "attn" && !gated ? "heads" : this.unit === "experts" && !to.experts ? "neurons"
+      : this.unit === "heads" && !this.model.attn && gated ? "attn" : this.unit;
     let index = unit === "tokens" || unit !== this.unit ? null
       : clip(this.route.index, unit === "heads" ? to.heads : unit === "attn" ? attnAt(to, layer ?? to.start.attn) || 1 : unit === "experts" ? to.experts ?? 1 : to.mlp);
     if (this.unit === "neurons" && this.route.index !== null && traced(from, model)) {

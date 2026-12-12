@@ -51,7 +51,7 @@ export const AGENT_TOOLS: AgentTool[] = [
             type: "object",
             properties: {
               id: { type: "string" }, name: { type: "string" }, layers: { type: "integer" }, neuronsPerLayer: { type: "integer" }, headsPerLayer: { type: "integer" },
-              labels: { type: "string", enum: ["own", "lent", "none"], description: "own: labelled; lent: shown with a sibling's labels (a base model with its post-trained model's, OLMo 3's other stages with OLMo 3 7B Instruct's); none: not labelled yet." },
+              labels: { type: "string", enum: ["own", "lent", "none"], description: "own: labelled; lent: shown with a sibling's labels (a base model with its post-trained model's, OLMo 3's other stages with OLMo 3 7B Instruct's, Olmo Hybrid's with Olmo Hybrid 7B Instruct DPO's); none: not labelled yet." },
               address: { type: "string" },
             },
             required: ["id", "name", "layers", "neuronsPerLayer", "headsPerLayer", "labels", "address"],
@@ -139,7 +139,7 @@ export const AGENT_TOOLS: AgentTool[] = [
 
 /** What an agent is told about the tools as a whole (the MCP server's instructions). */
 export const AGENT_INSTRUCTIONS =
-  "Neuron Lens reads every MLP neuron and attention head of open language models (Qwen3.5, Qwen3, Olmicro, OLMo 3, Gemma 4, Pythia) from their weights, " +
+  "Neuron Lens reads every MLP neuron and attention head of open language models (Qwen3.5, Qwen3, Olmicro, Olmo Hybrid, OLMo 3, Gemma 4, Pythia) from their weights, " +
   "their activations over 15M tokens and their exact token drivers, and labels each with Claude Haiku 5.5. Start with list_models or search_units, " +
   "then read a unit with get_unit. Cite a unit by its address on neuron-lens.com. Labels are a model's reading of the evidence, with its confidence; " +
   "firings quote web text verbatim.";

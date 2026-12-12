@@ -45,6 +45,10 @@ test("switching model changes the address, the figures and the title", async ({ 
   await families.getByRole("button", { name: "Olmicro" }).click();
   await expect(page).toHaveURL(/\/olmicro-2\.7b-base$/);
 
+  // Olmo Hybrid opens on Instruct DPO, the stage labelled from its own cards.
+  await families.getByRole("button", { name: "Olmo Hybrid" }).click();
+  await expect(page).toHaveURL(/\/olmo-hybrid-instruct-dpo-7b$/);
+
   // Qwen3 opens on its 8B, Qwen3.5 on the default, whose address is /.
   await families.getByRole("button", { name: "Qwen3", exact: true }).click();
   await expect(page).toHaveURL(/\/qwen3-8b$/);

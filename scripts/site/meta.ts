@@ -22,7 +22,7 @@ import { AGENT_INSTRUCTIONS, AGENT_TOOLS } from "../../src/lib/agent-tools.ts";
 const DESCRIPTION = `What each neuron and attention head inside ${COVERAGE} responds to, and what it makes the model say.`;
 /** The page's own description, which a search result shows (Bing flags one past 160 characters): the families only. */
 const FAMILY_LIST = [...new Set(MODEL_ORDER.map((id) => MODELS[id].family))];
-const SNIPPET = `What each neuron and attention head in ${FAMILY_LIST.slice(0, -1).join(", ")} and ${FAMILY_LIST.at(-1)} responds to and makes the model say, each label with its evidence.`;
+const SNIPPET = `What each neuron and attention head in ${FAMILY_LIST.slice(0, -1).join(", ")} and ${FAMILY_LIST.at(-1)} responds to and makes the model say, with the evidence.`;
 if (SNIPPET.length > 160) throw new Error(`meta.ts: the home page's description is ${SNIPPET.length} characters, over 160`);
 // The catalog and the lenses are on the Hub in two repos for each family (models.ts hubHomes), each with a card
 // covering the family's models; the catalog as a whole is this site's.
