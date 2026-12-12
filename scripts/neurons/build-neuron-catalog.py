@@ -869,7 +869,7 @@ def neuron_layer(L):
             # Tokens the weights or a measurement also name are marked: nothing here reached the labeller.
             p["stream"] = lists_of(stream_header, i, every, meas)
             p["flow"] = [num(flow["parallel"][i]), num(flow["orthogonal"][i]), int(flow["n_firings"][i])]
-        if L >= P["late"]:
+        if L >= P["late"] and np.isfinite(kurt[i]) and np.isfinite(skew[i]):  # a pole that never fired has no shape
             p["shape"] = {"kurtPct": int(kurt_pct[i]), "skew": round(float(skew[i]), 3),
                           "kind": ("predicts" if skew[i] > 0 else "suppresses") if kurt_pct[i] >= 90 else None}
         if media:
