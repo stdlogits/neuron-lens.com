@@ -30,7 +30,7 @@
   const lens = useLens();
   const SHOWN = 10;
   /** The mark a result's unit has in the connections graph (a token has none: it keeps the depth chip). */
-  const KIND: Record<Unit, Kind | null> = { neurons: "neuron", heads: "head", attn: "attn", experts: "expert", tokens: null };
+  const KIND: Record<Unit, Kind | "token"> = { neurons: "neuron", heads: "head", attn: "attn", experts: "expert", tokens: "token" };
   const MOST = 50;
   const RECENT = 6;
   const RECENT_KEY = "neuron-lens:recent-searches";
@@ -577,7 +577,7 @@
                     <span class="depth" aria-hidden="true" style:--at={row.layer / Math.max(1, last)}><i></i></span>
                   {:else}
                     {@const r = row.r}
-                    <span class="id">{#if KIND[r.unit]}<UnitMark kind={KIND[r.unit]!} color="var(--c)" />{:else}<i class="swatch"></i>{/if}{idOf(r)}{#if r.side !== 2}{" "}<span class="sign" aria-label={r.side === 0 ? "plus side" : "minus side"}>{r.side === 0 ? "+" : "−"}</span>{/if}</span>
+                    <span class="id"><UnitMark kind={KIND[r.unit]} color="var(--c)" />{idOf(r)}{#if r.side !== 2}{" "}<span class="sign" aria-label={r.side === 0 ? "plus side" : "minus side"}>{r.side === 0 ? "+" : "−"}</span>{/if}</span>
                     {@const title = titleOf(r)}
                     {#if r.unit === "tokens"}
                       <span class="title"><Token token={title} /></span>
