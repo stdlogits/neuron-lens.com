@@ -4,15 +4,16 @@
 //
 //   node scripts/catalog/prune.mjs              list what would go (catalog/.uploads/prune.tsv) and what stays
 //   node scripts/catalog/prune.mjs --apply      delete it
-//   node scripts/catalog/prune.mjs --grace 7    keep anything put in the last 7 days (default 3)
 //
 // What stays: every build src/lib/catalog.json names at the tip of any branch (this clone's and origin's) and in any
 // worktree's working tree (where upload.sh names a build before it is committed), every build the live site's bundle
-// names (the run stops if it can't read them), robots.txt, and anything put in the last few days (an upload in flight,
-// or a build sent from another clone and not named yet), with every object a kept manifest names. Run it after a deploy
-// that moves a model to a new build, from a clone whose branches name every build still wanted; a branch that should
-// keep its builds only needs to exist. Deleted objects leave catalog/.uploads/objects.log, so upload.sh sends them
-// again if a later build names them. Wrangler's account and sign-in are scripts/wrangler.sh's; the listing and the
+// names (the run stops if it can't read them), every build put after all its model's named builds (one sent from
+// another clone and not named yet: it can only be waiting to replace them), robots.txt, and every object a kept
+// manifest names. Everything else goes at once, however new: a build older than its model's newest named build is
+// superseded. Run it after a deploy that moves a model to a new build, from a clone whose branches name every build
+// still wanted; a branch that should keep its builds only needs to exist. An upload in flight elsewhere loses its
+// objects sent so far, which upload.sh notices before it puts the manifest (it stops, and a rerun sends them again).
+// Deleted objects leave catalog/.uploads/objects.log, so upload.sh sends them again if a later build names them. Wrangler's account and sign-in are scripts/wrangler.sh's; the listing and the
 // deletes go through Cloudflare's API with Wrangler's token, since Wrangler lists no objects.
 
 import { execFileSync } from "node:child_process";
@@ -32,10 +33,8 @@ const MANIFEST = /^[^/]+\/[0-9a-f]{12}\.json$/;
 
 const args = process.argv.slice(2);
 const apply = args.includes("--apply");
-const graceAt = args.indexOf("--grace");
-const graceDays = graceAt >= 0 ? Number(args[graceAt + 1]) : 3;
-if (!(graceDays >= 0) || args.some((a, i) => a !== "--apply" && a !== "--grace" && (graceAt < 0 || i !== graceAt + 1))) {
-  console.error("usage: node scripts/catalog/prune.mjs [--apply] [--grace <days>]");
+if (args.some((a) => a !== "--apply")) {
+  console.error("usage: node scripts/catalog/prune.mjs [--apply]");
   process.exit(2);
 }
 
@@ -108,9 +107,12 @@ for (let cursor = ""; ;) {
 }
 const present = new Map(objects.map((o) => [o.key, o]));
 
-// Recent manifests stay too, then every object a kept manifest names.
-const since = Date.now() - graceDays * 86_400_000;
-for (const o of objects) if (MANIFEST.test(o.key) && o.at >= since) keep(o.key, "recent");
+// A build put after every named build of its model stays too (an upload waiting for the deploy that names it; a model
+// nothing names yet has all its builds waiting), then every object a kept manifest names.
+const modelOf = (key) => key.slice(0, key.indexOf("/"));
+const newest = new Map();
+for (const [key] of kept) if (present.has(key)) newest.set(modelOf(key), Math.max(newest.get(modelOf(key)) ?? 0, present.get(key).at));
+for (const o of objects) if (MANIFEST.test(o.key) && !kept.has(o.key) && o.at > (newest.get(modelOf(o.key)) ?? -Infinity)) keep(o.key, "waiting");
 const missing = [...kept].filter(([key]) => !present.has(key));
 if (missing.length === kept.size) throw new Error("prune: no build named anywhere is on R2; nothing deleted");
 const stays = new Set(["robots.txt"]);
@@ -120,7 +122,7 @@ for (const [key] of kept) {
   const manifest = await (await call(api(key))).json();
   for (const object of Object.values(manifest)) stays.add(`o/${object}`);
 }
-const goes = objects.filter((o) => !stays.has(o.key) && o.at < since);
+const goes = objects.filter((o) => !stays.has(o.key));
 
 // What stays and what goes, by kind.
 const kind = (key) => (key.startsWith("o/") ? "objects only superseded builds name" : MANIFEST.test(key) ? "superseded manifests"
@@ -129,7 +131,8 @@ const gb = (list) => (list.reduce((s, o) => s + o.size, 0) / 1e9).toFixed(2) + "
 const going = new Set(goes);
 const sides = { stays: objects.filter((o) => !going.has(o)), goes };
 console.log(`prune: ${objects.length} objects, ${gb(objects)} in ${BUCKET}`);
-console.log(`  stays: ${sides.stays.length} objects, ${gb(sides.stays)} (${kept.size - missing.length} builds: named on a branch or worktree, served live, or put in the last ${graceDays} days)`);
+console.log(`  stays: ${sides.stays.length} objects, ${gb(sides.stays)} (${kept.size - missing.length} builds: named on a branch or worktree, served live, or waiting to be named)`);
+for (const [key, where] of kept) if (where === "waiting") console.log(`  waiting: ${key}, put after every named build of its model; no branch names it yet`);
 const groups = Object.groupBy(goes, (o) => kind(o.key));
 for (const [name, list] of Object.entries(groups)) console.log(`  goes: ${list.length} ${name}, ${gb(list)}`);
 for (const [key, where] of missing) console.log(`  note: ${where} names ${key}, which isn't on R2`);

@@ -577,9 +577,11 @@ resumes), then checks that every object the manifest names answers (dropping fro
 puts the manifest, checks it answers, and names it; `deploy.sh` refuses to deploy a
 `catalog.json` whose manifests aren't up. Older builds, and the objects only they name, stay in the bucket
 until `node scripts/catalog/prune.mjs --apply` deletes them. It keeps every build `catalog.json` names at a branch's tip
-or in a worktree, every build the live site's bundle names, and anything put in the last 3 days (an upload not named
-yet), and without `--apply` only lists what would go (`catalog/.uploads/prune.tsv`); run it after a deploy that moves
-a model to a new build. Storage is billed at R2's price (10 GB free, then $0.015/GB-month; reads past 10 million a
+or in a worktree, every build the live site's bundle names, and every build put after all its model's named builds (an
+upload from another clone, waiting for the deploy that names it); everything else goes at once, a build older than its
+model's newest named build being superseded however new it is. Without `--apply` it only lists what would go
+(`catalog/.uploads/prune.tsv`); run it after a deploy that moves a model to a new build. An upload in flight elsewhere
+loses the objects it has sent, which `upload.sh`'s check before the manifest catches (it stops; a rerun sends them). Storage is billed at R2's price (10 GB free, then $0.015/GB-month; reads past 10 million a
 month $0.36 a million; no egress fees), and the catalog is well past the free 10 GB. The catalog is public, so any page may read it: the bucket's CORS
 rules (`scripts/catalog/cors.json`) allow any origin, with ranges. They must stay `*`. The edge caches a
 file with the headers of the answer that filled it, and only with `*` does R2 put
