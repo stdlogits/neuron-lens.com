@@ -29,7 +29,8 @@ Output, JSON unless named otherwise:
   "easiest" neurons, the ones the labeller was surest of;
 - ``neurons/L<layer>/index.json``: every neuron's titles, score and flags;
 - ``neurons/L<layer>/graph.bin``: a fixed-width record per pole (``WIRE``; + poles first, then − poles), read by
-  HTTP range: its title, where its neuron's detail is, and its connections;
+  HTTP range: its title, where its neuron's detail is, and its connections; split by sign into ``graph.bin`` and
+  ``graph-1.bin`` where one file would outgrow an R2 object (``GRAPH_CAP``; ``graphParts`` in ``index.json``);
 - ``neurons/L<layer>/units-<pack>.bin``: every neuron's detail as deflated JSON, end to end, read by HTTP range
   from where its ``graph.bin`` records say;
 - ``scores.json``: how sure the labeller was of every neuron, as a byte, base64 per layer (the All view's texture);
@@ -215,6 +216,12 @@ HEAD_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in HEAD_RELATIONS], ("mi
                       *[(r, ENTRY, (K,)) for r in HEAD_LINKS]])
 ATTN_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in ATTN_RELATIONS], ("mix_g", "<f2", (3,)), *[(r, ENTRY, (K,)) for r in ATTN_LINKS]])
 EXPERT_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in EXPERT_RELATIONS], ("mix_r", "<f2", (3,))])
+# A layer's pole records past what one R2 object takes from Wrangler (300 MiB) go in two files, split by sign: graph.bin
+# the + poles, graph-1.bin the − poles (index.json's graphParts; Qwen3.5-35B-A3B's layers are 438 MB). The readers
+# (data.ts, unfurl.js, mcp.js) take a layer's − pole from graph-1.bin where its build has one.
+GRAPH_CAP = 300 * 2**20
+SPLIT_GRAPH = POLES == 2 and POLES * MLP * WIRE.itemsize > GRAPH_CAP
+assert MLP * WIRE.itemsize <= GRAPH_CAP, "a layer's poles of one sign outgrow an object"
 # The site reads a record's lists off its length and the index (data.ts, wireOf): what each kind adds is a fixed block.
 assert (WIRE.itemsize, HEAD_WIRE.itemsize, ATTN_WIRE.itemsize, EXPERT_WIRE.itemsize) == (
     992 + 384 * HAS_ATTN + 288 * HAS_EXPERTS, 1772 + 384 * HAS_ATTN + 480 * HAS_EXPERTS, 1670 + 96 * HAS_EXPERTS, 1670)
@@ -415,7 +422,8 @@ def encoded(toks, shared=frozenset(), measured=frozenset()):
 
 
 def drivers_of(ids, vals, n=12):
-    return [[int(t), float(f"{float(v):.3g}")] for t, v in zip(ids[:n], vals[:n])]
+    """A unit's first n drivers, without the padding a short list ends in (-1, NaN: a mixture of experts' cut filler)."""
+    return [[int(t), float(f"{float(v):.3g}")] for t, v in zip(ids[:n], vals[:n]) if t >= 0 and v == v]
 
 
 LIMIT = {"primary": 24, "trusted": 12, "weak": 8}
@@ -945,7 +953,7 @@ def neuron_layer(L):
                 weights, shown = label_weights(texts)
             said = {stem(w) for w in label_words(writes[i] if wc[i] > fc[i] else fires[i])}  # its title's words (title())
             postings.add(L * 2 * MLP + i, POLE, weights, shown, said, pole_score[i])
-        record = zlib.compress(json.dumps({"n": nrn, "poles": poles}, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 9)
+        record = zlib.compress(json.dumps({"n": nrn, "poles": poles}, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8"), 9)
         if written + len(record) > PACK:
             stream.close()
             pack, written, stream = pack + 1, 0, open(f"{d_out}/units-{pack + 1:02d}.bin", "wb")
@@ -966,8 +974,12 @@ def neuron_layer(L):
             wires[i]["conf"] = int(round(conf * 100))
             wires[i]["flags"] = (1 if is_writes else 0) | (2 if silent[i] else 0)
     stream.close()
-    wires.tofile(f"{d_out}/graph.bin")
-    json.dump({"layer": L, "neurons": rows}, open(f"{d_out}/index.json", "w"), ensure_ascii=False, separators=(",", ":"))
+    if SPLIT_GRAPH:  # + poles in graph.bin, − poles in graph-1.bin
+        wires[:MLP].tofile(f"{d_out}/graph.bin")
+        wires[MLP:].tofile(f"{d_out}/graph-1.bin")
+    else:
+        wires.tofile(f"{d_out}/graph.bin")
+    json.dump({"layer": L, "neurons": rows}, open(f"{d_out}/index.json", "w"), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
     curated = [{"row": [L, *rows[nrn]]} for nrn in chosen]
     meta = {"layer": L, "band": band(L), "count": len(chosen), "reads": header, "orth": orth_header, "stream": stream_header,
@@ -1146,7 +1158,7 @@ def attn_layer(L):
             said = {stem(w) for w in label_words(writes[i] if wc[i] > fc[i] else fires[i])}
             postings.add(L * 2 * ATTN_N + side * ATTN_N + nrn, ATTN, weights, shown, said, pole_score[i])
         record = zlib.compress(json.dumps({"n": nrn, "h": int(head[nrn]), "c": int(channel[nrn]), "poles": poles},
-                                          ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 9)
+                                          ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8"), 9)
         if written + len(record) > PACK:
             stream.close()
             pack, written, stream = pack + 1, 0, open(f"{d_out}/units-{pack + 1:02d}.bin", "wb")
@@ -1167,7 +1179,7 @@ def attn_layer(L):
         rows.append([nrn, tp, tm, round(float(max(neuron_score[nrn], 0)), 3), flags, int(round(cp * 100)), int(round(cm * 100))])
     stream.close()
     wires.tofile(f"{d_out}/graph.bin")
-    json.dump({"layer": L, "neurons": rows}, open(f"{d_out}/index.json", "w"), ensure_ascii=False, separators=(",", ":"))
+    json.dump({"layer": L, "neurons": rows}, open(f"{d_out}/index.json", "w"), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     heads_n, width = ATTN_SHAPE[L]
     meta = {"layer": L, "band": band(L), "heads": heads_n, "width": width, "reads": header, "stream": stream_header,
             "stats": {"silent": round(float(silent.mean()), 4), "detector": round(float((detector & ~silent).mean()), 4),
@@ -1194,10 +1206,10 @@ def tokens():
         shared = fams[0] & fams[1]
         blocks[int(token[i]) // TOKEN_BLOCK].append([int(token[i]), int(count[i]), *[encoded(lists[c], shared) for c in TOKEN_READS]])
     for b, entries in blocks.items():
-        json.dump({"first": b * TOKEN_BLOCK, "tokens": entries}, open(f"{out}/tokens/b{b:03d}.json", "w"), ensure_ascii=False, separators=(",", ":"))
+        json.dump({"first": b * TOKEN_BLOCK, "tokens": entries}, open(f"{out}/tokens/b{b:03d}.json", "w"), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     order = np.lexsort((token, -count))
     json.dump({"ids": token[order].tolist(), "counts": count[order].tolist(), "block": TOKEN_BLOCK, "reads": TOKEN_READS},
-              open(f"{out}/tokens/index.json", "w"), separators=(",", ":"))
+              open(f"{out}/tokens/index.json", "w"), separators=(",", ":"), allow_nan=False)
     print(f"tokens: {len(token)} kept, {len(blocks)} blocks", flush=True)
     return len(token)
 
@@ -1374,8 +1386,8 @@ def heads():
         obj = {"layer": L, "reads": layer_headers[L], "heads": hs}
         if firings is not None:
             obj["stream"] = stream_headers[L]
-        json.dump(obj, open(f"{out}/heads/L{L:02d}.json", "w"), ensure_ascii=False, separators=(",", ":"))
-    json.dump({"heads": rows}, open(f"{out}/heads/index.json", "w"), ensure_ascii=False, separators=(",", ":"))
+        json.dump(obj, open(f"{out}/heads/L{L:02d}.json", "w"), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    json.dump({"heads": rows}, open(f"{out}/heads/index.json", "w"), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     print(f"heads: {n}", flush=True)
     return rows, postings.packed()
 
@@ -1525,8 +1537,8 @@ def experts():
         obj = {"layer": L, "reads": headers[L], "experts": xs}
         if firings is not None:
             obj["stream"] = stream_headers[L]
-        json.dump(obj, open(f"{out}/experts/L{L:02d}.json", "w"), ensure_ascii=False, separators=(",", ":"))
-    json.dump({"experts": rows}, open(f"{out}/experts/index.json", "w"), ensure_ascii=False, separators=(",", ":"))
+        json.dump(obj, open(f"{out}/experts/L{L:02d}.json", "w"), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    json.dump({"experts": rows}, open(f"{out}/experts/index.json", "w"), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
     # Its record: its writes label (unlabelled, its peak tokens), what drives its output and its router in context and
     # by weight, and what it is wired to; nothing names an expert among a unit's drivers, so it has no `drives`.
@@ -1592,12 +1604,15 @@ def media_docs():
                     row["h"] = hosted[r["doc"]]
                 block.append(row)
             json.dump({"first": rows[b]["doc"], "docs": block}, open(f"{out}/media/{m}/d{b // DOC_BLOCK:03d}.json", "w"),
-                      ensure_ascii=False, separators=(",", ":"))
+                      ensure_ascii=False, separators=(",", ":"), allow_nan=False)
         print(f"media docs, {m}: {len(rows)}, shown {len(hosted)}", flush=True)
 
 
 # What each unit drives, inverted from every `sources` table: (kind of source, kind of target) -> (ids, shares), each [units, K].
 DRIVES = {}
+# Triples an inversion holds before it folds them into its running top K: a mixture of experts' sources name some 650
+# million (Qwen3.5-35B-A3B), which sorted at once take more memory than a 64 GB machine has.
+FOLD = 50_000_000
 
 
 def inverted(sources, count):
@@ -1617,12 +1632,27 @@ def inverted(sources, count):
 def invert_sources():
     """What each pole, head and attention neuron drives: the units that name it among their sources, read off every
     `sources` table (`driven_*`), an expert's included."""
-    found = collections.defaultdict(list)
+    found, held = collections.defaultdict(list), collections.Counter()
+    count = {"pole": LAYERS * 2 * MLP, "head": LAYERS * HEADS, "attn": LAYERS * 2 * ATTN_N}
+
+    def fold(kinds):
+        """Fold the held triples into the running top K, which goes first: a stable sort keeps what came first ahead of
+        an equal share, so the result is the one sorting every triple at once would give."""
+        lists = found.pop(kinds, [])
+        if kinds in DRIVES:
+            ids, vals = DRIVES[kinds]
+            filled = ids != NONE
+            lists.insert(0, (np.nonzero(filled)[0].astype(np.int64), ids[filled], vals[filled]))
+        DRIVES[kinds] = inverted(lists, count[kinds[0]])
+        held[kinds] = 0
 
     def add(kinds, source, target, share):
         # A share past 1 is a target firing near zero with its sources cancelling: it says nothing about who drives it.
         used = (source != NONE) & (np.abs(np.nan_to_num(share)) <= 1)
         found[kinds].append((source[used].astype(np.int64), np.broadcast_to(target[:, None], source.shape)[used], np.nan_to_num(share[used])))
+        held[kinds] += int(used.sum())
+        if held[kinds] > FOLD:
+            fold(kinds)
 
     attn = ["driven_attn_layer", "driven_attn_neuron", "driven_attn_pole", "driven_attn_share"] if HAS_ATTN else []
     for L in range(1, LAYERS):
@@ -1669,9 +1699,8 @@ def invert_sources():
             add(("head", "expert"), head_ids(mat(t, f"{c}_driven_head_layer", np.int32), mat(t, f"{c}_driven_head", np.int32)), target, mat(t, f"{c}_driven_head_share"))
             if HAS_ATTN and (got := attn_list(t, f"{c}_driven_attn", "share")) is not None:
                 add(("attn", "expert"), got[0], target, got[1])
-    count = {"pole": LAYERS * 2 * MLP, "head": LAYERS * HEADS, "attn": LAYERS * 2 * ATTN_N}
-    for (source, target), lists in found.items():
-        DRIVES[source, target] = inverted(lists, count[source])
+    for kinds in list(found):
+        fold(kinds)
     if ("pole", "pole") in DRIVES:
         print(f"sources inverted: {(DRIVES['pole', 'pole'][0][:, 0] != NONE).mean():.2f} of poles drive a pole, {(DRIVES.get(('pole', 'head'), (np.full((1, K), NONE),))[0][:, 0] != NONE).mean():.3f} a head", flush=True)
 
@@ -1752,7 +1781,7 @@ def write_search(parts):
         last = starts[p + 1] if p + 1 < len(starts) else len(words)
         postings[bounds[first]:bounds[last]].tofile(f"{out}/search/p{p:02d}.bin")
     json.dump({"forms": front_coded(words), "counts": counts.tolist(), "shown": "\n".join(display), "packs": starts},
-              open(f"{out}/search/words.json", "w"), ensure_ascii=False, separators=(",", ":"))
+              open(f"{out}/search/words.json", "w"), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     print(f"search: {len(words)} words, {len(postings)} postings in {len(starts)} packs", flush=True)
     return len(words)
 
@@ -1764,7 +1793,8 @@ def main():
     shared_start, shared_by_layer = shared_gates()
     expert_meta, expert_postings = experts()
     media_docs()
-    with multiprocessing.get_context("fork").Pool(min(6, len(ONLY))) as pool:
+    # Six layers at once; fewer (BUILD_JOBS) where a layer is large: a mixture of experts' takes 7-8 times a dense 14B's.
+    with multiprocessing.get_context("fork").Pool(min(int(os.environ.get("BUILD_JOBS", 6)), len(ONLY))) as pool:
         layers = dict(zip(ONLY, pool.map(neuron_layer, ONLY)))
         attn_only = [L for L in ONLY if L in ATTN_SHAPE]
         attn_layers = dict(zip(attn_only, pool.map(attn_layer, attn_only))) if attn_only else {}
@@ -1784,19 +1814,19 @@ def main():
         res = layers.get(L)
         values = np.zeros(MLP, np.uint8) if not res or top <= 0 else np.clip(np.round(255 * (np.maximum(res["scores"], 0) / top) ** 0.8), 0, 255).astype(np.uint8)
         scores.append(base64.b64encode(values.tobytes()).decode())
-    json.dump({"layers": scores}, open(f"{out}/scores.json", "w"), separators=(",", ":"))
+    json.dump({"layers": scores}, open(f"{out}/scores.json", "w"), separators=(",", ":"), allow_nan=False)
     if HAS_ATTN:
         attn_top = max((float(res["scores"].max()) for res in attn_layers.values() if res), default=0.0)
         attn_scores = ["" if not (res := attn_layers.get(L)) else base64.b64encode(
             (np.zeros(len(res["scores"]), np.uint8) if attn_top <= 0 else np.clip(np.round(255 * (np.maximum(res["scores"], 0) / attn_top) ** 0.8), 0, 255).astype(np.uint8)).tobytes()).decode()
             for L in range(LAYERS)]
-        json.dump({"top": round(attn_top, 4), "layers": attn_scores}, open(f"{out}/attn/scores.json", "w"), separators=(",", ":"))
+        json.dump({"top": round(attn_top, 4), "layers": attn_scores}, open(f"{out}/attn/scores.json", "w"), separators=(",", ":"), allow_nan=False)
 
     forms = write_search([head_postings, *(res["postings"] for res in layers.values() if res),
                           *(res["postings"] for res in attn_layers.values() if res), *([expert_postings] if expert_postings else [])])
-    json.dump(TERMS, open(f"{out}/terms.json", "w"), ensure_ascii=False, separators=(",", ":"))
-    json.dump(TOKS, open(f"{out}/vocab.json", "w"), ensure_ascii=False, separators=(",", ":"))
-    json.dump({"model": P["name"], "id": MODEL, "layers": LAYERS, "neuronsPerLayer": MLP, "headsPerLayer": HEADS, "wire": WIRE.itemsize, "headWire": HEAD_WIRE.itemsize, "connections": K,
+    json.dump(TERMS, open(f"{out}/terms.json", "w"), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    json.dump(TOKS, open(f"{out}/vocab.json", "w"), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    json.dump({"model": P["name"], "id": MODEL, "layers": LAYERS, "neuronsPerLayer": MLP, "headsPerLayer": HEADS, "wire": WIRE.itemsize, **({"graphParts": 2} if SPLIT_GRAPH else {}), "headWire": HEAD_WIRE.itemsize, "connections": K,
                "docBlock": DOC_BLOCK, "labelled": LABELLED, "media": P["media"],
                **({"sharedStart": shared_start} if shared_start is not None else {}),
                **({"attn": {"perLayer": ATTN_N, "wire": ATTN_WIRE.itemsize,
@@ -1806,7 +1836,7 @@ def main():
                **({"tokens": {"kept": n_tokens, "block": TOKEN_BLOCK}} if HAS_TOKENS else {}),
                "layerMeta": metas, "neurons": [c["row"] for c in curated],
                "columns": ["layer", "neuron", "titlePlus", "titleMinus", "score", "flags", "confPlus", "confMinus"]},
-              open(f"{out}/index.json", "w"), ensure_ascii=False, separators=(",", ":"))
+              open(f"{out}/index.json", "w"), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     print(f"curated {len(curated)}, search words {forms}, terms {len(TERMS)}, contexts translated {len(CONTEXT_EN)}")
 
 

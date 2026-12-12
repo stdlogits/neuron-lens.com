@@ -25,8 +25,9 @@ const SITE = /*SITE*/null;
 
 // A pole's record in a layer's graph.bin and a head's in heads/graph.bin (WIRE and HEAD_WIRE in the catalog's builder):
 // how sure the labeller was, its flags, where its detail is, then its title. Both legacy (800/1004) and head-edge
-// (992/1772) record widths are accepted, checked against the file's whole size.
-const WIRES = new Set([800, 992, 1376]), HEAD_WIRES = new Set([1004, 1772, 2156]);
+// (992/1772) record widths are accepted, checked against the file's whole size, with what a gated attention's
+// attention neurons add (384 bytes to either) and a sparse model's experts (288 to a pole's, 480 to a head's).
+const WIRES = new Set([800, 992, 1376, 1280, 1664]), HEAD_WIRES = new Set([1004, 1772, 2156, 2252, 2636]);
 const wireCache = new Map();
 const UNIT = /^\/([a-z0-9.-]+)\/L(\d{1,2})\/([nh])(\d{1,6})\/?$/;
 const WAIT = 2500;                    // ms for the catalog, after which the page goes out as it is
@@ -309,6 +310,15 @@ async function readWire(source, path, slot, count, allowed, fallback, signal) {
   return got;
 }
 
+/** A pole's record (slot: the + poles first, then the − poles). A layer whose records outgrew one R2 object is split by
+ *  sign, graph.bin the + poles and graph-1.bin the − poles (the builder's GRAPH_CAP), as its build's manifest shows. */
+async function readPole(source, model, layer, slot, signal) {
+  const base = `neurons/L${pad(layer)}/graph`, per = model.mlp;
+  await objectUrl(source, `${base}.bin`, signal);  // the build's manifest, read once
+  if (manifests.get(source)[`${base}-1.bin`]) return readWire(source, slot < per ? `${base}.bin` : `${base}-1.bin`, slot % per, per, WIRES, 992, signal);
+  return readWire(source, `${base}.bin`, slot, (model.poles ?? 2) * per, WIRES, 992, signal);
+}
+
 /** What a preview says of a unit: the page's title as the explorer sets it, the preview's heading, and its lines. */
 async function describe({ id, model, layer, kind, index }, signal) {
   // Whether its page asks to be indexed: only a model's own labels, and only where they are sure (pageWords, below).
@@ -342,10 +352,9 @@ async function describe({ id, model, layer, kind, index }, signal) {
     if (example) lines.push([`e.g. ${example}`, true]), body.push([`> ${firing(context, MARKS)}`, true]), doc.example = example;
     if (label.writes) lines.push([`Writes: ${lower(label.writes)}`]), body.push([`**Writes** ${md(lower(label.writes))}`]), doc.facts.push(["Writes", label.writes, label.wc]);
   } else {
-    const nPoles = model.poles ?? 2, count = nPoles * model.mlp;
-    const path = `neurons/L${pad(layer)}/graph.bin`;
-    const first = await readWire(source, path, index, count, WIRES, 992, signal);
-    const got = nPoles > 1 ? [first, await readWire(source, path, index + model.mlp, count, WIRES, 992, signal)] : [first];
+    const nPoles = model.poles ?? 2;
+    const first = await readPole(source, model, layer, index, signal);
+    const got = nPoles > 1 ? [first, await readPole(source, model, layer, index + model.mlp, signal)] : [first];
     const poles = got.map((pole) => record(pole.bytes));
     const [{ pack, offset, length }] = poles;
     // The names of its connections wait no longer than this from here, the detail that says which side is shown and all.
@@ -417,7 +426,7 @@ function links(bytes, list, model) {
 /** A linked pole: which way it pushes, its ID, its address and its title. */
 async function namedRow({ pole, against }, id, source, model, signal) {
   const layer = Math.floor(pole / (2 * model.mlp)), slot = pole % (2 * model.mlp);
-  const { title } = record((await readWire(source, `neurons/L${pad(layer)}/graph.bin`, slot, (model.poles ?? 2) * model.mlp, WIRES, 992, signal)).bytes);
+  const { title } = record((await readPole(source, model, layer, slot, signal)).bytes);
   return { against, name: `L${layer}n${slot % model.mlp}`, path: `/${id}/L${layer}/n${slot % model.mlp}`, title };
 }
 /** A linked pole as a line of Discord's Markdown: which way it pushes, its ID as a link to it, and its title. */
