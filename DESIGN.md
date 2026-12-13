@@ -120,7 +120,10 @@ What the site draws for itself, in Ledger:
   flow, in the depth colour of its source, or grey and dashed where it pushes against: the one hue is depth.
   A head is a node like a neuron, with links both ways. On a head's own page, what feeds it is what feeds the input chosen
   (Value, Query or Key). A path through any other head goes by its value, and a path into a head's query or key stops there,
-  because what those set is where the head looks. The unit's own row, which no link reaches, holds its siblings, split
+  because what those set is where the head looks. In context a Gated DeltaNet's query neurons are on the path (a9's idea):
+  its attention neuron's read is its query × its keys × its values, so a third of what passes through one goes by what it
+  carries and two thirds through the slots it read, input → query neuron → attention neuron → output, and a slot passes
+  half of its part to its key and half to its query. The unit's own row, which no link reaches, holds its siblings, split
   evenly to its left and right, each on the side nearer what it shares: smaller marks, linked only to the parents and
   children they share with it, and lighting those and the unit's own links to them when pointed at. The rail lists them
   under Siblings, each with how many of the unit's sources (↑) and of what it feeds (↓) it shares. The rail shows only the layers the graph reaches, as far apart as

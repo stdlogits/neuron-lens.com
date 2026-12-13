@@ -160,10 +160,9 @@
       // A head reached through its value and its query or key has both in its flow; what it writes is the value's share
       // alone (an attention neuron's: what it carries, apart from what opens its gate).
       if (n.kind === "head") return n.onward > 0 ? `${shareOf(n.onward)} of what this head writes` : `${shareOf(n.flow)} of where this head looks`;
-      // What a query neuron reads goes on into its layer's attention neurons: each one's share of the read.
-      if (n.kind === "attn" && n.hop === 1 && focus?.kind === "query") return `${shareOf(n.flow)} of what the query neuron reads`;
       if (n.kind === "attn") return n.onward > 0 ? `${shareOf(n.onward)} of what this attention neuron carries` : `${shareOf(n.flow)} of what opens this attention neuron's gate`;
-      // A path into a query neuron ends there (its key writes its slot and its query reads it); both are in its flow.
+      // A path into a query neuron's key or query goes on through it into the attention neurons that read it; its flow
+      // holds what reaches either side.
       if (n.kind === "query") return `${shareOf(n.flow)} of this query neuron's key and query`;
       return `${shareOf(n.flow)} of this neuron's activation`;
     }

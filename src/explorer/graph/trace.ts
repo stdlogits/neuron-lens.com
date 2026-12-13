@@ -170,8 +170,8 @@ const subInput = (wire: Wire, kind: Kind, channel: Through): HeadInput | undefin
 /** Every link followed from a unit, as the kind it names and the link; `sub`, the unit's own input standing in for its
  * value upstream. Where a layer's heads have attention neurons, the heads give way to them in every record that lists
  * both: in context all do, by weight only a neuron's and an attention neuron's. The slots an attention neuron read
- * through are followed only from the unit itself (`own`): a path up through an attention neuron on the way goes by what
- * it carries, as one through a head goes by its value. */
+ * through are followed where `own` says: from the unit itself, and in context from a Gated DeltaNet attention neuron's
+ * read on the way (`spread`). */
 function follow(walk: Walk, from: Kind, wire: Wire, mode: Exclude<Mode, "with">, side: Side, sub?: HeadInput, own = false): { kind: Kind; link: Link }[] {
   const { attnLayers, attnPer, queryPer } = walk.shape;
   const fine = attnLayers.size > 0 && (mode === "context" || from === "neuron" || from === "attn");
