@@ -28,7 +28,8 @@ export interface View { k: number; tx: number; ty: number }
 /** A title's glass: its box and corner radius in graph coordinates, and how visible the title is (0–1). */
 export interface Frost { x: number; y: number; w: number; h: number; r: number; alpha: number }
 /** A mark, centred at x, y, with its corner radius, as the glass sees it behind a title. */
-export interface Mark { x: number; y: number; w: number; h: number; r: number; alpha: number; color: string }
+/** A mark as the glass sees it: `turn`, a query neuron's diamond, is a square of side w/√2 turned 45° in its box. */
+export interface Mark { x: number; y: number; w: number; h: number; r: number; alpha: number; color: string; turn?: boolean }
 
 /** The glass: Ledger's tip, `paper` at 72% over what is behind it, blurred 20 px and saturated 1.6. A browser
  * blurs a backdrop within the element's own box, so what is behind a title fades to a haze of its own colours
@@ -295,7 +296,14 @@ export class Ink {
       behind.globalAlpha = m.alpha;
       behind.fillStyle = this.color(m.color);
       behind.beginPath();
-      behind.roundRect(m.x - m.w / 2, m.y - m.h / 2, m.w, m.h, m.r);
+      if (m.turn) {
+        behind.save();
+        behind.translate(m.x, m.y);
+        behind.rotate(Math.PI / 4);
+        const side = Math.min(m.w, m.h) / Math.SQRT2;
+        behind.roundRect(-side / 2, -side / 2, side, side, m.r);
+        behind.restore();
+      } else behind.roundRect(m.x - m.w / 2, m.y - m.h / 2, m.w, m.h, m.r);
       behind.fill();
     }
     behind.globalAlpha = 1;

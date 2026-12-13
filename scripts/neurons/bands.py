@@ -134,6 +134,16 @@ def attn_counts(model: str, layers: int) -> list[int]:
     return [pq.read_metadata(shards[L]).num_rows // 2 if L in shards else 0 for L in range(layers)]
 
 
+def query_counts(model: str, layers: int) -> list[int]:
+    """Each layer's query neurons (findings §34: a Gated DeltaNet's key heads' channels), from the fetched
+    ``query_neurons/acts``, if they are here: none in a full attention layer."""
+    shards = {int(s.stem[1:]): s for s in (ROOT / ".neuron-lens/hub" / model / "query_neurons/acts").glob("L*.parquet")}
+    if not shards:
+        return []
+    import pyarrow.parquet as pq
+    return [pq.read_metadata(shards[L]).num_rows // 2 if L in shards else 0 for L in range(layers)]
+
+
 def ladder(summary: Path, model: str, plan: dict, unlabelled: bool = False, old: dict | None = None) -> dict:
     """The model's profile, for ``src/lib/ladder.json`` (``old``: the profile it replaces)."""
     facts = json.loads((summary / f"release_{model}.json").read_text())
@@ -169,6 +179,12 @@ def ladder(summary: Path, model: str, plan: dict, unlabelled: bool = False, old:
         out["attn"] = max(counts) if counts else attn_rows // (2 * layers)
         if counts and len(set(counts)) > 1:
             out["attnLayers"] = counts
+    # Query neurons (findings §34), in a Gated DeltaNet's DeltaNet layers only: `query` the widest layer's (the grid
+    # their poles are numbered on) and `queryLayers` each layer's, 0 at a full attention layer. Read off the fetched
+    # tables as attention neurons' are; where those aren't here, the counts the profile already has stand.
+    if q_counts := query_counts(model, layers) or (old or {}).get("queryLayers") or []:
+        out["query"] = max(q_counts)
+        out["queryLayers"] = q_counts
     if family == "Gemma 4":
         out["global"] = list(range(5, layers, 6))
         if (summary / f"media_tables_{model}.json").exists() or f"{model}-neurons-image" in configs:

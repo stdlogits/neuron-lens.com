@@ -14,7 +14,7 @@
   // the ID morphs from one to the next.
   const lens = useLens();
 
-  const noun = $derived(lens.unit === "heads" ? "head" : lens.unit === "attn" ? "attention neuron" : lens.unit === "experts" ? "expert" : "neuron");
+  const noun = $derived(lens.unit === "heads" ? "head" : lens.unit === "attn" ? "attention neuron" : lens.unit === "query" ? "query neuron" : lens.unit === "experts" ? "expert" : "neuron");
   /** A tag: its words and tip, and where it goes when it names a unit above this one (its head, its expert). */
   interface Tag { label: string; tip: string; href?: string }
   const tags = $derived.by<Tag[]>(() => {
@@ -34,6 +34,18 @@
         ...(lens.attnHeadDelta === null ? [] : [lens.attnHeadDelta
           ? { label: "DeltaNet", tip: "Linear attention with memory" }
           : { label: "Full attention", tip: "Gated" }]),
+      ];
+    }
+    if (lens.unit === "query") {
+      // Its key head (which has no page of its own: the head reading it does) and channel; that it is a DeltaNet's; and
+      // where its convolution reads each side, on the pole shown.
+      const place = lens.queryPlace, pole = lens.queryDetail?.poles[lens.side];
+      const readers = place ? place.readers.map((h) => headId(lens.layer, h)).join(", ") : "";
+      return [
+        ...(place ? [{ label: `Key head ${place.key}, channel ${place.channel}`, tip: `Channel ${place.channel} of ${place.width}, read by ${readers}`,
+          href: lens.unitHref("heads", lens.layer, place.readers[0]) }] : []),
+        { label: "DeltaNet", tip: "Linear attention with memory" },
+        ...(pole ? [{ label: `Key ${pole.k.lag === 0 ? "at its token" : `${pole.k.lag} back`}, query ${pole.q.lag === 0 ? "at its token" : `${pole.q.lag} back`}`, tip: "Its convolution's largest tap, each side" }] : []),
       ];
     }
     if (lens.unit === "heads") {

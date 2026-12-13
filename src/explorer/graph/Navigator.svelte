@@ -7,7 +7,7 @@
   import { ensureTerms, translation } from "../../lib/translate.svelte";
   import Graph from "./Graph.svelte";
   import { OVERSCAN, type View } from "./ink";
-  import { rows, type Layout, type Open, type Placed, type Spot } from "./layout";
+  import { gridOf, rows, type Layout, type Open, type Placed, type Spot } from "./layout";
   import { unitName, type Graph as GraphData, type GraphNode, type Kind, type Mode, type Reach } from "./trace";
   import { MODELS, bandOf, type ModelInfo } from "../../lib/models";
   import { loadWords, type Through, type Words } from "../../lib/data";
@@ -87,8 +87,8 @@
   /** Room across for each title at HOME; rows far enough apart for a two-line title under each mark at HOME. */
   const open: Open = { gap: 8 / HOME, reach: (n) => box(n).w / 2 / HOME };
   const pitch = 13 + (3 + 2 * LINE + 2 + 6) / HOME;
-  const height = $derived(2 * model.layers * pitch + 18);
-  const depth = $derived(rows(graph, height, model.layers));
+  const height = $derived(gridOf(model).count * pitch + 18);
+  const depth = $derived(rows(graph, height, model));
 
   // Where each title goes at this zoom: the unit's first, then by flow, the first side of its mark where it
   // overlaps no other mark and no title already placed. Without room it waits to be zoomed into, and its tip still names it.
@@ -404,7 +404,7 @@
     if (!view || !focus) return;
     const a = area();
     moved = false;
-    centredAt = focus.kind === "head" || focus.kind === "attn" ? depth.heads(focus.layer) : depth.neurons(focus.layer);
+    centredAt = depth.of(focus);
     // Held over the graph like any view: a unit at the top or bottom of its graph sits nearer that edge.
     go(bounded({ k: z, tx: a.cx, ty: a.y0 + (a.y1 - a.y0) * 0.45 - centredAt * z }), animate, now);
   }
@@ -831,7 +831,7 @@
       <!-- A pan moves the whole rule at once; only a zoom spaces it again. -->
       <div class="rule" style:transform={`translateY(${shown.ty}px)`}>
         {#each model.bands as band (band.key)}
-          <span class="band" style:top={`${depth.heads(band.first) * shown.k}px`} style:height={`${(depth.neurons(band.last) - depth.heads(band.first)) * shown.k}px`}><b>{band.short}</b></span>
+          <span class="band" style:top={`${depth.top(band.first) * shown.k}px`} style:height={`${(depth.neurons(band.last) - depth.top(band.first)) * shown.k}px`}><b>{band.short}</b></span>
         {/each}
         {#each ticks as layer (layer)}<span class="tick" style:top={`${depth.neurons(layer) * shown.k}px`}>{layer}</span>{/each}
       </div>
@@ -846,7 +846,8 @@
       </div>
       <div class="tools">
         {#if modes.length > 1}<Segmented options={modes} value={mode} onchange={onmode} label="Which connections" />{/if}
-        {#if channels.length > 1 && mode !== "with" && onchannel}<Segmented options={channels} value={["value", "query", "key"][channel]} onchange={onchannel} label="Which input" />{/if}
+        <!-- A query neuron fires where it writes and where it reads, so Fires with keeps its switch. -->
+        {#if channels.length > 1 && (mode !== "with" || graph.nodes.some((n) => n.side === "focus" && n.kind === "query")) && onchannel}<Segmented options={channels} value={["value", "query", "key", "gate", "router"][channel]} onchange={onchannel} label="Which input" />{/if}
         <div class="reach" class:off={mode === "with"} inert={mode === "with"}><Tabs options={reaches} value={reach} onchange={(value: string) => onreach(value as Reach)} label="How far" /></div>
         <div class="zoom">
           <span class="step"><IconButton icon="minus" label="Zoom out" onclick={() => zoomBy(1 / 1.25)} /></span>

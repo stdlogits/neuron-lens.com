@@ -3,7 +3,7 @@
     HF_HUB_DISABLE_XET=1 python3 scripts/neurons/fetch.py <model> [<model> ...] [--layers 0,8,21] [--dry-run]
 
 Writes ``.neuron-lens/hub/<model>/`` (gitignored): the tables ``build-neuron-catalog.py`` reads (``neurons/``,
-``attn_neurons/``, ``heads/``, ``experts/``, ``tokens/``, Gemma 4's media tables) and the model's tokenizer under
+``attn_neurons/``, ``query_neurons/``, ``heads/``, ``experts/``, ``tokens/``, Gemma 4's media tables) and the model's tokenizer under
 ``tokenizer/``, so a build reads the release and not a private copy:
 
     python3 scripts/neurons/build-neuron-catalog.py .neuron-lens/hub/<model> .neuron-lens/hub/<model>/tokenizer/tokenizer.json catalog <translations>
@@ -12,9 +12,10 @@ Each model's home is its family's dataset at ``main`` (neuron-lens 3.0 splits th
 there): ``stdlogits/neuron-lens-<family>``. Files already here as the Hub holds them are skipped, so a rerun resumes
 and picks up a stage the box reran. Labels are left out unless ``--labels``: a model labelled on its own is built with
 them, and one the pipeline gave its sibling's labels (a base model, OLMo 3's and Olmo Hybrid's other checkpoints) is built
-without them and shows its sibling's (``labelsFrom`` in ``src/lib/models.ts``). Attention neurons' labels come either way:
-the site lends a sibling's neuron and head labels but reads attention neurons from the model's own build, so the label
-tables the pipeline copied from its sibling give them their titles and legibility.
+without them and shows its sibling's (``labelsFrom`` in ``src/lib/models.ts``). Attention neurons' and query neurons'
+labels come either way: the site lends a sibling's neuron and head labels but reads attention neurons and query neurons
+from the model's own build, so the label tables the pipeline copied from its sibling give them their titles and
+legibility. A model whose query neurons aren't labelled yet has no such tables, and builds them unlabelled.
 """
 import argparse
 import json
@@ -53,10 +54,10 @@ def wanted(path: str, model: str, layers: set[int] | None, labels: bool) -> bool
     if parts[0] != model or len(parts) < 3:
         return False
     kind, rest = parts[1], parts[2:]
-    if kind in ("neurons", "attn_neurons"):
+    if kind in ("neurons", "attn_neurons", "query_neurons"):
         table = rest[0]
         if table == "labels":
-            return labels or kind == "attn_neurons"
+            return labels or kind != "neurons"
         if len(rest) == 1:  # neurons/<modality>_optimised.parquet
             return rest[0].endswith("_optimised.parquet")
         if table not in TABLES:
@@ -109,7 +110,7 @@ def fetch(model: str, layers: set[int] | None, labels: bool, dry: bool) -> None:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("models", nargs="+")
-    ap.add_argument("--layers", default=None, help="comma-separated layers (neurons and attention neurons); default all")
+    ap.add_argument("--layers", default=None, help="comma-separated layers (neurons, attention neurons and query neurons); default all")
     ap.add_argument("--labels", action="store_true", help="also the labels tables")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()

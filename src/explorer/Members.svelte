@@ -6,25 +6,29 @@
   import { useLens } from "./lens.svelte";
   import { go } from "../lib/router.svelte";
   import { depthColor } from "../lib/models";
-  import { attnId, expertId, formatCount, headId, loadAttnRows, loadLayerIndex, neuronId, type IndexRow } from "../lib/data";
+  import { attnId, expertId, formatCount, headId, loadAttnRows, loadLayerIndex, loadQueryRows, neuronId, queryId, type IndexRow } from "../lib/data";
+  import type { Group } from "./lens.svelte";
+  import Mark from "./UnitMark.svelte";
 
   // The level under a head or an expert, opened beneath the atlas when one is chosen: its units as a field of cells in
   // index order (a gated head's attention neurons, findings §31, as an expert's neurons), each as strong as the
   // labeller was sure of it, as the atlas draws them, the one shown dotted. Its name over them goes back up to it. Only
-  // models with the level have it: a dense model's neurons and an ungated model's heads open nothing here.
+  // models with the level have it: a dense model's neurons and an ungated model's heads open nothing here. A DeltaNet head
+  // opens a second, its key head's query neurons (findings §34: the slots of the memory it reads, shared by every head
+  // reading that key head), as a query neuron shown in its key head opens that one alone.
+  let { group }: { group: Group | null } = $props();
   const lens = useLens();
-  const group = $derived(lens.group);
-  const memberUnit = $derived(group?.kind === "head" ? ("attn" as const) : ("neurons" as const));
+  const memberUnit = $derived(group?.kind === "head" ? ("attn" as const) : group?.kind === "key" ? ("query" as const) : ("neurons" as const));
 
   // A layer's rows, or null where they didn't load (a build without the layer's units).
   let rows = $state.raw<{ key: string; rows: IndexRow[] | null } | null>(null);
-  const keyOf = () => (lens.group ? `${lens.modelId}/${lens.group.kind}/L${lens.group.layer}` : "");
+  const keyOf = () => (group ? `${lens.modelId}/${group.kind}/L${group.layer}` : "");
   $effect(() => {
     const key = keyOf();
     if (!key || rows?.key === key) return;
-    const [model, g] = [lens.modelId, lens.group!];
+    const [model, g] = [lens.modelId, group!];
     untrack(() => {
-      (g.kind === "head" ? loadAttnRows : loadLayerIndex)(model, g.layer).then(
+      (g.kind === "head" ? loadAttnRows : g.kind === "key" ? loadQueryRows : loadLayerIndex)(model, g.layer).then(
         (loaded) => { if (keyOf() === key) rows = { key, rows: loaded }; },
         () => { if (keyOf() === key) rows = { key, rows: null }; },
       );
@@ -34,10 +38,13 @@
   const cells = $derived(group && loaded?.rows ? loaded.rows.slice(group.first, group.first + group.count) : null);
   // A shared expert has no row of its own in the experts tables, so no page to go up to.
   const shared = $derived(group?.kind === "expert" && group.index >= (lens.model.experts ?? 0));
-  const groupId = $derived(!group ? "" : shared ? `L${group.layer}'s shared expert` : (group.kind === "head" ? headId : expertId)(group.layer, group.index));
-  const idOf = (n: number) => (memberUnit === "attn" ? attnId : neuronId)(group!.layer, n);
-  const noun = $derived(group?.kind === "head" ? (group.count === 1 ? "attention neuron" : "attention neurons") : group?.count === 1 ? "neuron" : "neurons");
-  const part = $derived(memberUnit === "attn" ? "channel" : "neuron");
+  const groupId = $derived(!group ? "" : shared ? `L${group.layer}'s shared expert` : group.kind === "key" ? `Key head ${group.index}` : (group.kind === "head" ? headId : expertId)(group.layer, group.index));
+  const idOf = (n: number) => (memberUnit === "attn" ? attnId : memberUnit === "query" ? queryId : neuronId)(group!.layer, n);
+  const noun = $derived(group?.kind === "head" ? (group.count === 1 ? "attention neuron" : "attention neurons")
+    : group?.kind === "key" ? (group.count === 1 ? "query neuron" : "query neurons") : group?.count === 1 ? "neuron" : "neurons");
+  const part = $derived(memberUnit === "neurons" ? "neuron" : "channel");
+  // The heads reading a key head: one in Olmicro, two in Qwen3.5 (its value heads outnumber its key heads).
+  const readers = $derived(group?.kind === "key" && group.readers ? group.readers : []);
   // Square cells of one size whatever the head or expert holds, so more units only make the field taller: as many to a
   // row as fit at 10 px or more, a power of two up to 64 (a head's 128 channels in two rows of 64 on a wide screen).
   let width = $state(0);
@@ -59,11 +66,18 @@
 {#if group}
   <section class="members" aria-label={`${groupId}'s ${noun}`} bind:clientWidth={width} transition:expand>
     <p class="meta line">
+      {#if group.kind === "key"}<Mark kind="query" color={depthColor(lens.model, group.layer)} />{/if}
       {#if group.member === null || shared}
         <b>{groupId}</b> <span>{group.member === null ? `holds ${formatCount(group.count)} ${noun}` : `${part} ${formatCount(group.member - group.first)} of ${formatCount(group.count)}`}</span>
+      {:else if group.kind === "key"}
+        <b>{groupId}</b>
+        <span>{part} {formatCount(group.member - group.first)} of {formatCount(group.count)}</span>
       {:else}
         <a href={lens.unitHref(group.kind === "head" ? "heads" : "experts", group.layer, group.index)}>{groupId}</a>
         <span>{part} {formatCount(group.member - group.first)} of {formatCount(group.count)}</span>
+      {/if}
+      {#if readers.length}
+        <span class="quiet">· read by {#each readers as h, i (h)}{i ? ", " : ""}{#if group.member === null && h === group.head}{headId(group.layer, h)}{:else}<a href={lens.unitHref("heads", group.layer, h)}>{i ? `h${h}` : headId(group.layer, h)}</a>{/if}{/each}</span>
       {/if}
       {#if loaded && !loaded.rows}<span>· not in this build</span>{/if}
     </p>
@@ -83,4 +97,7 @@
   .line a { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; transition: text-decoration-color var(--fast) var(--ease); }
   @media (hover: hover) { .line a:hover { text-decoration-color: var(--ink3); } }
   .waiting { border-radius: 2px; background: var(--wash); }
+  .line :global(.mark) { align-self: center; }
+  .quiet { color: var(--ink3); }
+  .quiet a { color: var(--ink2); font-weight: 400; }
 </style>

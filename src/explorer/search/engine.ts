@@ -1,15 +1,15 @@
 // The search's matching, kept apart from its view. Words are matched against the word index's forms
-// (lib/data.ts Words: every neuron's and attention neuron's pole's label words, every expert's, and every word of the
-// easiest neurons' poles and of every head), and each matched form's units are read best first from its postings, the
-// head of a long list only; kept tokens are matched by their text (findTokens); an ID
-// such as "L33 12225", "L28h6" or a unit's pasted address resolves to its unit directly, and "L8" or
+// (lib/data.ts Words: every neuron's, attention neuron's and labelled query neuron's pole's label words, every expert's,
+// and every word of the easiest neurons' poles and of every head), and each matched form's units are read best first
+// from its postings, the head of a long list only; kept tokens are matched by their text (findTokens); an ID
+// such as "L33 12225", "L28h6", "L7q440" or a unit's pasted address resolves to its unit directly, and "L8" or
 // "layer 8" to its layer. A query in another script is also looked up in its English, so 熊猫 finds
 // what panda finds. Each word of a query counts: units that match every word come first, and one whose
 // title holds the whole phrase rises. A word with nothing close among the forms is matched within a
 // typo or two of one, marked ≈, and a query that finds nothing offers the nearest word it could mean.
 import { FOREIGN, stem } from "@stdlogits/ledger";
 import { matchKey, noMatches, type Matches } from "../lens.svelte";
-import { POSTING, attnPoleOf, loadPostings, parseRef, poleOf, type CatalogIndex, type HeadRow, type Terms, type TokenIndex, type Unit, type Words } from "../../lib/data";
+import { POSTING, attnPoleOf, loadPostings, parseRef, poleOf, queryPoleOf, type CatalogIndex, type HeadRow, type Terms, type TokenIndex, type Unit, type Words } from "../../lib/data";
 import type { ModelInfo } from "../../lib/models";
 
 export interface Result {
@@ -93,7 +93,7 @@ export function findId(query: string, model: ModelInfo, index: CatalogIndex, hea
   // Another model's pasted address opens there on Enter; its unit isn't this model's to list.
   if (!ref || ref.model) return null;
   let found: Result;
-  if (ref.unit === "attn" || ref.unit === "experts") {
+  if (ref.unit === "attn" || ref.unit === "query" || ref.unit === "experts") {
     found = { unit: ref.unit, layer: ref.layer, index: ref.index, side: 0, title: "", matched: "", score: 1 };
   } else if (ref.unit === "heads") {
     const row = heads?.find((r) => r[0] === ref.layer && r[1] === ref.index);
@@ -215,7 +215,7 @@ export async function findWords(query: string, model: ModelInfo, index: CatalogI
   const more = [...postings].some(([form, list]) => list.length < words.counts[form]);
 
   // Keyed by unit: its id with its kind's bits (lib/data.ts POSTING).
-  const KIND = POSTING.id | POSTING.head | POSTING.unit;
+  const KIND = POSTING.id | POSTING.head | POSTING.unit | POSTING.query;
   const perWord = plans.map((plan) => {
     const scores = new Map<number, Hit>();
     for (const { form, factor, fuzzy } of plan.reached) {
@@ -254,8 +254,14 @@ export async function findWords(query: string, model: ModelInfo, index: CatalogI
   for (const [id, hit] of combined) {
     let r: Result;
     let titled: boolean, said: boolean;
-    const ref = id & POSTING.id, head = (id & POSTING.head) !== 0, other = (id & POSTING.unit) !== 0;
-    if (other) {
+    const ref = id & POSTING.id, head = (id & POSTING.head) !== 0, other = (id & POSTING.unit) !== 0, query = (id & POSTING.query) !== 0;
+    if (query) {
+      // A query neuron's pole (a labelled build's): its title, key → query, from its record.
+      const { layer, neuron, pole } = queryPoleOf(index.query?.perLayer ?? model.query ?? 1, ref);
+      r = { unit: "query", layer, index: neuron, side: pole < 0 ? 1 : 0, title: "", matched: "", score: 0 };
+      titled = whole.length >= 3 && hit.said === asked.length;
+      said = hit.said > 0;
+    } else if (other) {
       // An attention neuron's pole or an expert: its title comes from its record (as a neuron's outside the easiest).
       if (head) {
         const experts = model.experts ?? 1;

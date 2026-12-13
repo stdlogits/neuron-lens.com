@@ -7,7 +7,7 @@
   import { TOKEN_LAYER, findId, findLayer, findTokens, findWords, type Found, type Result } from "./search/engine";
   import {
     attnId, attnPoleId, expertId, expertKey, headId, loadAttn, loadAttnWire, loadExpertWire, loadHeadLayer, loadLayerIndex, loadNeuron, loadPoleWire,
-    loadTokenIndex, loadVocabulary, loadWords, neuronId, parseRef, poleId, type TokenIndex, type Unit, type Words,
+    loadQuery, loadQueryWire, loadTokenIndex, loadVocabulary, loadWords, neuronId, parseRef, poleId, queryId, queryPoleId, type TokenIndex, type Unit, type Words,
   } from "../lib/data";
   import { bandOf, depthColor } from "../lib/models";
   import UnitMark from "./UnitMark.svelte";
@@ -15,9 +15,9 @@
   import { ensureTerms, termFor, translation } from "../lib/translate.svelte";
   import { keys } from "../lib/keys.svelte";
 
-  // The search under the intro, as wide as the atlas under it: a word finds the neurons, attention neurons, heads and
-  // experts whose labels hold it and the kept tokens whose text does, an ID (or a unit's pasted address) opens its
-  // unit, and "L8" its layer.
+  // The search under the intro, as wide as the atlas under it: a word finds the neurons, attention neurons, query
+  // neurons, heads and experts whose labels hold it and the kept tokens whose text does, an ID (or a unit's pasted
+  // address) opens its unit, and "L8" its layer.
   // The results open below the field as part of the same wash box, and every match lights up on the atlas
   // and in the list (lens.matches) for as long as the query has them; the one looked at (arrowed to or
   // pointed at) is picked out on the atlas too (lens.peek). Each result carries its layer's depth colour and
@@ -30,7 +30,7 @@
   const lens = useLens();
   const SHOWN = 10;
   /** The mark a result's unit has in the connections graph (a token has none: it keeps the depth chip). */
-  const KIND: Record<Unit, Kind | "token"> = { neurons: "neuron", heads: "head", attn: "attn", experts: "expert", tokens: "token" };
+  const KIND: Record<Unit, Kind | "token"> = { neurons: "neuron", heads: "head", attn: "attn", query: "query", experts: "expert", tokens: "token" };
   const MOST = 50;
   const RECENT = 6;
   const RECENT_KEY = "neuron-lens:recent-searches";
@@ -140,7 +140,7 @@
   const titleKey = (r: Result) => `${lens.modelId}:${r.layer}:${r.index}:${r.side}`;
   const titleOf = (r: Result) => r.title || titles[titleKey(r)] || "";
   /** The kinds the results hold, with how many of each, in the order the tabs have them. */
-  const KINDS: [Unit, string][] = [["neurons", "Neurons"], ["attn", "Attention neurons"], ["heads", "Heads"], ["experts", "Experts"], ["tokens", "Tokens"]];
+  const KINDS: [Unit, string][] = [["neurons", "Neurons"], ["attn", "Attention neurons"], ["query", "Query neurons"], ["heads", "Heads"], ["experts", "Experts"], ["tokens", "Tokens"]];
   const kinds = $derived(KINDS.map(([unit, label]) => [unit, label, results.filter((r) => r.unit === unit).length] as const).filter(([, , n]) => n > 0));
   const kept = $derived(kind === "all" ? results : results.filter((r) => r.unit === kind));
   const settled = $derived((answer !== null && answer.text === asked.trim()) || lost);
@@ -157,15 +157,18 @@
     return out;
   });
 
-  // A title the results don't carry (a neuron outside the easiest, an attention neuron, an expert): from its record.
+  // A title the results don't carry (a neuron outside the easiest, an attention neuron, a query neuron, an expert): from
+  // its record.
   $effect(() => {
     const model = lens.modelId, info = lens.model;
     const perLayer = lens.index?.id === model ? lens.index.attn?.perLayer ?? info.attn ?? 1 : info.attn ?? 1;
+    const perQuery = lens.index?.id === model ? lens.index.query?.perLayer ?? info.query ?? 1 : info.query ?? 1;
     for (const row of rows) {
       if (row.kind !== "unit" || row.r.title || titleKey(row.r) in titles) continue;
       const r = row.r, sign = r.side === 1 ? -1 : 1;
       const wire = r.unit === "neurons" ? loadPoleWire(model, poleId(info.mlp, r.layer, r.index, sign))
         : r.unit === "attn" ? loadAttnWire(model, attnPoleId(perLayer, r.layer, r.index, sign))
+        : r.unit === "query" ? loadQueryWire(model, queryPoleId(perQuery, r.layer, r.index, sign))
         : r.unit === "experts" ? loadExpertWire(model, expertKey(info.experts ?? 1, r.layer, r.index)) : null;
       if (!wire) continue;
       const key = titleKey(r);
@@ -211,6 +214,7 @@
       const quiet = () => {};
       if (unit === "heads") loadHeadLayer(model, layer).catch(quiet);
       else if (unit === "attn") loadAttn(model, layer, index).catch(quiet);
+      else if (unit === "query") loadQuery(model, layer, index).catch(quiet);
       else if (unit === "neurons") { loadNeuron(model, layer, index).catch(quiet); loadLayerIndex(model, layer).catch(quiet); }
     }, 180);
     return () => clearTimeout(wait);
@@ -250,7 +254,7 @@
     input?.focus();
   }
 
-  function idOf(r: Result) { return r.unit === "tokens" ? `t${r.index}` : (r.unit === "heads" ? headId : r.unit === "attn" ? attnId : r.unit === "experts" ? expertId : neuronId)(r.layer, r.index); }
+  function idOf(r: Result) { return r.unit === "tokens" ? `t${r.index}` : (r.unit === "heads" ? headId : r.unit === "attn" ? attnId : r.unit === "query" ? queryId : r.unit === "experts" ? expertId : neuronId)(r.layer, r.index); }
   const hrefOf = (r: Result) => lens.unitHref(r.unit, r.layer, r.index);
 
   // ---------- recent searches: kept in this browser only, and gone without complaint where storage is off

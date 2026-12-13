@@ -3,6 +3,7 @@
   import Facts from "./Facts.svelte";
   import Group from "./Group.svelte";
   import HeadRealText from "./HeadRealText.svelte";
+  import MemoryList from "./MemoryList.svelte";
   import Reads from "./Reads.svelte";
   import type { HeadDetail } from "../../lib/data";
   import { reading } from "../../lib/reading.svelte";
@@ -13,7 +14,7 @@
   // a Fires on column joins them and each opens with what it does in real text. Without it (the Weights
   // basket) the two columns close on how it attends and copies, and name themselves, since they no
   // longer line up with the three of the faces table.
-  let { head, named = false, measured = true, groupSize = 1 }: { head: HeadDetail; named?: boolean; measured?: boolean; groupSize?: number } = $props();
+  let { head, named = false, measured = true, groupSize = 1, layer }: { head: HeadDetail; named?: boolean; measured?: boolean; groupSize?: number; layer?: number } = $props();
 
   const agree = $derived(headAgreement(head));
   const lit = (token: string) => (agree.has(stem(token)) ? 1 : 0);
@@ -46,6 +47,8 @@
     {#if qkInputs.length}<Group title="From its weights" tip={WEIGHTS}><Reads reads={qkInputs} {agree} scope="all heads" /></Group>{/if}
     {#if measured && gateInputs.length}<Group title="Memory gates" tip="Memory writes and forgetting"><Reads reads={gateInputs} {agree} scope="all heads" /></Group>{/if}
     {#if !measured}<Group title="How it attends" tip={ATTENDING}><Facts facts={headAttending(head, groupSize)} /></Group>{/if}
+    <!-- A DeltaNet head: the query neurons (its key head's channels) its reads of its memory go through most. -->
+    {#if !measured && head.memory?.length && layer !== undefined}<Group title="Reads its memory through" tip="Its channels' firings split over its key head's query neurons, exactly: each one's mean share"><MemoryList {head} {layer} /></Group>{/if}
   </div>
   <div class="col">
     <h3 class="col-head head">Writes</h3>

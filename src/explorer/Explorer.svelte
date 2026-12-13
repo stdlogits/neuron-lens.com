@@ -9,7 +9,7 @@
   import UnitView from "./UnitView.svelte";
   import TokenMap from "./TokenMap.svelte";
   import TokenView from "./TokenView.svelte";
-  import { Lens, provideLens, type Tab } from "./lens.svelte";
+  import { Lens, provideLens, type Scope, type Tab } from "./lens.svelte";
   import { formatCount } from "../lib/data";
   import { keys as hasKeys } from "../lib/keys.svelte";
 
@@ -19,8 +19,9 @@
   provideLens(lens);
 
   // The tabs: the MLPs, attention and tokens. Beside them the tab's scopes: All, its every unit (the MLPs' neurons; a
-  // gated model's attention neurons, an ungated one's heads), and where a model has them its experts or heads, each
-  // opening its units under the atlas (Members.svelte). Tokens, read end to end, stand outside the layers.
+  // gated model's attention neurons, an ungated one's heads), a Gated DeltaNet's query neurons (Query: the slots of its
+  // memory, findings §34), and where a model has them its experts or heads, each opening its units under the atlas
+  // (Members.svelte; a DeltaNet head's key head too). Tokens, read end to end, stand outside the layers.
   const units = $derived<{ value: Tab; label: string }[]>([
     { value: "neurons", label: "MLP" },
     { value: "heads", label: "Attention" },
@@ -34,13 +35,15 @@
   const scopes = $derived(
     lens.tab === "tokens" ? [{ value: "all", label: "All", count: lens.totals.tokens === null ? WAITING : formatCount(lens.totals.tokens) }]
     : lens.tab === "heads" ? (lens.model.attn
-      ? [{ value: "all", label: "All", count: formatCount(lens.totals.attn) }, { value: "group", label: "Heads", count: formatCount(lens.totals.heads) }]
+      ? [{ value: "all", label: "All", count: formatCount(lens.totals.attn) },
+        ...(lens.model.query ? [{ value: "query", label: "Query", count: formatCount(lens.totals.query), hint: "Query neurons: the slots of its DeltaNet layers' memory" }] : []),
+        { value: "group", label: "Heads", count: formatCount(lens.totals.heads) }]
       : [{ value: "all", label: "All", count: formatCount(lens.totals.heads) }])
     : lens.model.experts
     ? [{ value: "all", label: "All", count: formatCount(lens.totals.neurons) }, { value: "group", label: "Experts", count: formatCount(lens.totals.experts) }]
     : [{ value: "all", label: "All", count: formatCount(lens.totals.neurons) }]);
-  const scopeValue = $derived(lens.grouped ? "group" : "all");
-  const pickScope = (value: string) => lens.setScope(value === "group");
+  const scopeValue = $derived(lens.scope);
+  const pickScope = (value: string) => lens.setScope(value as Scope);
 
   // j and k step through the layer; / finds the search. Not while the connections are full screen, which stepping would close.
   function keys(event: KeyboardEvent) {
@@ -68,7 +71,7 @@
         <Tabs options={scopes} value={scopeValue} onchange={pickScope} label="Which units" />
       </div>
     </div>
-    {#if lens.unit === "tokens"}<TokenMap />{:else}<Atlas /><Members />{/if}
+    {#if lens.unit === "tokens"}<TokenMap />{:else}<Atlas /><Members group={lens.group} /><Members group={lens.keyGroup} />{/if}
   </section>
 
   {#if lens.failed && lens.index?.id !== lens.modelId}

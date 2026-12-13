@@ -27,7 +27,7 @@ const SITE = /*SITE*/null;
 // how sure the labeller was, its flags, where its detail is, then its title. Both legacy (800/1004) and head-edge
 // (992/1772) record widths are accepted, checked against the file's whole size, with what a gated attention's
 // attention neurons add (384 bytes to either) and a sparse model's experts (288 to a pole's, 480 to a head's).
-const WIRES = new Set([800, 992, 1376, 1280, 1664]), HEAD_WIRES = new Set([1004, 1772, 2156, 2252, 2636]);
+const WIRES = new Set([800, 992, 1376, 1280, 1664, 1568, 1856]), HEAD_WIRES = new Set([1004, 1772, 2156, 2252, 2636, 2732]);
 const wireCache = new Map();
 const UNIT = /^\/([a-z0-9.-]+)\/L(\d{1,2})\/([nh])(\d{1,6})\/?$/;
 const WAIT = 2500;                    // ms for the catalog, after which the page goes out as it is
@@ -124,8 +124,8 @@ export default {
 
 /** The view an address under a model names, as the explorer's router reads it (parse in src/lib/router.svelte.ts):
  *  the model (its neurons or its heads), a layer (its neurons or its heads), or a unit; `level` for the levels this
- *  has no words for (a model's or layer's attention neurons or experts, an attention neuron, an expert, the tokens or
- *  one token); `missing` where the router shows the missing page; null for an address that isn't a model's at all
+ *  has no words for (a model's or layer's attention neurons, query neurons or experts, an attention neuron, a query
+ *  neuron, an expert, the tokens or one token); `missing` where the router shows the missing page; null for an address that isn't a model's at all
  *  (the router's business). */
 function viewAt(pathname) {
   let parts;
@@ -142,18 +142,18 @@ function viewAt(pathname) {
   if (second === undefined) return { page: "model", id, model, heads: false };
   if (second === "heads" && third === undefined) return { page: "model", id, model, heads: true };
   const level = { page: "level", id, model };
-  if (((second === "attn" && model.attn) || (second === "experts" && model.experts)) && third === undefined) return level;
+  if (((second === "attn" && model.attn) || (second === "query" && model.query) || (second === "experts" && model.experts)) && third === undefined) return level;
   if (second === "tokens") return third === undefined || /^\d{1,7}$/.test(third) ? level : missing;
   const digits = second.match(/^L(\d{1,4})$/)?.[1];
   if (digits === undefined || Number(digits) >= model.layers || digits.length > 2) return missing;
   const layer = Number(digits);
   if (third === undefined || third === "heads") return { page: "layer", id, model, layer, heads: third === "heads" };
-  if ((third === "attn" && model.attn) || (third === "experts" && model.experts)) return level;
-  const unit = third.match(/^([nhae])(\d{1,7})$/);
+  if ((third === "attn" && model.attn) || (third === "query" && model.query) || (third === "experts" && model.experts)) return level;
+  const unit = third.match(/^([nhaeq])(\d{1,7})$/);
   if (!unit) return missing;
-  // An attention neuron's or an expert's index is within its layer's count, of at most 6 or 4 digits.
-  if (unit[1] === "a" || unit[1] === "e") {
-    const [count, most] = unit[1] === "a" ? [model.attnLayers?.[layer] ?? model.attn, 6] : [model.experts, 4];
+  // An attention neuron's, a query neuron's or an expert's index is within its layer's count, of at most 6, 6 or 4 digits.
+  if (unit[1] === "a" || unit[1] === "q" || unit[1] === "e") {
+    const [count, most] = unit[1] === "a" ? [model.attnLayers?.[layer] ?? model.attn, 6] : unit[1] === "q" ? [model.queryLayers?.[layer] ?? 0, 6] : [model.experts, 4];
     return count && Number(unit[2]) < count && unit[2].length <= most ? level : missing;
   }
   if (Number(unit[2]) >= (unit[1] === "h" ? model.heads : model.mlp) || unit[2].length > 6) return missing;

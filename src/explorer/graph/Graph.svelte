@@ -4,14 +4,15 @@
   import { bandOf, depthColor, type ModelInfo } from "../../lib/models";
   import { percent, type Through } from "../../lib/data";
   import { Ink, OVERSCAN, type View } from "./ink";
-  import { layout, rows, spanOf, type Crop, type Layout, type Open, type Spot } from "./layout";
+  import { gridOf, layout, rows, spanOf, type Crop, type Layout, type Open, type Spot } from "./layout";
   import { Stage, type Look, type Seated, type Shown } from "./stage";
   import { sharedInput, siblingTip, unitName, type Graph, type GraphEdge, type Kind, type Mode } from "./trace";
   import type { Picked } from "./Card.svelte";
 
   // The unit's directed graph, drawn at true depth: a band per layer down the page, so what feeds it
   // sits above it and what it feeds below. A dot is a neuron's side and a bar a head, in the depth
-  // colour of its layer and as large as the flow through it; a link is as heavy as its flow, grey and
+  // colour of its layer and as large as the flow through it (a query neuron a diamond, in a row above its layer's
+  // attention); a link is as heavy as its flow, grey and
   // dashed where it pushes against. Pointing at a unit lights what connects it to the centre. The
   // stage (stage.ts) owns where everything is and how it moves; this owns what each thing looks like.
   // The links are drawn on a canvas (ink.ts): its own, behind the marks, or the navigator's, which sits
@@ -50,7 +51,9 @@
   } = $props();
 
   let width = $state(0);
-  const HEIGHT = $derived(height);
+  // The rail keeps every row as far from the next as a model of two rows a layer has them, so a Gated DeltaNet's third
+  // row (its query neurons) makes it taller rather than packing its rows closer; the navigator sets its own height.
+  const HEIGHT = $derived(open ? height : height * gridOf(model).count / (2 * model.layers));
   // The rail shows only the layers its graph reaches, as far apart as ever, with the same room above the first
   // row and below the last (a graph of a row or two gets a little more, evenly); the axis marks what it leaves
   // out with ^ and v. The navigator shows them all, to pan through.
@@ -58,16 +61,16 @@
   const SHORTEST = 140;
   const crop = $derived.by((): Crop | null => {
     if (open || !axis) return null;
-    const span = spanOf(graph);
+    const span = spanOf(graph, model);
     if (!span) return null;
-    const all = rows(graph, HEIGHT, model.layers);
+    const all = rows(graph, HEIGHT, model);
     const reach = all.row(span[1]) - all.row(span[0]);
     return { first: span[0], last: span[1], pad: Math.max(PAD, (SHORTEST - reach) / 2) };
   });
   /** The box: the crop's rows and its room, or the whole height. */
   const BOX = $derived.by(() => {
     if (!crop) return HEIGHT;
-    const all = rows(graph, HEIGHT, model.layers);
+    const all = rows(graph, HEIGHT, model);
     return all.row(crop.last) - all.row(crop.first) + 2 * crop.pad;
   });
   let shown = $state.raw<Shown>({ nodes: [], edges: [] });
@@ -88,7 +91,7 @@
     untrack(() => {
       if (layersOf !== model.id) { layers.clear(); layersOf = model.id; }
       for (const n of next.nodes) layers.set(n.key, n.layer);
-      const placed = layout(next, across, HEIGHT, model.layers, next.settled ? undefined : stage.targets(), open, cropped ?? undefined);
+      const placed = layout(next, across, HEIGHT, model, next.settled ? undefined : stage.targets(), open, cropped ?? undefined);
       const snap = laidOut > 0 && across !== laidOut && !open;
       laidOut = across;
       shown = stage.update(next, placed, snap);
@@ -157,7 +160,11 @@
       // A head reached through its value and its query or key has both in its flow; what it writes is the value's share
       // alone (an attention neuron's: what it carries, apart from what opens its gate).
       if (n.kind === "head") return n.onward > 0 ? `${shareOf(n.onward)} of what this head writes` : `${shareOf(n.flow)} of where this head looks`;
+      // What a query neuron reads goes on into its layer's attention neurons: each one's share of the read.
+      if (n.kind === "attn" && n.hop === 1 && focus?.kind === "query") return `${shareOf(n.flow)} of what the query neuron reads`;
       if (n.kind === "attn") return n.onward > 0 ? `${shareOf(n.onward)} of what this attention neuron carries` : `${shareOf(n.flow)} of what opens this attention neuron's gate`;
+      // A path into a query neuron ends there (its key writes its slot and its query reads it); both are in its flow.
+      if (n.kind === "query") return `${shareOf(n.flow)} of this query neuron's key and query`;
       return `${shareOf(n.flow)} of this neuron's activation`;
     }
     return `${n.hop === 1 ? "1 link" : `${n.hop} links`} ${n.side === "up" ? "up" : "down"}, by weight`;
@@ -186,7 +193,7 @@
     hideTip();
     onpick({ key: node.key, kind: node.kind, name: nameOf(node), title: node.wire?.title ?? "", lent: !!model.labelsFrom, sub: standing(node), href: href(node.kind, node.layer, node.index), color: depthColor(model, node.layer) });
   }
-  const depth = $derived(rows(graph, HEIGHT, model.layers, crop ?? undefined));
+  const depth = $derived(rows(graph, HEIGHT, model, crop ?? undefined));
   /** The layer numbers down the left, every fifth; with the rail cropped, those it shows, and at its top a ^ for
    * the layers above it leaves out (at its bottom a v for those below), with a number too close to one dropped. */
   type Tick = { key: string; y: number; layer?: number; edge?: "up" | "down"; count?: number; from?: number; to?: number };
@@ -194,8 +201,8 @@
     if (!axis) return [];
     const every = Array.from({ length: model.layers }, (_, layer) => layer).filter((layer) => layer % 5 === 0);
     if (!crop) return every.map((layer) => ({ key: `${layer}`, y: depth.neurons(layer), layer }));
-    const top = Math.floor(crop.first / 2);
-    const bottom = Math.floor(crop.last / 2);
+    const top = depth.layerAt(crop.first);
+    const bottom = depth.layerAt(crop.last);
     const edges: Tick[] = [];
     if (top > 0) edges.push({ key: "up", y: depth.row(crop.first), edge: "up", count: top, from: 0, to: top - 1 });
     if (bottom < model.layers - 1) edges.push({ key: "down", y: depth.row(crop.last), edge: "down", count: model.layers - 1 - bottom, from: bottom + 1, to: model.layers - 1 });
@@ -287,6 +294,7 @@
         class:dim={dim(node.key)}
         class:away={away(node.key)}
         class:found={found?.has(node.key)}
+        class:turned={node.kind === "query"}
         style:--wave={wave ? `${wave.get(node.key) ?? 0}ms` : undefined}
         style:--ring={round % 2 ? "ring-a" : "ring-b"}
         style:--c={depthColor(model, node.layer)}
@@ -342,6 +350,9 @@
     border-radius: var(--r, 50%);
     transition: opacity var(--in) var(--ease), scale var(--fast) var(--ease), background-color var(--glide) var(--ease);
   }
+  /* A query neuron's diamond: a square turned 45° inside its box, which is the diamond's (layout.ts). */
+  .turned i { width: 70.71%; height: 70.71%; margin: 14.64%; rotate: 45deg; }
+  .turned.found::before { inset: calc(14.64% - 3px); rotate: 45deg; }
   /* A search: what it didn't find falls away and what it found rings once, both spreading out from the middle
      of the screen (--wave); each new search rings again (--ring alternates between two names for one ring). */
   .node i { transition-delay: var(--wave, 0ms), 0ms, 0ms; }

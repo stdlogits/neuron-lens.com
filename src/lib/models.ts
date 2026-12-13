@@ -66,6 +66,11 @@ export interface ModelInfo {
    * Hybrid's softmax layers, ungated, have none). */
   attn?: number;
   attnLayers?: number[];
+  /** Query neurons (findings §34): a Gated DeltaNet's key heads' channels, each a slot of its memory, in its DeltaNet
+   * layers only. The widest layer's count (the grid poles are numbered on), and each layer's own, 0 at a full attention
+   * layer. Set only once the model's build has them. */
+  query?: number;
+  queryLayers?: number[];
   /** Poles per neuron: two for a gated MLP (SwiGLU, GEGLU), one for an ungated MLP (Pythia's GELU). */
   poles: 1 | 2;
   bands: BandInfo[];
@@ -74,7 +79,7 @@ export interface ModelInfo {
   media: Modality[];
   examples: string[];
   /** Where each level opens: its starting layer (tokens have none). */
-  start: { neurons: number; heads: number; attn: number; experts: number; tokens: number };
+  start: { neurons: number; heads: number; attn: number; query: number; experts: number; tokens: number };
   /** The two labels a head's card in the layer strip shows: the ones that held up when checked blind. */
   headCard: ["fires" | "attends" | "writes", "fires" | "attends" | "writes"];
   /** The model this one was pruned from (neuron-lens findings §20), with the same layers and heads, and each neuron
@@ -159,7 +164,7 @@ export const MODELS: Record<ModelId, ModelInfo> = {
     globalLayers: [],
     media: [],
     examples: ["owl", "Bible", "she", "money", "圣经", "L20h17"],
-    start: { neurons: 8, heads: 20, attn: 20, experts: 8, tokens: 0 },
+    start: { neurons: 8, heads: 20, attn: 20, query: 20, experts: 8, tokens: 0 },
     headCard: ["attends", "writes"],
   },
   "gemma-4-12b": {
@@ -174,22 +179,28 @@ export const MODELS: Record<ModelId, ModelInfo> = {
     globalLayers: [5, 11, 17, 23, 29, 35, 41, 47],
     media: ["image", "audio"],
     examples: ["panda", "mosque", "Arabic", "rain", "熊猫", "L28h6"],
-    start: { neurons: 23, heads: 28, attn: 28, experts: 23, tokens: 0 },
+    start: { neurons: 23, heads: 28, attn: 28, query: 28, experts: 23, tokens: 0 },
     headCard: ["fires", "attends"],
   },
 };
 
 /** A model's profile in ladder.json (bands.py). */
-interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size: string; base: boolean; stage?: string; labelled: boolean; layers: number; mlp: number; heads: number; totalHeads?: number; attn?: number; attnLayers?: number[]; experts?: number; expertWidth?: number; self: number; poles?: 1 | 2; global?: number[]; media?: Modality[] }
+interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size: string; base: boolean; stage?: string; labelled: boolean; layers: number; mlp: number; heads: number; totalHeads?: number; attn?: number; attnLayers?: number[]; query?: number; queryLayers?: number[]; experts?: number; expertWidth?: number; self: number; poles?: 1 | 2; global?: number[]; media?: Modality[] }
 
 function fromLadder(id: ModelId, m: Ladder): ModelInfo {
   const at = (share: number) => Math.round(share * (m.layers - 1));
+  // Query neurons open at the DeltaNet layer nearest the heads' start (a full attention layer has none).
+  const memory = (layer: number) => {
+    for (let d = 0; m.queryLayers && d < m.layers; d += 1) for (const l of [layer - d, layer + d]) if (m.queryLayers[l]) return l;
+    return layer;
+  };
   return {
     id, name: m.name, family: m.family, size: m.size, base: m.base, ...(m.stage ? { stage: m.stage } : {}), hub: m.hub, labelled: m.labelled,
     layers: m.layers, mlp: m.mlp, heads: m.heads, ...(m.totalHeads ? { totalHeads: m.totalHeads } : {}), ...(m.attn ? { attn: m.attn } : {}), ...(m.attnLayers ? { attnLayers: m.attnLayers } : {}),
+    ...(m.query && m.queryLayers ? { query: m.query, queryLayers: m.queryLayers } : {}),
     ...(m.experts && m.expertWidth ? { experts: m.experts, expertWidth: m.expertWidth } : {}), poles: m.poles ?? 2, bands: bandsOf(id),
     globalLayers: m.global ?? [], media: m.media ?? [], examples: [],
-    start: { neurons: at(8 / 35), heads: at(20 / 35), attn: at(20 / 35), experts: at(8 / 35), tokens: 0 },
+    start: { neurons: at(8 / 35), heads: at(20 / 35), attn: at(20 / 35), query: memory(at(20 / 35)), experts: at(8 / 35), tokens: 0 },
     headCard: m.family === "Gemma 4" ? ["fires", "attends"] : ["attends", "writes"],
   };
 }
@@ -278,6 +289,9 @@ export const hubHomes = (family: ModelInfo["family"]) => ({
 /** A layer's attention neurons, and the model's in all. */
 export const attnAt = (model: ModelInfo, layer: number) => model.attnLayers?.[layer] ?? model.attn ?? 0;
 export const attnTotal = (model: ModelInfo) => model.attnLayers?.reduce((sum, n) => sum + n, 0) ?? model.layers * (model.attn ?? 0);
+/** A layer's query neurons (none at a full attention layer, or in a model without them), and the model's in all. */
+export const queryAt = (model: ModelInfo, layer: number) => model.queryLayers?.[layer] ?? 0;
+export const queryTotal = (model: ModelInfo) => model.queryLayers?.reduce((sum, n) => sum + n, 0) ?? 0;
 
 export const isModelId = (value: string | null): value is ModelId => value !== null && MODEL_ORDER.includes(value);
 

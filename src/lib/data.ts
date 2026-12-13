@@ -10,7 +10,7 @@
 
 import type { ContextLine } from "@stdlogits/ledger";
 import catalog from "./catalog.json";
-import { MODELS, lineageFile, type ModelId, type ModelInfo, type Modality } from "./models";
+import { MODELS, lineageFile, queryAt, type ModelId, type ModelInfo, type Modality } from "./models";
 
 /** Where a model's catalog files are. `VITE_CATALOG=live npm run dev` reads the live builds on R2 instead of a local copy. */
 const local = import.meta.env.DEV && import.meta.env.VITE_CATALOG !== "live";
@@ -37,8 +37,10 @@ export async function dataUrl(set: ModelId | "lineage", path: string): Promise<s
 
 /** The levels of the catalog: neurons, heads, the attention neurons a gated head holds (findings §31; heads are to them
  * as experts are to neurons), and the tokens, each kept one's embedding and unembedding rows read end to end (§28). */
-/** A unit's kind. Experts hold neurons as gated heads hold attention neurons (findings §31): two levels each, under one tab. */
-export type Unit = "neurons" | "heads" | "attn" | "experts" | "tokens";
+/** A unit's kind. Experts hold neurons as gated heads hold attention neurons (findings §31): two levels each, under one tab.
+ * A Gated DeltaNet's query neurons (§34) are its key heads' channels, each a slot of its memory, beside its attention
+ * neurons under the Attention tab. */
+export type Unit = "neurons" | "heads" | "attn" | "query" | "experts" | "tokens";
 export type Trust = "primary" | "trusted" | "weak";
 export type NeuronColumn =
   | "read_S" | "read_S_z" | "read_R" | "read_R_z"
@@ -70,7 +72,13 @@ export type GateColumn =
   | "gate_S" | "gate_S_z" | "gate_R" | "gate_R_z" | "gate_S_neg" | "gate_S_neg_z" | "gate_R_neg" | "gate_R_neg_z";
 /** A sparse layer's expert: its router row (where the router chooses it) and its mean map, read as a head's OV map is. */
 export type ExpertColumn = "router_S" | "router_S_z" | "router_R" | "router_R_z";
-export type ReadColumn = NeuronColumn | HeadColumn | SharedColumn | OrthColumn | StreamColumn | GateColumn | ExpertColumn;
+/** A query neuron's reads (findings §34), a side each: its key (`k_`, where its slot is written) and its query (`q_`,
+ * where it is read). The catalog names a side's columns as a neuron's are; the loader prefixes them with the side, so
+ * each has its own name. */
+type QueryBase = "read_S" | "read_R" | "before_R" | "before_S" | "src_R" | "src_S" | "attn_R" | "attn_S" | "write_R" | "write_S" | "pred";
+export type QuerySideKey = "k" | "q";
+export type QueryColumn = `${QuerySideKey}_${QueryBase}` | `${QuerySideKey}_${QueryBase}_z`;
+export type ReadColumn = NeuronColumn | HeadColumn | SharedColumn | OrthColumn | StreamColumn | GateColumn | ExpertColumn | QueryColumn;
 
 /** [token, variants merged into it, flags: 1 another lens names it too, 2 confirmed by measurement]. */
 export type LensToken = [string, number, number];
@@ -145,6 +153,46 @@ export interface NeuronDetail { n: number; poles: [Pole] | [Pole, Pole]; sharedG
 /** An attention neuron: channel `c` of head `h`, n = h · width + c, read as a neuron is. */
 export interface AttnDetail extends NeuronDetail { h: number; c: number }
 
+/** A query neuron's side: its key (where the slot is written: its write strength's firings) or its query (where it is read:
+ * the read's size). */
+export interface QuerySide {
+  reads: LensRead[];
+  shared: string[];
+  /** The convolution's tap it reads most (0 its own token, 1 the one before, …), and that tap's share of its row. */
+  lag: number;
+  tap: number | null;
+  act: Pole["act"];
+  /** Its mean gate at its top firings (a key's write strength β, a query's output gate). */
+  gate: number | null;
+  peaks: [string, number][];
+  next: [string, number][];
+  /** Top firings. A query's mark its read's top writer ⟪ ⟫ (the position that wrote the slot most) and where it read ⟦ ⟧. */
+  contexts: ContextLine[];
+  drivers: [string, number][];
+  silent: boolean;
+  detector: "token" | "next" | null;
+  /** A key that reads a step or two back: the tokens its summed drivers name, the token it holds. */
+  holds?: LensToken[];
+  /** A query: each context's top writer, how many tokens back and its exact share of the read (signed). */
+  src?: ([number, number] | null)[];
+  /** A query: the tokens that wrote what its top firings read, and how many times. */
+  sources?: [string, number][];
+  stream?: LensRead[];
+}
+export interface QueryLabel { key: string; kc: number; query: string; qc: number; writes: string; wc: number }
+export interface QueryPole {
+  pole: 1 | -1;
+  k: QuerySide;
+  q: QuerySide;
+  /** The cosine of its key row with its query row. */
+  cos: number | null;
+  label: QueryLabel;
+  silent: boolean;
+  score: number;
+}
+/** A query neuron: channel `c` of key head `h`, n = h · width + c; a pole each sign, each with a key and a query. */
+export interface QueryDetail { n: number; h: number; c: number; poles: [QueryPole, QueryPole] }
+
 export interface HeadLabel { fires: string; fc: number; attends: string; ac: number; writes: string; wc: number }
 export interface HeadDetail {
   h: number;
@@ -176,6 +224,8 @@ export interface HeadDetail {
   score: number;
   /** Gemma 4: the head in image and audio contexts (findings §18). */
   media?: Record<Modality, HeadMedia>;
+  /** A DeltaNet head: the query neurons its reads of its memory go through most, [neuron, pole, share], by size. */
+  memory?: [number, 1 | -1, number][];
 }
 /** Reading the media against an even spread; attention within it and to its neighbours; zeroing it, the z of what it costs the right label; the right class's mean percentile in its output, and that score's q. */
 export interface HeadMedia { read: number | null; within: number | null; nbr: number | null; content: number | null; write: number | null; writeQ: number | null }
@@ -214,6 +264,9 @@ export interface LayerMeta {
 
 /** A layer's attention neurons: its heads, each this many channels wide, and the reads every one lists. */
 export interface AttnLayerMeta { layer: number; band?: string; missing?: boolean; heads?: number; width?: number; reads?: ReadInfo[]; stream?: ReadInfo[]; stats?: LayerMeta["stats"] }
+/** A DeltaNet layer's query neurons: its key heads, each this many channels wide, the reads each side lists (the same
+ * header for both), and each side's stream reads. A full attention layer has none (`missing`). */
+export interface QueryLayerMeta { layer: number; band?: string; missing?: boolean; heads?: number; width?: number; reads?: ReadInfo[]; stream?: Record<QuerySideKey, ReadInfo[]> | null; stats?: LayerMeta["stats"] }
 
 export interface CatalogIndex {
   model: string;
@@ -240,6 +293,10 @@ export interface CatalogIndex {
   /** A gated-attention model's attention neurons: as many to a layer as its widest attention layer has, their records'
    * width, and each layer's shape and reads. */
   attn?: { perLayer: number; wire: number; layerMeta: AttnLayerMeta[] };
+  /** A Gated DeltaNet's query neurons: as many to a layer as its widest DeltaNet layer has, their records' width (whose
+   * presence also says pole, head and attention neuron records end with their links to them), whether the labeller has
+   * read them, and each layer's shape and reads. */
+  query?: { perLayer: number; wire: number; labelled: boolean; layerMeta: QueryLayerMeta[] };
   /** A sparse model's experts: how many to a layer, how many neurons each holds, the bytes in an expert's record of
    * `experts/graph.bin` (whose presence also says neuron, head and attention neuron records end with their links to
    * experts), and whether the labeller has read them. */
@@ -258,10 +315,11 @@ interface WordFile { forms: string; counts: number[]; shown: string; packs: numb
  * pack, and its byte offset there). */
 export interface Words { source: ModelId; forms: string[]; counts: number[]; shown: string[]; pack: Uint16Array; offset: Float64Array }
 /** A posting, a uint32: the unit's id (a neuron's pole as in graph.bin, a head's layer × heads + head, an attention
- * neuron's pole as attnPoleId numbers it, an expert's layer × experts + expert), whether the word is in its title, the
- * word's weight for it, and what it is: `head` alone a head, `unit` alone an attention neuron's pole, both an expert,
- * neither a neuron's pole. A word's postings come best first. */
-export const POSTING = { id: (1 << 22) - 1, head: 1 << 22, said: 1 << 23, weightShift: 24, weightMask: 15, unit: 1 << 28 } as const;
+ * neuron's pole as attnPoleId numbers it, an expert's layer × experts + expert, a query neuron's pole as queryPoleId
+ * does), whether the word is in its title, the word's weight for it, and what it is: `head` alone a head, `unit` alone
+ * an attention neuron's pole, both an expert, `query` alone a query neuron's pole, none a neuron's pole. A word's
+ * postings come best first. */
+export const POSTING = { id: (1 << 22) - 1, head: 1 << 22, said: 1 << 23, weightShift: 24, weightMask: 15, unit: 1 << 28, query: 1 << 29 } as const;
 /** Token or quoted term -> [English, romanization, ISO 639-1 language]. */
 export type Terms = Record<string, [string, string, string]>;
 /** An image or sound: its collection, labels, caption, link; a translated caption ([English, language]); and,
@@ -387,6 +445,17 @@ export interface AttnScores { top: number; layers: Uint8Array[] }
 export const loadAttnScores = (model: ModelId) => memo(`${model}/attn-scores`, async (): Promise<AttnScores> => {
   const { top, layers } = await load<{ top: number; layers: string[] }>(model, "attn/scores.json");
   return { top, layers: layers.map(decodeScores) };
+});
+/** Every query neuron of a DeltaNet layer, as a layer's neurons are listed: [neuron, title +, title −, …]; an
+ * unlabelled title is what its key holds → where its query reads. */
+export const loadQueryRows = (model: ModelId, layer: number) => layers(`${model}/query-rows:${layer}`, async () =>
+  (await fetchJson<{ layer: number; neurons: RawRow[] }>(model, `query/L${pad(layer)}/index.json`)).neurons.map((row): IndexRow => [layer, ...row]));
+/** A DeltaNet's query neurons' shade, as `loadAttnScores` gives the attention neurons': labelled, how sure the labeller
+ * was (`by: "labels"`); before that, how often both sides fire (`by: "rate"`). */
+export interface QueryScores extends AttnScores { by: "labels" | "rate" }
+export const loadQueryScores = (model: ModelId) => memo(`${model}/query-scores`, async (): Promise<QueryScores> => {
+  const { top, by, layers } = await load<{ top: number; by: "labels" | "rate"; layers: string[] }>(model, "query/scores.json");
+  return { top, by, layers: layers.map(decodeScores) };
 });
 const ownHeadRows = (model: ModelId) => load<{ heads: HeadRow[] }>(model, "heads/index.json");
 /** Every head's row; a borrower's with the lender's labels, confidences and score, and its own roles and pattern. */
@@ -595,14 +664,21 @@ const inflated = (bytes: ArrayBuffer) => new Response(new Blob([bytes]).stream()
 // ---------- connections: a fixed-width record per pole (graph.bin, see WIRE in the builder)
 
 export type Relation = "in" | "out" | "inHeads" | "outHeads" | "driven" | "drives" | "heads" | "with" | "drivesHeads"
-  | "inAttn" | "outAttn" | "drivenAttn" | "drivesAttn" | "inExperts" | "outExperts" | "drivesExperts";
+  | "inAttn" | "outAttn" | "drivenAttn" | "drivesAttn" | "inExperts" | "outExperts" | "drivesExperts"
+  | "outQuery" | "drivesQuery" | "drivenQuery";
 const POLE_RELATIONS_BASE = ["in", "out", "driven", "drives", "heads", "with", "drivesHeads"] as const;
 const POLE_RELATIONS_EXT = [...POLE_RELATIONS_BASE, "inHeads", "outHeads"] as const;
 /** Where a model has attention neurons, a pole's record ends with its links to them; where it has experts, after those
  * with its links to experts. */
 const POLE_RELATIONS_ATTN = [...POLE_RELATIONS_EXT, "inAttn", "outAttn", "drivenAttn", "drivesAttn"] as const;
 const POLE_EXPERT_RELATIONS = ["inExperts", "outExperts", "drivesExperts"] as const;
-const RELATIONS = [...POLE_RELATIONS_ATTN, ...POLE_EXPERT_RELATIONS] as const;
+/** Where a model has query neurons, a pole's record ends (past its expert links, if any) with the weight edges into their
+ * key and query rows and what it drives there in context; a head's with what it drives there; an attention neuron's
+ * also with the query neurons its firings are read through. */
+const POLE_QUERY_RELATIONS = ["outQuery", "drivesQuery"] as const;
+const HEAD_QUERY_RELATIONS = ["drivesQuery"] as const;
+const ATTN_QUERY_RELATIONS = ["drivenQuery", "outQuery", "drivesQuery"] as const;
+const RELATIONS = [...POLE_RELATIONS_ATTN, ...POLE_EXPERT_RELATIONS, ...POLE_QUERY_RELATIONS, "drivenQuery"] as const;
 const HEAD_RELATIONS_BASE = ["driven", "heads", "qDriven", "qHeads", "kDriven", "kHeads", "drives", "drivesHeads", "with"] as const;
 const HEAD_WEIGHT_RELATIONS = ["in", "inHeads", "qIn", "qInHeads", "kIn", "kInHeads", "out", "outHeads"] as const;
 const HEAD_ATTN_RELATIONS = ["drivenAttn", "qDrivenAttn", "kDrivenAttn", "drivesAttn"] as const;
@@ -616,11 +692,17 @@ const ATTN_EXPERT_RELATIONS = ["drivesExperts"] as const;
  * expert among what drives a unit in context (its neurons do), so it has no `drives`. */
 const EXPERT_RELATIONS = ["driven", "heads", "drivenAttn", "in", "inHeads", "inExperts", "rDriven", "rHeads", "rDrivenAttn", "rIn", "rInHeads", "rInExperts",
   "out", "outHeads", "outExperts", "with"] as const;
+/** A query neuron's record (QUERY_WIRE): its key's links, then its query's (`q`), then the attention neurons its reads
+ * feed (through their value: a DeltaNet's value path is its memory's read) and the poles firing with each side. */
+const QUERY_RELATIONS = ["driven", "heads", "drivenAttn", "qDriven", "qHeads", "qDrivenAttn", "in", "inAttn", "qIn", "qInAttn",
+  "drivesAttn", "with", "qWith"] as const;
 /** Links that name the input they reach their unit through, in the id's top bits. */
-const THROUGH_RELATIONS = new Set(["drivesHeads", "outHeads", "outAttn", "drivesAttn", "outExperts", "drivesExperts"]);
-/** The input a link reaches a unit through: 0 its value (an expert's output), 1 a head's query, 2 its key, 3 an
- * attention neuron's gate, 4 an expert's router. */
+const THROUGH_RELATIONS = new Set(["drivesHeads", "outHeads", "outAttn", "drivesAttn", "outExperts", "drivesExperts", "outQuery", "drivesQuery"]);
+/** The input a link reaches a unit through: 0 its value (an expert's output), 1 a head's or query neuron's query, 2 its
+ * key, 3 an attention neuron's gate, 4 an expert's router. */
 export type Through = 0 | 1 | 2 | 3 | 4;
+export const QUERY: Through = 1;
+export const KEY: Through = 2;
 export const GATE: Through = 3;
 export const ROUTER: Through = 4;
 /** One connection: the other unit's id and its value (a push, a share, or the share of firings in common); into a head, the input it arrives through. */
@@ -629,7 +711,9 @@ export type Link = [id: number, value: number, through?: Through];
 export type Mix = [number, number, number];
 /** A head's query or key, an attention neuron's gate or an expert's router: what drives it there in context and by
  * weight, as the top-level links say for its value (an expert's output). */
-export interface HeadInput { driven: Link[]; heads: Link[]; in: Link[]; inHeads: Link[]; drivenAttn: Link[]; inAttn: Link[]; inExperts: Link[]; mix: Mix }
+export interface HeadInput { driven: Link[]; heads: Link[]; in: Link[]; inHeads: Link[]; drivenAttn: Link[]; inAttn: Link[]; inExperts: Link[]; mix: Mix;
+  /** A query neuron's query: the poles firing with it. */
+  with?: Link[] }
 export interface Wire {
   /** The unit's clearest label, shortened, and its confidence 0–100. */
   title: string;
@@ -651,6 +735,8 @@ export interface Wire {
   gate?: HeadInput;
   /** An expert's router. */
   router?: HeadInput;
+  /** A query neuron's query side (its key's links are the top-level ones). */
+  read?: HeadInput;
 }
 
 const NO_LINK = 0xffffffff;
@@ -687,19 +773,23 @@ function readLinks(view: DataView, start: number, perRelation: number, relations
 }
 
 /** A unit's record. Its lists are read off its length, and off whether its model has experts (`experts`: then a pole's,
- * a head's and an attention neuron's records end with their links to experts, a fixed block). */
-function wireOf(buffer: ArrayBuffer, perRelation: number, kind: "pole" | "head" | "attn" | "expert", experts: boolean): Wire {
+ * a head's and an attention neuron's records end with their links to experts, a fixed block) and query neurons (`query`:
+ * then they end, past those, with their links to query neurons, another). */
+type WireKind = "pole" | "head" | "attn" | "expert" | "query";
+function wireOf(buffer: ArrayBuffer, perRelation: number, kind: WireKind, experts: boolean, query = false): Wire {
   const view = new DataView(buffer);
   const bytes = new Uint8Array(buffer);
   let end = TITLE_START;
   while (end < TITLE_START + TITLE_BYTES && bytes[end] !== 0) end += 1;
   const block = perRelation * ENTRY_BYTES;
   const isHead = kind === "head";
-  const expertBlock = !experts || kind === "expert" ? 0 : (kind === "pole" ? POLE_EXPERT_RELATIONS : isHead ? HEAD_EXPERT_RELATIONS : ATTN_EXPERT_RELATIONS).length * block;
-  // The record's length without its expert links, which decides which of the earlier lists it has.
-  const bare = buffer.byteLength - expertBlock;
+  const plain = kind === "expert" || kind === "query";
+  const expertBlock = !experts || plain ? 0 : (kind === "pole" ? POLE_EXPERT_RELATIONS : isHead ? HEAD_EXPERT_RELATIONS : ATTN_EXPERT_RELATIONS).length * block;
+  const queryRelations = !query || plain ? [] : kind === "pole" ? POLE_QUERY_RELATIONS : isHead ? HEAD_QUERY_RELATIONS : ATTN_QUERY_RELATIONS;
+  // The record's length without its expert and query links, which decides which of the earlier lists it has.
+  const bare = buffer.byteLength - expertBlock - queryRelations.length * block;
   const fits = (relations: readonly string[]) => bare >= LINKS_START + relations.length * block;
-  const baseRelations = kind === "expert" ? EXPERT_RELATIONS : kind === "attn" ? ATTN_RELATIONS : isHead ? HEAD_RELATIONS_BASE
+  const baseRelations = kind === "query" ? QUERY_RELATIONS : kind === "expert" ? EXPERT_RELATIONS : kind === "attn" ? ATTN_RELATIONS : isHead ? HEAD_RELATIONS_BASE
     : fits(POLE_RELATIONS_ATTN) ? POLE_RELATIONS_ATTN : fits(POLE_RELATIONS_EXT) ? POLE_RELATIONS_EXT : POLE_RELATIONS_BASE;
   const lists = readLinks(view, LINKS_START, perRelation, baseRelations);
   const inputs = LINKS_START + baseRelations.length * block;
@@ -716,12 +806,14 @@ function wireOf(buffer: ArrayBuffer, perRelation: number, kind: "pole" | "head" 
     const relations = kind === "pole" ? POLE_EXPERT_RELATIONS : isHead ? HEAD_EXPERT_RELATIONS : ATTN_EXPERT_RELATIONS;
     for (const [k, v] of readLinks(view, bare, perRelation, relations)) lists.set(k, v);
   }
+  if (queryRelations.length) for (const [k, v] of readLinks(view, bare + expertBlock, perRelation, queryRelations)) lists.set(k, v);
   const list = (relation: string) => lists.get(relation) ?? [];
   const mixAt = (at: number): Mix => [half(view.getUint16(at, true)), half(view.getUint16(at + 2, true)), half(view.getUint16(at + 4, true))];
   const links = Object.fromEntries(RELATIONS.map((relation) => [relation, list(relation)])) as Record<Relation, Link[]>;
   const input = (prefix: string, mix: number): HeadInput => ({
     driven: list(`${prefix}Driven`), heads: list(`${prefix}Heads`), in: list(`${prefix}In`), inHeads: list(`${prefix}InHeads`),
     drivenAttn: list(`${prefix}DrivenAttn`), inAttn: list(`${prefix}InAttn`), inExperts: list(`${prefix}InExperts`), mix: mixAt(mix),
+    ...(kind === "query" ? { with: list(`${prefix}With`) } : {}),
   });
   return {
     title: utf8.decode(bytes.subarray(TITLE_START, end)),
@@ -735,6 +827,7 @@ function wireOf(buffer: ArrayBuffer, perRelation: number, kind: "pole" | "head" 
     ...(isHead ? { query: input("q", inputs), key: input("k", inputs + 6) } : {}),
     ...(kind === "attn" ? { gate: input("g", inputs) } : {}),
     ...(kind === "expert" ? { router: input("r", inputs) } : {}),
+    ...(kind === "query" ? { read: input("q", inputs) } : {}),
   };
 }
 
@@ -748,6 +841,9 @@ export const headKey = (heads: number, layer: number, head: number) => layer * h
 /** An attention neuron pole's id, as a pole's over the model's widest attention layer (`perLayer`). */
 export const attnPoleId = (perLayer: number, layer: number, neuron: number, pole: number) => layer * 2 * perLayer + neuron + (pole < 0 ? perLayer : 0);
 export const attnPoleOf = poleOf;
+/** A query neuron pole's id, as a pole's over the model's widest DeltaNet layer (`perLayer`). */
+export const queryPoleId = attnPoleId;
+export const queryPoleOf = poleOf;
 export const headOf = (heads: number, id: number) => ({ layer: Math.floor(id / heads), head: id % heads });
 /** An expert's id across the model, as its links name it, and back. */
 export const expertKey = (experts: number, layer: number, expert: number) => layer * experts + expert;
@@ -758,10 +854,10 @@ function ownPoleWire(model: ModelId, id: number, early: boolean) {
   if (!early) promote(key);
   return records(key, async () => {
     if (early) ahead.add(key);
-    const { wire, neuronsPerLayer: mlp, connections, experts, graphParts } = await ownIndex(model);
+    const { wire, neuronsPerLayer: mlp, connections, experts, query, graphParts } = await ownIndex(model);
     const { layer, neuron, pole } = poleOf(mlp, id), split = graphParts === 2 && pole < 0;
     const path = `neurons/L${pad(layer)}/graph${split ? "-1" : ""}.bin`;
-    return wireOf(await range(await dataUrl(model, path), (neuron + (pole < 0 && !split ? mlp : 0)) * wire, wire, early ? key : undefined), connections, "pole", !!experts?.wire);
+    return wireOf(await range(await dataUrl(model, path), (neuron + (pole < 0 && !split ? mlp : 0)) * wire, wire, early ? key : undefined), connections, "pole", !!experts?.wire, !!query?.wire);
   });
 }
 function ownHeadWire(model: ModelId, id: number, early: boolean) {
@@ -769,8 +865,8 @@ function ownHeadWire(model: ModelId, id: number, early: boolean) {
   if (!early) promote(key);
   return records(key, async () => {
     if (early) ahead.add(key);
-    const { headWire, connections, experts } = await ownIndex(model);
-    return wireOf(await range(await dataUrl(model, "heads/graph.bin"), id * headWire, headWire, early ? key : undefined), connections, "head", !!experts?.wire);
+    const { headWire, connections, experts, query } = await ownIndex(model);
+    return wireOf(await range(await dataUrl(model, "heads/graph.bin"), id * headWire, headWire, early ? key : undefined), connections, "head", !!experts?.wire, !!query?.wire);
   });
 }
 /** An attention neuron pole's record. Its layer's file holds as many records as that layer has attention neurons. */
@@ -779,12 +875,26 @@ export function loadAttnWire(model: ModelId, id: number, early = false): Promise
   if (!early) promote(key);
   return records(key, async () => {
     if (early) ahead.add(key);
-    const { attn, connections, experts } = await ownIndex(model);
+    const { attn, connections, experts, query } = await ownIndex(model);
     if (!attn) throw new Error(`${model} has no attention neurons`);
     const { layer, neuron, pole } = poleOf(attn.perLayer, id);
     const meta = attn.layerMeta[layer];
     const width = (meta?.heads ?? 0) * (meta?.width ?? 0);
-    return wireOf(await range(await dataUrl(model, `attn/L${pad(layer)}/graph.bin`), (neuron + (pole < 0 ? width : 0)) * attn.wire, attn.wire, early ? key : undefined), connections, "attn", !!experts?.wire);
+    return wireOf(await range(await dataUrl(model, `attn/L${pad(layer)}/graph.bin`), (neuron + (pole < 0 ? width : 0)) * attn.wire, attn.wire, early ? key : undefined), connections, "attn", !!experts?.wire, !!query?.wire);
+  });
+}
+/** A query neuron pole's record. Its layer's file holds as many records as that layer has query neurons. */
+export function loadQueryWire(model: ModelId, id: number, early = false): Promise<Wire> {
+  const key = `${model}/query-wire:${id}`;
+  if (!early) promote(key);
+  return records(key, async () => {
+    if (early) ahead.add(key);
+    const { query, connections } = await ownIndex(model);
+    if (!query) throw new Error(`${model} has no query neurons`);
+    const { layer, neuron, pole } = poleOf(query.perLayer, id);
+    const meta = query.layerMeta[layer];
+    const width = (meta?.heads ?? 0) * (meta?.width ?? 0);
+    return wireOf(await range(await dataUrl(model, `query/L${pad(layer)}/graph.bin`), (neuron + (pole < 0 ? width : 0)) * query.wire, query.wire, early ? key : undefined), connections, "query", false);
   });
 }
 /** An expert's record, by its id (layer × experts + expert). */
@@ -870,6 +980,30 @@ export const loadAttn = (model: ModelId, layer: number, neuron: number): Promise
       media: undefined,
     })) as unknown as [Pole] | [Pole, Pole],
   };
+});
+
+type RawQuerySide = Omit<QuerySide, "reads" | "stream" | "drivers" | "holds"> & { reads: RawRead[]; stream?: RawRead[]; drivers: RawPairs; holds?: RawToken[] };
+type RawQuery = { n: number; h: number; c: number; poles: (Omit<QueryPole, "k" | "q"> & { k: RawQuerySide; q: RawQuerySide })[] };
+/** A side's reads under its own names: the catalog's column, prefixed with the side. */
+const sided = (side: QuerySideKey, header: ReadInfo[]) => header.map((info) => ({ ...info, col: `${side}_${info.col}` as ReadColumn }));
+/** A query neuron's detail, from where its record says it is. */
+export const loadQuery = (model: ModelId, layer: number, neuron: number): Promise<QueryDetail | null> => details(`${model}/query:${layer}:${neuron}`, async () => {
+  const index = await ownIndex(model);
+  if (!index.query) return null;
+  const [[pack, offset, length], vocab] = await Promise.all([
+    loadQueryWire(model, queryPoleId(index.query.perLayer, layer, neuron, 1)).then((wire) => wire.detail), loadVocab(model),
+  ]);
+  if (!length) return null;
+  const raw = JSON.parse(await inflated(await range(await dataUrl(model, `query/L${pad(layer)}/units-${pad(pack)}.bin`), offset, length))) as RawQuery;
+  const { reads = [], stream } = index.query.layerMeta[layer] ?? {};
+  const sideOf = (side: QuerySideKey, rawSide: RawQuerySide): QuerySide => ({
+    ...rawSide,
+    reads: readsOf(sided(side, reads), rawSide.reads, vocab),
+    stream: stream && rawSide.stream ? readsOf(sided(side, stream[side]), rawSide.stream, vocab) : undefined,
+    drivers: pairsOf(rawSide.drivers, vocab),
+    holds: rawSide.holds ? tokensOf(rawSide.holds, vocab) : undefined,
+  });
+  return { n: raw.n, h: raw.h, c: raw.c, poles: raw.poles.map((pole) => ({ ...pole, k: sideOf("k", pole.k), q: sideOf("q", pole.q) })) as [QueryPole, QueryPole] };
 });
 
 // ---------- tokens (findings §28): each kept token's embedding row read forward, its unembedding row read back
@@ -1014,7 +1148,42 @@ function decodeScores(encoded: string): Uint8Array {
 
 export interface LensInfo { short: string; name: string; side: "input" | "output"; describe: string }
 
+/** A query neuron side's reads: what its row reads, the stream where it fires (a query's also at its read's top writer),
+ * what its whole mixer writes there, its own write and the next word. */
+const QUERY_SIDE: Record<QuerySideKey, Partial<Record<QueryBase, [short: string, name: string, side: LensInfo["side"], describe: string, distinctive: string]>>> = {
+  k: {
+    read_S: ["key·S", "Words that make it write", "input", "Input tokens that write its slot.", "Distinctive words that make it write"],
+    read_R: ["key·R", "Ideas when it writes", "input", "What the model is about to say as it writes its slot.", "Distinctive ideas when it writes"],
+    before_R: ["before·R", "Ideas in the stream", "input", "What the model is about to say where it writes.", "Distinctive ideas in the stream"],
+    before_S: ["before·S", "Words that put them there", "input", "Input tokens the stream looks like where it writes.", "Distinctive words that put them there"],
+    attn_R: ["attn·R", "Its attention layer writes", "output", "Its whole mixer's write where it writes.", "Its attention layer distinctively writes"],
+    attn_S: ["attn·S", "Footprints its attention layer writes", "output", "Tokens its mixer's write imitates there.", "Distinctive footprints its attention layer writes"],
+    write_R: ["write·R", "Its writes push the model to say", "output", "What later reads of its slot write, from its writes.", "Its writes distinctively push the model to say"],
+    write_S: ["write·S", "Footprints its writes leave", "output", "Tokens later reads of its slot imitate.", "Distinctive footprints its writes leave"],
+    pred: ["pred", "The model says next", "output", "What the model guesses next where it writes.", "The model distinctively says next"],
+  },
+  q: {
+    read_S: ["query·S", "Words that make it read", "input", "Input tokens that read its slot.", "Distinctive words that make it read"],
+    read_R: ["query·R", "Ideas when it reads", "input", "What the model is about to say as it reads its slot.", "Distinctive ideas when it reads"],
+    before_R: ["before·R", "Ideas in the stream", "input", "What the model is about to say where it reads.", "Distinctive ideas in the stream"],
+    before_S: ["before·S", "Words that put them there", "input", "Input tokens the stream looks like where it reads.", "Distinctive words that put them there"],
+    src_R: ["src·R", "Ideas where it was written", "input", "About to say at each read's top writer.", "Distinctive ideas where it was written"],
+    src_S: ["src·S", "Words where it was written", "input", "Tokens the stream looks like at each read's top writer.", "Distinctive words where it was written"],
+    attn_R: ["attn·R", "Its attention layer writes", "output", "Its whole mixer's write where it reads.", "Its attention layer distinctively writes"],
+    attn_S: ["attn·S", "Footprints its attention layer writes", "output", "Tokens its mixer's write imitates there.", "Distinctive footprints its attention layer writes"],
+    write_R: ["write·R", "Reading it pushes the model to say", "output", "What its reads write, through the output projection.", "Reading it distinctively pushes the model to say"],
+    write_S: ["write·S", "Footprints reading it leaves", "output", "Tokens its reads' write imitates.", "Distinctive footprints reading it leaves"],
+    pred: ["pred", "The model says next", "output", "What the model guesses next where it reads.", "The model distinctively says next"],
+  },
+};
+const queryLenses = () => Object.fromEntries((Object.entries(QUERY_SIDE) as [QuerySideKey, (typeof QUERY_SIDE)["k"]][]).flatMap(([side, table]) =>
+  Object.entries(table).flatMap(([col, [short, name, lensSide, describe, distinctive]]) => [
+    [`${side}_${col}`, { short, name, side: lensSide, describe }],
+    [`${side}_${col}_z`, { short: `${short} z`, name: distinctive, side: lensSide, describe: "The same, against the layer's other query neurons." }],
+  ]))) as Record<QueryColumn, LensInfo>;
+
 export const LENSES: Record<ReadColumn, LensInfo> = {
+  ...queryLenses(),
   read_S: { short: "in·S", name: "Words that trigger it", side: "input", describe: "Input tokens that drive it." },
   read_S_z: { short: "in·S z", name: "Distinctive words that trigger it", side: "input", describe: "The same, against the layer's other neurons." },
   read_R: { short: "in·R", name: "Ideas that trigger it", side: "input", describe: "What the model is about to say when it's driven." },
@@ -1154,20 +1323,22 @@ export const headId = (layer: number, head: number) => `L${layer}h${head}`;
 /** An attention neuron's ID: `a` for attention, as neuron-lens's own catalog browser names them. */
 export const attnId = (layer: number, neuron: number) => `L${layer}a${neuron}`;
 export const expertId = (layer: number, expert: number) => `L${layer}e${expert}`;
+/** A query neuron's ID: `q` for query, n = key head · width + channel. */
+export const queryId = (layer: number, neuron: number) => `L${layer}q${neuron}`;
 
-export type UnitRef = { unit: "neurons" | "heads" | "attn" | "experts"; layer: number; index: number } & {
+export type UnitRef = { unit: "neurons" | "heads" | "attn" | "query" | "experts"; layer: number; index: number } & {
   /** A pasted address of another model's unit names that model. */
   model?: ModelId;
 };
 
 /** "L8 344", "l8/n344", "8n344", "L8n344" (or 3.0's "L8·n344") -> a neuron; "L20h17", "L20 h17", "20.h17" -> a head; "L3a17" -> an
- * attention neuron and "L24e17" an expert, on a model that has them; a unit's address
+ * attention neuron, "L7q440" a query neuron and "L24e17" an expert, on a model that has them; a unit's address
  * pasted whole -> its unit, in its own model. Bare numbers ("3.14", "9/11", "1,000") are words, not IDs: an ID needs
  * its L or its n. */
 export function parseRef(query: string, model: ModelInfo): UnitRef | null {
   let text = query.trim();
   // A unit's address pasted whole (this site's, or any path ending /L8/n344 or /L8/h3), in the model it names.
-  const path = text.match(/(?:^|\/)([^/?#\s]+)\/L(\d{1,2})\/([nhae]\d{1,6})(?:[?#].*)?$/i);
+  const path = text.match(/(?:^|\/)([^/?#\s]+)\/L(\d{1,2})\/([nhaeq]\d{1,6})(?:[?#].*)?$/i);
   let named: ModelId | undefined;
   if (path) {
     text = `L${path[2]} ${path[3]}`;
@@ -1185,6 +1356,12 @@ export function parseRef(query: string, model: ModelInfo): UnitRef | null {
     const layer = Number(attn[1]);
     const index = Number(attn[2]);
     return model.attn && layer < model.layers && index < model.attn ? { unit: "attn", layer, index, ...(named ? { model: named } : {}) } : null;
+  }
+  const slot = text.match(/^l?\s*(\d{1,2})\s*[\s./·:,_-]?\s*q\s*(\d{1,6})$/i);
+  if (slot) {
+    const layer = Number(slot[1]);
+    const index = Number(slot[2]);
+    return layer < model.layers && index < queryAt(model, layer) ? { unit: "query", layer, index, ...(named ? { model: named } : {}) } : null;
   }
   const expert = text.match(/^l?\s*(\d{1,2})\s*[\s./·:,_-]?\s*e\s*(\d{1,4})$/i);
   if (expert) {

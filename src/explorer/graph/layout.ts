@@ -5,6 +5,7 @@
 // a new node joins beside what it connects to, so only the finished graph is seated from scratch. The
 // rail spreads each row across its width; the navigator (`open`) seats each node as far from the next as
 // its mark or the title under it needs, at its own size, with the unit at x = 0.
+import { queryAt, type ModelInfo } from "../../lib/models";
 import type { Graph, GraphNode } from "./trace";
 
 export interface Placed extends GraphNode { x: number; y: number; w: number; h: number }
@@ -26,50 +27,100 @@ const MIN_STEP = 12;
 const ROOM = 9;
 
 // A layer is two rows: its attention (heads and attention neurons), which writes into its stream, then its MLP (neurons
-// and experts).
+// and experts). A Gated DeltaNet layer has a third above them: its query neurons, the slots of its memory, which its
+// attention reads (a full attention layer has none).
 const attention = (n: GraphNode) => n.kind === "head" || n.kind === "attn";
-const rowOf = (n: GraphNode) => n.layer * 2 + (attention(n) ? 0 : 1);
+/** A node's row within its layer: 0 its query neurons, 1 its attention, 2 its MLP. */
+const slotOf = (n: GraphNode) => (n.kind === "query" ? 0 : attention(n) ? 1 : 2);
+
+/** A model's rows down the page: how many, and where each layer's first is. */
+export interface Grid { count: number; first: number[]; query: boolean[] }
+const grids = new WeakMap<ModelInfo, Grid>();
+export function gridOf(model: ModelInfo): Grid {
+  let grid = grids.get(model);
+  if (grid) return grid;
+  const first: number[] = [];
+  const query: boolean[] = [];
+  let count = 0;
+  for (let layer = 0; layer < model.layers; layer += 1) {
+    first.push(count);
+    query.push(queryAt(model, layer) > 0);
+    count += query[layer] ? 3 : 2;
+  }
+  grids.set(model, (grid = { count, first, query }));
+  return grid;
+}
+/** A layer's row of a kind of unit (a query neuron's falls to its attention's where the layer keeps none). */
+const rowIn = (grid: Grid, layer: number, slot: number) => (grid.first[layer] ?? 2 * layer) + Math.max(0, slot - (grid.query[layer] ? 0 : 1));
+const rowOf = (grid: Grid, n: GraphNode) => rowIn(grid, n.layer, slotOf(n));
 
 /** How far down the page a layer's rows sit: every row the same distance from the next, except that the unit at the centre opens its own by ROOM on each side, so what is next to it stands as clear as any row does. */
-export function rows(graph: Graph, height: number, layers: number, crop?: Crop) {
+export function rows(graph: Graph, height: number, model: ModelInfo, crop?: Crop) {
+  const grid = gridOf(model);
   const focus = graph.nodes.find((n) => n.side === "focus");
-  const opened = focus ? rowOf(focus) : Infinity;
-  const pitch = (height - 2 * ROOM) / (2 * layers);
+  const opened = focus ? rowOf(grid, focus) : Infinity;
+  const pitch = (height - 2 * ROOM) / grid.count;
   const down = (row: number) => (row + 0.5) * pitch + (row < opened ? 0 : row === opened ? ROOM : 2 * ROOM);
   // A crop shows only its rows: the first sits `pad` below the top.
   const shift = crop ? down(crop.first) - crop.pad : 0;
-  return { neurons: (layer: number) => down(layer * 2 + 1) - shift, heads: (layer: number) => down(layer * 2) - shift, row: (row: number) => down(row) - shift };
+  const at = (layer: number, slot: number) => down(rowIn(grid, layer, slot)) - shift;
+  return {
+    neurons: (layer: number) => at(layer, 2),
+    heads: (layer: number) => at(layer, 1),
+    query: (layer: number) => at(layer, 0),
+    /** Its layer's first row: its query neurons', or else its attention's. */
+    top: (layer: number) => down(grid.first[layer] ?? 0) - shift,
+    row: (row: number) => down(row) - shift,
+    /** A node's row. */
+    of: (n: GraphNode) => down(rowOf(grid, n)) - shift,
+    /** The layer a row is in. */
+    layerAt: (row: number) => { let layer = 0; while (layer + 1 < grid.first.length && grid.first[layer + 1] <= row) layer += 1; return layer; },
+  };
 }
 
 /** The rows the rail shows: from the graph's first row to its last, `pad` clear above and below. */
 export interface Crop { first: number; last: number; pad: number }
 /** The first and last rows a graph's nodes sit in, or null for none. */
-export function spanOf(graph: Graph): [number, number] | null {
+export function spanOf(graph: Graph, model: ModelInfo): [number, number] | null {
   if (!graph.nodes.length) return null;
+  const grid = gridOf(model);
   let first = Infinity;
   let last = -Infinity;
-  for (const n of graph.nodes) { first = Math.min(first, rowOf(n)); last = Math.max(last, rowOf(n)); }
+  for (const n of graph.nodes) { const row = rowOf(grid, n); first = Math.min(first, row); last = Math.max(last, row); }
   return [first, last];
 }
 
-/** A mark's corner, as a share of its shorter side: the MLP's marks are round, the attention's square-cornered,
- * rounded at a quarter of the side as Ledger's tile is. */
-export const corner = (n: GraphNode) => (attention(n) ? 0.25 : 0.5);
+/** A query neuron's mark is the attention's tile turned 45°, its side this share of the dot it stands for. Its box is the
+ * turned square's (the side times √2), so links reach its points and titles clear them; the square is drawn inside it. */
+const DIAMOND = 0.84;
+/** Whether a node's mark is drawn turned 45°. */
+export const turned = (n: GraphNode) => n.kind === "query";
+/** A mark's corner radius in its box: the MLP's marks are round, the attention's square-cornered, rounded at a quarter of
+ * the side as Ledger's tile is; a query neuron's diamond rounder the larger it is (UnitMark.svelte's ease, by the dot it
+ * stands for), so a small one still reads as a point and a large one stays soft. */
+export function radius(n: GraphNode, w: number, h: number): number {
+  if (!turned(n)) return Math.min(w, h) * (attention(n) ? 0.25 : 0.5);
+  const side = Math.min(w, h) / Math.SQRT2;
+  return side * (0.12 + 0.13 * Math.min(1, Math.max(0, (side / DIAMOND - 5) / 5)));
+}
+/** How far a turned mark's rounded point stands inside its box, above and below: where its links end. */
+export const tip = (n: GraphNode, w: number, h: number) => (turned(n) ? radius(n, w, h) * (Math.SQRT2 - 1) : 0);
 
-/** A node's mark: neurons are dots and attention neurons tiles, because there are so many of them; heads and experts,
- * which hold them, are oblong. A tile has the area of a dot of the same weight (a square looks larger than the circle it
- * holds). The unit itself is the largest of its kind. */
+/** A node's mark: neurons are dots, attention neurons tiles and query neurons diamonds, because there are so many of
+ * them; heads and experts, which hold them, are oblong. A tile has the area of a dot of the same weight (a square looks
+ * larger than the circle it holds). The unit itself is the largest of its kind. */
 function mark(n: GraphNode, top: number) {
   const weight = n.side === "focus" ? 1 : Math.sqrt(n.flow / top);
   const oblong = n.kind === "head" || n.kind === "expert";
   const dot = n.side === "focus" ? 18 : 5 + 8 * weight;
-  const w = oblong ? (n.side === "focus" ? 40 : 10 + 22 * weight) : n.kind === "attn" ? 0.91 * dot : dot;
+  const w = oblong ? (n.side === "focus" ? 40 : 10 + 22 * weight) : n.kind === "attn" ? 0.91 * dot : n.kind === "query" ? DIAMOND * Math.SQRT2 * dot : dot;
   const h = oblong ? (n.side === "focus" ? 12 : 6) : w;
   return { w, h };
 }
 
-export function layout(graph: Graph, width: number, height: number, layers: number, was?: Map<string, number>, open?: Open, crop?: Crop): Layout {
-  const depth = rows(graph, height, layers, crop);
+export function layout(graph: Graph, width: number, height: number, model: ModelInfo, was?: Map<string, number>, open?: Open, crop?: Crop): Layout {
+  const depth = rows(graph, height, model, crop);
+  const grid = gridOf(model);
   const left = GUTTER;
   const span = Math.max(40, width - left - 8);
   const centre = open ? 0 : left + span / 2;
@@ -80,7 +131,7 @@ export function layout(graph: Graph, width: number, height: number, layers: numb
   // Each row is seated on its own.
   const push = <K, V>(map: Map<K, V[]>, key: K, value: V) => { const list = map.get(key); if (list) list.push(value); else map.set(key, [value]); };
   const byLayer = new Map<number, GraphNode[]>();
-  for (const n of graph.nodes) push(byLayer, rowOf(n), n);
+  for (const n of graph.nodes) push(byLayer, rowOf(grid, n), n);
 
   const x = new Map<string, number>();
   const neighbours = new Map<string, string[]>();
@@ -153,7 +204,7 @@ export function layout(graph: Graph, width: number, height: number, layers: numb
   let bounds: [number, number] = [Infinity, -Infinity];
   for (const n of graph.nodes) {
     const { w, h } = marks.get(n.key)!;
-    const y = attention(n) ? depth.heads(n.layer) : depth.neurons(n.layer);
+    const y = depth.of(n);
     const across = open ? x.get(n.key)! : Math.min(left + span - w / 2, Math.max(left + w / 2, x.get(n.key)!));
     bounds = [Math.min(bounds[0], across - half(n)), Math.max(bounds[1], across + half(n))];
     placed.set(n.key, { ...n, x: across, y, w, h });

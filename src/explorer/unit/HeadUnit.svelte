@@ -19,7 +19,7 @@
   // to, what it writes), then its evidence in the same three baskets. Weights: what the lenses read
   // of its QK and OV maps. Stream: what its output says where it fires. Firings: where it fires and
   // what it looks at there, how it handles images and sound, how often and how hard.
-  let { head, model, labelled, groupSize }: { head: HeadDetail; model: ModelInfo; labelled: boolean; groupSize: number } = $props();
+  let { head, model, labelled, groupSize, layer }: { head: HeadDetail; model: ModelInfo; labelled: boolean; groupSize: number; layer?: number } = $props();
 
   // The labeller may leave a head unlabelled: its tokens stand in, as an unlabelled model's do.
   const named = $derived(labelled && !!(head.label.fires || head.label.attends || head.label.writes));
@@ -50,7 +50,7 @@
 
   <div class="stack">
     <Basket id="weights" title="Weights" tip={WEIGHTS_BASKET}>
-      <HeadColumns {head} {groupSize} measured={false} />
+      <HeadColumns {head} {groupSize} measured={false} {layer} />
     </Basket>
 
     {#if hasStream}

@@ -17,7 +17,7 @@
 // step with the title's fade in and out and its dimming, so moving the view blurs nothing again.
 import { FAST, GLIDE, IN, OUT, ease, reducedMotion } from "@stdlogits/ledger";
 import type { Frost, Ink, Mark, Stroke } from "./ink";
-import { corner, type Layout, type Placed, type Spot } from "./layout";
+import { radius, tip, turned, type Layout, type Placed, type Spot } from "./layout";
 import type { Graph, GraphEdge } from "./trace";
 
 export interface Seated extends Placed {
@@ -558,7 +558,7 @@ export class Stage {
   private *marks(): Generator<Mark> {
     for (const seat of this.seats.values()) {
       if (seat.alpha <= 0) continue;
-      yield { x: seat.ax, y: seat.ay, w: seat.aw, h: seat.ah, r: corner(seat.node) * Math.min(seat.aw, seat.ah), alpha: seat.alpha * (this.dimmed(seat.node.key) ? DIM : 1), color: this.tint(seat.node) };
+      yield { x: seat.ax, y: seat.ay, w: seat.aw, h: seat.ah, r: radius(seat.node, seat.aw, seat.ah), turn: turned(seat.node), alpha: seat.alpha * (this.dimmed(seat.node.key) ? DIM : 1), color: this.tint(seat.node) };
     }
   }
 
@@ -578,8 +578,8 @@ export class Stage {
     if (width !== painted.width) el.style.width = painted.width = width;
     const height = `${bh.toFixed(1)}px`;
     if (height !== painted.height) el.style.height = painted.height = height;
-    const radius = `${(corner(seat.node) * Math.min(bw, bh)).toFixed(2)}px`;
-    if (radius !== painted.radius) el.style.setProperty("--r", (painted.radius = radius));
+    const corner = `${radius(seat.node, bw, bh).toFixed(2)}px`;
+    if (corner !== painted.radius) el.style.setProperty("--r", (painted.radius = corner));
     const transform = `translate(${(seat.ax - bw / 2).toFixed(1)}px, ${(seat.ay - bh / 2).toFixed(1)}px)`;
     if (transform !== painted.transform) el.style.transform = painted.transform = transform;
     if (opacity !== painted.opacity) el.style.opacity = painted.opacity = opacity;
@@ -597,9 +597,9 @@ export class Stage {
     if (!a || !b) return;
     const { stroke } = strand;
     stroke.x1 = a.ax;
-    stroke.y1 = a.ay + a.ah / 2;
+    stroke.y1 = a.ay + a.ah / 2 - tip(a.node, a.aw, a.ah);
     stroke.x2 = b.ax;
-    stroke.y2 = b.ay - b.ah / 2;
+    stroke.y2 = b.ay - b.ah / 2 + tip(b.node, b.aw, b.ah);
     stroke.bend = Math.max(10, (stroke.y2 - stroke.y1) * 0.5);
     stroke.width = Math.max(0, strand.width.at(now));
     stroke.alpha = unit(strand.shown.at(now)) * unit(strand.alpha.at(now));

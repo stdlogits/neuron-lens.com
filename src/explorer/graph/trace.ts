@@ -5,8 +5,11 @@
 // come from the mode and the reach. Beside it, in its own row, go its siblings: the units that share both
 // what feeds it and what it feeds (`siblings`). The walk goes by the finest units the build has: where a layer's heads
 // have attention neurons it follows those rather than the heads (wherever a record lists both), and it never steps
-// through an expert, whose neurons it follows instead. Any of the four can be the unit it starts from.
-import { GATE, ROUTER, attnId, attnPoleId, dropAhead, expertId, headId, neuronId, expertKey, expertOfKey, headKey, headOf, loadAttnWire, loadExpertWire, loadHeadWire, loadPoleWire, poleId, poleOf, type HeadInput, type Link, type Relation, type Through, type Wire } from "../../lib/data";
+// through an expert, whose neurons it follows instead. A Gated DeltaNet's query neurons (findings §34) are the slots of
+// its memory: a path down into one's key or query ends there, as one into a head's query or key does, and from an
+// attention neuron the slots it read ("read through") stand above it and end there too, since what fills a slot is what
+// its key and its query see, not what the attention neuron carries. Any of the five can be the unit it starts from.
+import { GATE, KEY, QUERY, ROUTER, attnId, attnPoleId, dropAhead, expertId, headId, neuronId, expertKey, expertOfKey, headKey, headOf, loadAttnWire, loadExpertWire, loadHeadWire, loadPoleWire, loadQueryWire, poleId, poleOf, queryId, queryPoleId, type HeadInput, type Link, type Relation, type Through, type Wire } from "../../lib/data";
 import type { ModelInfo } from "../../lib/models";
 
 /** The three relations on every unit: in context (driven by / drives), in the weights (wired from / wired to), or fires with. */
@@ -14,7 +17,7 @@ export type Mode = "context" | "weights" | "with";
 export type Side = "up" | "down";
 export type Reach = "near" | "far" | "all";
 
-export type Kind = "neuron" | "head" | "attn" | "expert";
+export type Kind = "neuron" | "head" | "attn" | "expert" | "query";
 
 /** What the walk needs of a build beyond the model's geometry. */
 export interface Shape {
@@ -24,6 +27,8 @@ export interface Shape {
   attnLayers: Set<number>;
   /** Experts to a layer, where the build has their records; else 0. */
   experts: number;
+  /** The width query neuron ids count in (a pole's over the widest DeltaNet layer), or 0 where the build has none. */
+  queryPer: number;
 }
 
 export interface GraphNode {
@@ -67,37 +72,48 @@ const REACH: Record<Reach, { floor: number; expand: number; show: number; siblin
   all: { floor: 0.0008, expand: 360, show: 140, siblings: 24 },
 };
 
-/** The lists a walk follows from a unit, with the kind each names. */
+/** The lists a walk follows from a unit, with the kind each names. An attention neuron's `drivenQuery` (the slots its
+ * firings were read through) and a unit's links into query neurons (`drivesQuery`, `outQuery`, each through the key or
+ * the query) name query neurons; a query neuron's own record names what drives its key at the top level (its query's
+ * in `read`) and the attention neurons its reads feed (`drivesAttn`), and nothing by weight below it. */
 const FOLLOW: Record<"context" | "weights", Record<Side, [Relation, Kind][]>> = {
-  context: { up: [["driven", "neuron"], ["heads", "head"], ["drivenAttn", "attn"]], down: [["drives", "neuron"], ["drivesHeads", "head"], ["drivesAttn", "attn"]] },
-  weights: { up: [["in", "neuron"], ["inHeads", "head"], ["inAttn", "attn"]], down: [["out", "neuron"], ["outHeads", "head"], ["outAttn", "attn"]] },
+  context: { up: [["driven", "neuron"], ["heads", "head"], ["drivenAttn", "attn"], ["drivenQuery", "query"]], down: [["drives", "neuron"], ["drivesHeads", "head"], ["drivesAttn", "attn"], ["drivesQuery", "query"]] },
+  weights: { up: [["in", "neuron"], ["inHeads", "head"], ["inAttn", "attn"]], down: [["out", "neuron"], ["outHeads", "head"], ["outAttn", "attn"], ["outQuery", "query"]] },
 };
 
-/** Its place in the order the model computes things: a layer's attention, then its MLP. */
-const place = (n: { layer: number; kind: Kind }) => n.layer * 2 + (n.kind === "neuron" || n.kind === "expert" ? 1 : 0);
+/** Its place in the order the model computes things: a layer's query neurons (its memory's slots, read by its
+ * attention), then its attention, then its MLP. */
+const place = (n: { layer: number; kind: Kind }) => n.layer * 3 + (n.kind === "query" ? 0 : n.kind === "neuron" || n.kind === "expert" ? 2 : 1);
+/** A query neuron's input a view is of: its query, or else its key (the top-level links). */
+const queryInput = (channel: Through): Through => (channel === QUERY ? QUERY : KEY);
 
 /** A head's inputs in words, for a tip: a share of `what it writes`, or of `where it looks`. */
 export const headInput = (who: string, through: Through) => (through === 0 ? `what ${who} writes` : `where ${who} looks through its ${through === 1 ? "query" : "key"}`);
 
 export const nodeKey = (kind: Kind, id: number) => `${kind[0]}${id}`;
 
-/** A node's name: L8n344 +, L20h17, L3a40 −, L24e17. */
+/** A node's name: L8n344 +, L20h17, L3a40 −, L24e17, L7q440 +. */
 export const unitName = (n: { kind: Kind; layer: number; index: number; pole: number }) =>
   n.kind === "head" ? headId(n.layer, n.index) : n.kind === "expert" ? expertId(n.layer, n.index)
-  : `${(n.kind === "attn" ? attnId : neuronId)(n.layer, n.index)} ${n.pole > 0 ? "+" : "−"}`;
+  : `${(n.kind === "attn" ? attnId : n.kind === "query" ? queryId : neuronId)(n.layer, n.index)} ${n.pole > 0 ? "+" : "−"}`;
 
 /** What a share upstream of a unit is of, in words: its activation, or the input of it a view is of. */
 export const sharedInput = (kind: Kind, channel: Through) =>
   kind === "head" ? headInput("it", channel) : kind === "attn" ? (channel === GATE ? "what opens its gate" : "what it carries")
-  : kind === "expert" ? (channel === ROUTER ? "the router's margin for it" : "its output") : "its activation";
+  : kind === "expert" ? (channel === ROUTER ? "the router's margin for it" : "its output")
+  : kind === "query" ? (channel === QUERY ? "its query" : "its key") : "its activation";
 
-/** The input of a unit a view is of, in words: a head's value, query or key, an attention neuron's value or gate, an expert's output or router margin. */
+/** The input of a unit a view is of, in words: a head's value, query or key, an attention neuron's value or gate, an
+ * expert's output or router margin, a query neuron's key or query. */
 export const inputName = (kind: Kind, channel: Through) =>
-  kind === "head" ? (["value", "query", "key"][channel] ?? "value") : kind === "attn" ? (channel === GATE ? "gate" : "value") : kind === "expert" ? (channel === ROUTER ? "router margin" : "output") : "";
+  kind === "head" ? (["value", "query", "key"][channel] ?? "value") : kind === "attn" ? (channel === GATE ? "gate" : "value") : kind === "expert" ? (channel === ROUTER ? "router margin" : "output")
+  : kind === "query" ? (channel === QUERY ? "query" : "key") : "";
 
-/** What a sibling shares with the unit, in words, for a tip. */
+/** What a sibling shares with the unit, in words, for a tip. A query neuron wires to nothing (its slot is filled in
+ * context), so by weight its siblings share only what feeds it. */
 export function siblingTip([above, below]: [number, number], mode: Mode, kind: Kind, channel: Through = 0): string {
   const input = inputName(kind, channel);
+  if (mode === "weights" && kind === "query") return `Its ${input} is wired from ${above} of the same units`;
   if (mode === "weights") {
     if (input) return `Its ${input} is wired from ${above} of the same units, and it wires to ${below} of the same`;
     return `Wired from ${above} of the same units, and to ${below} of the same`;
@@ -114,7 +130,7 @@ export type Take = () => Graph;
 function decode(model: ModelInfo, shape: Shape, kind: Kind, id: number): { layer: number; index: number; pole: 1 | -1 | 0 } {
   if (kind === "head") { const { layer, head } = headOf(model.heads, id); return { layer, index: head, pole: 0 }; }
   if (kind === "expert") { const { layer, expert } = expertOfKey(shape.experts, id); return { layer, index: expert, pole: 0 }; }
-  const { layer, neuron, pole } = poleOf(kind === "attn" ? shape.attnPer : model.mlp, id);
+  const { layer, neuron, pole } = poleOf(kind === "attn" ? shape.attnPer : kind === "query" ? shape.queryPer : model.mlp, id);
   return { layer, index: neuron, pole };
 }
 
@@ -129,7 +145,7 @@ function node(walk: Walk, kind: Kind, id: number, side: Side): GraphNode {
 }
 
 const LOADERS: Record<Kind, (model: ModelInfo["id"], id: number, ahead?: boolean) => Promise<Wire>> = {
-  neuron: loadPoleWire, head: loadHeadWire, attn: loadAttnWire, expert: loadExpertWire,
+  neuron: loadPoleWire, head: loadHeadWire, attn: loadAttnWire, expert: loadExpertWire, query: loadQueryWire,
 };
 const wireOf = (walk: Walk, target: GraphNode, ahead = false) => LOADERS[target.kind](walk.model.id, target.id, ahead);
 
@@ -137,19 +153,23 @@ const wireOf = (walk: Walk, target: GraphNode, ahead = false) => LOADERS[target.
 const AHEAD = 4;
 const AHEAD_MOST = 32;
 
-/** The input of the unit a view is of, where it isn't its value: a head's query or key, an attention neuron's gate, an expert's router. */
+/** The input of the unit a view is of, where it isn't its value: a head's query or key, an attention neuron's gate, an
+ * expert's router, a query neuron's query (its key's links are its record's own). */
 const subInput = (wire: Wire, kind: Kind, channel: Through): HeadInput | undefined =>
   kind === "head" ? (channel === 1 ? wire.query : channel === 2 ? wire.key : undefined)
-  : kind === "attn" && channel === GATE ? wire.gate : kind === "expert" && channel === ROUTER ? wire.router : undefined;
+  : kind === "attn" && channel === GATE ? wire.gate : kind === "expert" && channel === ROUTER ? wire.router
+  : kind === "query" && channel === QUERY ? wire.read : undefined;
 
 /** Every link followed from a unit, as the kind it names and the link; `sub`, the unit's own input standing in for its
  * value upstream. Where a layer's heads have attention neurons, the heads give way to them in every record that lists
- * both: in context all do, by weight only a neuron's and an attention neuron's. */
-function follow(walk: Walk, from: Kind, wire: Wire, mode: Exclude<Mode, "with">, side: Side, sub?: HeadInput): { kind: Kind; link: Link }[] {
-  const { attnLayers, attnPer } = walk.shape;
+ * both: in context all do, by weight only a neuron's and an attention neuron's. The slots an attention neuron read
+ * through are followed only from the unit itself (`own`): a path up through an attention neuron on the way goes by what
+ * it carries, as one through a head goes by its value. */
+function follow(walk: Walk, from: Kind, wire: Wire, mode: Exclude<Mode, "with">, side: Side, sub?: HeadInput, own = false): { kind: Kind; link: Link }[] {
+  const { attnLayers, attnPer, queryPer } = walk.shape;
   const fine = attnLayers.size > 0 && (mode === "context" || from === "neuron" || from === "attn");
   return FOLLOW[mode][side].flatMap(([relation, kind]) => {
-    if (kind === "attn" && !attnPer) return [];
+    if ((kind === "attn" && !attnPer) || (kind === "query" && !queryPer) || (relation === "drivenQuery" && !own)) return [];
     const list = sub && side === "up" ? (sub[relation as keyof Omit<HeadInput, "mix">] ?? []) : wire.links[relation];
     const kept = kind === "head" && fine ? list.filter(([id]) => !attnLayers.has(headOf(walk.model.heads, id).layer)) : list;
     return kept.map((link) => ({ kind, link }));
@@ -162,15 +182,16 @@ async function walkSide(walk: Walk, focus: GraphNode, side: Side, mode: Exclude<
   const input = subInput(focus.wire!, focus.kind, channel);
   let budget = expand;
   const start = place(focus);
-  const stops = side === "up" ? [...Array(start + 1).keys()].reverse() : [...Array(walk.model.layers * 2 - start).keys()].map((i) => i + start);
+  const stops = side === "up" ? [...Array(start + 1).keys()].reverse() : [...Array(walk.model.layers * 3 - start).keys()].map((i) => i + start);
   const done = new Set<string>([focus.key]);
 
   // Follow a node's links, adding what goes on through it to each one's flow. Only a head's value (an attention
   // neuron's) is in the same currency as an activation, so a path up through one goes by its value, and a path down into
-  // a head's query or key, or an attention neuron's gate, ends there.
+  // a head's query or key, an attention neuron's gate or a query neuron's key or query, ends there. A query neuron above
+  // an attention neuron is a slot its firing was read through: the path ends there too.
   const spread = (n: GraphNode, wire: Wire) => {
     n.wire = wire;
-    const links = follow(walk, n.kind, wire, mode, side, n === focus ? input : undefined);
+    const links = follow(walk, n.kind, wire, mode, side, n === focus ? input : undefined, n === focus);
     // Shares are the fraction of a unit's activation already; a push is only ranked within its pole.
     const total = share ? 1 : links.reduce((sum, { link }) => sum + Math.abs(link[1]), 0) || 1;
     for (const { kind, link: [id, value, through] } of links) {
@@ -178,7 +199,7 @@ async function walkSide(walk: Walk, focus: GraphNode, side: Side, mode: Exclude<
       if (other === n) continue;
       const flow = n.onward * Math.min(1, Math.abs(value) / total);
       other.flow += flow;
-      if (!through) other.onward += flow;
+      if (!through && !(side === "up" && kind === "query")) other.onward += flow;
       const [from, to] = side === "up" ? [other.key, n.key] : [n.key, other.key];
       const key = `${from}>${to}`;
       const held = walk.edges.get(key);
@@ -236,6 +257,9 @@ const ROW: Record<Kind, { down: Record<"context" | "weights", Relation>; up: Rec
   head: { down: { context: "drivesHeads", weights: "outHeads" }, up: { context: "heads", weights: "inHeads" } },
   attn: { down: { context: "drivesAttn", weights: "outAttn" }, up: { context: "drivenAttn", weights: "inAttn" } },
   expert: { down: { context: "drivesExperts", weights: "outExperts" }, up: { context: null, weights: "inExperts" } },
+  // A query neuron wires to nothing, so nothing below it lists it by weight; in context an attention neuron lists the
+  // slots it read through.
+  query: { down: { context: "drivesQuery", weights: "outQuery" }, up: { context: "drivenQuery", weights: null } },
 };
 
 /** Its siblings: the units in its own row (which no link can reach, since a layer's units of a kind all read the same
@@ -248,16 +272,17 @@ async function siblings(walk: Walk, focus: GraphNode, mode: Exclude<Mode, "with"
   const { model, shape } = walk;
   const wire = focus.wire!;
   const weights = mode === "weights";
-  const input: Through = focus.kind === "neuron" ? 0 : channel;
+  const input: Through = focus.kind === "neuron" ? 0 : focus.kind === "query" ? queryInput(channel) : channel;
   const row = ROW[focus.kind];
   const weighed = (links: { kind: Kind; link: Link }[]): Kin[] => {
     const total = weights ? links.reduce((sum, { link }) => sum + Math.abs(link[1]), 0) || 1 : 1;
     return links.map(({ kind, link: [id, value, through] }) => ({ kind, id, value, weight: value / total, through }));
   };
-  const parents = weighed(follow(walk, focus.kind, wire, mode, "up", subInput(wire, focus.kind, channel)));
+  const parents = weighed(follow(walk, focus.kind, wire, mode, "up", subInput(wire, focus.kind, channel), true));
   const children = weighed(follow(walk, focus.kind, wire, mode, "down"));
+  // A query neuron's query is its record's `read`; its key, the record's own links (as a head's is `key`).
   const inputOf = (w: Wire, through: Through | undefined): HeadInput | Wire["links"] =>
-    (through === 1 ? w.query : through === 2 ? w.key : through === GATE ? w.gate : through === ROUTER ? w.router : undefined) ?? w.links;
+    (through === 1 ? w.query ?? w.read : through === 2 ? w.key : through === GATE ? w.gate : through === ROUTER ? w.router : undefined) ?? w.links;
   const listOf = (src: HeadInput | Wire["links"], relation: Relation) => (src as Partial<Record<Relation, Link[]>>)[relation] ?? [];
   // A parent's links down into the row (into the input this view is of), and a child's up from it.
   const below = (k: Kin, w: Wire): Kin[] => {
@@ -316,8 +341,10 @@ async function siblings(walk: Walk, focus: GraphNode, mode: Exclude<Mode, "with"
     }
   });
 
+  // By weight a query neuron feeds nothing, so its siblings are ranked by what feeds them alone.
+  const upOnly = focus.kind === "query" && weights;
   const chosen = [...tally]
-    .map(([id, held]) => ({ id, held, both: Math.sqrt(Math.max(held.up, 0) * Math.max(held.down, 0)) }))
+    .map(([id, held]) => ({ id, held, both: upOnly ? Math.max(held.up, 0) : Math.sqrt(Math.max(held.up, 0) * Math.max(held.down, 0)) }))
     .filter(({ both }) => both > 0)
     .sort((a, b) => b.both - a.both)
     .slice(0, REACH[reach].siblings);
@@ -328,13 +355,14 @@ async function siblings(walk: Walk, focus: GraphNode, mode: Exclude<Mode, "with"
   }
 }
 
-/** The node of a unit in a model: a neuron's pole, a head, an attention neuron's pole or an expert. */
-export function focusOf(model: ModelInfo, shape: Shape, unit: "neurons" | "heads" | "attn" | "experts", layer: number, index: number, pole: number): GraphNode {
+/** The node of a unit in a model: a neuron's pole, a head, an attention neuron's pole, an expert or a query neuron's pole. */
+export function focusOf(model: ModelInfo, shape: Shape, unit: "neurons" | "heads" | "attn" | "experts" | "query", layer: number, index: number, pole: number): GraphNode {
   const sign: 1 | -1 = pole < 0 ? -1 : 1;
   const at = (kind: Kind, id: number, p: 1 | -1 | 0): GraphNode => ({ key: nodeKey(kind, id), kind, id, layer, index, pole: p, side: "focus", flow: 1, onward: 1 });
   if (unit === "heads") return at("head", headKey(model.heads, layer, index), 0);
   if (unit === "attn") return at("attn", attnPoleId(shape.attnPer, layer, index, pole), sign);
   if (unit === "experts") return at("expert", expertKey(shape.experts, layer, index), 0);
+  if (unit === "query") return at("query", queryPoleId(shape.queryPer, layer, index, pole), sign);
   return at("neuron", poleId(model.mlp, layer, index, pole), sign);
 }
 
@@ -348,7 +376,9 @@ export async function trace(model: ModelInfo, shape: Shape, start: GraphNode, mo
   if (!wire) { publish(() => ({ nodes: [], edges: [], settled: true, failed: true })); return; }
   focus.wire = wire;
   if (mode === "with") {
-    for (const [id, value] of wire.links.with) {
+    // A query neuron fires where it writes (its key) and where it reads (its query): what fires with each is its own list.
+    const withs = focus.kind === "query" && channel === QUERY ? wire.read?.with ?? [] : wire.links.with;
+    for (const [id, value] of withs) {
       const other = node(walk, "neuron", id, "up");
       other.flow = value;
       walk.edges.set(`${other.key}>${focus.key}`, { key: `${other.key}>${focus.key}`, from: other.key, to: focus.key, value, flow: value });

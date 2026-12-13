@@ -90,6 +90,16 @@ What the site draws for itself, in Ledger:
   a change of what is lit (a search) spreads out from the best match's layer, 10 ms a layer, at most 300 ms;
   a bar pointed at or looked at never waits, and moving into another model's units never sweeps. A result looked at for 180 ms starts loading its unit, so it opens ready.
   Reduced motion keeps the fades and drops the glides.
+- Query neurons (findings §34), the slots of a Gated DeltaNet's memory. Their mark (`src/explorer/UnitMark.svelte`) is
+  the attention neuron's tile turned a quarter, a rounded diamond, its corner easing from 12% at 5 px to 25% from 10 px
+  up, so a small one stays crisp and a large one reads as a tile's relative. In the atlas the Query scope draws each
+  DeltaNet layer's query neurons as a field, and a full-attention layer stands empty (a wash, its tip saying why); a
+  DeltaNet head's strip of attention neurons has a second strip under it, its key head's query neurons, named "Key head
+  N holds 128 query neurons · read by …". A query neuron's page puts Key, Query and Writes in its faces' three columns,
+  and every basket in two, Key on the left (it writes first) and Query on the right, which stack under 600 px of the
+  unit's width. A read's contexts mark where it read (⟦ ⟧, the hit's tint) and where the slot was written (⟪ ⟫, the
+  lighter tint), keyed "read here" and "written there", with how far back and its share in meta type under each. A
+  DeltaNet layer's graph holds its query neurons in a third row, above its attention neurons.
 - The unit and its connections by the width the explorer has (`Explorer.svelte`'s panes, container queries on the
   explorer, not the screen). Under 736 px (a phone, a narrow window, a tablet upright) one column: the unit first, its
   number, band and labels in the first screen under the atlas, then its baskets, then its connections, which the

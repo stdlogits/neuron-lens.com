@@ -403,18 +403,21 @@ Labels come from neuron-lens's `scripts/10_labels.py`, per model. The builder al
 titles then fall back to a unit's media label or its peak tokens.
 
 Each layer's neurons are two kinds of file, both read by HTTP range. `graph.bin` holds a fixed-width
-record per pole (`WIRE` in the builder, 992 bytes; 1376 where the model has attention neurons, and 288 more with
-experts): its title, where its detail is, and its 16 strongest
+record per pole (`WIRE` in the builder, 992 bytes; 1376 where the model has attention neurons, 288 more with
+experts and 192 more with query neurons): its title, where its detail is, and its 16 strongest
 links per relation (including head weight edges), ids and half-floats, so a pole's record costs one small request and the graph can follow
 links as far as it likes. A layer whose records outgrow an R2 object (wrangler's 300 MiB; Qwen3.5-35B-A3B's are 438 MB)
 is split by sign, `graph.bin` the + poles and `graph-1.bin` the − poles, and the index says so (`graphParts`); the
 explorer, the unfurler and the MCP server read either. `units-<pack>.bin` holds each neuron's detail as deflated JSON, end to end, in
 packs of at most 20 MiB. The builder writes JSON that refuses NaN, which a browser can't parse: a list a model pads
 (a mixture of experts' drivers end in −1 and NaN) is cut at its padding. The builder inverts every `sources` table for what each pole and head drives (the
-catalog lists only what drives a unit). `heads/graph.bin` holds a record per head (`HEAD_WIRE`, 1772 bytes; 2156 with attention neurons, and 480 more with
-experts): what drives it through its value, its query and its key, what fires with it, what it drives, and its direct
-weight edges per channel. Attention neurons have records of their own (`ATTN_WIRE`, 96 bytes more with experts), and so
-do experts (`EXPERT_WIRE`, 1670 bytes).
+catalog lists only what drives a unit). `heads/graph.bin` holds a record per head (`HEAD_WIRE`, 1772 bytes; 2156 with attention neurons, 480 more with
+experts and 96 more with query neurons): what drives it through its value, its query and its key, what fires with it, what it drives, and its direct
+weight edges per channel. Attention neurons have records of their own (`ATTN_WIRE`, 96 bytes more with experts and 288
+with query neurons), and so do experts (`EXPERT_WIRE`, 1670 bytes) and query neurons (`QUERY_WIRE`, 1382 bytes, in
+`query/L<l>/graph.bin`). A record's expert links come after its own, and its query neuron links after those. Some widths
+coincide (a head's 2252 is both attention neurons with query neurons and no attention neurons with experts), so
+`data.ts` reads a record by the index's `experts` and `query` and not by its width alone.
 The graph's walk (`trace.ts`) goes by the finest units a build has (a layer's attention neurons in place of its heads,
 an expert's neurons in place of the expert), and settles a layer before the next, so it reads ahead: what already clears the floor
 a few layers on is asked for at once, as a read that waits behind any needed now (`range` in `data.ts`) and
@@ -426,7 +429,7 @@ The search reads the word index (`search/`, `write_search` in the builder): `wor
 by, as `stem()` keys it, sorted and front-coded, with how many units each has and how it shows; it loads whole on the
 search's first hover or focus (0.6–1.2 MB gzipped). `p<NN>.bin` packs (4 MiB) hold each word's postings, a uint32 each
 (the unit's id, whether the word is in its title, the word's weight, and two bits for what the unit is: a neuron's pole,
-a head, an attention neuron's pole or an expert), a word's best first, so a search reads only the head of a long list by
+a head, an attention neuron's pole or an expert; bit 29 alone marks a query neuron's pole), a word's best first, so a search reads only the head of a long list by
 range (the engine's `EXACT` and `NEAR`). A labelled model indexes every neuron's and attention neuron's pole by its
 label words and every expert by its labels', and its most legible neurons' poles and its heads by all their words
 (reads, peaks, translations); an unlabelled one, its heads. A result without a title in the index (a neuron outside the
@@ -441,14 +444,14 @@ Ledger's `stem()`, so the two must stay the same.
 
 ### Units past neurons and heads
 
-The units form a hierarchy, experts : neurons :: heads : attention neurons. The main units are neurons and attention
-neurons, heads only where a model's attention has no gate (a9's call). The toolbar has three tabs, MLP, Attention and
-Tokens, and beside them the tab's scopes:
+The units form a hierarchy, experts : neurons :: heads : attention neurons, and a Gated DeltaNet's key heads hold its
+query neurons. The main units are neurons and attention neurons, heads only where a model's attention has no gate
+(a9's call). The toolbar has three tabs, MLP, Attention and Tokens, and beside them the tab's scopes:
 
 | Tab | Scopes | All |
 | --- | --- | --- |
 | MLP | All · Experts (a sparse model) | every neuron |
-| Attention | All · Heads (a gated model) | every attention neuron; an ungated model's heads |
+| Attention | All · Query (a DeltaNet model) · Heads (a gated model) | every attention neuron; an ungated model's heads |
 | Tokens | All | every kept token (models whose release has `tokens/reads.parquet`) |
 
 - **All** draws every unit of each layer as a field of cells in index order, each as strong as the labeller was sure
@@ -459,7 +462,9 @@ Tokens, and beside them the tab's scopes:
   Choosing one opens a field of its units under the atlas, square cells of one size (64 to a row on a wide screen, so
   a head of 256 channels stands twice as tall as one of 128), each as strong as its legibility, in index order.
   Pointing at a cell names it; a click opens it, shown in its expert or head (`?expert`, `?head`), where j/k step within
-  it. Switching scope keeps a neuron or attention neuron open; the strip shows in this scope only.
+  it. Switching scope keeps a neuron or attention neuron open; the strip shows in this scope only. A DeltaNet head
+  gets a second strip under its own, its key head's query neurons (several heads share one key head on Qwen3.5, and
+  the strip names every head that reads it).
 - **An expert** is `/<model>/L<l>/e<n>`; the level is `/<model>/experts` or `/<model>/L<l>/experts`. In the atlas each
   layer's experts are a field of cells, shaded by how legible each is once labelled, as heads are, and before that by
   how often the router chooses each. Its page has a row of faces (labelled: what it fires on, what the router chooses it
@@ -476,7 +481,29 @@ Tokens, and beside them the tab's scopes:
   the level, the Attention tab's All, is `/<model>/attn` or `/<model>/L<l>/attn`. Its page is laid out like a neuron's: its two signs, what its value carries and what opens its
   gate, its write, the stream at its firings, and its contexts. Its bar names its head (a link) and channel, and
   whether the layer is DeltaNet or full attention. A gated head's page shows its gates (the memory gates, and the
-  output gate's shared direction) beside QK and OV.
+  output gate's shared direction) beside QK and OV, and a DeltaNet head's Weights end with the query neurons its reads of
+  its memory go through most ("Reads its memory through": its attention neurons' firings split exactly over its key
+  head's channels, each one's mean share).
+- **A query neuron** (findings §34) is `/<model>/L<l>/q<n>`, with `n = key head · width + channel` (`?head` shows it in
+  its key head); the level, the Attention tab's Query scope, is `/<model>/query` or `/<model>/L<l>/query`, where a
+  full-attention layer stands empty. It is a slot of a DeltaNet layer's memory: its key writes the slot and its query
+  reads it, so each sign has two sides, the key (`k`) and the query (`q`). Its mark is the attention neuron's tile
+  turned a quarter, a rounded diamond. Its page:
+  - faces: Key, Query and Writes (what reading it pushes the model to say), the poles as tabs; unlabelled, the tokens
+    its key holds, its query's peaks and its read's write stand in;
+  - every basket in two columns, Key on the left (it writes first) and Query on the right;
+  - Weights: each side's row read, its convolution's taps summed, and how far its query points toward its key;
+  - Stream: where each side fires, where a read was written, and what each side's write becomes;
+  - Firings: its contexts, a read's marking its top writer (⟪ ⟫) with how far back and its exact share (signed, so one
+    can pass 100%), and a key's that reads a token or two back (its convolution's largest tap) marking the token it holds
+    (`mark_held` in the builder retokenizes the text left of the hit, which neuron-lens decoded from whole tokens); what
+    such a key holds in place of its drivers; how often and how hard, with its tap and its head's write strength or its
+    query's own size.
+
+  Its title is key → query (the slot's story), and its − sign's tip says that it reads its slot negated, mostly what the
+  + key wrote (§34's population finding, not a claim about the unit). Its bar names its key head (linked to the first
+  head reading it), its channel, DeltaNet, and where each side's convolution reads. It has no weight edges out: what it
+  feeds is its own layer's attention neurons, through their value, in context.
 - **Tokens.** `/<model>/tokens` draws every kept token as one wide field, a cell each in id order, as strong as its
   rank by how often it's seen (a token the catalog doesn't keep leaves its cell blank). The search finds tokens by their
   text and lights them there. `/<model>/tokens/<id>` is one token's page, its cell dotted:
@@ -496,7 +523,11 @@ Tokens, and beside them the tab's scopes:
   all do; by weight a neuron's and an attention neuron's), and it never steps through an expert, following its neurons
   instead. A path down into an attention neuron's gate ends there, as one into a head's query or key does. Attention
   neurons are dots in their layer's attention row; an expert is an oblong in its MLP row. The lists beside the graph
-  drop heads the same way, and keep the experts a unit is wired to, with the input each is reached through.
+  drop heads the same way, and keep the experts a unit is wired to, with the input each is reached through. Query
+  neurons are a fifth: pole, head and attention neuron records list the query neurons they are wired to (into their key
+  or query row) and drive, and an attention neuron's the query neurons its firings are read through. A query neuron's
+  own record lists what drives and is wired into each side (Key/Query) and the attention neurons its reads feed. A
+  DeltaNet layer's graph has a third row, its query neurons above its attention neurons.
 
 ### What a build reads
 
@@ -525,6 +556,21 @@ Paths are relative to the model's folder in `stdlogits/neuron-lens-<family>`.
 
   Which reads are lit follows `attn_gate_last` in neuron-lens's reading plan (`depth.json`). `value_S` and the write
   are lit at every depth, and `gate_S` is lit through `attn_gate_last`.
+- **Query neurons** (a Gated DeltaNet): `query_neurons/{reads,acts,drivers,firings,sources,edges}/L<l>.parquet`, row
+  for row in the order neurons use, each column but the unit's (`layer, neuron, pole, head, channel`) under `k_` (the key
+  side) or `q_` (the query side). A model's query neurons are complete once `edges` is up.
+  - `reads`: `{k,q}_read_{S,R}{,_z}_{ids,val}`, `{k,q}_{lag,tap}` (its convolution's largest tap) and `cos_key_query`;
+  - `acts`: the neuron columns per side, with `{k,q}_top_gate` (the key's β, the query's own size);
+  - `drivers`: `{k,q}_drivers_{ids,val}`, and `k_drivers_sum_*`, what a key a token back holds;
+  - `firings`: `{k,q}_{before,attn,write}_{R,S}{,_z}`, `{k,q}_pred{,_z}` and `q_src_{R,S}{,_z}` (the stream at a read's
+    top writer);
+  - `sources`: per side `driven_*`, `driven_head_*`, `driven_attn_*`, the shares and `with_*`; and the read's
+    `q_feeds_*` (the attention neurons it feeds), `q_src_{pos,share,tokens,contexts}` (its top writer at each firing);
+  - `edges`: `{k,q}_in_*` and `{k,q}_in_attn_*`.
+
+  Where a model has them `neurons/edges` and `attn_neurons/edges` add `{k,q}_out_query_*`, and `attn_neurons/sources`
+  `driven_query_*` (the query neurons an attention neuron's firings are read through, which also give a DeltaNet head
+  its memory list). `queryLayers` in a profile counts each layer's from the fetched `query_neurons/acts` (`bands.py`).
 - **Tokens**: `tokens/reads.parquet`, with `token`, `count`, `write_R{,_z}_ids` and `read_S{,_z}_ids`; and the model's
   tokenizer (`tokenizer.json`).
 - **Experts** (a sparse model): `experts/{acts,reads}.parquet`, and where they exist `experts/{drivers,firings,sources,
@@ -546,16 +592,18 @@ Paths are relative to the model's folder in `stdlogits/neuron-lens-<family>`.
   With experts, `neurons/edges` adds `in_expert_*` and `{o,r}_out_expert_*`, and `heads/edges` `{v,q,k}_in_expert_*`
   and `{o,r}_out_expert_*`. The shared expert has no row, so it has no unit; its neurons are listed after the routed
   experts' in each layer.
-- **Labels**: `neurons/labels/L<l>.parquet`, `heads/labels.parquet` and `attn_neurons/labels/L<l>.parquet`, row for
-  row as the unit's other tables: `fires` and `writes` (a head's `attends` too, an expert's `routed`), each with its
+- **Labels**: `neurons/labels/L<l>.parquet`, `heads/labels.parquet`, `attn_neurons/labels/L<l>.parquet` and (once
+  released) `query_neurons/labels/L<l>.parquet` (`key`, `query`, `writes`), row for row as the unit's other tables: `fires` and `writes` (a head's `attends` too, an expert's `routed`), each with its
   `_conf`, and `labelled_on`; no `note`. A unit the labeller left has empty labels and NaN confidences, and shows its
   tokens as an unlabelled model's units do. With them an attention neuron's titles are its labels, its legibility goes
   to `attn/scores.json` and its label words to the word index, as a neuron's do.
 
 ### Not yet
 
+- **Query neurons' labels and translations.** Every build so far is unlabelled on its query neurons (their labels aren't
+  released yet), and their contexts are shown untranslated (no translation run has sent them).
 - **Agents and pages.** The WebMCP tools, About and the unfurl worker's cards don't describe experts, attention
-  neurons or tokens yet; `llms.md` describes attention neurons and tokens (not experts) and gives their addresses. The
+  neurons, query neurons or tokens yet; `llms.md` describes attention neurons and tokens (not experts) and gives their addresses. The
   unfurl worker answers 200 for their addresses (as the router reads them) but has no words for them: crawlers and
   link previews get the page as it is.
 - **Gemma 4 12B IT's images and sounds** are held: its media tables were measured in a raw prompt the IT doesn't

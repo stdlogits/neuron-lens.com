@@ -14,7 +14,8 @@ the + poles first) and ``heads/<table>.parquet`` (a row per head) for its tables
 ``drivers``, ``reads``, ``labels``, ``sources`` and, for neurons, ``firings`` and ``edges``; Gemma 4 adds
 ``neurons/{image,audio}/``, ``neurons/{image,audio}_optimised.parquet``, ``heads/{image,audio}.parquet`` and ``media/*_docs.parquet``.
 3.0 adds ``attn_neurons/<table>/L<layer>.parquet`` on gated-attention models (Qwen3.5; findings §31), the tables a
-neuron has, and ``tokens/reads.parquet`` (findings §28). A model without labels builds unlabelled (titles from peak
+neuron has, and ``tokens/reads.parquet`` (findings §28); a Gated DeltaNet model adds ``query_neurons/<table>/L<layer>.parquet``
+(findings §34): a row per pole, every column twice, ``k_*`` its key and ``q_*`` its query. A model without labels builds unlabelled (titles from peak
 tokens, no easiest, search by head and ID).
 Every neuron and head is written, with everything the page would otherwise compute baked in: decoded
 tokens, the hub filter, merged variants, strength percentiles, which reads to trust at each depth
@@ -47,6 +48,11 @@ Output, JSON unless named otherwise:
   legibility as ``scores.json`` holds the neurons' (with the top score its bytes are scaled to), and ``index.json``'s
   ``attn`` their shape and each layer's reads; neuron and head records end with their links to them (``RELATIONS_ATTN``,
   ``HEAD_ATTN_RELATIONS``);
+- ``query/L<layer>/{index.json,graph.bin,units-<pack>.bin}``: a Gated DeltaNet's query neurons (its key heads' channels,
+  findings §34) as a layer's attention neurons are written (``QUERY_WIRE`` records: each one's key links, then its
+  query's, then what its reads feed), ``query/scores.json`` their legibility (unlabelled: how often both sides fire,
+  ``by: "rate"``), and ``index.json``'s ``query`` their shape and each layer's reads; neuron, head and attention neuron
+  records end with their links to them (``RELATIONS_QUERY``, ``HEAD_QUERY_RELATIONS``, ``ATTN_QUERY_RELATIONS``);
 - ``experts/{index.json,L<layer>.json,graph.bin}``: a sparse model's experts, units as heads are: a row each in the
   index, each layer's details in one file (its labels, where the router chooses it, its mean map's reads, the stream
   at its firings, its drivers, routing and top firings), and an ``EXPERT_WIRE`` record each (``experts/{acts,
@@ -128,6 +134,12 @@ ORTH_READS = ["write_orth_R", "write_orth_R_z", "write_orth_S", "write_orth_S_z"
 # looks (its value row), when its own gate opens (its gate row less its head's shared direction), and what it writes.
 ATTN_READS = ["value_S", "value_S_z", "value_R", "value_R_z", "gate_S", "gate_S_z", "gate_R", "gate_R_z",
               "write_R", "write_R_z", "write_S", "write_S_z"]
+# A query neuron's two sides (findings §34): its key row (where the slot is written) and its query row (where it is read).
+QUERY_READS = ["read_S", "read_S_z", "read_R", "read_R_z"]
+# What the stream holds at a side's firings: entering its mixer, the whole mixer's write, the side's own write (a read's
+# part of the output; a key's term in every later read of its slot), the next word; a read adds the stream at its top writer.
+QUERY_STREAM = {"k": ["before_R", "before_S", "attn_R", "attn_S", "write_R", "write_S", "pred"],
+                "q": ["before_R", "before_S", "src_R", "src_S", "attn_R", "attn_S", "write_R", "write_S", "pred"]}
 # A gated head's shared gate direction (``heads/reads``' ``gate_*``), what opens all its channels at once.
 HEAD_GATE_READS = [f"gate_{l}{s}" for l in ("S", "R") for s in ("", "_z", "_neg", "_neg_z")]
 EXPERT_READS = [f"router_{l}{s}" for l in ("S", "R") for s in ("", "_z")] + [f"ov_{l}{n}{s}" for l in ("R", "S") for n in ("", "_neg") for s in ("", "_z")]
@@ -170,6 +182,14 @@ ATTN_WEIGHT_READ_OF = {"before_R": "value_R", "before_S": "value_S", "attn_R": "
 # experts, a pole's, a head's and an attention neuron's records end with their links to them (``RELATIONS_EXPERTS``,
 # ``HEAD_EXPERT_RELATIONS``, ``ATTN_EXPERT_RELATIONS``). Nothing lists an expert as what drives a unit in context:
 # its neurons are what do, so an expert's record has no ``drives``.
+# A Gated DeltaNet's query neurons are a fifth (``query/L<layer>/graph.bin``, ``QUERY_WIRE``): an id is a pole's over
+# the widest DeltaNet layer (layer × 2·QUERY_N + neuron, + QUERY_N for a − pole). A query neuron has two inputs, as an
+# attention neuron has: its key (the top-level relations) and its query (``q_``); a link into one names it in its top
+# bits as a head's does, 2 its key and 1 its query. Its record ends with the attention neurons its reads feed (each
+# one's share of the read; through their value, since a DeltaNet's value path is the memory's read) and the poles firing
+# with each side. Where a model has them, a pole's, a head's and an attention neuron's records end with their links to
+# them (``RELATIONS_QUERY``, ``HEAD_QUERY_RELATIONS``, ``ATTN_QUERY_RELATIONS``): the weight edges into their rows, what
+# they drive in context, and on an attention neuron the query neurons its firings are read through.
 ENTRY = np.dtype([("id", "<u4"), ("v", "<f2")])
 RELATIONS = ("in", "out", "driven", "drives", "heads", "with", "drives_heads", "in_heads", "out_heads")
 RELATIONS_ATTN = ("in_attn", "out_attn", "driven_attn", "drives_attn")
@@ -181,6 +201,11 @@ ATTN_RELATIONS = ("driven", "heads", "driven_attn", "g_driven", "g_heads", "g_dr
 RELATIONS_EXPERTS = ("in_experts", "out_experts", "drives_experts")
 HEAD_EXPERT_RELATIONS = ("in_experts", "q_in_experts", "k_in_experts", "out_experts", "drives_experts")
 ATTN_EXPERT_RELATIONS = ("drives_experts",)
+RELATIONS_QUERY = ("out_query", "drives_query")
+HEAD_QUERY_RELATIONS = ("drives_query",)
+ATTN_QUERY_RELATIONS = ("driven_query", "out_query", "drives_query")
+QUERY_RELATIONS = ("driven", "heads", "driven_attn", "q_driven", "q_heads", "q_driven_attn", "in", "in_attn", "q_in", "q_in_attn",
+                   "drives_attn", "with", "q_with")
 EXPERT_RELATIONS = ("driven", "heads", "driven_attn", "in", "in_heads", "in_experts",
                     "r_driven", "r_heads", "r_driven_attn", "r_in", "r_in_heads", "r_in_experts",
                     "out", "out_heads", "out_experts", "with")
@@ -189,6 +214,7 @@ NONE = 0xFFFFFFFF
 CHANNEL_SHIFT = 28
 GATE = 3  # the input a link reaches an attention neuron through, past a head's value, query and key
 ROUTER = 4  # the input a link reaches an expert through, past its output (0)
+KEY, QUERY = 2, 1  # the inputs a link reaches a query neuron through, as a head's key and query
 STOP = set("""a an the and or of to in on for with by as at from into its it this that these those is are be
 words word tokens token terms term pieces piece fragments fragment related like such mixed e.g eg i.e
 weak clear unclear no not theme themes output input mostly mainly slight slightly some other various
@@ -208,14 +234,16 @@ LABELLED = os.path.exists(f"{catalog}/heads/labels.parquet")
 HAS_ATTN = os.path.isdir(f"{catalog}/attn_neurons/reads")
 HAS_TOKENS = os.path.exists(f"{catalog}/tokens/reads.parquet")
 HAS_EXPERTS = os.path.exists(f"{catalog}/experts/acts.parquet")
-POLE_LINKS = RELATIONS + (RELATIONS_ATTN if HAS_ATTN else ()) + (RELATIONS_EXPERTS if HAS_EXPERTS else ())
-HEAD_LINKS = HEAD_WEIGHT_RELATIONS + (HEAD_ATTN_RELATIONS if HAS_ATTN else ()) + (HEAD_EXPERT_RELATIONS if HAS_EXPERTS else ())
-ATTN_LINKS = ATTN_EXPERT_RELATIONS if HAS_EXPERTS else ()
+HAS_QUERY = os.path.isdir(f"{catalog}/query_neurons/acts")
+POLE_LINKS = RELATIONS + (RELATIONS_ATTN if HAS_ATTN else ()) + (RELATIONS_EXPERTS if HAS_EXPERTS else ()) + (RELATIONS_QUERY if HAS_QUERY else ())
+HEAD_LINKS = HEAD_WEIGHT_RELATIONS + (HEAD_ATTN_RELATIONS if HAS_ATTN else ()) + (HEAD_EXPERT_RELATIONS if HAS_EXPERTS else ()) + (HEAD_QUERY_RELATIONS if HAS_QUERY else ())
+ATTN_LINKS = (ATTN_EXPERT_RELATIONS if HAS_EXPERTS else ()) + (ATTN_QUERY_RELATIONS if HAS_QUERY else ())
 WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in POLE_LINKS]])
 HEAD_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in HEAD_RELATIONS], ("mix_q", "<f2", (3,)), ("mix_k", "<f2", (3,)),
                       *[(r, ENTRY, (K,)) for r in HEAD_LINKS]])
 ATTN_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in ATTN_RELATIONS], ("mix_g", "<f2", (3,)), *[(r, ENTRY, (K,)) for r in ATTN_LINKS]])
 EXPERT_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in EXPERT_RELATIONS], ("mix_r", "<f2", (3,))])
+QUERY_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in QUERY_RELATIONS], ("mix_q", "<f2", (3,))])
 # A layer's pole records past what one R2 object takes from Wrangler (300 MiB) go in two files, split by sign: graph.bin
 # the + poles, graph-1.bin the − poles (index.json's graphParts; Qwen3.5-35B-A3B's layers are 438 MB). The readers
 # (data.ts, unfurl.js, mcp.js) take a layer's − pole from graph-1.bin where its build has one.
@@ -223,8 +251,9 @@ GRAPH_CAP = 300 * 2**20
 SPLIT_GRAPH = POLES == 2 and POLES * MLP * WIRE.itemsize > GRAPH_CAP
 assert MLP * WIRE.itemsize <= GRAPH_CAP, "a layer's poles of one sign outgrow an object"
 # The site reads a record's lists off its length and the index (data.ts, wireOf): what each kind adds is a fixed block.
-assert (WIRE.itemsize, HEAD_WIRE.itemsize, ATTN_WIRE.itemsize, EXPERT_WIRE.itemsize) == (
-    992 + 384 * HAS_ATTN + 288 * HAS_EXPERTS, 1772 + 384 * HAS_ATTN + 480 * HAS_EXPERTS, 1670 + 96 * HAS_EXPERTS, 1670)
+assert (WIRE.itemsize, HEAD_WIRE.itemsize, ATTN_WIRE.itemsize, EXPERT_WIRE.itemsize, QUERY_WIRE.itemsize) == (
+    992 + 384 * HAS_ATTN + 288 * HAS_EXPERTS + 192 * HAS_QUERY, 1772 + 384 * HAS_ATTN + 480 * HAS_EXPERTS + 96 * HAS_QUERY,
+    1670 + 96 * HAS_EXPERTS + 288 * HAS_QUERY, 1670, 1382)
 
 
 def attn_shape():
@@ -464,6 +493,22 @@ def contexts_of(s):
     return out
 
 
+def mark_held(text, lag):
+    """A key's context with the token its convolution reads ``lag`` back from where it fired in ``⟪ ⟫``, as a head's
+    looked-at token is (findings §34: keys mostly read the token before). neuron-lens decoded the text from whole tokens,
+    newlines as ⏎ and carriage returns as ␍, so the text left of the hit, retokenized, gives its last few tokens back as
+    they were; a context already marked, or too short, is left as it is."""
+    at = text.find("⟦")
+    if lag <= 0 or at <= 0 or "⟪" in text:
+        return text
+    left = text[:at]
+    offsets = tok.encode(left.replace("⏎", "\n").replace("␍", "\r"), add_special_tokens=False).offsets
+    if len(offsets) <= lag:
+        return text
+    a, b = offsets[-lag]
+    return text if b <= a else f"{left[:a]}⟪{left[a:b]}⟫{left[b:]}{text[at:]}"
+
+
 def shorten(text, n=84):
     text = " ".join((text or "").split())
     if len(text) <= n:
@@ -507,6 +552,42 @@ ATTN_N = max((h * c for h, c in ATTN_SHAPE.values()), default=0)  # the widest a
 def attn_ids(layer, neuron, pole):
     """A list of attention neuron poles' global ids, NONE where the list is padded."""
     return np.where(layer >= 0, layer.astype(np.int64) * 2 * ATTN_N + neuron.astype(np.int64) + (pole < 0) * ATTN_N, NONE).astype("<u4")
+
+
+def query_shape():
+    """Per DeltaNet layer, its key heads and channels a key head (``query_neurons/acts``' ``head``, ``channel``)."""
+    shape = {}
+    for L in range(LAYERS):
+        path = f"{catalog}/query_neurons/acts/L{L:02d}.parquet"
+        if os.path.exists(path):
+            t = pq.read_table(path, columns=["head", "channel"])
+            shape[L] = (int(col(t, "head").max()) + 1, int(col(t, "channel").max()) + 1)
+    return shape
+
+
+QUERY_SHAPE = query_shape() if HAS_QUERY else {}
+QUERY_N = max((h * c for h, c in QUERY_SHAPE.values()), default=0)  # the widest DeltaNet layer's query neurons
+
+
+def query_ids(layer, neuron, pole):
+    """A list of query neuron poles' global ids, NONE where the list is padded."""
+    return np.where(layer >= 0, layer.astype(np.int64) * 2 * QUERY_N + neuron.astype(np.int64) + (pole < 0) * QUERY_N, NONE).astype("<u4")
+
+
+def query_list(table, prefix, value, channel=None):
+    """A query neuron list's columns (``<prefix>_layer``, ``_neuron``, ``_pole``, ``_<value>``) as (ids, values), tagged
+    with the input it reaches where ``channel`` is given; None where the table has no such list."""
+    if not HAS_QUERY or f"{prefix}_layer" not in table.column_names:
+        return None
+    ids = query_ids(*(mat(table, f"{prefix}_{x}", np.int32) for x in ("layer", "neuron", "pole")))
+    return (ids if channel is None else through(ids, channel)), mat(table, f"{prefix}_{value}")
+
+
+def query_targets(table):
+    """``k_out_query`` and ``q_out_query`` (the weight edges into later query neurons' key and query rows) as one top-K
+    list per row, each id tagged with the side it reaches; None where the table has neither."""
+    lists = [x for x in (query_list(table, "k_out_query", "push", KEY), query_list(table, "q_out_query", "push", QUERY)) if x is not None]
+    return merge_lists(lists) if lists else None
 
 
 # A sparse model's experts a layer, from its experts tables (0 without them).
@@ -633,8 +714,9 @@ def label_weights(texts):
     return weights, display
 
 
-# What a posting's unit is (write_search): a neuron's pole, a head, an attention neuron's pole or an expert.
-POLE, HEAD, ATTN, EXPERT = 0, 1, 2, 3
+# What a posting's unit is (write_search): a neuron's pole, a head, an attention neuron's pole, an expert or a query
+# neuron's pole.
+POLE, HEAD, ATTN, EXPERT, QUERY_KIND = 0, 1, 2, 3, 4
 
 
 class Postings:
@@ -927,7 +1009,9 @@ def neuron_layer(L):
             put_wires(wires, "in_experts", *got)
         if (got := expert_targets(edges, "out_expert")) is not None:
             put_wires(wires, "out_experts", *got)
-    for relation, target in (("drives", "pole"), ("drives_heads", "head"), ("drives_attn", "attn"), ("drives_experts", "expert")):
+    if HAS_QUERY and edges is not None and (got := query_targets(edges)) is not None:
+        put_wires(wires, "out_query", *got)
+    for relation, target in (("drives", "pole"), ("drives_heads", "head"), ("drives_attn", "attn"), ("drives_experts", "expert"), ("drives_query", "query")):
         if ("pole", target) in DRIVES:
             found, values = DRIVES["pole", target]
             wires[relation]["id"], wires[relation]["v"] = found[L * 2 * MLP:L * 2 * MLP + n], values[L * 2 * MLP:L * 2 * MLP + n].astype("<f2")
@@ -1139,7 +1223,12 @@ def attn_layer(L):
         outs = [x for x in (attn_list(edges, "v_out_attn", "push", 0), attn_list(edges, "g_out_attn", "push", GATE)) if x is not None]
         if outs:
             put_wires(wires, "out_attn", *merge_lists(outs))
-    for relation, target in (("drives", "pole"), ("drives_heads", "head"), ("drives_attn", "attn"), ("drives_experts", "expert")):
+        if HAS_QUERY and (got := query_targets(edges)) is not None:
+            put_wires(wires, "out_query", *got)
+    # The query neurons its firings are read through: its activation split exactly over its key head's channels.
+    if HAS_QUERY and sources is not None and (got := query_list(sources, "driven_query", "share")) is not None:
+        put_wires(wires, "driven_query", *got)
+    for relation, target in (("drives", "pole"), ("drives_heads", "head"), ("drives_attn", "attn"), ("drives_experts", "expert"), ("drives_query", "query")):
         if ("attn", target) in DRIVES:
             found, values = DRIVES["attn", target]
             start = L * 2 * ATTN_N
@@ -1188,6 +1277,217 @@ def attn_layer(L):
     return {"meta": meta, "scores": neuron_score.astype(np.float32), "postings": postings.packed()}
 
 
+# ---------- query neurons, one layer per process
+
+def query_reads(L):
+    """A query neuron side's reads (findings §34: its key or query row, the convolution's taps summed, through the S-lens
+    at the mixer's input and the R-lens from the previous layer's output). The two lenses hit rows nearly independently,
+    so a card shows both and both are lit: the S read first through the plan's ``attn_s_last`` (``s_last`` where it sets
+    none) and at L0, the R read first after it (late, R reads the query side better). L0 has no R read."""
+    s_first = L == 0 or L <= (PLAN["s_last"] if PLAN.get("attn_s_last") is None else PLAN["attn_s_last"])
+    fams = ["read_S"] if L == 0 else ["read_S", "read_R"] if s_first else ["read_R", "read_S"]
+    order = [c for f in fams for c in (f, f"{f}_z")]
+    return read_header(order, set(fams), set(order))
+
+
+def query_stream_header(L, side):
+    """A side's stream reads (``query_neurons/firings``): entering its mixer, at a read's top writer, the whole mixer's
+    write, the side's own write and the next word; the stream through the depth's input lens, the writes through the
+    R-lens, and the next word primary."""
+    inp = "S" if (L == 0 or L <= PLAN["s_last"]) else "R"
+    trusted = {f"before_{inp}", f"src_{inp}", "attn_R", "write_R", "pred"}
+    order = [c for f in QUERY_STREAM[side] for c in (f, f"{f}_z")]
+    return [{"col": c, "trust": "primary" if c == "pred" else "trusted" if c.removesuffix("_z") in trusted else "weak"} for c in order]
+
+
+def query_layer(L):
+    """A DeltaNet layer's query neurons as ``attn_layer`` writes its attention neurons, under ``query/L<layer>/``: an
+    index row each, a ``QUERY_WIRE`` record per pole and their details in units packs. A pole has two sides, its key
+    (``k``: where the slot is written) and its query (``q``: where it is read), each with its reads, firings and stream;
+    a read's top writer is marked ⟪ ⟫ in its contexts, with how far back it was and its exact share. Labelled
+    (``query_neurons/labels/``: ``key``, ``query`` and ``writes``, each with ``_conf``), its title is ``key → query``
+    (the slot story the clean ones tell, §34) and its legibility the labeller's; unlabelled, its title is what its key
+    holds (its peak tokens, or a key that holds the token a step or two back its summed drivers) → its query's peak
+    tokens, and its shade how often both sides fire."""
+    path = lambda t: f"{catalog}/query_neurons/{t}/L{L:02d}.parquet"
+    if not os.path.exists(path("reads")):
+        return None
+    header = query_reads(L)
+    stream_header = {side: query_stream_header(L, side) for side in "kq"}
+    keyed = ["neuron", "pole", "head", "channel"]
+    reads = pq.read_table(path("reads"), columns=[*keyed, "cos_key_query", *[f"{side}_{x}" for side in "kq" for x in ("lag", "tap")],
+                                                   *[f"{side}_{c}_{x}" for side in "kq" for c in QUERY_READS for x in ("ids", "val")]])
+    act_cols = ["act_top", "act_max", "rate", "rate_dclm", "rate_zh", "rate_code", "rate_chat", "pos_share", "peak_tokens", "next_tokens",
+                "contexts", "cur_mode", "next_mode", "top_pos", "top_gate"]
+    acts = pq.read_table(path("acts"), columns=[*keyed, *[f"{side}_{c}" for side in "kq" for c in act_cols]])
+    drivers = pq.read_table(path("drivers"), columns=[*keyed, *[f"{side}_{c}" for side in "kq" for c in ("drivers_ids", "drivers_val", "drivers_sum_ids")]])
+    firings, edges, sources = table_or_none(path("firings")), table_or_none(path("edges")), table_or_none(path("sources"))
+    labels = table_or_none(path("labels"))
+    n = reads.num_rows
+    per = n // 2
+    neuron, pole = col(reads, "neuron").astype(int), col(reads, "pole").astype(int)
+    for t in (acts, drivers, labels, firings, edges, sources):
+        assert t is None or ((col(t, "neuron") == neuron).all() and (col(t, "pole") == pole).all()), f"query L{L}: tables out of order"
+    head, channel = col(reads, "head").astype(int), col(reads, "channel").astype(int)
+
+    ids, vals = {}, {}
+    for side in "kq":
+        for c in QUERY_READS:
+            ids[side, c], vals[side, c] = mat(reads, f"{side}_{c}_ids", np.int32), mat(reads, f"{side}_{c}_val")
+        for h in stream_header[side] if firings is not None else ():
+            c = h["col"]
+            ids[side, c], vals[side, c] = mat(firings, f"{side}_{c}_ids", np.int32), mat(firings, f"{side}_{c}_val")
+    with np.errstate(all="ignore"):
+        mean_top = {k: np.nan_to_num(np.nanmean(np.where(ids[k][:, :8] >= 0, v[:, :8], np.nan), axis=1)) for k, v in vals.items()}
+    pct = {k: np.searchsorted(np.sort(m), m) * 100 // n for k, m in mean_top.items()}
+    hubs = {k: (np.zeros(VOCAB, bool) if k[1].endswith("_z") else hubs_of(ids[k])) for k in ids}
+    rows_of = {side: acts.select([f"{side}_{c}" for c in act_cols if c not in ("top_pos", "top_gate")]).to_pylist() for side in "kq"}
+    top_pos = {side: mat(acts, f"{side}_top_pos", np.int32) for side in "kq"}
+    gate = {side: np.nanmean(mat(acts, f"{side}_top_gate")[:, :16], axis=1) for side in "kq"}
+    tops = {side: np.nan_to_num(col(acts, f"{side}_act_top").astype(float)) for side in "kq"}
+    # A side's activation has its own scale (a query's is its read's size, a key's its write strength): a side is silent
+    # under a tenth of its layer's median top firing.
+    silent_side = {side: tops[side] < 0.1 * float(np.median(tops[side][tops[side] > 0])) if (tops[side] > 0).any() else np.ones(n, bool) for side in "kq"}
+    silent = silent_side["k"] & silent_side["q"]
+    lag, tap = {side: col(reads, f"{side}_lag").astype(int) for side in "kq"}, {side: col(reads, f"{side}_tap").astype(float) for side in "kq"}
+    cos_kq = col(reads, "cos_key_query").astype(float)
+    drv = {side: (mat(drivers, f"{side}_drivers_ids", np.int32), mat(drivers, f"{side}_drivers_val"), mat(drivers, f"{side}_drivers_sum_ids", np.int32)) for side in "kq"}
+    rate = {side: np.nan_to_num(col(acts, f"{side}_rate").astype(float)) for side in "kq"}
+    if labels is not None:
+        lab = {k: [x or "" for x in labels.column(k).to_pylist()] for k in ("key", "query", "writes")}
+        conf = {k: np.nan_to_num(col(labels, f"{k}_conf").astype(float)) for k in ("key", "query", "writes")}
+        labelled = any(any(v) for v in lab.values())
+    else:
+        lab = {k: [""] * n for k in ("key", "query", "writes")}
+        conf = {k: np.zeros(n) for k in ("key", "query", "writes")}
+        labelled = False
+    if labelled:
+        # As a head's: its surest label, then all three.
+        best = np.maximum.reduce([conf[k] for k in conf])
+        pole_score = np.where(silent, -1.0, best + sum(conf.values()) / 9)
+    else:
+        # Unlabelled: how often both its sides fire (a layer uses few of its slots, §34), on a log scale from its
+        # layer's median to its top.
+        both = np.log10(np.sqrt(rate["k"] * rate["q"]) + 1e-7)
+        lo, hi = np.percentile(both, 50), both.max()
+        pole_score = np.where(silent, -1.0, np.clip((both - lo) / max(hi - lo, 1e-6), 0, 1))
+    neuron_score = np.maximum(pole_score[:per], pole_score[per:]) + 0.25 * np.minimum(pole_score[:per], pole_score[per:])
+    looked = sources is not None and "q_src_contexts" in sources.column_names
+    if looked:
+        src_contexts, src_tokens = sources.column("q_src_contexts").to_pylist(), sources.column("q_src_tokens").to_pylist()
+        src_pos, src_share = mat(sources, "q_src_pos", np.int32), mat(sources, "q_src_share")
+
+    def side_detail(i, side):
+        a = rows_of[side][i]
+        x = lambda c: a[f"{side}_{c}"]
+        peaks = parse_counts(x("peak_tokens"), 6)
+        d_ids, d_val, d_sum = drv[side]
+        meas = {STEM[t] for t in d_ids[i][:20] if t >= 0 and not JUNK[t]} | {stem(t) for t, _ in peaks}
+        meas.discard("")
+        rd, fam_keys = [], collections.defaultdict(set)
+        for h in header:
+            c, fam = h["col"], h["col"].removesuffix("_z")
+            toks = merged([int(t) for t in ids[side, c][i] if t >= 0 and not hubs[side, c][t]], limit=LIMIT[h["trust"]])
+            if h["trust"] != "weak":
+                fam_keys[fam] |= {k for _, _, k in toks[:24] if k and not k.startswith("\u0001")}
+            rd.append((int(pct[side, c][i]), toks))
+        fams = list(fam_keys.values())
+        shared = set().union(*[u & v for j, u in enumerate(fams) for v in fams[j + 1:]]) if len(fams) > 1 else set()
+        every = set().union(*fams) if fams else set()
+        contexts = contexts_of(src_contexts[i] if side == "q" and looked else x("contexts"))
+        if side == "k" and lag[side][i] > 0:
+            contexts = [[mark_held(c[0], int(lag[side][i])), *c[1:]] for c in contexts]
+        out = {"reads": [[v, encoded(toks, shared, meas)] for v, toks in rd], "shared": sorted(shared)[:12],
+               "lag": int(lag[side][i]), "tap": num(tap[side][i]),
+               "act": {"top": num(x("act_top")), "max": num(x("act_max")), "rate": num(x("rate")),
+                       "slices": [num(x(k)) for k in ("rate_dclm", "rate_zh", "rate_code", "rate_chat")], "pos": num(x("pos_share"))},
+               "gate": num(gate[side][i]),
+               "peaks": peaks, "next": parse_counts(x("next_tokens"), 6), "contexts": contexts,
+               "drivers": drivers_of(d_ids[i], d_val[i]), "silent": bool(silent_side[side][i]),
+               "detector": "token" if (x("cur_mode") or 0) >= 1 / 3 else "next" if (x("next_mode") or 0) >= 1 / 3 else None}
+        if side == "k" and lag[side][i] > 0:  # a key holding the token a step or two back: what its summed drivers name
+            out["holds"] = encoded(merged([int(t) for t in d_sum[i] if t >= 0 and not JUNK[t]], limit=8))
+        if side == "q" and looked:
+            # Each shown read's top writer: how far back it was, and its exact share of the read (signed).
+            out["src"] = [[int(top_pos["q"][i][j] - src_pos[i][j]), num(src_share[i][j])] if src_pos[i][j] >= 0 else None for j in range(len(contexts))]
+            out["sources"] = parse_counts(src_tokens[i], 6)
+        if firings is not None:
+            out["stream"] = [[int(pct[side, h["col"]][i]), encoded(merged([int(t) for t in ids[side, h["col"]][i] if t >= 0 and not hubs[side, h["col"]][t]],
+                                                                           limit=LIMIT[h["trust"]]), every, meas)] for h in stream_header[side]]
+        return out
+
+    def title(i):
+        """Labelled: key → query, with the surer of the two; unlabelled: what its key holds → where its query reads."""
+        if labelled and (lab["key"][i] or lab["query"][i]):
+            return f"{shorten(lab['key'][i], 52)} → {shorten(lab['query'][i], 52)}", False, float(min(conf["key"][i], conf["query"][i]))
+        held = [TOKS[t].strip() for t in (drv["k"][2][i] if lag["k"][i] > 0 else []) if t >= 0 and not JUNK[t]]
+        held = list(dict.fromkeys(held))[:3] or [t.strip() for t, _ in parse_counts(rows_of["k"][i]["k_peak_tokens"], 3)]
+        reads_at = [t.strip() for t, _ in parse_counts(rows_of["q"][i]["q_peak_tokens"], 3)]
+        return f"{', '.join(held)} → {', '.join(reads_at)}", False, 0.0
+
+    d_out = f"{out}/query/L{L:02d}"
+    os.makedirs(d_out, exist_ok=True)
+    wires = blank_wires(n, QUERY_WIRE, QUERY_RELATIONS)
+    if sources is not None:
+        for c, into, mix in (("k", "", "mix"), ("q", "q_", "mix_q")):
+            put_wires(wires, f"{into}driven", pole_ids(*(mat(sources, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, f"{c}_driven_share"))
+            put_wires(wires, f"{into}heads", head_ids(mat(sources, f"{c}_driven_head_layer", np.int32), mat(sources, f"{c}_driven_head", np.int32)), mat(sources, f"{c}_driven_head_share"))
+            if (got := attn_list(sources, f"{c}_driven_attn", "share")) is not None:
+                put_wires(wires, f"{into}driven_attn", *got)
+            wires[mix] = np.nan_to_num(np.stack([col(sources, f"{c}_{k}").astype(float) for k in ("neurons_share", "heads_share", "emb_share")], 1)).astype("<f2")
+            put_wires(wires, f"{c}_with" if c == "q" else "with", pole_ids(*(mat(sources, f"{c}_with_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, f"{c}_with_co"))
+        if (got := attn_list(sources, "q_feeds", "share", 0)) is not None:
+            put_wires(wires, "drives_attn", *got)
+    if edges is not None:
+        for c, into in (("k", ""), ("q", "q_")):
+            put_wires(wires, f"{into}in", pole_ids(*(mat(edges, f"{c}_in_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(edges, f"{c}_in_push"))
+            if (got := attn_list(edges, f"{c}_in_attn", "push")) is not None:
+                put_wires(wires, f"{into}in_attn", *got)
+
+    pack, written, stream = 0, 0, open(f"{d_out}/units-{0:02d}.bin", "wb")
+    rows, postings = [], Postings()
+    for nrn in range(per):
+        idxs = (nrn, per + nrn)
+        poles = []
+        for i in idxs:
+            poles.append({"pole": int(pole[i]), "k": side_detail(i, "k"), "q": side_detail(i, "q"), "cos": num(cos_kq[i]),
+                          "label": {"key": lab["key"][i], "kc": round(float(conf["key"][i]), 2), "query": lab["query"][i],
+                                    "qc": round(float(conf["query"][i]), 2), "writes": lab["writes"][i], "wc": round(float(conf["writes"][i]), 2)},
+                          "silent": bool(silent[i]), "score": round(float(max(pole_score[i], 0)), 3)})
+        # Its words for search, labelled: each pole's label words. A pole's id is its layer's + poles then − poles on the
+        # widest DeltaNet layer's grid (query_neurons.width).
+        for side_i, i in enumerate(idxs) if labelled else ():
+            weights, shown = label_weights([lab["key"][i], lab["query"][i], lab["writes"][i]])
+            said = {stem(w) for w in label_words(lab["key"][i] + " " + lab["query"][i])}
+            postings.add(L * 2 * QUERY_N + side_i * QUERY_N + nrn, QUERY_KIND, weights, shown, said, pole_score[i])
+        record = zlib.compress(json.dumps({"n": nrn, "h": int(head[nrn]), "c": int(channel[nrn]), "poles": poles},
+                                          ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8"), 9)
+        if written + len(record) > PACK:
+            stream.close()
+            pack, written, stream = pack + 1, 0, open(f"{d_out}/units-{pack + 1:02d}.bin", "wb")
+        stream.write(record)
+        titles = []
+        for i in idxs:
+            wires[i]["pack"], wires[i]["off"], wires[i]["len"] = pack, written, len(record)
+            t = title(i)
+            wires[i]["title"] = utf8_fit(t[0], 110)
+            wires[i]["conf"] = int(round(t[2] * 100))
+            wires[i]["flags"] = 2 if silent[i] else 0
+            titles.append(t)
+        written += len(record)
+        (tp, _, cp), (tm, _, cm) = titles
+        flags = FLAG_DETECTOR if any(p[s]["detector"] for p in poles for s in "kq") else 0
+        rows.append([nrn, tp, tm, round(float(max(neuron_score[nrn], 0)), 3), flags, int(round(cp * 100)), int(round(cm * 100))])
+    stream.close()
+    wires.tofile(f"{d_out}/graph.bin")
+    json.dump({"layer": L, "neurons": rows}, open(f"{d_out}/index.json", "w"), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    heads_n, width = QUERY_SHAPE[L]
+    meta = {"layer": L, "band": band(L), "heads": heads_n, "width": width, "reads": header, "stream": stream_header if firings is not None else None,
+            "stats": {"silent": round(float(silent.mean()), 4), "conf": round(float(np.maximum.reduce([conf[k] for k in conf]).mean()), 4)}}
+    print(f"query L{L:02d}: {per} query neurons ({heads_n} key heads × {width}), silent {meta['stats']['silent']:.2f}", flush=True)
+    return {"meta": meta, "scores": neuron_score.astype(np.float32), "postings": postings.packed(), "labelled": labelled}
+
+
 # ---------- tokens: each kept token's two rows read end to end (findings §28)
 
 def tokens():
@@ -1215,6 +1515,29 @@ def tokens():
 
 
 # ---------- heads
+
+def head_memory():
+    """Per DeltaNet head, the query neurons its reads of its memory go through most: its attention neurons' firings split
+    exactly over its key head's channels (``attn_neurons/sources``' ``driven_query``), each query neuron pole's share
+    averaged over the head's + poles, the K largest by size: {(layer, head): [[neuron, pole, share], ...]}."""
+    out = {}
+    for L in sorted(set(QUERY_SHAPE) & set(ATTN_SHAPE)):
+        t = table_or_none(f"{catalog}/attn_neurons/sources/L{L:02d}.parquet", ["pole", "head", "driven_query_layer", "driven_query_neuron", "driven_query_pole", "driven_query_share"])
+        if t is None or "driven_query_layer" not in t.column_names:
+            continue
+        plus = col(t, "pole") > 0
+        head = col(t, "head").astype(int)[plus]
+        ql, qn, qp = (mat(t, f"driven_query_{x}", np.int32)[plus] for x in ("layer", "neuron", "pole"))
+        share = np.nan_to_num(mat(t, "driven_query_share")[plus])
+        for h in np.unique(head):
+            rows = head == h
+            used = ql[rows] >= 0
+            key = qn[rows][used].astype(np.int64) * 2 + (qp[rows][used] < 0)
+            total = np.bincount(key, weights=share[rows][used], minlength=2 * QUERY_N) / max(int(rows.sum()), 1)
+            top = np.argsort(-np.abs(total))[:K]
+            out[L, int(h)] = [[int(k // 2), -1 if k % 2 else 1, num(total[k])] for k in top if total[k] != 0]
+    return out
+
 
 def heads():
     names = ["acts", "drivers", "reads"] + (["labels"] if LABELLED else [])
@@ -1286,6 +1609,7 @@ def heads():
                     "content": num(rows[i]["content_z"]), "write": num(rows[i]["write_mid"]), "writeQ": num(rows[i]["write_mid_q"])}
                 for m, rows in med.items()} or None
 
+    memory = head_memory() if HAS_QUERY and HAS_ATTN else {}
     rows, details, postings = [], collections.defaultdict(list), Postings()
     for i in range(n):
         L, h = int(layer[i]), int(head[i])
@@ -1327,6 +1651,8 @@ def heads():
             "modes": [round(m, 3) for m in modes], "score": round(score, 3)}
         if hm:
             detail["media"] = hm
+        if (L, h) in memory:
+            detail["memory"] = memory[L, h]
         if firings is not None:
             srd = []
             for hd in stream_headers[L]:
@@ -1378,7 +1704,7 @@ def heads():
                     put_rows(wires, f"{into}in_experts", slots, *got)
             if (got := expert_targets(edges, "out_expert")) is not None:
                 put_rows(wires, "out_experts", slots, *got)
-    for relation, target in (("drives", "pole"), ("drives_heads", "head"), ("drives_attn", "attn"), ("drives_experts", "expert")):
+    for relation, target in (("drives", "pole"), ("drives_heads", "head"), ("drives_attn", "attn"), ("drives_experts", "expert"), ("drives_query", "query")):
         if ("head", target) in DRIVES:
             wires[relation]["id"], wires[relation]["v"] = DRIVES["head", target][0], DRIVES["head", target][1].astype("<f2")
     wires.tofile(f"{out}/heads/graph.bin")
@@ -1689,6 +2015,20 @@ def invert_sources():
             add(("head", "attn"), head_ids(mat(t, f"{c}_driven_head_layer", np.int32), mat(t, f"{c}_driven_head", np.int32)), target, mat(t, f"{c}_driven_head_share"))
             if (got := attn_list(t, f"{c}_driven_attn", "share")) is not None:
                 add(("attn", "attn"), got[0], target, got[1])
+    # What drives each query neuron, through its key and its query.
+    for L in sorted(QUERY_SHAPE):
+        t = table_or_none(f"{catalog}/query_neurons/sources/L{L:02d}.parquet")
+        if t is None:
+            continue
+        rows = np.arange(t.num_rows, dtype=np.uint32)
+        per = t.num_rows // 2
+        own = (L * 2 * QUERY_N + rows % per + (rows >= per) * QUERY_N).astype(np.uint32)
+        for channel, c in ((KEY, "k"), (QUERY, "q")):
+            target = through(own, channel)
+            add(("pole", "query"), pole_ids(*(mat(t, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), target, mat(t, f"{c}_driven_share"))
+            add(("head", "query"), head_ids(mat(t, f"{c}_driven_head_layer", np.int32), mat(t, f"{c}_driven_head", np.int32)), target, mat(t, f"{c}_driven_head_share"))
+            if HAS_ATTN and (got := attn_list(t, f"{c}_driven_attn", "share")) is not None:
+                add(("attn", "query"), got[0], target, got[1])
     # What drives each expert, through its output and its router.
     t = table_or_none(f"{catalog}/experts/sources.parquet") if HAS_EXPERTS else None
     if t is not None:
@@ -1708,9 +2048,10 @@ def invert_sources():
 # A posting: the unit's id in the low ID_BITS (a pole's as in graph.bin, a head's layer × heads + head, an attention
 # neuron pole's as the explorer numbers them, an expert's layer × experts + expert), then whether it is a head, whether
 # the word is in its title, the word's weight for it (search_weights), and whether it is an attention neuron's pole
-# (UNIT_BIT alone) or an expert (with HEAD_BIT): a neuron's pole has neither bit.
+# (UNIT_BIT alone) or an expert (with HEAD_BIT): a neuron's pole has neither bit; a query neuron's pole has QUERY_BIT
+# alone.
 ID_BITS = 22
-HEAD_BIT, SAID_BIT, WEIGHT_SHIFT, UNIT_BIT = 1 << ID_BITS, 1 << (ID_BITS + 1), ID_BITS + 2, 1 << (ID_BITS + 6)
+HEAD_BIT, SAID_BIT, WEIGHT_SHIFT, UNIT_BIT, QUERY_BIT = 1 << ID_BITS, 1 << (ID_BITS + 1), ID_BITS + 2, 1 << (ID_BITS + 6), 1 << (ID_BITS + 7)
 
 
 def front_coded(words):
@@ -1767,6 +2108,7 @@ def write_search(parts):
     rows = rows[order]
     postings = (rows["id"].astype(np.uint32) | np.where(np.isin(rows["kind"], (HEAD, EXPERT)), HEAD_BIT, 0).astype(np.uint32)
                 | np.where(np.isin(rows["kind"], (ATTN, EXPERT)), UNIT_BIT, 0).astype(np.uint32)
+                | np.where(rows["kind"] == QUERY_KIND, QUERY_BIT, 0).astype(np.uint32)
                 | np.where(rows["said"], SAID_BIT, 0).astype(np.uint32) | (rows["w"].astype(np.uint32) << WEIGHT_SHIFT)).astype("<u4")
     counts = np.bincount(f, minlength=len(words))
     os.makedirs(f"{out}/search", exist_ok=True)
@@ -1798,6 +2140,8 @@ def main():
         layers = dict(zip(ONLY, pool.map(neuron_layer, ONLY)))
         attn_only = [L for L in ONLY if L in ATTN_SHAPE]
         attn_layers = dict(zip(attn_only, pool.map(attn_layer, attn_only))) if attn_only else {}
+        query_only = [L for L in ONLY if L in QUERY_SHAPE]
+        query_layers = dict(zip(query_only, pool.map(query_layer, query_only))) if query_only else {}
     n_tokens = tokens() if HAS_TOKENS else 0
 
     metas, curated, scores = [], [], []
@@ -1821,9 +2165,18 @@ def main():
             (np.zeros(len(res["scores"]), np.uint8) if attn_top <= 0 else np.clip(np.round(255 * (np.maximum(res["scores"], 0) / attn_top) ** 0.8), 0, 255).astype(np.uint8)).tobytes()).decode()
             for L in range(LAYERS)]
         json.dump({"top": round(attn_top, 4), "layers": attn_scores}, open(f"{out}/attn/scores.json", "w"), separators=(",", ":"), allow_nan=False)
+    query_labelled = any(res["labelled"] for res in query_layers.values() if res)
+    if HAS_QUERY:
+        query_top = max((float(res["scores"].max()) for res in query_layers.values() if res), default=0.0)
+        query_scores = ["" if not (res := query_layers.get(L)) else base64.b64encode(
+            (np.zeros(len(res["scores"]), np.uint8) if query_top <= 0 else np.clip(np.round(255 * (np.maximum(res["scores"], 0) / query_top) ** 0.8), 0, 255).astype(np.uint8)).tobytes()).decode()
+            for L in range(LAYERS)]
+        json.dump({"top": round(query_top, 4), "by": "labels" if query_labelled else "rate", "layers": query_scores},
+                  open(f"{out}/query/scores.json", "w"), separators=(",", ":"), allow_nan=False)
 
     forms = write_search([head_postings, *(res["postings"] for res in layers.values() if res),
-                          *(res["postings"] for res in attn_layers.values() if res), *([expert_postings] if expert_postings else [])])
+                          *(res["postings"] for res in attn_layers.values() if res), *(res["postings"] for res in query_layers.values() if res),
+                          *([expert_postings] if expert_postings else [])])
     json.dump(TERMS, open(f"{out}/terms.json", "w"), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     json.dump(TOKS, open(f"{out}/vocab.json", "w"), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     json.dump({"model": P["name"], "id": MODEL, "layers": LAYERS, "neuronsPerLayer": MLP, "headsPerLayer": HEADS, "wire": WIRE.itemsize, **({"graphParts": 2} if SPLIT_GRAPH else {}), "headWire": HEAD_WIRE.itemsize, "connections": K,
@@ -1833,6 +2186,9 @@ def main():
                             "layerMeta": [(attn_layers.get(L) or {"meta": {"layer": L, "missing": True}})["meta"] for L in range(LAYERS)]}}
                   if HAS_ATTN else {}),
                **({"experts": expert_meta} if expert_meta else {}),
+               **({"query": {"perLayer": QUERY_N, "wire": QUERY_WIRE.itemsize, "labelled": query_labelled,
+                             "layerMeta": [(query_layers.get(L) or {"meta": {"layer": L, "missing": True}})["meta"] for L in range(LAYERS)]}}
+                  if HAS_QUERY else {}),
                **({"tokens": {"kept": n_tokens, "block": TOKEN_BLOCK}} if HAS_TOKENS else {}),
                "layerMeta": metas, "neurons": [c["row"] for c in curated],
                "columns": ["layer", "neuron", "titlePlus", "titleMinus", "score", "flags", "confPlus", "confMinus"]},

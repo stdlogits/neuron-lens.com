@@ -12,6 +12,12 @@
 //                                  the starting layer for heads; /qwen3.5-2b/L3/attn a layer's
 //   /qwen3.5-2b/L3/a300            an attention neuron: channel 300 mod the head's width of head 300 ÷ width
 //                                  (?head shows it in its head, among the layer's heads)
+//   /olmicro-275m-base/query       a Gated DeltaNet's query neurons (its key heads' channels, the slots of its
+//                                  memory), at the starting layer for heads; /olmicro-275m-base/L7/query a layer's
+//                                  (a full attention layer's attention neurons stand in, as a layer's heads do for
+//                                  attention neurons where it has none)
+//   /olmicro-275m-base/L7/q440     a query neuron: channel 440 mod the key head's width of key head 440 ÷ width
+//                                  (?head shows it in its key head, among the layer's heads)
 //   /qwen3-30b-a3b/experts         a sparse model's experts; /qwen3-30b-a3b/L24/experts a layer's
 //   /qwen3-30b-a3b/L24/e17         an expert (its neurons are n13056–n13823; ?expert shows a neuron in its expert)
 //   /qwen3-8b/tokens               the kept tokens, most often seen first; /qwen3-8b/tokens/9625 one by id
@@ -19,7 +25,7 @@
 // Links from drowse.ai's old page (/neuron-lens?model=…&layer=…&neuron=…, redirected here with their
 // query) are rewritten to these paths on arrival.
 import { tick } from "svelte";
-import { DEFAULT_MODEL, MODELS, attnAt, isModelId, type ModelId } from "./models";
+import { DEFAULT_MODEL, MODELS, attnAt, isModelId, queryAt, type ModelId } from "./models";
 import { unknownFirst, type Missing } from "./missing";
 import type { Unit } from "./data";
 
@@ -31,8 +37,8 @@ export interface ExploreRoute {
   unit: Unit;
   /** The neuron or head; null shows the layer's first. */
   index: number | null;
-  /** A neuron or attention neuron shown in its expert or head, among the layer's experts or heads (the Experts or
-   * Heads scope), rather than among every neuron or attention neuron of the layer (All). */
+  /** A neuron, attention neuron or query neuron shown in its expert or head (a query neuron's key head), among the
+   * layer's experts or heads (the Experts or Heads scope), rather than among every unit of its kind in the layer. */
   group: boolean;
   /** A unit's connections, full screen. */
   graph?: boolean;
@@ -65,6 +71,7 @@ export function parse(pathname: string, search = ""): Route {
   if (second === "heads" && third === undefined) return { ...route, unit: "heads" };
   if (second === "attn" && third === undefined) return model.attn ? { ...route, unit: "attn" } : missing({ kind: "page", parts });
   if (second === "experts" && third === undefined) return model.experts ? { ...route, unit: "experts" } : missing({ kind: "page", parts });
+  if (second === "query" && third === undefined) return model.query ? { ...route, unit: "query" } : missing({ kind: "page", parts });
   if (second === "tokens") {
     if (third === undefined) return { ...route, unit: "tokens" };
     return /^\d{1,7}$/.test(third) ? { ...route, unit: "tokens", index: Number(third) } : missing({ kind: "page", parts });
@@ -80,13 +87,20 @@ export function parse(pathname: string, search = ""): Route {
   // A gated model's ungated layer (Olmo Hybrid's softmax attention) has no attention neurons: its heads stand in.
   if (third === "attn") return !model.attn ? missing({ kind: "page", parts }) : { ...route, unit: attnAt(model, route.layer) ? "attn" : "heads" };
   if (third === "experts") return model.experts ? { ...route, unit: "experts" } : missing({ kind: "page", parts });
-  const unit = third.match(/^([nhae])(\d{1,7})$/);
+  // A full attention layer has no memory and so no query neurons: its attention neurons (or heads) stand in.
+  if (third === "query") return !model.query ? missing({ kind: "page", parts })
+    : { ...route, unit: queryAt(model, route.layer) ? "query" : attnAt(model, route.layer) ? "attn" : "heads" };
+  const unit = third.match(/^([nhaeq])(\d{1,7})$/);
   if (!unit) return missing({ kind: "page", parts });
   const index = Number(unit[2]);
   if (unit[1] === "a") {
     if (index >= attnAt(model, route.layer) || unit[2].length > 6) return missing({ kind: "page", parts });
     // (3.0 first wrote ?all for an attention neuron shown in its head.)
     return { ...route, unit: "attn", index, group: query.has("head") || query.has("all"), graph: query.has("graph") };
+  }
+  if (unit[1] === "q") {
+    if (index >= queryAt(model, route.layer) || unit[2].length > 6) return missing({ kind: "page", parts });
+    return { ...route, unit: "query", index, group: query.has("head"), graph: query.has("graph") };
   }
   if (unit[1] === "e") {
     if (!model.experts || index >= model.experts || unit[2].length > 4) return missing({ kind: "page", parts });
@@ -132,7 +146,7 @@ export function href(route: Route): string {
   const layer = route.layer ?? (index === null ? null : MODELS[model].start[unit]);
   if (layer === null) {
     if (model === DEFAULT_MODEL && unit === "neurons") return "/";
-    return `/${model}${unit === "heads" ? "/heads" : unit === "attn" ? "/attn" : unit === "experts" ? "/experts" : ""}`;
+    return `/${model}${unit === "heads" ? "/heads" : unit === "attn" ? "/attn" : unit === "query" ? "/query" : unit === "experts" ? "/experts" : ""}`;
   }
   const base = `/${model}/L${layer}`;
   const ofUnit = [route.graph ? "graph" : "", route.card === "circuit" ? "card=circuit" : route.card ? "card" : ""].filter((flag) => flag && index !== null);
@@ -144,6 +158,12 @@ export function href(route: Route): string {
     if (!attnAt(MODELS[model], layer)) return `${base}/heads`; // an ungated layer's heads stand in for its attention neurons
     const query = [grouped ? "head" : "", route.graph && index !== null ? "graph" : ""].filter(Boolean).join("&");
     return `${index === null ? `${base}/attn` : `${base}/a${index}`}${query ? `?${query}` : ""}`;
+  }
+  if (unit === "query") {
+    const info = MODELS[model];
+    if (!queryAt(info, layer)) return attnAt(info, layer) ? `${base}/attn` : `${base}/heads`; // a full attention layer
+    const query = [grouped ? "head" : "", route.graph && index !== null ? "graph" : ""].filter(Boolean).join("&");
+    return `${index === null ? `${base}/query` : `${base}/q${index}`}${query ? `?${query}` : ""}`;
   }
   const query = [grouped && MODELS[model].experts ? "expert" : "", ...ofUnit].filter(Boolean).join("&");
   return `${index === null ? base : `${base}/n${index}`}${query ? `?${query}` : ""}`;
