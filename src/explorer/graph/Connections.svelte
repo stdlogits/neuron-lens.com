@@ -52,7 +52,9 @@
   const unitKey = $derived(`${lens.modelId}/${lens.unit}/${lens.layer}/${lens.selected}`);
   // Another unit's graph is held only a moment while this one's is walked, so a step to a neighbour moves the graph
   // rather than flashing it; past 150 ms it gives way to the waiting state, as the unit view's does, and if the unit's
-  // own record doesn't load, the rail says so rather than go on showing the last unit's connections.
+  // own record doesn't load, the rail says so rather than go on showing the last unit's connections. Another model's graph
+  // isn't held at all: its units are numbered by that model's shape, and read by this one's they are other units, or
+  // none (a Qwen3.5-9B head read as the 0.8B's asked for a record past the end of its heads file).
   // Every kind of unit has its graph, walked through the finest units the build has (trace.ts): an attention neuron's
   // with its value and its gate, an expert's with its output and its router and a query neuron's with its key and its
   // query, as a head's with its value, query and key.
@@ -79,11 +81,12 @@
     const timer = setTimeout(() => (slow = true), 150);
     return () => clearTimeout(timer);
   });
+  const crossed = $derived(stale && !publishedFor.startsWith(`${lens.modelId}/`));
   const failed = $derived(!stale && !!published?.failed);
-  const graph = $derived(!published || published.failed || (stale && slow) ? null : published);
+  const graph = $derived(!published || published.failed || (stale && (slow || crossed)) ? null : published);
   // While the next unit's graph is walked, the rail keeps the last one's height (as the unit view does), so the page
   // doesn't shorten under a reader below it.
-  const hold = holdHeight(() => rail, () => stale && slow);
+  const hold = holdHeight(() => rail, () => stale && (slow || crossed));
   let attempt = $state(0);
   function retry() {
     published = null;
@@ -92,7 +95,7 @@
   // Full screen, a graph stays up while the next unit's is walked (a unit's mark opens it there), however long that takes.
   let held: GraphData | null = null;
   const navGraph = $derived.by(() => {
-    if (!lens.graphOpen || failed) return (held = null);
+    if (!lens.graphOpen || failed || crossed) return (held = null);
     if (graph) held = graph;
     return held;
   });

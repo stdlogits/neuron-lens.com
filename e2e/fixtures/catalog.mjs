@@ -71,7 +71,20 @@ function keptRecords(path) {
   return pending;
 }
 
-/** A graph.bin record: the one graph.json keeps, or a blank.
+/** How many records a model's heads/graph.bin or a layer's neurons graph.bin holds in the real catalog (a head per
+ * layer and slot, as wide as its widest layer; a neuron's two poles, or one where the layer is split by sign), from
+ * its index: -1 for a layer the model hasn't, whose file doesn't exist; null for a file the mock doesn't size.
+ * @param {string} path */
+async function recordsIn(path) {
+  const [model, kind, layer] = path.split("/");
+  const index = await fixture(`${model}/index.json`).catch(() => null);
+  if (!index) return null;
+  if (kind === "heads") return index.layers * index.headsPerLayer;
+  if (kind === "neurons") return Number(layer.slice(1)) >= index.layers ? -1 : index.neuronsPerLayer * (index.graphParts === 2 ? 1 : 2);
+  return null;
+}
+
+/** A graph.bin record: the one graph.json keeps, or a blank; past the file's end a 416, as R2 answers.
  * @param {import("@playwright/test").Route} route
  * @param {string} path */
 async function answerGraph(route, path) {
@@ -79,6 +92,9 @@ async function answerGraph(route, path) {
   if (!range) return route.fulfill({ status: 400 });
   const [start, end] = [Number(range[1]), Number(range[2])];
   const wire = end - start + 1;
+  const count = await recordsIn(path);
+  if (count === -1) return route.fulfill({ status: 404, contentType: "text/html", body: "<!doctype html><title>Not in the catalog</title>" });
+  if (count !== null && Math.floor(start / wire) >= count) return route.fulfill({ status: 416, headers: { "content-range": `bytes */${count * wire}` } });
   const records = await keptRecords(path);
   const kept = records[Math.floor(start / wire)];
   return route.fulfill({

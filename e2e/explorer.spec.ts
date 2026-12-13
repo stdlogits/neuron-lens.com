@@ -73,6 +73,31 @@ test("switching model keeps the place, clipped to the new model's shape", async 
   await expect(page).toHaveURL(/\/qwen3-8b\/L33$/);
 });
 
+test("switching model never reads the last model's units as the new model's", async ({ page }) => {
+  // The rail holds the last unit's graph a moment while the next one's is walked. Its units are numbered by the last
+  // model's shape and mean nothing in another's: read with Qwen3-8B's (36 layers of 12,288 neurons), Gemma 4 12B's
+  // (48 of 15,360) fall on layers it hasn't, and their titles would be asked of files it hasn't (as a Qwen3.5-9B head's,
+  // asked of the 0.8B's heads file, was a record past its end: a 416 from R2, and from the mock).
+  const refused: string[] = [];
+  page.on("response", (response) => { if (response.url().endsWith("graph.bin") && response.status() >= 400) refused.push(`${response.status()} ${response.url()}`); });
+  await page.goto("/gemma-4-12b/L33/n12225");
+  const rail = page.getByRole("complementary", { name: "Connections" });
+  await expect(rail.getByRole("link", { name: /^L\d+/ }).first()).toBeVisible();
+  await settle(page);
+  // Every unit the rail names from here on, as the page draws it.
+  await rail.evaluate((aside) => {
+    const named = ((window as unknown as { named: string[] }).named = [] as string[]);
+    const look = () => { for (const link of aside.querySelectorAll("a")) { const id = /^L\d+[nh]\d+/.exec(link.textContent?.trim() ?? ""); if (id) named.push(id[0]); } };
+    new MutationObserver(look).observe(aside, { subtree: true, childList: true, characterData: true });
+  });
+  await page.getByRole("group", { name: "Model family" }).getByRole("button", { name: "Qwen3", exact: true }).click();
+  await expect(page).toHaveURL(/\/qwen3-8b\/L33\/n12225$/);
+  await settle(page);
+  const named: string[] = await page.evaluate(() => (window as unknown as { named: string[] }).named);
+  expect(named.filter((id) => Number(/^L(\d+)/.exec(id)![1]) >= 36)).toEqual([]);
+  expect(refused).toEqual([]);
+});
+
 test("a base model reads with its post-trained model's labels and easiest", async ({ page }) => {
   // Qwen3-8B-Base's owl neuron: the base's own evidence, under the label Haiku wrote for Qwen3-8B's, which says so.
   await page.goto("/qwen3-8b-base/L8/n344");
