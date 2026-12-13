@@ -527,7 +527,12 @@ query neurons. The main units are neurons and attention neurons, heads only wher
   neurons are a fifth: pole, head and attention neuron records list the query neurons they are wired to (into their key
   or query row) and drive, and an attention neuron's the query neurons its firings are read through. A query neuron's
   own record lists what drives and is wired into each side (Key/Query) and the attention neurons its reads feed. A
-  DeltaNet layer's graph has a third row, its query neurons above its attention neurons.
+  DeltaNet layer's graph has a third row, its query neurons above its attention neurons. In context (on trial, a9's
+  idea, 2026-12-13) a path goes through them: input → query neuron → attention neuron → output beside the value's input →
+  attention neuron → output, since the read is its query × its keys × its values and splits exactly over its slots. Each
+  factor gets an equal share (integrated gradients from zero): an attention neuron there passes a third of its flow to its
+  value and two thirds to its slots, and a slot half of its part to its key and half to its query (`spread` in
+  `trace.ts`). By weight a slot wires to nothing, and a path into its key or query ends there.
 
 ### What a build reads
 

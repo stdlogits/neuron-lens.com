@@ -6,11 +6,15 @@
 // what feeds it and what it feeds (`siblings`). The walk goes by the finest units the build has: where a layer's heads
 // have attention neurons it follows those rather than the heads (wherever a record lists both), and it never steps
 // through an expert, whose neurons it follows instead. A Gated DeltaNet's query neurons (findings §34) are the slots of
-// its memory: a path down into one's key or query ends there, as one into a head's query or key does, and from an
-// attention neuron the slots it read ("read through") stand above it and end there too, since what fills a slot is what
-// its key and its query see, not what the attention neuron carries. Any of the five can be the unit it starts from.
+// its memory. In context its attention neuron's read is a product, its query times its memory (keys times values), and
+// splits exactly over its key head's slots; so a path goes through them: input → query neuron → attention neuron →
+// output, beside the value's input → attention neuron → output. A product gives each of its factors an equal share
+// (integrated gradients from zero), so an attention neuron there passes a third of what reaches it to its value and two
+// thirds to its slots, and a slot half of its part to its key and half to its query (`spread`). By weight a slot wires to
+// nothing, and a path into one's key or query ends there, as one into a head's query or key does. Any of the five can be
+// the unit it starts from.
 import { GATE, KEY, QUERY, ROUTER, attnId, attnPoleId, dropAhead, expertId, headId, neuronId, expertKey, expertOfKey, headKey, headOf, loadAttnWire, loadExpertWire, loadHeadWire, loadPoleWire, loadQueryWire, poleId, poleOf, queryId, queryPoleId, type HeadInput, type Link, type Relation, type Through, type Wire } from "../../lib/data";
-import type { ModelInfo } from "../../lib/models";
+import { queryAt, type ModelInfo } from "../../lib/models";
 
 /** The three relations on every unit: in context (driven by / drives), in the weights (wired from / wired to), or fires with. */
 export type Mode = "context" | "weights" | "with";
@@ -65,6 +69,9 @@ export interface Graph {
   /** The unit's own record didn't load, so there was nothing to walk from. */
   failed?: boolean;
 }
+
+/** In context, a Gated DeltaNet attention neuron's read is its query × its keys × its values: each factor's share of it. */
+const FACTOR = 1 / 3;
 
 const REACH: Record<Reach, { floor: number; expand: number; show: number; siblings: number }> = {
   near: { floor: 0.01, expand: 48, show: 28, siblings: 6 },
@@ -187,19 +194,38 @@ async function walkSide(walk: Walk, focus: GraphNode, side: Side, mode: Exclude<
 
   // Follow a node's links, adding what goes on through it to each one's flow. Only a head's value (an attention
   // neuron's) is in the same currency as an activation, so a path up through one goes by its value, and a path down into
-  // a head's query or key, an attention neuron's gate or a query neuron's key or query, ends there. A query neuron above
-  // an attention neuron is a slot its firing was read through: the path ends there too.
+  // a head's query or key or an attention neuron's gate ends there. In context a Gated DeltaNet's read goes through its
+  // slots (the file's head): an attention neuron there gives a third of its flow to its value and two thirds to the slots
+  // it read through, and a slot passed on the way gives half of its own to its key and half to its query; down, a path
+  // into a slot's key or query goes on with half of what reaches it (that side's part of the slot), and a slot's two
+  // thirds of each attention neuron it feeds.
+  const memory = mode === "context" && walk.shape.queryPer > 0;
+  const reads = (n: { kind: Kind; layer: number }) => memory && n.kind === "attn" && queryAt(walk.model, n.layer) > 0;
   const spread = (n: GraphNode, wire: Wire) => {
     n.wire = wire;
-    const links = follow(walk, n.kind, wire, mode, side, n === focus ? input : undefined, n === focus);
+    const own = n === focus, sub = own ? input : undefined;
+    // An attention neuron's read (not its gate, when the view is of that), or a slot's two sides on the way up.
+    const read = reads(n) && !sub;
+    const sides = memory && side === "up" && n.kind === "query" && !own;
+    const links = sides
+      ? [...follow(walk, "query", wire, mode, "up"), ...follow(walk, "query", wire, mode, "up", wire.read)].map((l) => ({ ...l, part: 0.5 }))
+      : follow(walk, n.kind, wire, mode, side, sub, own || read).map((l) => ({ ...l, part: 1 }));
     // Shares are the fraction of a unit's activation already; a push is only ranked within its pole.
     const total = share ? 1 : links.reduce((sum, { link }) => sum + Math.abs(link[1]), 0) || 1;
-    for (const { kind, link: [id, value, through] } of links) {
+    for (const { kind, link: [id, value, through], part } of links) {
       const other = node(walk, kind, id, side);
       if (other === n) continue;
-      const flow = n.onward * Math.min(1, Math.abs(value) / total);
+      // Its part of the flow, and how much of what reaches the other unit goes on through it.
+      let at = part, carry = !through && !(side === "up" && kind === "query") ? 1 : 0;
+      if (read && side === "up") [at, carry] = [kind === "query" ? 1 - FACTOR : FACTOR, 1];
+      else if (memory && side === "down") {
+        if (kind === "query") carry = 0.5;
+        else if (n.kind === "query" && kind === "attn") at = 1 - FACTOR;
+        else if (!through && reads(other)) at = FACTOR;
+      }
+      const flow = n.onward * at * Math.min(1, Math.abs(value) / total);
       other.flow += flow;
-      if (!through && !(side === "up" && kind === "query")) other.onward += flow;
+      other.onward += flow * carry;
       const [from, to] = side === "up" ? [other.key, n.key] : [n.key, other.key];
       const key = `${from}>${to}`;
       const held = walk.edges.get(key);
