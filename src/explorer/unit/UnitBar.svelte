@@ -138,7 +138,7 @@
         {#if tag.href}<span class="tag up" in:fadeIn><span class="dot" aria-hidden="true">·</span><a href={tag.href} data-tip={tag.tip}>{tag.label}</a></span>
         {:else}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class="tag" tabindex="0" data-tip={tag.tip} in:fadeIn><span class="dot" aria-hidden="true">·</span>{tag.label}</span>{/if}
       {/each}
-      {#if lineage}<span class="tag lineage" data-tip={lineage.tip} in:fadeIn><span class="dot" aria-hidden="true">·</span>{lineage.text}{#if lineage.href}<a href={lineage.href} onclick={() => { if (lineage.go && lineage.go[1] !== null) lens.carrySide(lineage.go[0], lens.layer, lineage.go[1]); }}>{lineage.id}</a>{/if}</span>{/if}
+      {#if lineage}<span class="tag lineage" data-tip={lineage.tip} in:fadeIn><span class="dot" aria-hidden="true">·</span><span>{lineage.text}{#if lineage.href}<a href={lineage.href} onclick={() => { if (lineage.go && lineage.go[1] !== null) lens.carrySide(lineage.go[0], lens.layer, lineage.go[1]); }}>{lineage.id}</a>{/if}</span></span>{/if}
     </p>
   </div>
   <div class="tools">
@@ -159,6 +159,7 @@
   /* Each tag's dot hangs in the gap before it, so a tag that wraps to the start of a line leaves its dot clipped off
      at the edge (4 px in, clear of a focus ring) rather than opening the line with it. */
   .tags { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s4); clip-path: inset(-6px -6px -6px -4px); }
+  /* A tag's words and its link share one inline span: a flex item's trailing space would collapse ("asL12n1954"). */
   .tag { position: relative; display: inline-flex; cursor: help; }
   .tag > .dot { position: absolute; left: -10px; }
   .band, .where[data-tip] { cursor: help; }
