@@ -17,10 +17,13 @@
   import { WEIGHTS, WEIGHTS_BASKET, neuronStrength, oftenFacts, oneOfEach, primaryTokens, signed, tokenCell, type Fact } from "./evidence";
 
   // An attention neuron (findings §31): one output channel of a gated head, its gate applied, read as a neuron is.
-  // Its two signs are the faces table's rows; under Fires on, what its value carries from where its head looks and
-  // what opens its own gate; under Writes, what it pushes the model to say. Its head and the head's other channels are
-  // the strip under the atlas. Its labels once it has them (attn_neurons/labels/), else its peak tokens and its write's
-  // read stand in.
+  // Its two signs are the faces table's rows, and its three columns its three rows of weights, as a gated head's are
+  // (a9's call): under Fires on, what opens its gate (read at its own token); under Attends to, what its value carries
+  // (read at the tokens its head looks at: where it looks is its head's choice, what it picks up there its own); under
+  // Writes, what it pushes the model to say. Its head and the head's other channels are the strip under the atlas. Its
+  // labels once it has them (attn_neurons/labels/), else its peak tokens and its write's read stand in. The labeller
+  // writes no Attends to label for attention neurons yet: the tokens its value looked at most stand in (or its value
+  // read's), its own and never lent.
   let { detail, model }: { detail: AttnDetail; model: ModelInfo } = $props();
   const lens = useLens();
   let held: 0 | 1 = 0;
@@ -30,15 +33,21 @@
   });
   const pole = $derived(detail.poles[side] ?? detail.poles[0]);
   // A side the labeller left unlabelled (or a model without labels) shows its tokens instead.
-  const named = (p: AttnDetail["poles"][number]) => !!(p.label?.fires || p.label?.writes);
+  type AttnPole = AttnDetail["poles"][number];
+  const named = (p: AttnPole) => !!(p.label?.fires || p.label?.writes);
+  /** Its Attends to cell: its label once the labeller writes one, else the tokens its value looked at most, else its
+   * value read's. */
+  const attends = (p: AttnPole) => p.label?.attends
+    ? { label: p.label.attends, confidence: p.label.ac }
+    : { ...tokenCell(p.sources?.length ? p.sources.map(([token]) => token) : primaryTokens(p.reads, "value_")), lent: false };
 
   const rows = $derived(detail.poles.map((p) => ({
     sign: p.pole > 0 ? "+" : "−",
     name: p.pole > 0 ? "Positive side" : "Negative side",
     tip: `${p.pole > 0 ? "Positive" : "Negative"} output`,
     cells: named(p)
-      ? [{ label: p.label.fires, confidence: p.label.fc }, { label: p.label.writes, confidence: p.label.wc }]
-      : [tokenCell(p.peaks.map(([token]) => token)), tokenCell(primaryTokens(p.reads, "write_"))],
+      ? [{ label: p.label.fires, confidence: p.label.fc }, attends(p), { label: p.label.writes, confidence: p.label.wc }]
+      : [tokenCell(p.peaks.map(([token]) => token)), attends(p), tokenCell(primaryTokens(p.reads, "write_"))],
   })));
   const reads = $derived(oneOfEach(pole.reads, reading.distinctive));
   const value = $derived(reads.filter((read) => read.col.startsWith("value_")));
@@ -60,7 +69,7 @@
 </script>
 
 <div class="unit" data-link-scope>
-  <Faces columns={["Fires on", "Writes"]} {rows} bind:selected={() => side, (next) => lens.setSide(next as 0 | 1)} {model} labelled={detail.poles.some(named)} {panel} />
+  <Faces columns={["Fires on", "Attends to", "Writes"]} {rows} bind:selected={() => side, (next) => lens.setSide(next as 0 | 1)} {model} labelled={detail.poles.some(named)} {panel} />
   <BasketBar {baskets} />
 
   <div class="side" id={panel} role="tabpanel" aria-label={rows[side].name}>
@@ -71,13 +80,16 @@
             <span aria-hidden="true"></span>
             <div class="col">
               <h3 class="col-head head">Fires on</h3>
-              {#if value.length}<Group title="Its value carries" tip="Its value row"><Reads reads={value} /></Group>{/if}
               {#if gate.length}<Group title="Its gate opens on" tip="Its gate row, less its head's"><Reads reads={gate} /></Group>{/if}
-              {#if facts.length}<Group title="Against what it reads" tip="Write against value and gate"><Facts {facts} /></Group>{/if}
+            </div>
+            <div class="col">
+              <h3 class="col-head head">Attends to</h3>
+              {#if value.length}<Group title="Its value carries" tip="Its value row"><Reads reads={value} /></Group>{/if}
             </div>
             <div class="col">
               <h3 class="col-head head">Writes</h3>
               {#if writes.length}<Group title="From its weights" tip={WEIGHTS}><Reads reads={writes} /></Group>{/if}
+              {#if facts.length}<Group title="Against what it reads" tip="Write against value and gate"><Facts {facts} /></Group>{/if}
             </div>
           </div>
         </Basket>
@@ -110,7 +122,7 @@
   .fires { display: grid; gap: var(--space-item); min-width: 0; }
   .none { font-weight: 400; }
   .figures { display: flex; flex-wrap: wrap; align-items: start; gap: var(--space-item) var(--s7); min-width: 0; }
-  .ev { display: grid; grid-template-columns: 32px repeat(2, minmax(0, 1fr)); column-gap: var(--space-item); row-gap: var(--space-section); min-width: 0; }
+  .ev { display: grid; grid-template-columns: 32px repeat(3, minmax(0, 1fr)); column-gap: var(--space-item); row-gap: var(--space-section); min-width: 0; }
   .col { display: grid; gap: var(--space-item); align-content: start; min-width: 0; }
   .col-head { display: none; }
   @container unit (max-width: 600px) {

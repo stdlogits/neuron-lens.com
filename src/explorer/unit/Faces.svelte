@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export interface FaceRow { sign: string; name: string; cells: { label: string; confidence?: number }[]; tip?: string }
+  export interface FaceRow { sign: string; name: string; cells: { label: string; confidence?: number; lent?: boolean }[]; tip?: string }
 
 </script>
 
@@ -50,12 +50,12 @@
       {#if tabs}
         <button type="button" class="face tab" role="tab" id={`${id}-${i}`} aria-selected={selected === i} aria-controls={panel} tabindex={selected === i ? 0 : -1} onclick={() => (selected = i)} onkeydown={key}>
           <span class="sign" aria-hidden="true" data-tip={row.tip} data-tip-title={row.name}>{row.sign}</span><span class="sr-only">{row.name}. </span>
-          {#each row.cells as cell, j (j)}<LabelCell label={cell.label} confidence={cell.confidence} column={columns[j]} lent={!!from} />{/each}
+          {#each row.cells as cell, j (j)}<LabelCell label={cell.label} confidence={cell.confidence} column={columns[j]} lent={cell.lent ?? !!from} />{/each}
         </button>
       {:else}
         <div class="face still">
           <span class="sign" aria-hidden="true">{row.sign}</span>
-          {#each row.cells as cell, j (j)}<LabelCell label={cell.label} confidence={cell.confidence} column={columns[j]} lent={!!from} interactive />{/each}
+          {#each row.cells as cell, j (j)}<LabelCell label={cell.label} confidence={cell.confidence} column={columns[j]} lent={cell.lent ?? !!from} interactive />{/each}
         </div>
       {/if}
     {/each}

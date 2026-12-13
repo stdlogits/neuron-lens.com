@@ -151,7 +151,9 @@ export interface PoleMedia {
 }
 export interface NeuronDetail { n: number; poles: [Pole] | [Pole, Pole]; sharedGate?: LensRead[] }
 /** An attention neuron: channel `c` of head `h`, n = h · width + c, read as a neuron is. */
-export interface AttnDetail extends NeuronDetail { h: number; c: number }
+/** An attention neuron's labels: a neuron's, and (once the labeller writes one) what it attends to. */
+export interface AttnLabel extends NeuronLabel { attends?: string; ac?: number }
+export interface AttnDetail extends NeuronDetail { h: number; c: number; poles: [Pole & { label: AttnLabel }] | [Pole & { label: AttnLabel }, Pole & { label: AttnLabel }] }
 
 /** A query neuron's side: its key (where the slot is written: its write strength's firings) or its query (where it is read:
  * the read's size). */

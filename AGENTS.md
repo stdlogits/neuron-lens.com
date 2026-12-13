@@ -478,8 +478,12 @@ query neurons. The main units are neurons and attention neurons, heads only wher
 
   Its bar says how often it fires and is chosen, and its weight. A neuron's bar names its expert, and links to it.
 - **An attention neuron** is `/<model>/L<l>/a<n>`, with `n = head · width + channel` (`?head` shows it in its head);
-  the level, the Attention tab's All, is `/<model>/attn` or `/<model>/L<l>/attn`. Its page is laid out like a neuron's: its two signs, what its value carries and what opens its
-  gate, its write, the stream at its firings, and its contexts. Its bar names its head (a link) and channel, and
+  the level, the Attention tab's All, is `/<model>/attn` or `/<model>/L<l>/attn`. Its page is laid out like a neuron's (its two signs, the stream
+  at its firings, its contexts), with a gated head's three columns (a9's call, 2026-12-13): Fires on, what opens its gate
+  (read at its own token); Attends to, what its value carries (read at the tokens its head looks at: where it looks is its
+  head's choice, what it picks up there its own); Writes, its write. The labeller writes it no Attends to label yet, so that
+  face shows the tokens its value looked at most (`sources`; on Qwen3.5-9B they fit its label better than its value read
+  does), else its value read's, never lent. Its bar names its head (a link) and channel, and
   whether the layer is DeltaNet or full attention. A gated head's page shows its gates (the memory gates, and the
   output gate's shared direction) beside QK and OV, and a DeltaNet head's Weights end with the query neurons its reads of
   its memory go through most ("Reads its memory through": its attention neurons' firings split exactly over its key
