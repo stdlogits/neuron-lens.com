@@ -62,7 +62,8 @@ What the site draws for itself, in Ledger:
 - Keys named only where there are keys (`src/lib/keys.svelte.ts`): the explorer's foot (j, k, /, r), the search's "/"
   and tips naming a key show once the viewer has a mouse or trackpad, or presses a key outside a text field; a phone or
   a tablet on its own never shows them.
-- A pruned model's neuron, or its parent's, names its counterpart at the end of the unit's meta line, after its tags
+- A pruned model's neuron, attention neuron or query neuron, or its parent's, names its counterpart at the end of the
+  unit's meta line, after its tags
   (`src/explorer/unit/UnitBar.svelte`): "From Qwen3-8B L20·n10768", "Likely from" where only the weights say so, "Kept
   in Qwen3-4B as …", "Cut from Qwen3-4B", and for a near-silent neuron the group it belongs to, unlinked. The neuron's
   ID is a link in the Credits page's underline (2 px, `--wash2`, `--ink3` on hover); the tip says how the match is known.

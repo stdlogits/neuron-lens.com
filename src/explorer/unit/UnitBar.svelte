@@ -2,7 +2,7 @@
   import { onDestroy } from "svelte";
   import { IconButton, MorphText, Switch, fadeIn } from "@stdlogits/ledger";
   import { useLens } from "../lens.svelte";
-  import { formatCount, headId, neuronId, percent, rolesOf } from "../../lib/data";
+  import { attnId, formatCount, headId, neuronId, percent, queryId, rolesOf } from "../../lib/data";
   import { reading, setDistinctive } from "../../lib/reading.svelte";
   import { setTranslate, translation } from "../../lib/translate.svelte";
   import { keys } from "../../lib/keys.svelte";
@@ -84,8 +84,8 @@
       ? [{ label: "Shared expert", tip: "Always on" }, ...nTags]
       : nTags;
   });
-  // Across a pruning (neuron-lens findings §20): a pruned model's neuron or head names its parent, a parent's its child or
-  // that it was cut. Heads stayed one-for-one in the same layers and indices.
+  // Across a pruning (neuron-lens findings §20): a pruned model's unit names its parent, a parent's its child or that it
+  // was cut. Heads stayed one-for-one in the same layers and indices, and so did their attention and query neurons.
   const lineage = $derived.by(() => {
     const place = lens.lineagePlace;
     if (!place) return null;
@@ -99,7 +99,7 @@
         : { text: `Kept in ${place.model.name} as `, id, href: place.href, go: null, tip };
     }
     const sure = place.status === "identified";
-    const id = place.neuron === null ? "" : neuronId(lens.layer, place.neuron);
+    const id = place.neuron === null ? "" : (place.unit === "attn" ? attnId : place.unit === "query" ? queryId : neuronId)(lens.layer, place.neuron);
     if (place.status === "cut") return { text: `Cut from ${place.model.name}`, tip: pruned };
     if (place.status === "near-silent") {
       return place.role === "parent"
@@ -107,9 +107,10 @@
         : { text: `Kept in ${place.model.name} or cut`, tip: `${pruned} Not traced one by one.` };
     }
     const tip = sure ? pruned : `${pruned} Matched by weights alone.`;
+    const go = place.unit === "neurons" ? ([place.model.id, place.neuron] as const) : null;
     return place.role === "parent"
-      ? { text: `${sure ? "From" : "Likely from"} ${place.model.name} `, id, href: place.href, go: [place.model.id, place.neuron] as const, tip }
-      : { text: `${sure ? "Kept" : "Likely kept"} in ${place.model.name} as `, id, href: place.href, go: [place.model.id, place.neuron] as const, tip };
+      ? { text: `${sure ? "From" : "Likely from"} ${place.model.name} `, id, href: place.href, go, tip }
+      : { text: `${sure ? "Kept" : "Likely kept"} in ${place.model.name} as `, id, href: place.href, go, tip };
   });
 
   const prev = $derived(lens.stepTo(-1));

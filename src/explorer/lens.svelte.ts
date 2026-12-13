@@ -301,7 +301,8 @@ export class Lens {
   });
   setSide = (side: 0 | 1) => { this.chosenSide = { key: this.neuronKey, side }; };
   /** The selected unit across its model's pruning (neuron-lens findings §20): in a pruned model its parent, in a
-   * parent its child, with how it is known; heads stayed one-for-one in the same layers and indices. */
+   * parent its child, with how it is known; heads stayed one-for-one in the same layers and indices, and with them their
+   * attention and query neurons (their lineage records say how sure each is). */
   readonly lineagePlace = $derived.by(() => {
     const other = this.model.prunedFrom ?? this.model.prunedInto;
     if (!other || !MODEL_ORDER.includes(other) || this.selected === null) return null;
@@ -313,11 +314,13 @@ export class Lens {
         href: this.hrefFor({ model: other, unit: "heads", layer: this.layer, index: this.selected, group: false }),
       };
     }
+    const unit = this.unit;
+    if (unit !== "neurons" && unit !== "attn" && unit !== "query") return null;
     const link = this.lineage?.key === this.neuronKey ? this.lineage.link : null;
     if (!link) return null;
     return {
-      model: MODELS[other], role, unit: "neurons" as const, ...link, head: null as number | null,
-      href: link.neuron === null ? null : this.hrefFor({ model: other, layer: this.layer, index: link.neuron, group: false }),
+      model: MODELS[other], role, unit, ...link, head: null as number | null,
+      href: link.neuron === null ? null : this.hrefFor({ model: other, unit, layer: this.layer, index: link.neuron, group: unit === "neurons" ? false : this.route.group }),
     };
   });
   /** Going to another model's neuron from this one, read from the same side. */
@@ -511,13 +514,14 @@ export class Lens {
       const layer = this.layer;
       untrack(() => this.loadHeads(model, layer));
     });
-    // A neuron of a pruned pair: its counterpart in the other model.
+    // A neuron, attention neuron or query neuron of a pruned pair: its counterpart in the other model.
     $effect(() => {
-      if (this.unit !== "neurons" || this.selected === null || !(this.model.prunedFrom || this.model.prunedInto)) return;
+      const kind = this.unit;
+      if ((kind !== "neurons" && kind !== "attn" && kind !== "query") || this.selected === null || !(this.model.prunedFrom || this.model.prunedInto)) return;
       const [key, model, layer, n] = [this.neuronKey!, this.modelId, this.layer, this.selected];
       untrack(() => {
         if (this.lineage?.key === key) return;
-        loadLineage(model, layer, n).then((link) => { if (this.neuronKey === key) this.lineage = { key, link }; }, () => {});
+        loadLineage(model, layer, n, kind).then((link) => { if (this.neuronKey === key) this.lineage = { key, link }; }, () => {});
       });
     });
     $effect(() => { document.title = this.title; });

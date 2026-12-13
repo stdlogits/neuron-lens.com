@@ -10,7 +10,7 @@
 
 import type { ContextLine } from "@stdlogits/ledger";
 import catalog from "./catalog.json";
-import { MODELS, lineageFile, queryAt, type ModelId, type ModelInfo, type Modality } from "./models";
+import { MODELS, attnAt, lineageFile, queryAt, type ModelId, type ModelInfo, type Modality } from "./models";
 
 /** Where a model's catalog files are. `VITE_CATALOG=live npm run dev` reads the live builds on R2 instead of a local copy. */
 const local = import.meta.env.DEV && import.meta.env.VITE_CATALOG !== "live";
@@ -639,7 +639,7 @@ async function range(url: string, offset: number, length: number, key?: string):
   }
 }
 
-// ---------- lineage: a pruned model's neurons traced to their parents, and back (scripts/neurons/lineage.py)
+// ---------- lineage: a pruned model's units traced to their parents, and back (scripts/neurons/lineage.py)
 
 /** How a neuron's counterpart across a pruning is known (neuron-lens findings §20): `identified` when the weights' match
  * is also what the two neurons' activations or writes pick, `supported` when it is among their next few, `provisional`
@@ -651,11 +651,26 @@ export interface Lineage { neuron: number | null; status: LineageStatus }
 const LINEAGE_STATUS = [null, "identified", "supported", "provisional", "near-silent", "cut"] as const;
 const LINEAGE_RECORD = 4;
 
-/** A neuron's counterpart across its model's pruning, or null where the model has none: its record, by range. */
-export async function loadLineage(model: ModelId, layer: number, n: number): Promise<Lineage | null> {
+/** The kinds of unit traced across a pruning, and where each one's record is: a neuron's at layer × mlp + neuron, an
+ * attention or query neuron's past the layers before it, each as wide as the model's shape says. Attention and query
+ * neurons keep their indices (heads and channels kept whole and in order), so their records add how sure that is. */
+export type LineageKind = "neurons" | "attn" | "query";
+const LINEAGE_FILE: Record<LineageKind, string> = { neurons: "", attn: ".attn", query: ".query" };
+const lineageAt = (info: ModelInfo, kind: LineageKind, layer: number, n: number) => {
+  if (kind === "neurons") return layer * info.mlp + n;
+  let at = n;
+  for (let l = 0; l < layer; l += 1) at += kind === "attn" ? attnAt(info, l) : queryAt(info, l);
+  return at;
+};
+
+/** A unit's counterpart across its model's pruning, or null where the model has none (or the lineage build holds no
+ * file for its kind yet): its record, by range. */
+export async function loadLineage(model: ModelId, layer: number, n: number, kind: LineageKind = "neurons"): Promise<Lineage | null> {
   const info = MODELS[model];
   if (!(local || "lineage" in builds) || !(info.prunedFrom || info.prunedInto)) return null;
-  const bytes = new DataView(await range(await dataUrl("lineage", `${lineageFile(model)}.bin`), (layer * info.mlp + n) * LINEAGE_RECORD, LINEAGE_RECORD));
+  const url = await dataUrl("lineage", `${lineageFile(model)}${LINEAGE_FILE[kind]}.bin`).catch(() => null);
+  if (!url) return null;
+  const bytes = new DataView(await range(url, lineageAt(info, kind, layer, n) * LINEAGE_RECORD, LINEAGE_RECORD));
   const other = bytes.getUint16(0, true);
   const status = LINEAGE_STATUS[bytes.getUint8(2)];
   return status ? { neuron: other === 0xffff ? null : other, status } : null;

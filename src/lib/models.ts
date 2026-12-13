@@ -218,7 +218,7 @@ for (const model of Object.values(MODELS)) {
 }
 
 /** The pruned pairs (neuron-lens findings §20; scripts/neurons/lineage.py): the pruned model, then its parent. */
-const PRUNED: [ModelId, ModelId][] = [["qwen3-4b", "qwen3-8b"], ["qwen3-0.6b", "qwen3-1.7b"]];
+const PRUNED: [ModelId, ModelId][] = [["qwen3-4b", "qwen3-8b"], ["qwen3-0.6b", "qwen3-1.7b"], ["qwen3.5-4b", "qwen3.5-9b"], ["qwen3.5-0.8b", "qwen3.5-2b"]];
 for (const [child, parent] of PRUNED) {
   for (const suffix of ["", "-base"]) {
     const [c, p] = [MODELS[child + suffix], MODELS[parent + suffix]];

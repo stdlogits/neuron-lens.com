@@ -408,8 +408,10 @@ export async function checkData(site, rules) {
     assert.equal(response.status, 200, `${catalog.origin}${path}: HTTP ${response.status}`);
     assertDataHeaders(response, site, path);
     const { record, models } = await response.json();
-    for (const model of Object.keys(models)) {
-      const file = await dataPath(site, "lineage", `${model}.bin`);
+    // Each model's neurons, and its attention and query neurons where the build holds them.
+    const files = Object.entries(models).flatMap(([model, entry]) => [`${model}.bin`, ...["attn", "query"].filter((kind) => kind in entry).map((kind) => `${model}.${kind}.bin`)]);
+    for (const name of files) {
+      const file = await dataPath(site, "lineage", name);
       const part = await getData(site, file, { Range: `bytes=0-${record - 1}` });
       assert.equal(part.status, 206, `${file}: HTTP ${part.status} to a Range request, expected 206`);
       assert.equal((await part.arrayBuffer()).byteLength, record, `${file}: a record isn't ${record} bytes`);

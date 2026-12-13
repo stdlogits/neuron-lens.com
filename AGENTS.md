@@ -122,11 +122,14 @@ phone), all three stand as rows of one width and height, family and size as the 
 a segmented pill across the row (`Picker.svelte`). About's depth figure picks among the labelled ones as the pills do. Another model keeps the place (a9's call): the same layer and neuron or
 head number, clipped to its shape and never matched to a similar unit, in the scope it was in where the other model has
 it, and the side being read. The one exception is a pruning
-(neuron-lens findings §20): Qwen3-4B and Qwen3-0.6B were pruned from Qwen3-8B and Qwen3-1.7B, so between a pruned model and
+(neuron-lens findings §20): Qwen3-4B and Qwen3-0.6B were pruned from Qwen3-8B and Qwen3-1.7B, and Qwen3.5-4B and
+Qwen3.5-0.8B from Qwen3.5-9B and Qwen3.5-2B, so between a pruned model and
 its parent, post-trained or base, a neuron goes to its traced counterpart, provisional or not, and to the same number only
 where none is traced (a near-silent neuron, or one the pruning cut) (a9's call, 2026-11-16). Heads keep their numbers,
-which are the parent's. A pruned model's neuron also names its parent at the end of its meta line, and a parent's its
-child or that it was cut (`UnitBar.svelte`; DESIGN.md).
+which are the parent's, and so do a gated head's attention and query neurons (Qwen3.5 kept heads and channels whole and
+in order). A pruned model's neuron, attention neuron or query neuron also names its parent at the end of its meta line,
+and a parent's its child or that it was cut (`UnitBar.svelte`; DESIGN.md); an attention or query neuron does once the
+lineage build holds its kind's file (neuron-lens's twin tables, with how sure each index is).
 A model with a labelled sibling (`labelsFrom` in `models.ts`, neuron-lens's 10_labels `sibling`: a base model's post-trained model, OLMo 3 7B Instruct for OLMo 3's base and other stages, Olmo Hybrid 7B Instruct DPO for Olmo Hybrid's) shows that model's labels, ratings
 and search over its own evidence (a9's call: the two are empirically close enough that the labels hold), its labels in
 italic wherever they show, as lent (Ledger's `lent`; a9's call). Its build stays
@@ -391,11 +394,15 @@ script's docstring has the full invocation):
    there is about 40 GB with `BUILD_JOBS=2` (it builds six layers at once by default). A new Qwen3-8B build also needs `node scripts/site/absent.mjs` rerun,
    since the missing page's 404 neurons carry that build's labels, and a new build of any model labelled with its own
    labels needs `node scripts/site/sitemap.mjs`, since the sitemap lists its most legible neurons and surest heads.
-5. The pruned pairs' links, once, apart from any model's build: `scripts/neurons/lineage.py
-   ~/Work/neuron-lens/data/catalog catalog/lineage` turns the neuron-lens catalogs' `lineage` tables (Qwen3-4B, 0.6B,
-   8B, 1.7B) into `catalog/lineage/<model>.bin`, a 4-byte record per neuron (the other model's neuron and how it is
-   known), read by range (`loadLineage` in `data.ts`); a base reads its post-trained model's file (`models.ts`:
-   `prunedFrom`, `prunedInto`, `traced`). `scripts/catalog/upload.sh lineage` puts it on R2 as a build of its own (`lineage/<build>.json`) and
+5. The pruned pairs' links, once, apart from any model's build: `scripts/neurons/lineage.py <catalog>...
+   catalog/lineage` turns the `lineage` tables of the eight models in pruned pairs (Qwen3-4B, 0.6B, 8B, 1.7B; Qwen3.5-4B,
+   0.8B, 9B, 2B), each read from the first catalog folder holding it (a neuron-lens catalog, or the tables downloaded
+   from the Hub, `<model>/neurons/lineage/`), into `catalog/lineage/<model>.bin`, a 4-byte record per neuron (the other
+   model's neuron and how it is known), and `<model>.attn.bin` and `<model>.query.bin` the same for attention and query
+   neurons where their twin tables exist (each layer as wide as `ladder.json` says, which it checks), read by range
+   (`loadLineage` in `data.ts`, which reads nothing for a kind the build lacks); a base reads its post-trained model's file
+   (`models.ts`: `prunedFrom`, `prunedInto`, `traced`). A rerun writes the same bytes for the pairs that didn't change, so
+   their objects on R2 stay as they are. `scripts/catalog/upload.sh lineage` puts it on R2 as a build of its own (`lineage/<build>.json`) and
    names it in `catalog.json`'s `lineage`, so no model's build changes with it; `deploy.sh` and the deployment check
    cover it.
 
