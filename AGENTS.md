@@ -692,7 +692,8 @@ e2e specs on every push to `main` and every pull request to it, with its actions
 - `npm run check` (svelte-check) must be clean.
 - `npm run test:e2e` runs the specs in `e2e/` against the dev server on port 5195, with every `/data`
   request answered from `e2e/fixtures/catalog` (`e2e/fixtures/catalog.mjs`, which also makes up
-  `scores.json`, answers range requests and blanks the `graph.bin` records of units the mock doesn't keep). The mock's media bytes are made up, not the collections'.
+  `scores.json`, answers range requests and blanks the `graph.bin` records of units the mock doesn't keep, and refuses
+  as R2 does a record past a file's end, with a 416, and a layer a model hasn't, with a 404). The mock's media bytes are made up, not the collections'.
   Specs test the address and the shell through roles and names. A local `.env.local` with `VITE_CATALOG=live` (for
   developing against R2 without a local catalog) would point the spec server at R2 too: run them with
   `VITE_CATALOG=local npm run test:e2e`, which overrides it, rather than moving the file, since a dev server already
