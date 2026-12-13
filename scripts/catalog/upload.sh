@@ -103,12 +103,13 @@ for model in "${models[@]}"; do
   echo "upload: $model build $build: $total files, $left objects to send ($bytes); the rest are up already"
   [[ "$dry_run" == 1 ]] && continue
 
-  tr '\t\n' '\0\0' < "$WRANGLER_SCRATCH/left" | xargs -0 -n 2 -P "$JOBS" bash -c 'put "$1" "$2"' _
+  # -r: GNU xargs (Linux) otherwise runs the command once with no arguments when there is nothing to send.
+  tr '\t\n' '\0\0' < "$WRANGLER_SCRATCH/left" | xargs -0 -r -n 2 -P "$JOBS" bash -c 'put "$1" "$2"' _
   # The log says what was sent, not what is still there (old builds' objects may have been deleted since): every
   # object the manifest names must answer before the manifest goes up. One that doesn't leaves the log, to be sent
   # on the next run.
   node -p 'Object.values(require(process.argv[1])).filter((o, i, all) => all.indexOf(o) === i).join("\n")' "$WRANGLER_SCRATCH/manifest.json" \
-    | xargs -P 16 -I{} sh -c 'code=$(curl -s -o /dev/null -I -w "%{http_code}" "$0/o/{}"); [ "$code" = 200 ] || echo "{}"' "$origin" > "$WRANGLER_SCRATCH/gone"
+    | xargs -r -P 16 -I{} sh -c 'code=$(curl -s -o /dev/null -I -w "%{http_code}" "$0/o/{}"); [ "$code" = 200 ] || echo "{}"' "$origin" > "$WRANGLER_SCRATCH/gone"
   if [[ -s "$WRANGLER_SCRATCH/gone" ]]; then
     grep -vxF -f "$WRANGLER_SCRATCH/gone" "$SENT" > "$WRANGLER_SCRATCH/sent" || true
     mv "$WRANGLER_SCRATCH/sent" "$SENT"
