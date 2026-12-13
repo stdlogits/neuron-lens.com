@@ -92,8 +92,10 @@ What the site draws for itself, in Ledger:
   Reduced motion keeps the fades and drops the glides.
 - Query neurons (findings §34), the slots of a Gated DeltaNet's memory. Their mark (`src/explorer/UnitMark.svelte`) is
   the attention neuron's tile turned a quarter, a rounded diamond, its corner easing from 12% at 5 px to 25% from 10 px
-  up, so a small one stays crisp and a large one reads as a tile's relative. In the atlas the Query scope draws each
-  DeltaNet layer's query neurons as a field, and a full-attention layer stands empty (a wash, its tip saying why); a
+  up, so a small one stays crisp and a large one reads as a tile's relative. In the atlas the Attention tab's All draws each
+  layer's finest units: a DeltaNet layer's query neurons as a field above its attention neurons, 4 px apart, every
+  cell one size; a full attention layer leaves the query neurons' band empty (paper, no wash; its tip says why), and a
+  layer with neither draws its heads as bars; a
   DeltaNet head's strip of attention neurons has a second strip under it, its key head's query neurons, named "Key head
   N holds 128 query neurons · read by …". A query neuron's page puts Key, Query and Writes in its faces' three columns,
   and every basket in two, Key on the left (it writes first) and Query on the right, which stack under 600 px of the

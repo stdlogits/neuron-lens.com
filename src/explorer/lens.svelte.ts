@@ -41,9 +41,10 @@ export const matchKey = (layer: number, index: number) => `${layer}:${index}`;
  * heads. */
 export type Tab = "neurons" | "heads" | "tokens";
 export const tabOf = (unit: Unit): Tab => (unit === "experts" ? "neurons" : unit === "attn" || unit === "query" ? "heads" : unit);
-/** A tab's scope: All (its every unit), a DeltaNet model's query neurons (the Attention tab's Query), or its experts or
- * heads (`group`), each opening its units under the atlas. */
-export type Scope = "all" | "query" | "group";
+/** A tab's scope: All (its every unit; on a gated model's Attention tab, each layer's finest: its query neurons and
+ * attention neurons, or its heads where it has neither), or its experts or heads (`group`), each opening its units under
+ * the atlas. */
+export type Scope = "all" | "group";
 /** A head or expert as the level above its units: its members are units `first` to `first + count − 1` of the layer, and
  * `member` the one of them shown (null when the head or expert itself is). A key head (`key`) holds a DeltaNet layer's
  * query neurons, which every head reading it shares: `head` is the head the atlas picks out for it. */
@@ -63,11 +64,17 @@ export class Lens {
   readonly unit = $derived<Unit>(this.route.unit);
   readonly tab = $derived<Tab>(tabOf(this.unit));
   readonly layer = $derived<number>(this.route.layer ?? this.model.start[this.unit]);
+  /** Whether the viewer is in the Attention tab's All, kept for a head that both its scopes draw. A head's address
+   * opened afresh is in Heads, as it always was. */
+  private inAll = $state(false);
   /** The tab's second scope, beside All: a sparse model's experts (Neurons) or a gated model's heads (Heads), each
-   * opening its units under the atlas. An ungated model's heads are its Attention tab's All. */
+   * opening its units under the atlas. An ungated model's heads are its Attention tab's All, and so are a gated model's
+   * at a layer with no attention neurons (Olmo Hybrid's softmax layers), which both scopes draw: there the scope is the
+   * one the viewer was in (`inAll`), as the side being read is kept outside the address. */
   readonly grouped = $derived<boolean>(
-    this.unit === "experts" || (this.unit === "heads" && !!this.model.attn) || ((this.unit === "neurons" || this.unit === "attn" || this.unit === "query") && this.route.group));
-  readonly scope = $derived<Scope>(this.grouped ? "group" : this.unit === "query" ? "query" : "all");
+    this.unit === "experts" || (this.unit === "heads" && !!this.model.attn && !(this.inAll && !attnAt(this.model, this.layer)))
+    || ((this.unit === "neurons" || this.unit === "attn" || this.unit === "query") && this.route.group));
+  readonly scope = $derived<Scope>(this.grouped ? "group" : "all");
   /** The unit's connections, full screen. */
   readonly graphOpen = $derived<boolean>(this.route.index !== null && this.route.graph === true);
   readonly band = $derived(bandOf(this.model, this.layer));
@@ -351,10 +358,15 @@ export class Lens {
   );
 
 
+  /** A gated model's Attention tab at All, which draws each layer's finest units. */
+  readonly attnAll = $derived(this.tab === "heads" && !!this.model.attn && !this.grouped);
   readonly totals = $derived({
     neurons: this.model.layers * this.model.mlp, heads: this.model.totalHeads ?? this.model.layers * this.model.heads,
     attn: attnTotal(this.model),
     query: queryTotal(this.model),
+    /** The Attention tab's All on a gated model: its attention neurons and query neurons, and the heads of each layer
+     * with neither (counted from the heads index once it's in). */
+    attnAll: attnTotal(this.model) + queryTotal(this.model) + (this.heads ?? []).filter((row) => !attnAt(this.model, row[0])).length,
     experts: this.model.layers * (this.model.experts ?? 0),
     tokens: this.index?.id === this.modelId ? this.index.tokens?.kept ?? null : null,
   });
@@ -423,11 +435,21 @@ export class Lens {
         this.loadRows(model, layer);
       });
     });
-    // Attention neurons in All: every one's score, for the field.
+    // A gated model's Attention tab at All: every attention neuron's score and every query neuron's, for the field.
     $effect(() => {
-      if (this.unit !== "attn" || this.grouped) return;
-      const model = this.modelId;
-      untrack(() => { if (this.attnScores?.model !== model) this.loadAttnScores(model); });
+      if (!this.attnAll) return;
+      const [model, query] = [this.modelId, !!this.model.query];
+      untrack(() => {
+        if (this.attnScores?.model !== model) this.loadAttnScores(model);
+        if (query && this.queryScores?.model !== model) this.loadQueryScores(model);
+      });
+    });
+    // Which of the Attention tab's scopes the viewer is in, where the address says (a head at a layer without attention
+    // neurons doesn't: it keeps the last).
+    $effect(() => {
+      if (this.tab !== "heads" || !this.model.attn) return;
+      const all = this.unit === "attn" || this.unit === "query" ? !this.route.group : this.unit === "heads" && attnAt(this.model, this.layer) ? false : null;
+      if (all !== null) untrack(() => { this.inAll = all; });
     });
     // A sparse model's experts, once its index says it has them, and the current layer's.
     $effect(() => {
@@ -459,13 +481,7 @@ export class Lens {
       const [model, layer, n] = [this.modelId, this.layer, this.selected];
       untrack(() => this.loadAttn(model, layer, n));
     });
-    // Query neurons: in the Query scope every one's shade; the layer's rows (as a DeltaNet head's page shows its key
-    // head's), then the selected one's detail.
-    $effect(() => {
-      if (this.unit !== "query" || this.grouped) return;
-      const model = this.modelId;
-      untrack(() => { if (this.queryScores?.model !== model) this.loadQueryScores(model); });
-    });
+    // Query neurons: the layer's rows (as a DeltaNet head's page shows its key head's), then the selected one's detail.
     $effect(() => {
       if (this.unit !== "query" && !(this.unit === "heads" && this.model.query)) return;
       const [model, layer] = [this.modelId, this.layer];
@@ -652,8 +668,8 @@ export class Lens {
     const model = this.modelId;
     if (this.index?.id !== model) this.loadIndex(model);
     if (this.unit === "neurons" && !this.grouped && !this.scores) this.loadScores(model);
-    if (this.unit === "attn" && !this.grouped && this.attnScores?.model !== model) this.loadAttnScores(model);
-    if (this.unit === "query" && !this.grouped && this.queryScores?.model !== model) this.loadQueryScores(model);
+    if (this.attnAll && this.attnScores?.model !== model) this.loadAttnScores(model);
+    if (this.attnAll && this.model.query && this.queryScores?.model !== model) this.loadQueryScores(model);
     if (this.unit === "heads") {
       if (!this.heads) this.loadHeadIndex(model);
       this.loadHeads(model, this.layer);
@@ -715,7 +731,7 @@ export class Lens {
     const memory = queryAt(to, layer ?? to.start.query) > 0;
     const unit = this.unit === "query" && !memory ? (gated ? "attn" : "heads")
       : this.unit === "attn" && !gated ? "heads" : this.unit === "experts" && !to.experts ? "neurons"
-      : this.unit === "heads" && !this.model.attn && gated ? "attn" : this.unit;
+      : this.unit === "heads" && this.scope === "all" && gated ? "attn" : this.unit;
     let index = unit === "tokens" || unit !== this.unit ? null
       : clip(this.route.index, unit === "heads" ? to.heads : unit === "attn" ? attnAt(to, layer ?? to.start.attn) || 1
         : unit === "query" ? queryAt(to, layer ?? to.start.query) || 1 : unit === "experts" ? to.experts ?? 1 : to.mlp);
@@ -733,6 +749,7 @@ export class Lens {
   setTab = (tab: Tab) => {
     if (tab === this.tab) return;
     const unit: Unit = tab === "heads" && this.model.attn ? "attn" : tab;
+    if (tab === "heads") this.inAll = true;
     go(this.hrefFor({ unit, index: null, group: false, ...(this.unit === "tokens" ? { layer: null } : {}) }));
   };
   /** Open the shown unit's connections full screen (naming it in the address, as a layer's page doesn't), or close them:
@@ -749,10 +766,9 @@ export class Lens {
     this.graphEntry = open ? to : null;
     go(to, { replace: !open });
   };
-  /** All, the Attention tab's query neurons, or the tab's experts or heads: a neuron, attention neuron or query neuron
-   * open stays open, shown in its expert or head (or among every unit of its kind in the layer); an expert or head open
-   * gives way to the layer's units. The Query scope from a full attention layer, which has none, goes to the nearest
-   * layer with them. */
+  /** All or the tab's experts or heads: a neuron, attention neuron or query neuron open stays open, shown in its expert
+   * or head (a query neuron in its key head) or among All; an expert or head open gives way to the layer's units, but
+   * for a head both scopes draw (at a layer without attention neurons), which stays open and only the atlas changes. */
   setScope = (scope: Scope) => {
     if (scope === this.scope || this.tab === "tokens") return;
     if (this.tab === "neurons" ? !this.model.experts : !this.model.attn) return;
@@ -762,31 +778,29 @@ export class Lens {
       go(this.hrefFor(index !== null ? { unit: "neurons", index, group: grouped } : { unit: grouped ? "experts" : "neurons", index: null, group: false }));
       return;
     }
-    if (scope === "query") {
-      if (!this.model.query) return;
-      const index = this.unit === "query" ? this.route.index : null;
-      const layer = queryAt(this.model, this.layer) ? this.layer : this.nearestQueryLayer(this.layer);
-      go(this.hrefFor({ unit: "query", layer, index: layer === this.layer ? index : null, group: false }));
-      return;
-    }
-    // A member open stays open in the scope it moves to: in its head (a query neuron in its key head) or among All.
-    const member = this.unit === "attn" || (this.unit === "query" && grouped) ? this.unit : null;
+    this.inAll = !grouped;
+    if (this.unit === "heads" && !attnAt(this.model, this.layer)) return;
+    const member = this.unit === "attn" || this.unit === "query" ? this.unit : null;
     const index = member ? this.route.index : null;
     go(this.hrefFor(member && index !== null ? { unit: member, index, group: grouped } : { unit: grouped ? "heads" : "attn", index: null, group: false }));
   };
-  /** The DeltaNet layer nearest this one (earlier first, on a tie). */
-  nearestQueryLayer = (layer: number) => {
-    let best = this.model.start.query;
-    for (let d = 0; d < this.model.layers; d += 1) {
-      if (layer - d >= 0 && queryAt(this.model, layer - d)) { best = layer - d; break; }
-      if (layer + d < this.model.layers && queryAt(this.model, layer + d)) { best = layer + d; break; }
-    }
-    return best;
+  /** In the Attention tab's All, the kind a layer is shown by: the kind being browsed where the layer has it, else its
+   * attention neurons, else its heads (a layer with neither). Elsewhere the kind open. */
+  private kindAt = (layer: number, kind: Unit): Unit => {
+    if (!this.attnAll) return this.unit;
+    if (kind === "query" && queryAt(this.model, layer)) return "query";
+    return attnAt(this.model, layer) ? "attn" : "heads";
   };
+  /** The kind a run of layer changes set out browsing, and the address it last went to: query neurons scrubbed across a
+   * full attention layer (its attention neurons standing in) come back on the next DeltaNet layer. */
+  private browsing: { kind: Unit; at: string } | null = null;
   /** Choosing a layer adds a history entry; scrubbing across the atlas replaces it. */
   setLayer = (layer: number, commit = true) => {
     if (layer === this.layer && this.route.index === null && this.route.layer !== null) return;
-    go(this.hrefFor({ layer, index: null }), { replace: !commit });
+    const kind = this.browsing?.at === location.pathname + location.search ? this.browsing.kind : this.unit;
+    const to = this.hrefFor({ layer, index: null, unit: this.kindAt(layer, kind) });
+    this.browsing = { kind, at: to };
+    go(to, { replace: !commit });
   };
   open = (unit: Unit, layer: number, index: number) => go(this.hrefFor({ unit, layer, index, group: this.groupFor(unit) }));
   /** The next or previous unit in the list (wrapping); from a unit not in it, the list's first. */

@@ -451,13 +451,20 @@ query neurons. The main units are neurons and attention neurons, heads only wher
 | Tab | Scopes | All |
 | --- | --- | --- |
 | MLP | All · Experts (a sparse model) | every neuron |
-| Attention | All · Query (a DeltaNet model) · Heads (a gated model) | every attention neuron; an ungated model's heads |
+| Attention | All · Heads (a gated model) | each layer's finest: its query neurons above its attention neurons, or its heads where it has neither; an ungated model's heads |
 | Tokens | All | every kept token (models whose release has `tokens/reads.parquet`) |
 
 - **All** draws every unit of each layer as a field of cells in index order, each as strong as the labeller was sure
   of it (neurons from `scores.json`, attention neurons from `attn/scores.json`); j/k step through the layer most
   legible first. There is no list of the most legible (a9's call); `index.json`'s easiest neurons remain for the
-  search, the sitemap and the worker's words.
+  search, the sitemap and the worker's words. On a gated model's Attention tab it draws each layer's finest units (a9's
+  idea, 2026-12-13), as the graph's walk goes by them: a DeltaNet layer's query neurons (from `query/scores.json`) in a
+  band above its attention neurons, cells of one size across the atlas, a full attention layer leaving that band empty,
+  and a layer with neither (Olmo Hybrid's softmax attention) its heads as bars. j/k step through the kind open, and
+  scrubbing across a full attention layer from a query neuron lands on its attention neurons and comes back to query
+  neurons on the next DeltaNet layer. A head at a layer without attention neurons is drawn by both scopes, so its
+  address keeps the scope the viewer was in (opened afresh, Heads). On trial: `VITE_ATLAS_BANDS=packed` draws each
+  layer from its top instead, a full attention layer's column ending shorter.
 - **Experts and Heads.** The second scope draws a sparse model's experts (a field) or a gated model's heads (bars).
   Choosing one opens a field of its units under the atlas, square cells of one size (64 to a row on a wide screen, so
   a head of 256 channels stands twice as tall as one of 128), each as strong as its legibility, in index order.
@@ -489,8 +496,8 @@ query neurons. The main units are neurons and attention neurons, heads only wher
   its memory go through most ("Reads its memory through": its attention neurons' firings split exactly over its key
   head's channels, each one's mean share).
 - **A query neuron** (findings §34) is `/<model>/L<l>/q<n>`, with `n = key head · width + channel` (`?head` shows it in
-  its key head); the level, the Attention tab's Query scope, is `/<model>/query` or `/<model>/L<l>/query`, where a
-  full-attention layer stands empty. It is a slot of a DeltaNet layer's memory: its key writes the slot and its query
+  its key head); the level, the Attention tab's All with its query neurons listed, is `/<model>/query` or
+  `/<model>/L<l>/query` (a full attention layer's attention neurons stand in). It is a slot of a DeltaNet layer's memory: its key writes the slot and its query
   reads it, so each sign has two sides, the key (`k`) and the query (`q`). Its mark is the attention neuron's tile
   turned a quarter, a rounded diamond. Its page:
   - faces: Key, Query and Writes (what reading it pushes the model to say), the poles as tabs; unlabelled, the tokens

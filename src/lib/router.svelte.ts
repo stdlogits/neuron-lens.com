@@ -8,14 +8,14 @@
 //   /gemma-4-12b/L35/h14           a head (a unit's address with ?card draws only its link card, the
 //                                  picture scripts/site/unfurl.js has taken of it; ?card=circuit the
 //                                  one of its connections, which Discord shows)
-//   /qwen3.5-2b/attn               a gated model's attention neurons (its attention's output channels), at
-//                                  the starting layer for heads; /qwen3.5-2b/L3/attn a layer's
+//   /qwen3.5-2b/attn               a gated model's attention: every layer's finest units (its query neurons above
+//                                  its attention neurons, or its heads where it has neither), at the starting
+//                                  layer for heads, its attention neurons listed; /qwen3.5-2b/L3/attn a layer's
 //   /qwen3.5-2b/L3/a300            an attention neuron: channel 300 mod the head's width of head 300 ÷ width
 //                                  (?head shows it in its head, among the layer's heads)
-//   /olmicro-275m-base/query       a Gated DeltaNet's query neurons (its key heads' channels, the slots of its
-//                                  memory), at the starting layer for heads; /olmicro-275m-base/L7/query a layer's
-//                                  (a full attention layer's attention neurons stand in, as a layer's heads do for
-//                                  attention neurons where it has none)
+//   /olmicro-275m-base/query       the same with a Gated DeltaNet's query neurons listed (its key heads' channels,
+//                                  the slots of its memory); /olmicro-275m-base/L7/query a layer's (a full
+//                                  attention layer's attention neurons stand in, as its heads do where it has none)
 //   /olmicro-275m-base/L7/q440     a query neuron: channel 440 mod the key head's width of key head 440 ÷ width
 //                                  (?head shows it in its key head, among the layer's heads)
 //   /qwen3-30b-a3b/experts         a sparse model's experts; /qwen3-30b-a3b/L24/experts a layer's

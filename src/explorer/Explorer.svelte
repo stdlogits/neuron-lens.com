@@ -18,10 +18,11 @@
   const lens = new Lens();
   provideLens(lens);
 
-  // The tabs: the MLPs, attention and tokens. Beside them the tab's scopes: All, its every unit (the MLPs' neurons; a
-  // gated model's attention neurons, an ungated one's heads), a Gated DeltaNet's query neurons (Query: the slots of its
-  // memory, findings §34), and where a model has them its experts or heads, each opening its units under the atlas
-  // (Members.svelte; a DeltaNet head's key head too). Tokens, read end to end, stand outside the layers.
+  // The tabs: the MLPs, attention and tokens. Beside them the tab's scopes: All, its every unit (the MLPs' neurons; on a
+  // gated model each layer's finest attention units, its query neurons (the slots of a Gated DeltaNet's memory, findings
+  // §34) above its attention neurons, or its heads where it has neither; an ungated model's heads), and where a model has
+  // them its experts or heads, each opening its units under the atlas (Members.svelte; a DeltaNet head's key head too).
+  // Tokens, read end to end, stand outside the layers.
   const units = $derived<{ value: Tab; label: string }[]>([
     { value: "neurons", label: "MLP" },
     { value: "heads", label: "Attention" },
@@ -35,8 +36,7 @@
   const scopes = $derived(
     lens.tab === "tokens" ? [{ value: "all", label: "All", count: lens.totals.tokens === null ? WAITING : formatCount(lens.totals.tokens) }]
     : lens.tab === "heads" ? (lens.model.attn
-      ? [{ value: "all", label: "All", count: formatCount(lens.totals.attn) },
-        ...(lens.model.query ? [{ value: "query", label: "Query", count: formatCount(lens.totals.query), hint: "Query neurons: the slots of its DeltaNet layers' memory" }] : []),
+      ? [{ value: "all", label: "All", count: formatCount(lens.totals.attnAll), hint: lens.model.query ? "Attention neurons, and query neurons above them" : undefined },
         { value: "group", label: "Heads", count: formatCount(lens.totals.heads) }]
       : [{ value: "all", label: "All", count: formatCount(lens.totals.heads) }])
     : lens.model.experts
