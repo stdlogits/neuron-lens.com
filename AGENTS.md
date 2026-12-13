@@ -463,8 +463,8 @@ query neurons. The main units are neurons and attention neurons, heads only wher
   and a layer with neither (Olmo Hybrid's softmax attention) its heads as bars. j/k step through the kind open, and
   scrubbing across a full attention layer from a query neuron lands on its attention neurons and comes back to query
   neurons on the next DeltaNet layer. A head at a layer without attention neurons is drawn by both scopes, so its
-  address keeps the scope the viewer was in (opened afresh, Heads). On trial: `VITE_ATLAS_BANDS=packed` draws each
-  layer from its top instead, a full attention layer's column ending shorter.
+  address keeps the scope the viewer was in (opened afresh, Heads). The attention neurons stand at the same height in
+  every layer (a9's pick over drawing each layer from its top).
 - **Experts and Heads.** The second scope draws a sparse model's experts (a field) or a gated model's heads (bars).
   Choosing one opens a field of its units under the atlas, square cells of one size (64 to a row on a wide screen, so
   a head of 256 channels stands twice as tall as one of 128), each as strong as its legibility, in index order.
@@ -500,8 +500,8 @@ query neurons. The main units are neurons and attention neurons, heads only wher
   `/<model>/L<l>/query` (a full attention layer's attention neurons stand in). It is a slot of a DeltaNet layer's memory: its key writes the slot and its query
   reads it, so each sign has two sides, the key (`k`) and the query (`q`). Its mark is the attention neuron's tile
   turned a quarter, a rounded diamond. Its page:
-  - faces: Key, Query and Writes (what reading it pushes the model to say), the poles as tabs; unlabelled, the tokens
-    its key holds, its query's peaks and its read's write stand in;
+  - faces: Key and Query, the poles as tabs, in the two columns every basket has (a9's call: what reading it writes is
+    the Query column's, in Stream); unlabelled, the tokens its key holds and its query's peaks stand in;
   - every basket in two columns, Key on the left (it writes first) and Query on the right;
   - Weights: each side's row read, its convolution's taps summed, and how far its query points toward its key;
   - Stream: where each side fires, where a read was written, and what each side's write becomes;

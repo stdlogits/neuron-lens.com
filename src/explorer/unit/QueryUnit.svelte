@@ -11,16 +11,16 @@
   import { useLens } from "../lens.svelte";
   import { LENSES, percent, type LensRead, type QueryDetail, type QueryPole, type QuerySide } from "../../lib/data";
   import { reading } from "../../lib/reading.svelte";
-  import { WEIGHTS_BASKET, agreement, family, nth, oftenFacts, oneOfEach, primaryTokens, readTip, signed, tokenCell, type Fact } from "./evidence";
+  import { WEIGHTS_BASKET, agreement, family, nth, oftenFacts, oneOfEach, readTip, signed, tokenCell, type Fact } from "./evidence";
   import { fit } from "./fit";
 
   // A query neuron (findings §34): one channel of a Gated DeltaNet's key head, a slot of its memory. Its key writes the
-  // slot and its query reads it, so each sign has two sides: the faces table's columns are Key, Query and Writes (what
-  // reading it pushes the model to say), and every basket stands in two columns, the key on the left (it writes first)
-  // and the query on the right. A query's top firings mark the position that wrote most of what it read (⟪ ⟫), how far
+  // slot and its query reads it, so each sign has two sides, and its faces and every basket stand in two columns (a9's
+  // call), the key on the left (it writes first) and the query on the right: what reading it writes is the query's, in
+  // Stream. A query's top firings mark the position that wrote most of what it read (⟪ ⟫), how far
   // back and its exact share; a key that reads a token or two back (its convolution) shows the token it holds. Its
-  // labels once it has them (query_neurons/labels/), else its tokens stand in: what its key holds, where its query reads,
-  // and what reading it writes.
+  // labels once it has them (query_neurons/labels/), else its tokens stand in: what its key holds and where its query
+  // reads.
   let { detail, model }: { detail: QueryDetail; model: ModelInfo } = $props();
   const lens = useLens();
   let held: 0 | 1 = 0;
@@ -32,7 +32,6 @@
   const named = (p: QueryPole) => !!(p.label.key || p.label.query || p.label.writes);
   /** What a key holds: a key reading a step or two back, the token its summed drivers name; else where it fires. */
   const holds = (k: QuerySide) => (k.holds?.length ? k.holds.map(([token]) => token) : k.peaks.map(([token]) => token));
-  const writes = (p: QueryPole) => primaryTokens(p.q.stream ?? [], "q_write_");
 
   // The − pole reads the slot negated, which mostly holds what its + key wrote (§34: two-thirds to five-sixths of a −
   // read's writers by share are + keys): said in its sign's tip, as evidence across the layer, not a claim about this one.
@@ -41,8 +40,8 @@
     name: p.pole > 0 ? "Positive pole" : "Negative pole",
     tip: p.pole > 0 ? "Its key and query as they are" : "Both negated: it reads its slot negated, mostly what the + key wrote",
     cells: named(p)
-      ? [{ label: p.label.key, confidence: p.label.kc }, { label: p.label.query, confidence: p.label.qc }, { label: p.label.writes, confidence: p.label.wc }]
-      : [tokenCell(holds(p.k)), tokenCell(p.q.peaks.map(([token]) => token)), tokenCell(writes(p))],
+      ? [{ label: p.label.key, confidence: p.label.kc }, { label: p.label.query, confidence: p.label.qc }]
+      : [tokenCell(holds(p.k)), tokenCell(p.q.peaks.map(([token]) => token))],
   })));
 
   const shown = (reads: LensRead[]) => oneOfEach(reads, reading.distinctive);
@@ -107,7 +106,7 @@
 {/snippet}
 
 <div class="unit" data-link-scope>
-  <Faces columns={["Key", "Query", "Writes"]} {rows} bind:selected={() => side, (next) => lens.setSide(next as 0 | 1)} {model} labelled={detail.poles.some(named)} {panel} />
+  <Faces columns={["Key", "Query"]} {rows} bind:selected={() => side, (next) => lens.setSide(next as 0 | 1)} {model} labelled={detail.poles.some(named)} {panel} />
   <BasketBar {baskets} />
 
   <div class="side" id={panel} role="tabpanel" aria-label={rows[side]?.name ?? rows[0].name}>

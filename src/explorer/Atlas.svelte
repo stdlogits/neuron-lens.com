@@ -210,10 +210,9 @@
   /** A neuron's cell, in px from the plot's corner. */
   const cell = (L: number, i: number) => ({ x: left(L) + (i % grid.g) * grid.cw, y: PAD + Math.floor(i / grid.g) * grid.ch });
   // The Attention tab's All: a DeltaNet layer's query neurons above its attention neurons, every cell of one size across
-  // the atlas, a small gap between the two kinds. On trial (a9, 2026-12-13): the attention neurons in one band at the same
-  // height in every layer, a full attention layer leaving its query neurons' band empty, or (VITE_ATLAS_BANDS=packed) each
-  // layer's drawn from its top, a full attention layer's column ending shorter.
-  const PACKED = import.meta.env.VITE_ATLAS_BANDS === "packed";
+  // the atlas, a small gap between the two kinds. The attention neurons stand in one band at the same height in every
+  // layer, a full attention layer leaving the query neurons' band empty (a9's pick, 2026-12-13, over each layer drawn
+  // from its top).
   const BAND_GAP = 4;
   const memory = $derived(view.mode === "attn" && (view.model.query ?? 0) > 0);
   const bands = $derived.by(() => {
@@ -223,13 +222,10 @@
     const top = Math.ceil(q / g);
     return { g, cw, ch: h / (top + Math.ceil((view.model.attn ?? 0) / g)), top };
   });
-  /** How far below the plot's padding a layer's attention neurons start: below its query neurons and the gap. */
-  const attnTop = (L: number) => {
-    const rows = PACKED ? Math.ceil(queryAt(view.model, L) / bands.g) : bands.top;
-    return rows ? rows * bands.ch + BAND_GAP : 0;
-  };
+  /** How far below the plot's padding the attention neurons start: below the query neurons' band and the gap. */
+  const attnTop = $derived(bands.top ? bands.top * bands.ch + BAND_GAP : 0);
   /** A unit's cell in the Attention tab's All, in px from the plot's corner. */
-  const cellOf = (kind: Unit, L: number, i: number) => ({ x: left(L) + (i % bands.g) * bands.cw, y: PAD + (kind === "query" ? 0 : attnTop(L)) + Math.floor(i / bands.g) * bands.ch });
+  const cellOf = (kind: Unit, L: number, i: number) => ({ x: left(L) + (i % bands.g) * bands.cw, y: PAD + (kind === "query" ? 0 : attnTop) + Math.floor(i / bands.g) * bands.ch });
   /** A field's cell size. */
   const cellSize = $derived(view.mode === "attn" ? { cw: bands.cw, ch: bands.ch } : { cw: grid.cw, ch: grid.ch });
   /** A unit's cell centre, in either kind of field. */
@@ -240,14 +236,14 @@
   /** How many units of a kind a layer has in the Attention tab's All. */
   const countOf = (kind: Unit, L: number) => (kind === "query" ? queryAt(view.model, L) : kind === "attn" ? attnAt(view.model, L) : 0);
   /** A full attention layer's empty band, where a DeltaNet layer has its query neurons. */
-  const noMemory = (L: number, y: number) => memory && !PACKED && !queryAt(view.model, L) && y >= PAD && y < PAD + bands.top * bands.ch;
+  const noMemory = (L: number, y: number) => memory && !queryAt(view.model, L) && y >= PAD && y < PAD + bands.top * bands.ch;
   /** The unit whose cell holds a point of the plot, if any. Across its column's width (as a bar is), the nearest
    * cell of the row: the field fills only the middle of a column, and a point beside it is no less on that row. */
   function cellAt(L: number, x: number, y: number): Hit | null {
     if (view.mode === "attn") {
       const { g, cw, ch } = bands;
       const cx = Math.max(0, Math.min(g - 1, Math.floor((x - left(L)) / cw)));
-      const top = attnTop(L);
+      const top = attnTop;
       const kind: Unit = y < PAD + top - BAND_GAP / 2 ? "query" : "attn";
       if (kind === "query" && !queryAt(view.model, L)) return null;
       const i = Math.max(0, Math.floor((y - PAD - (kind === "query" ? 0 : top)) / ch)) * g + cx;
@@ -340,7 +336,7 @@
         const query = memory ? queryScores!.layers[L] ?? new Uint8Array() : new Uint8Array();
         paint(query.length, (i) => queryStrength![query[i]], queryHits!.get(L), x0, PAD, g, cw, ch, color);
         const attn = attnScores!.layers[L] ?? new Uint8Array();
-        paint(attn.length, (i) => attnStrength![attn[i]], hits.get(L), x0, PAD + attnTop(L), g, cw, ch, color);
+        paint(attn.length, (i) => attnStrength![attn[i]], hits.get(L), x0, PAD + attnTop, g, cw, ch, color);
         continue;
       }
       const { g, cw, ch } = grid;

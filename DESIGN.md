@@ -97,8 +97,8 @@ What the site draws for itself, in Ledger:
   cell one size; a full attention layer leaves the query neurons' band empty (paper, no wash; its tip says why), and a
   layer with neither draws its heads as bars; a
   DeltaNet head's strip of attention neurons has a second strip under it, its key head's query neurons, named "Key head
-  N holds 128 query neurons · read by …". A query neuron's page puts Key, Query and Writes in its faces' three columns,
-  and every basket in two, Key on the left (it writes first) and Query on the right, which stack under 600 px of the
+  N holds 128 query neurons · read by …". A query neuron's page puts Key and Query in two columns, its faces and every
+  basket alike, Key on the left (it writes first) and Query on the right, which stack under 600 px of the
   unit's width. A read's contexts mark where it read (⟦ ⟧, the hit's tint) and where the slot was written (⟪ ⟫, the
   lighter tint), keyed "read here" and "written there", with how far back and its share in meta type under each. A
   DeltaNet layer's graph holds its query neurons in a third row, above its attention neurons.
