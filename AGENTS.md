@@ -397,9 +397,10 @@ script's docstring has the full invocation):
 5. The pruned pairs' links, once, apart from any model's build: `scripts/neurons/lineage.py <catalog>...
    catalog/lineage` turns the `lineage` tables of the eight models in pruned pairs (Qwen3-4B, 0.6B, 8B, 1.7B; Qwen3.5-4B,
    0.8B, 9B, 2B), each read from the first catalog folder holding it (a neuron-lens catalog, or the tables downloaded
-   from the Hub, `<model>/neurons/lineage/`), into `catalog/lineage/<model>.bin`, a 4-byte record per neuron (the other
+   from the families' Hub datasets, `<model>/{neurons,attn_neurons,query_neurons}/lineage/`), into `catalog/lineage/<model>.bin`, a 4-byte record per neuron (the other
    model's neuron and how it is known), and `<model>.attn.bin` and `<model>.query.bin` the same for attention and query
-   neurons where their twin tables exist (each layer as wide as `ladder.json` says, which it checks), read by range
+   neurons where their twin tables exist (each layer as wide as `ladder.json` says, which it checks; a kind the model's
+   build doesn't carry yet, as the Qwen3.5-0.8B's and 2B's query neurons, is skipped until a rerun), read by range
    (`loadLineage` in `data.ts`, which reads nothing for a kind the build lacks); a base reads its post-trained model's file
    (`models.ts`: `prunedFrom`, `prunedInto`, `traced`). A rerun writes the same bytes for the pairs that didn't change, so
    their objects on R2 stay as they are. `scripts/catalog/upload.sh lineage` puts it on R2 as a build of its own (`lineage/<build>.json`) and

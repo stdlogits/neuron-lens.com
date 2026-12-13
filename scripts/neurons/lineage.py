@@ -85,7 +85,11 @@ def main():
                 if not folder.is_dir():
                     continue
                 layers = len(list((home / "neurons" / "lineage").glob("L*.parquet")))
-                data, counts, sizes = records(folder, side, widths(model, kind, layers))
+                expect = widths(model, kind, layers)
+                if expect is not None and not any(expect):  # the model's build has none of them yet: rerun once it has
+                    print(f"{model} {kind}: tables, but none in its profile; skipped")
+                    continue
+                data, counts, sizes = records(folder, side, expect)
                 (out / f"{model}{suffix}.bin").write_bytes(data)
                 if kind == "neurons":  # a neuron's record is at layer × mlp + neuron
                     entry.update(layers=len(sizes), mlp=sizes[0], counts=counts)
