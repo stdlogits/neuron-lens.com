@@ -5,21 +5,26 @@ From the repository root:
     uv run --no-project --with anthropic --with pyarrow --with torch --with tokenizers python -I \
         scripts/neurons/translate.py <stage> --catalog <catalog dir> --tokenizer <tokenizer.json> [--work <dir>]
 
-Three kinds of item, collected from a neuron-lens catalog (Qwen3-8B or Gemma 4 12B):
+Three kinds of item, collected from one or more neuron-lens catalogs (``--catalog``: local folders, or
+``hub:<model>`` to read only the columns needed from the model's folder in its family's Hub dataset,
+``stdlogits/neuron-lens-<family>``):
 
 - ``term``: every kept vocabulary token that is (or may be) a word from another language, and every
-  non-Latin-script run quoted in a Haiku label. Translated to a short English meaning, a
-  romanization and a language code.
-- ``context``: every top-firing snippet (neurons' and heads' ``acts.contexts``) with non-ASCII
-  letters or several non-English function words. Translated whole, keeping the ``⟦ ⟧`` and
-  ``⟪ ⟫`` markers on the matching English words.
+  non-Latin-script run quoted in a Haiku label (every kind of unit's). Translated to a short English
+  meaning, a romanization and a language code.
+- ``context``: every top-firing snippet the explorer shows (``CONTEXTS``: neurons', heads', experts',
+  attention neurons' and query neurons') with non-ASCII letters or several non-English function words.
+  Translated whole, keeping the ``⟦ ⟧`` and ``⟪ ⟫`` markers on the matching English words.
 - ``caption``: Gemma 4's image and sound captions and transcripts in other languages (FLEURS, MLS).
 
-``--parts`` picks what ``collect`` gathers (``vocab,contexts,captions,labels``), so a model's labels
-can be translated in their own run once they exist; ``--known`` names other runs' ``items.jsonl``,
-whose items are skipped. Each run keeps its state in its own ``--work`` folder, by default
-``.neuron-lens/<model>`` (gitignored); a later labels-only run goes in a folder of its own, such as
-``.neuron-lens/gemma-4-12b-labels``.
+``--parts`` picks what ``collect`` gathers (``vocab,contexts,captions,labels``, and ``again``: every context an
+earlier run answered unusably), so a model's labels can be translated in their own run once they exist, and
+``--units`` which kinds of unit it reads (``neurons,heads,experts,attn,query``); ``--known`` names other runs' ``items.jsonl``,
+whose items are skipped but for those every answer to was unusable (the source echoed back, or a
+context's markers lost: ``usable``, as the builder judges), which are asked again; an item a run's
+translations hold usably is skipped whichever run collected it. Each run keeps its state in its own
+``--work`` folder, by default ``.neuron-lens/<model>`` (gitignored); a later labels-only run goes in a
+folder of its own, such as ``.neuron-lens/gemma-4-12b-labels``, and a run over several catalogs needs one.
 
 Stages (state under ``--work``; nothing is sent to the API without an explicit stage):
 
@@ -79,8 +84,8 @@ Latin-script items."""
 
 CONTEXT_SYSTEM = """You translate short snippets of text into English for an interpretability \
 explorer. Each snippet is a window around one token where a neuron or an attention head fired: the \
-token is marked ⟦like this⟧, and for an attention head the earlier position it read from is marked \
-⟪like this⟫. ⏎ stands for a line break. Snippets start and end mid-sentence.
+token is marked ⟦like this⟧, and for an attention head (or a channel of one) the earlier position it \
+read from may be marked ⟪like this⟫. ⏎ stands for a line break. Snippets start and end mid-sentence.
 
 Return an entry only for snippets containing text in a language other than English. Skip snippets \
 that are already English, and code whose only non-English parts are identifiers.
@@ -91,7 +96,8 @@ For each entry:
 - en: a faithful English translation of the whole snippet, itself a fragment where the snippet is \
 one. Keep English words, code, numbers, names and ⏎ as they are. Keep each marker exactly once, \
 around the English word or words carrying the marked token's meaning; if the marked token is a \
-grammatical piece with no English counterpart, mark the word it attaches to. Add no explanations."""
+grammatical piece with no English counterpart, mark the word it attaches to. Add no explanations. \
+en is always English: never the snippet copied back."""
 
 
 CAPTION_SYSTEM = """You translate captions and transcripts of images and sounds into English for an \
@@ -170,18 +176,141 @@ def label_runs(text: str) -> set[str]:
     return out
 
 
-def collect(args) -> None:
-    import pyarrow.parquet as pq
-    import torch
-    from tokenizers import Tokenizer
+FAMILIES = ("qwen3.5", "qwen3", "gemma-4", "olmo-3", "olmo-hybrid", "olmicro", "pythia")  # fetch.py's; qwen3.5 first
+LABEL_FIELDS = ("fires", "attends", "writes", "key", "query", "routed")  # every kind of unit's labels
 
-    cat = Path(args.catalog)
-    parts = set(args.parts.split(","))
-    known = set()
+
+class Source:
+    """A catalog's tables: a local folder, or (``hub:<model>``) the model's folder in its family's Hub dataset, read
+    by range, only the columns asked for."""
+
+    def __init__(self, spec: str):
+        if spec.startswith("hub:"):
+            from huggingface_hub import HfFileSystem
+            model = spec[4:]
+            family = next(f for f in FAMILIES if model.startswith(f + "-"))
+            self.fs, self.root, self.name = HfFileSystem(), f"datasets/stdlogits/neuron-lens-{family}/{model}", model
+        else:
+            self.fs, self.root, self.name = None, str(Path(spec)), Path(spec).name
+
+    def glob(self, pattern: str) -> list[str]:
+        if self.fs:
+            return sorted(self.fs.glob(f"{self.root}/{pattern}"))
+        return sorted(str(p) for p in Path(self.root).glob(pattern))
+
+    def columns(self, path: str) -> set[str]:
+        import pyarrow.parquet as pq
+        try:
+            return set(pq.ParquetFile(path, filesystem=self.fs).schema_arrow.names)
+        except (FileNotFoundError, OSError):
+            return set()
+
+    def read(self, path: str, columns: list[str]) -> list[list]:
+        import pyarrow.parquet as pq
+        t = pq.ParquetFile(path, filesystem=self.fs).read(columns=columns)
+        return [t.column(c).to_pylist() for c in columns]
+
+
+UNITS = {"neurons": "neurons", "heads": "heads", "experts": "experts", "attn": "attn_neurons", "query": "query_neurons"}
+LABEL_TABLES = {"neurons": "neurons/labels/L*.parquet", "heads": "heads/labels.parquet", "experts": "experts/labels.parquet",
+                "attn": "attn_neurons/labels/L*.parquet", "query": "query_neurons/labels/L*.parquet"}
+
+
+def context_files(src: Source, units: set[str]) -> list[tuple[str, str]]:
+    """(file, column) for every list of top contexts the explorer shows of these kinds of unit (``--units``), as the
+    builder picks them: a neuron's, a head's and an expert's own; an attention neuron's as its head looked at them
+    (``sources``' ``src_contexts``) where its sources ran with it; a query neuron's key's own, and its read's with its
+    top writer marked (``q_src_contexts``) where they ran."""
+    out = [(f, "contexts") for kind, name in (("neurons", "neurons/acts/L*.parquet"), ("heads", "heads/acts.parquet"),
+                                              ("experts", "experts/acts.parquet")) if kind in units for f in src.glob(name)]
+    for f in src.glob("attn_neurons/acts/L*.parquet") if "attn" in units else ():
+        alt = f.replace("/acts/", "/sources/")
+        out.append((alt, "src_contexts") if "src_contexts" in src.columns(alt) else (f, "contexts"))
+    for f in src.glob("query_neurons/acts/L*.parquet") if "query" in units else ():
+        alt = f.replace("/acts/", "/sources/")
+        out.append((f, "k_contexts"))
+        out.append((alt, "q_src_contexts") if "q_src_contexts" in src.columns(alt) else (f, "q_contexts"))
+    return out
+
+
+def label_files(src: Source, units: set[str]) -> list[str]:
+    return [f for kind, name in LABEL_TABLES.items() if kind in units for f in src.glob(name)]
+
+
+_SOURCES: dict[str, "Source"] = {}
+
+
+def source(spec: str) -> "Source":
+    """One Source a catalog in each process."""
+    if spec not in _SOURCES:
+        _SOURCES[spec] = Source(spec)
+    return _SOURCES[spec]
+
+
+def read_contexts(job: tuple[str, str, str]) -> set[str]:
+    spec, f, col = job
+    found = set()
+    for s in source(spec).read(f, [col])[0]:
+        for c in (s or "").split(" ‖ "):
+            if c and foreign_context(c):
+                found.add(c)
+    return found
+
+
+def read_labels(job: tuple[str, str]) -> set[str]:
+    spec, f = job
+    src = source(spec)
+    cols = [c for c in LABEL_FIELDS if c in src.columns(f)]
+    found = set()
+    for col in src.read(f, cols) if cols else ():
+        for text in col:
+            found |= label_runs(text)
+    return found
+
+
+def usable(r: dict) -> bool:
+    """Whether the builder shows a translation (build-neuron-catalog.py's rules): not English after all, not the
+    source echoed back (whole, or keeping half its letters of other scripts), not a note in place of a term's meaning,
+    and a context's markers kept."""
+    if r.get("lang") == "en" or r["en"].casefold() == r["s"].strip().casefold():
+        return False
+    source = sum(map(foreign_letter, r["s"]))
+    if source and 2 * sum(map(foreign_letter, r["en"])) >= source:
+        return False
+    if r["k"] == "term":
+        return not r["en"].startswith("(")
+    return r["k"] == "caption" or bool(r.get("ok"))
+
+
+def collect(args) -> None:
+    from concurrent.futures import ProcessPoolExecutor
+
+    specs = args.catalog.split(",")
+    parts, units = set(args.parts.split(",")), set(args.units.split(","))
+    # Known items are skipped, but for those every answer to was unusable (other than English after all), asked again.
+    known, good, settled, answered = set(), set(), set(), set()
     for path in filter(None, args.known.split(",")):
         known |= {(r["k"], r["s"]) for r in map(json.loads, open(path, encoding="utf-8"))}
+        tr = Path(path).with_name("translations.jsonl")
+        for r in map(json.loads, open(tr, encoding="utf-8")) if tr.exists() else ():
+            key = (r["k"], r["s"])
+            answered.add(key)
+            if usable(r):
+                good.add(key)
+            elif r.get("lang") == "en":
+                settled.add(key)
+
+    def skip(kind: str, x: str) -> bool:
+        key = (kind, x)
+        if key in good or key in settled or (key in known and key not in answered):
+            return True
+        # The builder shows a context's translation without its looked-at mark where none was made with it.
+        return kind == "context" and ("context", x.replace("⟪", "").replace("⟫", "")) in good
+
     terms, contexts, captions = set(), set(), set()
     if "vocab" in parts:
+        import torch
+        from tokenizers import Tokenizer
         tok = Tokenizer.from_file(args.tokenizer)
         counts = torch.load(args.token_counts, weights_only=False)["counts"]
         for i in range(min(tok.get_vocab_size(), len(counts))):
@@ -194,44 +323,36 @@ def collect(args) -> None:
                 terms.add(s.strip())
         print("vocabulary terms", len(terms), flush=True)
 
-    def add_contexts(col):
-        for s in col:
-            for c in (s or "").split(" ‖ "):
-                if c and foreign_context(c):
-                    contexts.add(c)
-
-    def add_label_runs(path, columns):
-        if path.exists():
-            lab = pq.read_table(path, columns=columns)
-            for c in lab.column_names:
-                for text in lab.column(c).to_pylist():
-                    terms.update(label_runs(text))
-
-    for path in sorted((cat / "neurons" / "acts").glob("L*.parquet")):
-        if "contexts" in parts:
-            add_contexts(pq.read_table(path, columns=["contexts"]).column(0).to_pylist())
-        if "labels" in parts:
-            add_label_runs(cat / "neurons" / "labels" / path.name, ["fires", "writes"])
-        print(f"{path.stem}: terms {len(terms)} contexts {len(contexts)}", flush=True)
-    if "contexts" in parts:
-        add_contexts(pq.read_table(cat / "heads" / "acts.parquet", columns=["contexts"]).column(0).to_pylist())
-    if "labels" in parts:
-        add_label_runs(cat / "heads" / "labels.parquet", ["fires", "attends", "writes"])
+    # Reading is mostly parsing and screening text, so the files go to processes, not threads.
+    with ProcessPoolExecutor(args.jobs) as pool:
+        for spec in specs:
+            src = source(spec)
+            if "contexts" in parts:
+                for found in pool.map(read_contexts, [(spec, f, col) for f, col in context_files(src, units)]):
+                    contexts |= found
+            if "labels" in parts:
+                for found in pool.map(read_labels, [(spec, f) for f in label_files(src, units)]):
+                    terms |= found
+            print(f"{src.name}: terms {len(terms)} contexts {len(contexts)}", flush=True)
     if "captions" in parts:
-        for path in sorted((cat / "media").glob("*_docs.parquet")):
-            for c in pq.read_table(path, columns=["caption"]).column(0).to_pylist():
-                if c and foreign_context(c):
-                    captions.add(c)
+        for spec in specs:
+            src = source(spec)
+            for f in src.glob("media/*_docs.parquet"):
+                captions |= {c for c in src.read(f, ["caption"])[0] if c and foreign_context(c)}
         print("captions", len(captions), flush=True)
+    if "again" in parts:  # every context an earlier run collected and none of its answers can be shown
+        contexts |= {x for k, x in answered - good - settled if k == "context"}
+        print("contexts asked again", sum(1 for k, _ in answered - good - settled if k == "context"), flush=True)
 
     work = Path(args.work)
     work.mkdir(parents=True, exist_ok=True)
-    kinds = [(k, sorted(x for x in items if (k, x) not in known)) for k, items in (("term", terms), ("context", contexts), ("caption", captions))]
+    kinds = [(k, sorted(x for x in items if not skip(k, x))) for k, items in (("term", terms), ("context", contexts), ("caption", captions))]
+    again = sum(1 for k, items in kinds for x in items if (k, x) in answered)
     with open(work / "items.jsonl", "w", encoding="utf-8") as f:
         for kind, items in kinds:
             for s in items:
                 f.write(json.dumps({"k": kind, "s": s}, ensure_ascii=False) + "\n")
-    print("items: " + ", ".join(f"{len(x)} {k}s" for k, x in kinds)
+    print("items: " + ", ".join(f"{len(x)} {k}s" for k, x in kinds) + f" ({again} asked again)"
           + f" -> {sum(-(-len(x) // PER_REQUEST[k]) for k, x in kinds)} requests")
 
 
@@ -362,6 +483,11 @@ def pilot(args) -> None:
         print(json.dumps(row, ensure_ascii=False))
 
 
+def model_name(catalog: str) -> str:
+    """The model a run's catalog names (a run over several has none of its own family)."""
+    return "" if "," in catalog else Path(catalog.removeprefix("hub:")).name
+
+
 def family(name: str) -> str | None:
     """The model family a catalog or a run's folder is named for, its name up to the model's size
     (``3.0-qwen3.5-9b-base`` is ``qwen3.5``, ``gemma-4-12b-labels`` ``gemma-4``); None for a folder that names no model."""
@@ -393,7 +519,7 @@ def family_pilot(work: Path, model: str, allc: dict[str, list[str]]) -> dict | N
 def submit(args) -> None:
     work = Path(args.work)
     c, allc, s = client(), plan(work), load_state(work)
-    p = s.get("pilot") or family_pilot(work, Path(args.catalog).name, allc)
+    p = s.get("pilot") or family_pilot(work, model_name(args.catalog), allc)
     if not p or p["projected"] > args.cap:
         raise SystemExit(f"refusing: run a pilot (or one for another model of this family) that projects under ${args.cap}")
     if "from" in p:
@@ -490,19 +616,26 @@ def fill(args) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("stage", choices=("collect", "pilot", "submit", "status", "results", "retry", "fill"))
-    ap.add_argument("--catalog", default=str(Path.home() / "Work/neuron-lens/data/catalog/qwen3-8b"))
+    ap.add_argument("--catalog", default=str(Path.home() / "Work/neuron-lens/data/catalog/qwen3-8b"),
+                    help="a catalog folder or hub:<model>; collect takes several, comma-separated")
     ap.add_argument("--token-counts", help="default: neuron-lens's token counts for the catalog's model")
     ap.add_argument("--tokenizer")
     ap.add_argument("--work", help="default: .neuron-lens/<model> in the repository")
-    ap.add_argument("--parts", default="vocab,contexts,captions,labels")
-    ap.add_argument("--known", default="", help="comma-separated items.jsonl of earlier runs, whose items are skipped")
+    ap.add_argument("--parts", default="vocab,contexts,captions,labels",
+                    help="what collect gathers; with again, also every context earlier runs (--known) answered unusably")
+    ap.add_argument("--units", default="neurons,heads,experts,attn,query", help="the kinds of unit whose contexts and labels collect reads")
+    ap.add_argument("--known", default="", help="comma-separated items.jsonl of earlier runs, whose items are skipped but for those every answer to was unusable")
     ap.add_argument("--n", type=int, default=12, help="pilot requests per kind")
+    ap.add_argument("--jobs", type=int, default=8, help="files collect reads at once, each in a process of its own")
     ap.add_argument("--cap", type=float, default=25.0, help="refuse to submit if the pilot projects more dollars")
     args = ap.parse_args()
-    model = Path(args.catalog).name
+    model = Path(args.catalog.split(",")[0].removeprefix("hub:")).name
+    if "," in args.catalog and not args.work:
+        raise SystemExit("a run over several catalogs needs its own --work folder")
     args.work = args.work or str(Path(__file__).resolve().parents[2] / ".neuron-lens" / model)
-    data = Path(args.catalog).parents[1]
-    args.token_counts = args.token_counts or str(data / ("token_counts.pt" if model == "qwen3-8b" else f"token_counts-{model}.pt"))
+    if not args.token_counts and not args.catalog.startswith("hub:"):  # the vocabulary's counts, from a local catalog
+        data = Path(args.catalog.split(",")[0]).parents[1]
+        args.token_counts = str(data / ("token_counts.pt" if model == "qwen3-8b" else f"token_counts-{model}.pt"))
     {"collect": collect, "pilot": pilot, "submit": submit, "status": status, "results": results, "retry": retry, "fill": fill}[args.stage](args)
 
 
