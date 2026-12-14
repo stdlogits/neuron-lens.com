@@ -508,9 +508,12 @@ query neurons. The main units are neurons and attention neurons, heads only wher
   `/<model>/L<l>/query` (a full attention layer's attention neurons stand in). It is a slot of a DeltaNet layer's memory: its key writes the slot and its query
   reads it, so each sign has two sides, the key (`k`) and the query (`q`). Its mark is the attention neuron's tile
   turned a quarter, a rounded diamond. Its page:
-  - faces: Key and Query, the poles as tabs, in the two columns every basket has (a9's call: what reading it writes is
-    the Query column's, in Stream); unlabelled, the tokens its key holds and its query's peaks stand in;
-  - every basket in two columns, Key on the left (it writes first) and Query on the right;
+  - faces: an attention neuron's three columns (a9's call, 2026-12-14), the poles as tabs: Fires on, its query (read
+    at its own token, as a gate is); Attends to, its key (what the read picks up from the positions before, as a value
+    is); Writes, what reading the slot writes. Unlabelled, its query's peaks, the tokens its key holds and its read's
+    write tokens stand in;
+  - every basket in the same order, Fires on (the query) and Attends to (the key), each column's tip naming its side,
+    and Stream a third column, Writes;
   - Weights: each side's row read, its convolution's taps summed, and how far its query points toward its key;
   - Stream: where each side fires, where a read was written, and what each side's write becomes;
   - Firings: its contexts, a read's marking its top writer (⟪ ⟫) with how far back and its exact share (signed, so one
@@ -622,7 +625,7 @@ Paths are relative to the model's folder in `stdlogits/neuron-lens-<family>`.
   the labeller left has empty labels and NaN confidences, and shows its tokens as an unlabelled model's units do. With
   them an attention neuron's titles are its labels, its legibility goes to `attn/scores.json` and its label words to
   the word index, as a neuron's do; a query neuron's title is key → query, its legibility goes to `query/scores.json`
-  and its label words to the word index (bit 29). Its writes label is built but not shown: its faces are Key and Query.
+  and its label words to the word index (bit 29).
 
 ### Not yet
 
