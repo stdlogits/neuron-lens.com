@@ -1354,6 +1354,8 @@ export const attnId = (layer: number, neuron: number) => `L${layer}a${neuron}`;
 export const expertId = (layer: number, expert: number) => `L${layer}e${expert}`;
 /** A query neuron's ID: `q` for query, n = key head · width + channel. */
 export const queryId = (layer: number, neuron: number) => `L${layer}q${neuron}`;
+/** A DeltaNet layer's key head (the query neurons it holds), as its strip names it: `k` for key, as `h` a head and `e` an expert. */
+export const keyHeadId = (layer: number, head: number) => `L${layer}k${head}`;
 
 export type UnitRef = { unit: "neurons" | "heads" | "attn" | "query" | "experts"; layer: number; index: number } & {
   /** A pasted address of another model's unit names that model. */

@@ -6,7 +6,7 @@
   import { useLens } from "./lens.svelte";
   import { go } from "../lib/router.svelte";
   import { depthColor } from "../lib/models";
-  import { attnId, expertId, formatCount, headId, loadAttnRows, loadLayerIndex, loadQueryRows, neuronId, queryId, type IndexRow } from "../lib/data";
+  import { attnId, expertId, formatCount, headId, keyHeadId, loadAttnRows, loadLayerIndex, loadQueryRows, neuronId, queryId, type IndexRow } from "../lib/data";
   import type { Group } from "./lens.svelte";
   import Mark from "./UnitMark.svelte";
 
@@ -38,7 +38,7 @@
   const cells = $derived(group && loaded?.rows ? loaded.rows.slice(group.first, group.first + group.count) : null);
   // A shared expert has no row of its own in the experts tables, so no page to go up to.
   const shared = $derived(group?.kind === "expert" && group.index >= (lens.model.experts ?? 0));
-  const groupId = $derived(!group ? "" : shared ? `L${group.layer}'s shared expert` : group.kind === "key" ? `Key head ${group.index}` : (group.kind === "head" ? headId : expertId)(group.layer, group.index));
+  const groupId = $derived(!group ? "" : shared ? `L${group.layer}'s shared expert` : (group.kind === "key" ? keyHeadId : group.kind === "head" ? headId : expertId)(group.layer, group.index));
   const idOf = (n: number) => (memberUnit === "attn" ? attnId : memberUnit === "query" ? queryId : neuronId)(group!.layer, n);
   const noun = $derived(group?.kind === "head" ? (group.count === 1 ? "attention neuron" : "attention neurons")
     : group?.kind === "key" ? (group.count === 1 ? "query neuron" : "query neurons") : group?.count === 1 ? "neuron" : "neurons");
@@ -66,16 +66,13 @@
 {#if group}
   <section class="members" aria-label={`${groupId}'s ${noun}`} bind:clientWidth={width} transition:expand>
     <p class="meta line">
-      {#if group.kind === "key"}<Mark kind="query" color={depthColor(lens.model, group.layer)} />{/if}
-      {#if group.member === null || shared}
-        <b>{groupId}</b> <span>{group.member === null ? `holds ${formatCount(group.count)} ${noun}` : `${part} ${formatCount(group.member - group.first)} of ${formatCount(group.count)}`}</span>
-      {:else if group.kind === "key"}
-        <b>{groupId}</b>
-        <span>{part} {formatCount(group.member - group.first)} of {formatCount(group.count)}</span>
-      {:else}
-        <a href={lens.unitHref(group.kind === "head" ? "heads" : "experts", group.layer, group.index)}>{groupId}</a>
-        <span>{part} {formatCount(group.member - group.first)} of {formatCount(group.count)}</span>
-      {/if}
+      <!-- Its name beside the mark of the units it holds, as close as a name sits to its mark in the rail's lists; a
+           head or an expert whose member is shown links back up to it (a key head has no page of its own). -->
+      <span class="name">
+        <Mark kind={memberUnit === "neurons" ? "neuron" : memberUnit} color={depthColor(lens.model, group.layer)} />
+        {#if group.member === null || shared || group.kind === "key"}<b>{groupId}</b>{:else}<a href={lens.unitHref(group.kind === "head" ? "heads" : "experts", group.layer, group.index)}>{groupId}</a>{/if}
+      </span>
+      <span>{group.member === null ? `holds ${formatCount(group.count)} ${noun}` : `${part} ${formatCount(group.member - group.first)} of ${formatCount(group.count)}`}</span>
       {#if readers.length}
         <span class="quiet">· read by {#each readers as h, i (h)}{i ? ", " : ""}{#if group.member === null && h === group.head}{headId(group.layer, h)}{:else}<a href={lens.unitHref("heads", group.layer, h)}>{i ? `h${h}` : headId(group.layer, h)}</a>{/if}{/each}</span>
       {/if}
@@ -97,7 +94,7 @@
   .line a { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; transition: text-decoration-color var(--fast) var(--ease); }
   @media (hover: hover) { .line a:hover { text-decoration-color: var(--ink3); } }
   .waiting { border-radius: 2px; background: var(--wash); }
-  .line :global(.mark) { align-self: center; }
+  .name { display: inline-flex; align-items: center; gap: var(--s1); }
   .quiet { color: var(--ink3); }
   .quiet a { color: var(--ink2); font-weight: 400; }
 </style>

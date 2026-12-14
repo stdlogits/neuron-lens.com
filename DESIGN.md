@@ -97,8 +97,10 @@ What the site draws for itself, in Ledger:
   layer's finest units: a DeltaNet layer's query neurons as a field above its attention neurons, 4 px apart, every
   cell one size; a full attention layer leaves the query neurons' band empty (paper, no wash; its tip says why), and a
   layer with neither draws its heads as bars; a
-  DeltaNet head's strip of attention neurons has a second strip under it, its key head's query neurons, named "Key head
-  N holds 128 query neurons · read by …". A query neuron's faces are an attention neuron's three columns: Fires on (its
+  DeltaNet head's strip of attention neurons has a second strip under it, its key head's query neurons, named "L13k7
+  holds 128 query neurons · read by …" (`k` a key head, as `h` a head and `e` an expert). Each strip's name sits beside
+  the mark of the units it holds (an expert's neurons a dot, a head's attention neurons a tile, a key head's query
+  neurons a diamond), as close as the rail's lists set a name to its mark. A query neuron's faces are an attention neuron's three columns: Fires on (its
   query), Attends to (its key) and Writes. Its baskets keep that order, Fires on and Attends to, each column's tip naming
   its side, and Stream adds Writes; the columns stack under 600 px of the unit's width. A read's contexts mark where it read (⟦ ⟧, the hit's tint) and where the slot was written (⟪ ⟫, the
   lighter tint), keyed "read here" and "written there", with how far back and its share in meta type under each. A
