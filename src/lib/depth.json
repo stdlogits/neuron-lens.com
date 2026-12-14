@@ -492,22 +492,23 @@
  "olmo-3-1025-7b": {
   "plan": {
    "layers": 32,
-   "s_last": 8,
-   "assoc_last": 8,
-   "write_edge": 0,
+   "s_last": 10,
+   "assoc_last": 26,
+   "write_edge": 9,
    "late": 19,
-   "heads_early": 7,
-   "heads_late": 23,
+   "heads_early": 5,
+   "heads_late": 24,
    "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
-    "key": "q1",
+    "key": "sensory",
     "first": 0,
-    "last": 7,
+    "last": 10,
     "read_s": [
-     0.59,
+     0.26,
      0.91
     ],
     "read_r": [
@@ -520,69 +521,48 @@
     ],
     "write_r": [
      0.16,
-     0.57
+     0.59
     ]
    },
    {
-    "key": "q2",
-    "first": 8,
-    "last": 15,
+    "key": "association",
+    "first": 11,
+    "last": 18,
     "read_s": [
      0.11,
-     0.47
-    ],
-    "read_r": [
-     0.01,
-     0.04
-    ],
-    "next_r": [
-     0.01,
-     0.03
-    ],
-    "write_r": [
-     0.51,
-     0.73
-    ]
-   },
-   {
-    "key": "q3",
-    "first": 16,
-    "last": 23,
-    "read_s": [
-     0.12,
      0.21
     ],
     "read_r": [
-     0.05,
-     0.11
+     0.01,
+     0.09
     ],
     "next_r": [
-     0.02,
-     0.2
-    ],
-    "write_r": [
-     0.8,
-     0.97
-    ]
-   },
-   {
-    "key": "q4",
-    "first": 24,
-    "last": 31,
-    "read_s": [
      0.01,
      0.07
     ],
+    "write_r": [
+     0.51,
+     0.89
+    ]
+   },
+   {
+    "key": "motor",
+    "first": 19,
+    "last": 31,
+    "read_s": [
+     0.01,
+     0.21
+    ],
     "read_r": [
      0.02,
-     0.04
+     0.11
     ],
     "next_r": [
      0.09,
-     0.16
+     0.2
     ],
     "write_r": [
-     0.97,
+     0.91,
      0.98
     ]
    }
@@ -670,121 +650,23 @@
  "olmo-3-7b-instruct-dpo": {
   "plan": {
    "layers": 32,
-   "s_last": 8,
-   "assoc_last": 8,
-   "write_edge": 0,
+   "s_last": 10,
+   "assoc_last": 26,
+   "write_edge": 9,
    "late": 19,
-   "heads_early": 7,
-   "heads_late": 23,
+   "heads_early": 5,
+   "heads_late": 24,
    "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
-    "key": "q1",
+    "key": "sensory",
     "first": 0,
-    "last": 7,
+    "last": 10,
     "read_s": [
-     0.6,
-     0.9
-    ],
-    "read_r": [
-     0.0,
-     0.02
-    ],
-    "next_r": [
-     0.0,
-     0.01
-    ],
-    "write_r": [
-     0.12,
-     0.39
-    ]
-   },
-   {
-    "key": "q2",
-    "first": 8,
-    "last": 15,
-    "read_s": [
-     0.12,
-     0.48
-    ],
-    "read_r": [
-     0.01,
-     0.04
-    ],
-    "next_r": [
-     0.0,
-     0.01
-    ],
-    "write_r": [
-     0.4,
-     0.63
-    ]
-   },
-   {
-    "key": "q3",
-    "first": 16,
-    "last": 23,
-    "read_s": [
-     0.1,
-     0.19
-    ],
-    "read_r": [
-     0.05,
-     0.08
-    ],
-    "next_r": [
-     0.01,
-     0.2
-    ],
-    "write_r": [
-     0.73,
-     0.96
-    ]
-   },
-   {
-    "key": "q4",
-    "first": 24,
-    "last": 31,
-    "read_s": [
-     0.01,
-     0.06
-    ],
-    "read_r": [
-     0.0,
-     0.07
-    ],
-    "next_r": [
-     0.09,
-     0.16
-    ],
-    "write_r": [
-     0.96,
-     0.99
-    ]
-   }
-  ]
- },
- "olmo-3-7b-instruct-sft": {
-  "plan": {
-   "layers": 32,
-   "s_last": 8,
-   "assoc_last": 8,
-   "write_edge": 0,
-   "late": 19,
-   "heads_early": 7,
-   "heads_late": 23,
-   "s_read": "read_S",
-   "heads_early_read": "ov_S"
-  },
-  "bands": [
-   {
-    "key": "q1",
-    "first": 0,
-    "last": 7,
-    "read_s": [
-     0.6,
+     0.25,
      0.9
     ],
     "read_r": [
@@ -801,65 +683,123 @@
     ]
    },
    {
-    "key": "q2",
-    "first": 8,
-    "last": 15,
+    "key": "association",
+    "first": 11,
+    "last": 18,
     "read_s": [
      0.12,
-     0.47
+     0.19
     ],
     "read_r": [
      0.01,
-     0.04
+     0.06
+    ],
+    "next_r": [
+     0.0,
+     0.06
+    ],
+    "write_r": [
+     0.43,
+     0.84
+    ]
+   },
+   {
+    "key": "motor",
+    "first": 19,
+    "last": 31,
+    "read_s": [
+     0.01,
+     0.18
+    ],
+    "read_r": [
+     0.0,
+     0.08
+    ],
+    "next_r": [
+     0.09,
+     0.2
+    ],
+    "write_r": [
+     0.88,
+     0.99
+    ]
+   }
+  ]
+ },
+ "olmo-3-7b-instruct-sft": {
+  "plan": {
+   "layers": 32,
+   "s_last": 10,
+   "assoc_last": 26,
+   "write_edge": 9,
+   "late": 19,
+   "heads_early": 5,
+   "heads_late": 24,
+   "s_read": "read_S",
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
+  },
+  "bands": [
+   {
+    "key": "sensory",
+    "first": 0,
+    "last": 10,
+    "read_s": [
+     0.25,
+     0.9
+    ],
+    "read_r": [
+     0.0,
+     0.02
     ],
     "next_r": [
      0.0,
      0.01
     ],
     "write_r": [
-     0.42,
-     0.66
+     0.12,
+     0.47
     ]
    },
    {
-    "key": "q3",
-    "first": 16,
-    "last": 23,
+    "key": "association",
+    "first": 11,
+    "last": 18,
     "read_s": [
-     0.1,
+     0.12,
      0.2
-    ],
-    "read_r": [
-     0.05,
-     0.08
-    ],
-    "next_r": [
-     0.01,
-     0.2
-    ],
-    "write_r": [
-     0.76,
-     0.97
-    ]
-   },
-   {
-    "key": "q4",
-    "first": 24,
-    "last": 31,
-    "read_s": [
-     0.01,
-     0.06
     ],
     "read_r": [
      0.01,
      0.07
     ],
     "next_r": [
-     0.1,
-     0.15
+     0.0,
+     0.05
     ],
     "write_r": [
-     0.96,
+     0.45,
+     0.86
+    ]
+   },
+   {
+    "key": "motor",
+    "first": 19,
+    "last": 31,
+    "read_s": [
+     0.01,
+     0.19
+    ],
+    "read_r": [
+     0.01,
+     0.08
+    ],
+    "next_r": [
+     0.09,
+     0.2
+    ],
+    "write_r": [
+     0.89,
      0.99
     ]
    }
@@ -868,22 +808,23 @@
  "olmo-3-7b-think": {
   "plan": {
    "layers": 32,
-   "s_last": 8,
-   "assoc_last": 8,
-   "write_edge": 0,
+   "s_last": 10,
+   "assoc_last": 26,
+   "write_edge": 9,
    "late": 19,
-   "heads_early": 7,
-   "heads_late": 23,
+   "heads_early": 5,
+   "heads_late": 24,
    "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
-    "key": "q1",
+    "key": "sensory",
     "first": 0,
-    "last": 7,
+    "last": 10,
     "read_s": [
-     0.56,
+     0.23,
      0.89
     ],
     "read_r": [
@@ -900,65 +841,44 @@
     ]
    },
    {
-    "key": "q2",
-    "first": 8,
-    "last": 15,
+    "key": "association",
+    "first": 11,
+    "last": 18,
     "read_s": [
      0.11,
-     0.45
-    ],
-    "read_r": [
-     0.0,
-     0.02
-    ],
-    "next_r": [
-     0.0,
-     0.01
-    ],
-    "write_r": [
-     0.35,
-     0.61
-    ]
-   },
-   {
-    "key": "q3",
-    "first": 16,
-    "last": 23,
-    "read_s": [
-     0.1,
      0.21
-    ],
-    "read_r": [
-     0.03,
-     0.05
-    ],
-    "next_r": [
-     0.01,
-     0.17
-    ],
-    "write_r": [
-     0.7,
-     0.96
-    ]
-   },
-   {
-    "key": "q4",
-    "first": 24,
-    "last": 31,
-    "read_s": [
-     0.01,
-     0.06
     ],
     "read_r": [
      0.0,
      0.04
     ],
     "next_r": [
-     0.08,
-     0.14
+     0.0,
+     0.04
     ],
     "write_r": [
-     0.96,
+     0.35,
+     0.84
+    ]
+   },
+   {
+    "key": "motor",
+    "first": 19,
+    "last": 31,
+    "read_s": [
+     0.01,
+     0.2
+    ],
+    "read_r": [
+     0.0,
+     0.05
+    ],
+    "next_r": [
+     0.08,
+     0.17
+    ],
+    "write_r": [
+     0.88,
      0.99
     ]
    }
@@ -967,22 +887,23 @@
  "olmo-3-7b-think-dpo": {
   "plan": {
    "layers": 32,
-   "s_last": 8,
-   "assoc_last": 8,
-   "write_edge": 0,
+   "s_last": 10,
+   "assoc_last": 26,
+   "write_edge": 9,
    "late": 19,
-   "heads_early": 7,
-   "heads_late": 23,
+   "heads_early": 5,
+   "heads_late": 24,
    "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
-    "key": "q1",
+    "key": "sensory",
     "first": 0,
-    "last": 7,
+    "last": 10,
     "read_s": [
-     0.57,
+     0.23,
      0.89
     ],
     "read_r": [
@@ -999,65 +920,44 @@
     ]
    },
    {
-    "key": "q2",
-    "first": 8,
-    "last": 15,
+    "key": "association",
+    "first": 11,
+    "last": 18,
     "read_s": [
      0.11,
-     0.46
-    ],
-    "read_r": [
-     0.0,
-     0.02
-    ],
-    "next_r": [
-     0.0,
-     0.01
-    ],
-    "write_r": [
-     0.35,
-     0.61
-    ]
-   },
-   {
-    "key": "q3",
-    "first": 16,
-    "last": 23,
-    "read_s": [
-     0.1,
      0.21
-    ],
-    "read_r": [
-     0.02,
-     0.05
-    ],
-    "next_r": [
-     0.01,
-     0.17
-    ],
-    "write_r": [
-     0.7,
-     0.96
-    ]
-   },
-   {
-    "key": "q4",
-    "first": 24,
-    "last": 31,
-    "read_s": [
-     0.01,
-     0.06
     ],
     "read_r": [
      0.0,
      0.04
     ],
     "next_r": [
-     0.08,
-     0.14
+     0.0,
+     0.04
     ],
     "write_r": [
-     0.96,
+     0.35,
+     0.83
+    ]
+   },
+   {
+    "key": "motor",
+    "first": 19,
+    "last": 31,
+    "read_s": [
+     0.01,
+     0.2
+    ],
+    "read_r": [
+     0.0,
+     0.05
+    ],
+    "next_r": [
+     0.08,
+     0.17
+    ],
+    "write_r": [
+     0.88,
      0.99
     ]
    }
@@ -1066,22 +966,23 @@
  "olmo-3-7b-think-sft": {
   "plan": {
    "layers": 32,
-   "s_last": 8,
-   "assoc_last": 8,
-   "write_edge": 0,
+   "s_last": 10,
+   "assoc_last": 26,
+   "write_edge": 9,
    "late": 19,
-   "heads_early": 7,
-   "heads_late": 23,
+   "heads_early": 5,
+   "heads_late": 24,
    "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
-    "key": "q1",
+    "key": "sensory",
     "first": 0,
-    "last": 7,
+    "last": 10,
     "read_s": [
-     0.57,
+     0.23,
      0.89
     ],
     "read_r": [
@@ -1098,65 +999,44 @@
     ]
    },
    {
-    "key": "q2",
-    "first": 8,
-    "last": 15,
+    "key": "association",
+    "first": 11,
+    "last": 18,
     "read_s": [
      0.1,
-     0.46
-    ],
-    "read_r": [
-     0.0,
-     0.02
-    ],
-    "next_r": [
-     0.0,
-     0.01
-    ],
-    "write_r": [
-     0.36,
-     0.62
-    ]
-   },
-   {
-    "key": "q3",
-    "first": 16,
-    "last": 23,
-    "read_s": [
-     0.11,
      0.21
     ],
     "read_r": [
-     0.03,
-     0.05
-    ],
-    "next_r": [
-     0.01,
-     0.17
-    ],
-    "write_r": [
-     0.7,
-     0.96
-    ]
-   },
-   {
-    "key": "q4",
-    "first": 24,
-    "last": 31,
-    "read_s": [
-     0.01,
-     0.06
-    ],
-    "read_r": [
-     0.01,
+     0.0,
      0.04
     ],
     "next_r": [
-     0.08,
-     0.14
+     0.0,
+     0.04
     ],
     "write_r": [
-     0.96,
+     0.36,
+     0.85
+    ]
+   },
+   {
+    "key": "motor",
+    "first": 19,
+    "last": 31,
+    "read_s": [
+     0.01,
+     0.2
+    ],
+    "read_r": [
+     0.01,
+     0.05
+    ],
+    "next_r": [
+     0.08,
+     0.17
+    ],
+    "write_r": [
+     0.89,
      0.99
     ]
    }
@@ -1165,18 +1045,19 @@
  "olmo-hybrid-7b": {
   "plan": {
    "layers": 32,
-   "s_last": 8,
-   "assoc_last": 8,
-   "write_edge": 0,
-   "late": 19,
-   "heads_early": 7,
+   "s_last": 7,
+   "assoc_last": 25,
+   "write_edge": 8,
+   "late": 22,
+   "heads_early": 3,
    "heads_late": 23,
-   "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "s_read": "read_S_z",
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
-    "key": "q1",
+    "key": "sensory",
     "first": 0,
     "last": 7,
     "read_s": [
@@ -1197,9 +1078,9 @@
     ]
    },
    {
-    "key": "q2",
+    "key": "association",
     "first": 8,
-    "last": 15,
+    "last": 21,
     "read_s": [
      0.12,
      0.53
@@ -1210,52 +1091,31 @@
     ],
     "next_r": [
      0.01,
-     0.02
+     0.17
     ],
     "write_r": [
      0.53,
-     0.82
+     0.93
     ]
    },
    {
-    "key": "q3",
-    "first": 16,
-    "last": 23,
-    "read_s": [
-     0.13,
-     0.21
-    ],
-    "read_r": [
-     0.04,
-     0.1
-    ],
-    "next_r": [
-     0.03,
-     0.22
-    ],
-    "write_r": [
-     0.73,
-     0.94
-    ]
-   },
-   {
-    "key": "q4",
-    "first": 24,
+    "key": "motor",
+    "first": 22,
     "last": 31,
     "read_s": [
      0.02,
-     0.11
+     0.18
     ],
     "read_r": [
      0.01,
-     0.08
+     0.1
     ],
     "next_r": [
      0.04,
-     0.15
+     0.22
     ],
     "write_r": [
-     0.94,
+     0.88,
      0.99
     ]
    }
@@ -1343,18 +1203,19 @@
  "olmo-hybrid-instruct-sft-7b": {
   "plan": {
    "layers": 32,
-   "s_last": 8,
-   "assoc_last": 8,
-   "write_edge": 0,
-   "late": 19,
-   "heads_early": 7,
+   "s_last": 7,
+   "assoc_last": 25,
+   "write_edge": 8,
+   "late": 22,
+   "heads_early": 3,
    "heads_late": 23,
-   "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "s_read": "read_S_z",
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
-    "key": "q1",
+    "key": "sensory",
     "first": 0,
     "last": 7,
     "read_s": [
@@ -1375,9 +1236,9 @@
     ]
    },
    {
-    "key": "q2",
+    "key": "association",
     "first": 8,
-    "last": 15,
+    "last": 21,
     "read_s": [
      0.09,
      0.51
@@ -1388,52 +1249,31 @@
     ],
     "next_r": [
      0.0,
-     0.01
-    ],
-    "write_r": [
-     0.38,
-     0.79
-    ]
-   },
-   {
-    "key": "q3",
-    "first": 16,
-    "last": 23,
-    "read_s": [
-     0.09,
-     0.16
-    ],
-    "read_r": [
-     0.06,
-     0.13
-    ],
-    "next_r": [
-     0.01,
-     0.16
-    ],
-    "write_r": [
-     0.7,
-     0.94
-    ]
-   },
-   {
-    "key": "q4",
-    "first": 24,
-    "last": 31,
-    "read_s": [
-     0.01,
-     0.07
-    ],
-    "read_r": [
-     0.01,
-     0.09
-    ],
-    "next_r": [
-     0.03,
      0.11
     ],
     "write_r": [
-     0.94,
+     0.38,
+     0.93
+    ]
+   },
+   {
+    "key": "motor",
+    "first": 22,
+    "last": 31,
+    "read_s": [
+     0.01,
+     0.14
+    ],
+    "read_r": [
+     0.01,
+     0.13
+    ],
+    "next_r": [
+     0.03,
+     0.16
+    ],
+    "write_r": [
+     0.87,
      0.98
     ]
    }
@@ -1442,18 +1282,19 @@
  "olmo-hybrid-think-sft-7b": {
   "plan": {
    "layers": 32,
-   "s_last": 8,
-   "assoc_last": 8,
-   "write_edge": 0,
-   "late": 19,
-   "heads_early": 7,
+   "s_last": 7,
+   "assoc_last": 25,
+   "write_edge": 8,
+   "late": 22,
+   "heads_early": 3,
    "heads_late": 23,
-   "s_read": "read_S",
-   "heads_early_read": "ov_S"
+   "s_read": "read_S_z",
+   "heads_early_read": "ov_S",
+   "attn_s_last": null
   },
   "bands": [
    {
-    "key": "q1",
+    "key": "sensory",
     "first": 0,
     "last": 7,
     "read_s": [
@@ -1474,9 +1315,9 @@
     ]
    },
    {
-    "key": "q2",
+    "key": "association",
     "first": 8,
-    "last": 15,
+    "last": 21,
     "read_s": [
      0.07,
      0.5
@@ -1487,41 +1328,20 @@
     ],
     "next_r": [
      0.0,
-     0.01
+     0.11
     ],
     "write_r": [
      0.39,
-     0.8
+     0.92
     ]
    },
    {
-    "key": "q3",
-    "first": 16,
-    "last": 23,
-    "read_s": [
-     0.09,
-     0.17
-    ],
-    "read_r": [
-     0.06,
-     0.11
-    ],
-    "next_r": [
-     0.01,
-     0.16
-    ],
-    "write_r": [
-     0.66,
-     0.94
-    ]
-   },
-   {
-    "key": "q4",
-    "first": 24,
+    "key": "motor",
+    "first": 22,
     "last": 31,
     "read_s": [
      0.01,
-     0.08
+     0.14
     ],
     "read_r": [
      0.03,
@@ -1529,10 +1349,10 @@
     ],
     "next_r": [
      0.03,
-     0.11
+     0.16
     ],
     "write_r": [
-     0.93,
+     0.85,
      0.98
     ]
    }

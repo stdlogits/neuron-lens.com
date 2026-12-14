@@ -6,9 +6,11 @@ The bands are neuron-lens's (its ``data/summary/depth.json``, from ``arch.PLANS`
 plan says which read a label card shows at each depth, set by blind ratings of each read's coherence, and its edges cut
 the depth into sensory layers (the input read is the S-lens's: the literal tokens), association layers (the R-lens's,
 which often names a concept associated with what drives the neuron rather than the tokens it fires on), workspace
-layers, and motor layers (from where a write often names the next word). A base model takes its post-trained model's
-plan. The plan also says which read the site lights on each side: the input read the card shows, the R-lens write read
-at every depth, and a head's OV read by its plan's head line (the builder's ``neuron_lit``, ``head_header``).
+layers, and motor layers (from where a write often names the next word). A model that shows another's labels takes
+that model's plan (neuron-lens's ``arch.sibling``: a base its post-trained model's, OLMo 3's other checkpoints OLMo 3 7B
+Instruct's, Olmo Hybrid's Olmo Hybrid 7B Instruct DPO's), which neuron-lens's ``depth.json`` lists under its own name.
+The plan also says which read the site lights on each side: the input read the card shows, the R-lens write read at
+every depth, and a head's OV read by its plan's head line (the builder's ``neuron_lit``, ``head_header``).
 
 This writes ``src/lib/depth.json``: for every model with a build (``src/lib/catalog.json``), the ones in
 ``ladder.json`` and any named, its plan, its bands, and per band the spans of the numbers its words cite, from
@@ -60,7 +62,7 @@ def size_key(size: str) -> float:
 
 
 def fallback_depth(layers: int) -> dict:
-    """For models without a reading plan in arch.PLANS (Pythia, OLMo 3): quarters matching arch.depth_bands,
+    """For models without a reading plan (Pythia and the mixtures of experts): quarters matching arch.depth_bands,
     and a relative-depth plan for lighting reads (S-lens early, R-lens after; next-word writes from 60% depth)."""
     q = layers // 4
     quarters = [(f"q{i + 1}", i * q, (i + 1) * q - 1 if i < 3 else layers - 1) for i in range(4)]
@@ -82,7 +84,7 @@ def fallback_depth(layers: int) -> dict:
 
 
 def depth(summary: Path, model: str, plans: dict) -> dict:
-    # A model's own plan, else its post-trained model's (a base shares it), else quarters.
+    # A model's entry (its own plan or its label sibling's), else its post-trained model's, else quarters.
     entry = plans.get(model) or plans.get(model.removesuffix("-base"))
     if not entry:
         entry = fallback_depth(json.loads((summary / f"release_{model}.json").read_text())["layers"])
