@@ -35,7 +35,7 @@
     "qwen3.5-4b-base": "52062cf0a6f6",
     "qwen3.5-9b": "f489c4236a2d",
     "qwen3-14b-base": "2f5507362d44",
-    "qwen3.5-9b-base": "b522bb65b293",
+    "qwen3.5-9b-base": "6de7e0554ed3",
     "olmicro-275m-base": "bdf599e789ab",
     "olmicro-450m-base": "2c033990e177",
     "olmicro-810m-base": "2846bde1dac3",
@@ -43,7 +43,7 @@
     "olmicro-2.7b-base": "ccf0aa921e0f",
     "qwen3.5-35b-a3b": "cb2eb3177df9",
     "qwen3-30b-a3b": "1603aa2b17c4",
-    "olmo-hybrid-instruct-dpo-7b": "de198bcdb701",
+    "olmo-hybrid-instruct-dpo-7b": "2e1ac47363dd",
     "olmo-hybrid-7b": "89aab0d56480",
     "olmo-hybrid-instruct-sft-7b": "041271704587",
     "olmo-hybrid-think-sft-7b": "7becc97d71f8"
