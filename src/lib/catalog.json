@@ -44,9 +44,9 @@
     "qwen3.5-35b-a3b": "cb2eb3177df9",
     "qwen3-30b-a3b": "1603aa2b17c4",
     "olmo-hybrid-instruct-dpo-7b": "2e1ac47363dd",
-    "olmo-hybrid-7b": "89aab0d56480",
-    "olmo-hybrid-instruct-sft-7b": "041271704587",
-    "olmo-hybrid-think-sft-7b": "7becc97d71f8"
+    "olmo-hybrid-7b": "2c9fb34dfd4b",
+    "olmo-hybrid-instruct-sft-7b": "a30f9ad870d4",
+    "olmo-hybrid-think-sft-7b": "d6a589e737ec"
   },
   "lineage": "9012ead88c22"
 }
