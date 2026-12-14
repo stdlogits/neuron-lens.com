@@ -5,7 +5,8 @@
 //   node scripts/catalog/prune.mjs              list what would go (catalog/.uploads/prune.tsv) and what stays
 //   node scripts/catalog/prune.mjs --apply      delete it
 //
-// What stays: every build src/lib/catalog.json names at the tip of any branch (this clone's and origin's) and in any
+// What stays: every build src/lib/catalog.json names at the tip of any branch (this clone's and origin's, but
+// Dependabot's, below) and in any
 // worktree's working tree (where upload.sh names a build before it is committed), every build the live site's bundle
 // names (the run stops if it can't read them), every build put after all its model's named builds (one sent from
 // another clone and not named yet: it can only be waiting to replace them), robots.txt, and every object a kept
@@ -44,10 +45,14 @@ const named = (catalog) => [
   ...(BUILD.test(catalog.lineage ?? "") ? [`lineage/${catalog.lineage}.json`] : []),
 ];
 
-// The builds the repository names: each branch's tip, and each worktree as it stands.
+// The builds the repository names: each branch's tip, and each worktree as it stands. Dependabot's branches are passed
+// over: each bumps CI's actions on whatever main was when it opened, so its catalog.json names builds main has since
+// replaced, and merging it keeps main's (it never touches the file).
 const kept = new Map(); // manifest key → where it is named
 const keep = (key, where) => kept.has(key) || kept.set(key, where);
+const DEPENDABOT = /(^|\/)dependabot\//;
 for (const ref of git("for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes").split("\n").filter(Boolean)) {
+  if (DEPENDABOT.test(ref)) continue;
   let catalog;
   try { catalog = JSON.parse(git("show", `${ref}:src/lib/catalog.json`)); } catch { continue; }
   for (const key of named(catalog)) keep(key, ref);
