@@ -356,8 +356,13 @@ script's docstring has the full invocation):
    labels, once labelled, as in `.neuron-lens/gemma-4-12b-labels`) skip what earlier runs sent. 3.0's run,
    `.neuron-lens/3.0`, is every model's collect with `--known` set to every earlier run's items, merged into one
    folder: each model's new contexts, its labels' terms and each tokenizer's vocabulary, all but Pythia's contexts
-   (mostly byte fragments, a9's call). The mixtures of experts, unlabelled, and Olmo Hybrid have no run of their own:
-   their contexts are shown untranslated, except those an earlier run already translated (a9's call). Rerun it only when a catalog's vocabulary, labels or contexts change. A model
+   (mostly byte fragments, a9's call). The mixtures of experts, unlabelled, have no run of their own: their contexts
+   are shown untranslated, except those an earlier run already translated (a9's call). 3.1's run, `.neuron-lens/3.1`
+   (2026-12-14, a9's go-ahead), read straight from the Hub (`--catalog hub:<model>,…`), is what 3.0 left: every gated
+   model's attention neuron and query neuron contexts and label terms (`--units attn,query`), Olmo Hybrid's neurons
+   and heads (`--units neurons,heads`, its first run), and every context an earlier run answered unusably
+   (`--parts again`: 461,000, mostly Haiku's echoes, of which the pilot got 90% back usable): 1.81 million contexts and
+   11,500 terms, $28.64 with its `fill`, 1.44 million of the contexts usable. Rerun it only when a catalog's vocabulary, labels or contexts change. A model
    appended to 3.0 later gets a run of its own, `.neuron-lens/3.0-<model>`, collected the same way (with `3.0`'s items
    among the known): Qwen3-14B-Base's contexts were 608,000, of which 58,000 no earlier run had sent.
    A pilot is a sanity check of the prompt and the parse, and one a model family is enough: a model's requests
@@ -489,8 +494,9 @@ query neurons. The main units are neurons and attention neurons, heads only wher
   gets a second strip under its own, its key head's query neurons (several heads share one key head on Qwen3.5, and
   the strip names every head that reads it).
 - **An expert** is `/<model>/L<l>/e<n>`; the level is `/<model>/experts` or `/<model>/L<l>/experts`. In the atlas each
-  layer's experts are a field of cells, shaded by how legible each is once labelled, as heads are, and before that by
-  how often the router chooses each. Its page has a row of faces (labelled: what it fires on, what the router chooses it
+  layer's experts are a field of cells, shaded by how legible each is, as heads are; an unlabelled model's are faint,
+  as its other units are (a9's nit, 2026-12-14: a shade means the labeller's confidence and nothing else, so neither
+  how often the router chooses an expert nor how often a query neuron fires stands in). Its page has a row of faces (labelled: what it fires on, what the router chooses it
   for, what it writes; unlabelled: its peak tokens and its two primary weight reads), then three baskets:
   - Weights: its router row's margin over the experts' mean row, read as a neuron's input is (the S-lens through
     `s_last`, then the R-lens), and its mean map read as a head's OV map is, with its copying scores;
@@ -637,10 +643,9 @@ Paths are relative to the model's folder in `stdlogits/neuron-lens-<family>`.
 
 ### Not yet
 
-- **Query neurons' translations, and some of their labels.** Their labels are released for every Olmicro, Qwen3.5-4B
-  and 9B and Olmo Hybrid (its other checkpoints carrying Olmo Hybrid 7B Instruct DPO's); Qwen3.5-0.8B's and 2B's come
-  after their runs, and the Qwen3.5 bases take their post-trained model's. No translation run has sent their contexts
-  or their labels' terms, so both are shown as they are.
+- **Qwen3.5-35B-A3B's query neurons' labels.** Every other model with query neurons has them (the Qwen3.5 bases,
+  Olmo Hybrid's other checkpoints, their sibling's); the mixture of experts is unlabelled, so its query neurons show
+  their tokens.
 - **Agents and pages, for experts and tokens.** The unfurl worker, the MCP and WebMCP tools and About describe
   attention neurons and query neurons (since 2026-12-14) but not experts or tokens; `llms.md` describes attention
   neurons, query neurons and tokens (not experts) and gives their addresses. The worker answers 200 for an expert's and
@@ -651,9 +656,9 @@ Paths are relative to the model's folder in `stdlogits/neuron-lens-<family>`.
   engage with, and may be measured again in its chat template. Until then the release holds none (no media tables,
   optimised inputs or media lenses under `gemma-4-12b-it/`, no media summaries or configs in its record), so
   `fetch.py` finds nothing to fetch and `bands.py` leaves `media` off its profile. Gemma 4 12B's are shown.
-- **Translations.** Haiku at low effort hands back about one context in ten as a copy of itself, which the builder
-  drops, so those stay untranslated (about 200,000 in 3.0's run); a pass that asks for them again, as `fill` does,
-  would recover most. Pythia's contexts weren't sent.
+- **Translations.** Haiku at low effort hands back about one context in ten as a copy of itself, or (an attention
+  neuron's or a query neuron's) without its ⟪ ⟫ mark, which the builder drops: 311,000 of 3.1's answers. Another run
+  with `--parts again` would recover most of them, as 3.1 did 3.0's. Pythia's contexts weren't sent.
 
 ### On R2
 
