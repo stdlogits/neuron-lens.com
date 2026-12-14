@@ -1023,6 +1023,18 @@ export const loadQuery = (model: ModelId, layer: number, neuron: number): Promis
   return { n: raw.n, h: raw.h, c: raw.c, poles: raw.poles.map((pole) => ({ ...pole, k: sideOf("k", pole.k), q: sideOf("q", pole.q) })) as [QueryPole, QueryPole] };
 });
 
+/** An attention neuron's or a query neuron's labels, a pole each, read without its reads and so without the
+ * vocabulary they need: what the About page shows of its specimens. */
+export async function loadChannelLabels(model: ModelId, kind: "attn" | "query", layer: number, neuron: number): Promise<(AttnLabel | QueryLabel)[] | null> {
+  const index = await ownIndex(model), meta = kind === "attn" ? index.attn : index.query;
+  if (!meta) return null;
+  const wire = await (kind === "attn" ? loadAttnWire : loadQueryWire)(model, attnPoleId(meta.perLayer, layer, neuron, 1));
+  const [pack, offset, length] = wire.detail;
+  if (!length) return null;
+  const raw = JSON.parse(await inflated(await range(await dataUrl(model, `${kind}/L${pad(layer)}/units-${pad(pack)}.bin`), offset, length))) as { poles: { label: AttnLabel | QueryLabel }[] };
+  return raw.poles.map((pole) => pole.label);
+}
+
 // ---------- tokens (findings §28): each kept token's embedding row read forward, its unembedding row read back
 
 /** The kept tokens, most often seen first, with how often. */

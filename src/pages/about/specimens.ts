@@ -13,3 +13,8 @@ export const INDUCTION = { model: "gemma-4-12b" as ModelId, layer: 35, h: 14 };
 export const GROUPS = { model: "gemma-4-12b" as ModelId, layer: 27, h: 4, firings: [1, 2, 4] };
 /** Qwen3-8B L31h0: copies British spellings (realised, colour, organised), one of the clearest heads through the lenses. */
 export const BRITISH = { model: "qwen3-8b" as ModelId, layer: 31, h: 0 };
+/** Qwen3.5-9B L7a4027: a gated head's channel that carries a topic, mathematics, forward from where it was named. */
+export const MATHS = { model: "qwen3.5-9b" as ModelId, layer: 7, a: 4027 };
+/** Qwen3.5-9B L20q1779: a slot of a DeltaNet layer's memory. The first ordinal of a list ("First", "第一") writes it, a
+ * later ordinal reads it back, and the read writes the next one ("second", "其次"). */
+export const ORDINALS = { model: "qwen3.5-9b" as ModelId, layer: 20, q: 1779 };

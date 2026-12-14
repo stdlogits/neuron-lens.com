@@ -1,15 +1,15 @@
 <script lang="ts">
   import { Icon } from "@stdlogits/ledger";
   import { MODELS, bandOf, type ModelId } from "../../lib/models";
-  import { headId, neuronId } from "../../lib/data";
+  import { attnId, headId, neuronId, queryId } from "../../lib/data";
 
   // A specimen's name, which opens it in the explorer: its ID in the display face, then the model
   // and the depth it sits at.
-  let { model, layer, neuron, head }: { model: ModelId; layer: number; neuron?: number; head?: number } = $props();
+  let { model, layer, neuron, head, attn, query }: { model: ModelId; layer: number; neuron?: number; head?: number; attn?: number; query?: number } = $props();
 
   const info = $derived(MODELS[model]);
-  const id = $derived(head !== undefined ? headId(layer, head) : neuronId(layer, neuron ?? 0));
-  const href = $derived(`/${model}/L${layer}/${head !== undefined ? `h${head}` : `n${neuron}`}`);
+  const id = $derived(head !== undefined ? headId(layer, head) : attn !== undefined ? attnId(layer, attn) : query !== undefined ? queryId(layer, query) : neuronId(layer, neuron ?? 0));
+  const href = $derived(`/${model}/${id.replace(/^L(\d+)/, "L$1/")}`);
 </script>
 
 <a class="unit" {href}>

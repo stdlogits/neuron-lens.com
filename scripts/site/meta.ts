@@ -288,7 +288,7 @@ function unfurlWorker(card: string[]): string {
   // Its tools are the agents' tools that need no page (src/lib/agent-tools.ts).
   const tools = AGENT_TOOLS.filter((tool) => !tool.page).map(({ name, title, description, inputSchema, outputSchema }) => ({ name, title, description, inputSchema, ...(outputSchema ? { outputSchema } : {}) }));
   const site = {
-    name: SITE_NAME, title: HOME_TITLE, description: DESCRIPTION, snippet: SNIPPET, origin: ORIGIN, picture: CARD.url, catalog: catalog.origin,
+    name: SITE_NAME, title: HOME_TITLE, description: DESCRIPTION, snippet: SNIPPET, origin: ORIGIN, picture: CARD.url, pictureAlt: CARD.alt, catalog: catalog.origin,
     defaultModel: DEFAULT_MODEL, order: MODEL_ORDER, builds, models, card,
     source: SOURCE, mcpName: MCP_NAME, mcpVersion: MCP_VERSION, instructions: AGENT_INSTRUCTIONS, tools,
   };
@@ -299,7 +299,7 @@ function unfurlWorker(card: string[]): string {
 /** The MCP server's name in reverse-DNS form (its Server Card's, and the MCP Registry's namespace for the domain), and
  *  its version: raise it when its tools change. */
 const MCP_NAME = "com.neuron-lens/neuron-lens";
-const MCP_VERSION = "1.0.0";
+const MCP_VERSION = "1.1.0";
 
 /** Which addresses reach unfurl.js: every one but the build's files (its assets and what sits at its root, About,
  *  the Guide and Credits among them), which are served as files and count as none of the account's Function requests.

@@ -6,10 +6,11 @@
 // browser hands it to the agent as JSON.
 import { AGENT_TOOLS } from "./agent-tools";
 import {
-  PATTERN_NAMES, headId, headKey, loadHeadIndex, loadHeadLayer, loadHeadWire, loadIndex, loadLayerIndex, loadNeuron,
-  loadPoleWire, loadWords, neuronId, poleId, poleOf, rolesOf, type HeadDetail, type LensRead, type Link, type Pole,
+  PATTERN_NAMES, attnPoleId, headId, headKey, loadAttn, loadAttnWire, loadHeadIndex, loadHeadLayer, loadHeadWire,
+  loadIndex, loadLayerIndex, loadNeuron, loadPoleWire, loadQuery, loadQueryWire, loadWords, neuronId, poleId, poleOf,
+  queryPoleId, rolesOf, type AttnLabel, type HeadDetail, type LensRead, type Link, type Pole, type QuerySide,
 } from "./data";
-import { DEFAULT_MODEL, MODELS, MODEL_ORDER, bandOf, isModelId, type ModelId, type ModelInfo } from "./models";
+import { DEFAULT_MODEL, MODELS, MODEL_ORDER, attnAt, attnTotal, bandOf, isModelId, queryAt, queryTotal, type ModelId, type ModelInfo } from "./models";
 import { go, href, parse, router } from "./router.svelte";
 import { ORIGIN } from "./site";
 import type { ContextLine } from "@stdlogits/ledger";
@@ -29,7 +30,15 @@ class Refused extends Error {}
 
 const pct = (value: number | undefined) => (typeof value === "number" ? Math.round(value <= 1 ? value * 100 : value) : null);
 const address = (path: string) => `${ORIGIN}${path}`;
-const unitPath = (model: ModelId, layer: number, kind: "neuron" | "head", index: number) => `/${model}/L${layer}/${kind === "head" ? "h" : "n"}${index}`;
+type Kind = "neuron" | "head" | "attention_neuron" | "query_neuron";
+/** Each kind's letter in a unit's id and address, its level's in a layer's, and the kind each of the explorer's tabs shows. */
+const LETTER: Record<Kind, string> = { neuron: "n", head: "h", attention_neuron: "a", query_neuron: "q" };
+const LEVEL: Record<Kind, string> = { neuron: "", head: "/heads", attention_neuron: "/attn", query_neuron: "/query" };
+const KIND_OF: Record<string, Kind> = { neurons: "neuron", heads: "head", attn: "attention_neuron", query: "query_neuron" };
+const unitPath = (model: ModelId, layer: number, kind: Kind, index: number) => `/${model}/L${layer}/${LETTER[kind]}${index}`;
+const unitId = (layer: number, kind: Kind, index: number) => `L${layer}${LETTER[kind]}${index}`;
+/** How many units of a kind a layer has. */
+const countOf = (model: ModelInfo, layer: number, kind: Kind) => (kind === "head" ? model.heads : kind === "attention_neuron" ? attnAt(model, layer) : kind === "query_neuron" ? queryAt(model, layer) : model.mlp);
 
 function modelOf(input: Input): ModelInfo {
   const id = input.model ?? DEFAULT_MODEL;
@@ -42,6 +51,7 @@ function layerOf(input: Input, model: ModelInfo): number {
   return layer;
 }
 const kindOf = (input: Input): "neuron" | "head" => (input.kind === "head" ? "head" : "neuron");
+const unitKindOf = (input: Input): Kind => (typeof input.kind === "string" && Object.hasOwn(LETTER, input.kind) ? (input.kind as Kind) : "neuron");
 const labelsOf = (model: ModelInfo) => (!model.labelled ? "none" : model.labelsFrom ? "lent" : "own");
 
 /** A firing as text: the token it fires on marked ⟦ ⟧ (and a head's attended token ⟪ ⟫), with its English if translated. */
@@ -66,6 +76,7 @@ async function listModels() {
         id, name: model.name, family: model.family, size: model.size, base: model.base, huggingFace: `https://huggingface.co/${model.hub}`,
         layers: model.layers, neuronsPerLayer: model.mlp, headsPerLayer: model.heads,
         neurons: model.layers * model.mlp, heads: model.totalHeads ?? model.layers * model.heads,
+        ...(model.attn ? { attentionNeurons: attnTotal(model) } : {}), ...(model.queryLayers ? { queryNeurons: queryTotal(model) } : {}),
         labels: labelsOf(model), ...(model.labelsFrom ? { labelsFrom: model.labelsFrom } : {}),
         bands: model.bands.map((band) => ({ name: band.name, layers: [band.first, band.last], summary: band.summary })),
         address: address(id === DEFAULT_MODEL ? "/" : `/${id}`),
@@ -88,17 +99,22 @@ async function searchUnits(input: Input) {
   const { findId, findWords } = await import("../explorer/search/engine");
   const [index, heads] = await Promise.all([loadIndex(model.id), loadHeadIndex(model.id).catch(() => null)]);
   const found = findId(query, model, index, heads) ?? await findWords(query, model, index, heads, await loadWords(model.id), null);
+  // (An expert, or a token, isn't a kind these tools read.)
   const results = await Promise.all(found.results
-    .filter((result) => kind === "any" || (kind === "head") === (result.unit === "heads"))
+    .filter((result) => Object.hasOwn(KIND_OF, result.unit) && (kind === "any" || kind === KIND_OF[result.unit]))
     .slice(0, limit)
     .map(async (result) => {
-      const head = result.unit === "heads";
-      // A neuron outside the easiest has its label in its record, read when shown.
-      const label = result.title || (head ? "" : await loadPoleWire(model.id, poleId(model.mlp, result.layer, result.index, result.side === 1 ? -1 : 1)).then((wire) => wire.title, () => ""));
+      const unit = KIND_OF[result.unit], head = unit === "head", sign = result.side === 1 ? -1 : 1;
+      // A unit outside the easiest has its label in its record, read when shown.
+      const record = unit === "neuron" ? loadPoleWire(model.id, poleId(model.mlp, result.layer, result.index, sign))
+        : unit === "attention_neuron" ? loadIndex(model.id).then((index) => loadAttnWire(model.id, attnPoleId(index.attn!.perLayer, result.layer, result.index, sign)))
+        : unit === "query_neuron" ? loadIndex(model.id).then((index) => loadQueryWire(model.id, queryPoleId(index.query!.perLayer, result.layer, result.index, sign)))
+        : null;
+      const label = result.title || (record ? await record.then((wire) => wire.title, () => "") : "");
       return {
-        id: head ? headId(result.layer, result.index) : neuronId(result.layer, result.index), model: model.id, kind: head ? "head" : "neuron",
-        layer: result.layer, index: result.index, ...(head ? {} : { side: result.side === 1 ? "−" : "+" }), label,
-        address: address(unitPath(model.id, result.layer, head ? "head" : "neuron", result.index)),
+        id: unitId(result.layer, unit, result.index), model: model.id, kind: unit,
+        layer: result.layer, index: result.index, ...(head ? {} : { side: sign < 0 ? "−" : "+" }), label,
+        address: address(unitPath(model.id, result.layer, unit, result.index)),
       };
     }));
   const note = !model.labelled ? `${model.name} isn't labelled yet: its search finds heads and ids only.` : found.more ? "There are more matches than these." : found.partial ? "No unit matches every word; these match some." : undefined;
@@ -106,12 +122,13 @@ async function searchUnits(input: Input) {
 }
 
 async function getUnit(input: Input) {
-  const model = modelOf(input), layer = layerOf(input, model), kind = kindOf(input), index = input.index;
-  const most = kind === "head" ? model.heads : model.mlp;
-  if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= most) throw new Refused(`Layer ${layer} of ${model.name} has ${kind}s 0 to ${most - 1}.`);
+  const model = modelOf(input), layer = layerOf(input, model), kind = unitKindOf(input), index = input.index;
+  const most = countOf(model, layer, kind), noun = kind.replace("_", " ");
+  if (!most) throw new Refused(`Layer ${layer} of ${model.name} has no ${noun}s.`);
+  if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= most) throw new Refused(`Layer ${layer} of ${model.name} has ${noun}s 0 to ${most - 1}.`);
   const band = bandOf(model, layer);
   const base = {
-    id: kind === "head" ? headId(layer, index) : neuronId(layer, index), model: model.id, modelName: model.name, kind, layer, index,
+    id: unitId(layer, kind, index), model: model.id, modelName: model.name, kind, layer, index,
     band: band.name, address: address(unitPath(model.id, layer, kind, index)),
     labelledBy: !model.labelled ? null : model.labelsFrom ? `Claude Haiku 5.5, written for ${MODELS[model.labelsFrom].name}` : "Claude Haiku 5.5",
   };
@@ -120,6 +137,29 @@ async function getUnit(input: Input) {
     if (!head) throw new Refused(`${base.id} of ${model.name} isn't in the catalog.`);
     const wire = await loadHeadWire(model.id, headKey(model.heads, layer, index)).catch(() => null);
     return { ...base, ...headFacts(head), drivenBy: wire ? await linked(model, wire.links.driven) : [], drives: wire ? await linked(model, wire.links.drives) : [] };
+  }
+  if (kind === "attention_neuron") {
+    const detail = await loadAttn(model.id, layer, index);
+    if (!detail) return { ...base, sides: [], note: "A near-silent attention neuron: it almost never fires, so the catalog keeps no detail for it." };
+    return {
+      ...base, head: detail.h, headId: headId(layer, detail.h), channel: detail.c,
+      sides: detail.poles.map((pole, i) => ({ side: i === 0 ? "+" : "−", ...(pole.silent ? { nearSilent: true } : { ...poleFacts(pole), ...labelled(pole.label), attendedTokens: (pole.sources ?? []).slice(0, 10).map(([token]) => token) }) })),
+    };
+  }
+  if (kind === "query_neuron") {
+    const detail = await loadQuery(model.id, layer, index);
+    if (!detail) return { ...base, sides: [], note: "A near-silent query neuron: it almost never fires, so the catalog keeps no detail for it." };
+    return {
+      ...base, keyHead: detail.h, channel: detail.c,
+      sides: detail.poles.map((pole, i) => ({
+        side: i === 0 ? "+" : "−",
+        ...(pole.silent ? { nearSilent: true } : {
+          // Its faces (a9's call, 2026-12-14): it fires on what its query reads, attends to what its key wrote, writes what reading the slot writes.
+          firesOn: pole.label.query, firesOnSure: pct(pole.label.qc), attendsTo: pole.label.key, attendsToSure: pct(pole.label.kc), writes: pole.label.writes, writesSure: pct(pole.label.wc),
+          query: sideFacts(pole.q), key: sideFacts(pole.k), keyQueryCosine: pole.cos,
+        }),
+      })),
+    };
   }
   const detail = await loadNeuron(model.id, layer, index);
   if (!detail) return { ...base, sides: [], note: "A near-silent neuron: it almost never fires, so the catalog keeps no detail for it." };
@@ -142,6 +182,22 @@ function poleFacts(pole: Pole) {
     nextTokens: pole.next.slice(0, 8).map(([token]) => token),
     drivers: pole.drivers.slice(0, 10).map(([token]) => token),
     reads: readsOf(pole.reads),
+  };
+}
+
+/** An attention neuron's labels: a head's three faces, in place of a neuron's two. */
+const labelled = (label: AttnLabel) => ({ firesOn: label.fires, firesOnSure: pct(label.fc), attendsTo: label.attends, attendsToSure: pct(label.ac), writes: label.writes, writesSure: pct(label.wc), makesTheModelSay: undefined, makesTheModelSaySure: undefined });
+/** A query neuron's side, its key or its query. */
+function sideFacts(side: QuerySide) {
+  if (side.silent) return { nearSilent: true };
+  return {
+    firesOnShareOfTokens: side.act.rate,
+    topTokens: side.peaks.slice(0, 12).map(([token]) => token),
+    firings: side.contexts.slice(0, 5).map(firing),
+    nextTokens: side.next.slice(0, 8).map(([token]) => token),
+    drivers: side.drivers.slice(0, 10).map(([token]) => token),
+    ...(side.holds ? { holds: side.holds.slice(0, 8).map(([token]) => token) } : {}),
+    reads: readsOf(side.reads),
   };
 }
 
@@ -189,12 +245,12 @@ async function getLayer(input: Input) {
 }
 
 async function openInExplorer(input: Input) {
-  const model = modelOf(input), kind = kindOf(input);
+  const model = modelOf(input), kind = unitKindOf(input);
   let path = model.id === DEFAULT_MODEL && input.layer === undefined && kind === "neuron" ? "/" : `/${model.id}`;
   if (input.layer !== undefined) {
     const layer = layerOf(input, model);
-    path = input.index !== undefined ? unitPath(model.id, layer, kind, Number(input.index)) : `/${model.id}/L${layer}${kind === "head" ? "/heads" : ""}`;
-  } else if (kind === "head") path = `/${model.id}/heads`;
+    path = input.index !== undefined ? unitPath(model.id, layer, kind, Number(input.index)) : `/${model.id}/L${layer}${LEVEL[kind]}`;
+  } else if (kind !== "neuron") path = `/${model.id}${LEVEL[kind]}`;
   const route = parse(path);
   if (route.page === "missing") throw new Refused(`${path} names nothing in ${model.name}.`);
   go(path);
@@ -206,9 +262,9 @@ async function currentView() {
   if (route.page !== "explore") return { page: route.page, address: route.page === "missing" ? null : address(href(route)) };
   const model = MODELS[route.model];
   return {
-    page: "explore", model: route.model, modelName: model.name, kind: route.unit === "heads" ? "head" : "neuron",
+    page: "explore", model: route.model, modelName: model.name, kind: KIND_OF[route.unit] ?? (route.unit === "experts" ? "expert" : "token"),
     layer: route.layer ?? model.start[route.unit], index: route.index,
-    ...(route.index !== null && route.layer !== null ? { id: route.unit === "heads" ? headId(route.layer, route.index) : neuronId(route.layer, route.index) } : {}),
+    ...(route.index !== null && route.layer !== null && Object.hasOwn(KIND_OF, route.unit) ? { id: unitId(route.layer, KIND_OF[route.unit], route.index) } : {}),
     address: address(href(route).split("?")[0]),
   };
 }

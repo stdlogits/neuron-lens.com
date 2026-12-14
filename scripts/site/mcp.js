@@ -136,7 +136,12 @@ async function mcpCall(id, params, done) {
 // ---------- the tools
 
 const toolAddress = (path) => `${SITE.origin}${path}`;
-const toolUnitPath = (id, layer, kind, index) => `/${id}/L${layer}/${kind === "head" ? "h" : "n"}${index}`;
+/** Each kind of unit's letter in its id and address. */
+const TOOL_LETTERS = { neuron: "n", head: "h", attention_neuron: "a", query_neuron: "q" };
+const toolUnitPath = (id, layer, kind, index) => `/${id}/L${layer}/${TOOL_LETTERS[kind]}${index}`;
+/** How many units of a kind a layer has (an attention neuron's and a query neuron's layers differ: models.ts's attnAt). */
+const toolCount = (model, layer, kind) => (kind === "head" ? model.heads : kind === "attention_neuron" ? model.attnLayers?.[layer] ?? model.attn : kind === "query_neuron" ? model.queryLayers?.[layer] ?? 0 : model.mlp);
+const toolTotal = (model, kind) => Array.from({ length: model.layers }, (_, layer) => toolCount(model, layer, kind)).reduce((sum, n) => sum + n, 0);
 function toolModel(input) {
   const id = input.model ?? SITE.defaultModel;
   if (typeof id !== "string" || !Object.hasOwn(SITE.models, id)) throw new ToolRefusal(`No model "${String(id)}". list_models gives the ids: ${SITE.order.join(", ")}.`);
@@ -148,6 +153,7 @@ function toolLayerOf(input, model) {
   return layer;
 }
 const toolKind = (input) => (input.kind === "head" ? "head" : "neuron");
+const toolUnitKind = (input) => (Object.hasOwn(TOOL_LETTERS, input.kind ?? "") ? input.kind : "neuron");
 const toolBand = (model, layer) => model.bands.find((b) => layer <= b.last) ?? model.bands[model.bands.length - 1];
 const toolLabels = (id, model) => (!model.labels ? "none" : model.labels === id ? "own" : "lent");
 /** A firing: its text with the token it fires on marked ⟦ ⟧ (and a head's attended token ⟪ ⟫), and its English. */
@@ -169,6 +175,7 @@ async function toolModels() {
         id, name: model.name, huggingFace: `https://huggingface.co/${model.hub}`,
         layers: model.layers, neuronsPerLayer: model.mlp, headsPerLayer: model.heads,
         neurons: model.layers * model.mlp, heads: model.totalHeads ?? model.layers * model.heads,
+        ...(model.attn ? { attentionNeurons: toolTotal(model, "attention_neuron") } : {}), ...(model.queryLayers ? { queryNeurons: toolTotal(model, "query_neuron") } : {}),
         labels: toolLabels(id, model), ...(model.labels && model.labels !== id ? { labelsFrom: model.labels } : {}),
         bands: model.bands.map((band) => ({ name: band.full, layers: [band.first, band.last], summary: band.summary })),
         address: toolAddress(id === SITE.defaultModel ? "/" : `/${id}`),
@@ -185,14 +192,15 @@ async function toolSearch(input, signal) {
   const out = (results, note) => ({ model: id, query, results, ...(note ? { note } : {}) });
   if (!query) return out([], "Give some words to find, or a unit's id.");
   // An id ("L8 n344", "L8n344", "8n344", "L20h17") or a unit's address, as the explorer's search reads one.
-  const ref = query.match(/^(?:https?:\/\/[^/]+)?\/?(?:([a-z0-9.-]+)\/)?(?:L(\d{1,2})\s*[·./ ]?\s*|(\d{1,2})(?=[nh]))([nh])\s*(\d{1,6})$/i);
+  const ref = query.match(/^(?:https?:\/\/[^/]+)?\/?(?:([a-z0-9.-]+)\/)?(?:L(\d{1,2})\s*[·./ ]?\s*|(\d{1,2})(?=[nhaq]))([nhaq])\s*(\d{1,6})$/i);
   if (ref) {
     const there = ref[1] && Object.hasOwn(SITE.models, ref[1].toLowerCase()) ? ref[1].toLowerCase() : id, at = SITE.models[there];
-    const layer = Number(ref[2] ?? ref[3]), unitKind = ref[4].toLowerCase() === "h" ? "head" : "neuron", index = Number(ref[5]);
-    if (layer >= at.layers || index >= (unitKind === "head" ? at.heads : at.mlp)) return { model: there, query, results: [], note: `${at.name} has no ${unitKind} ${index} in layer ${layer}.` };
+    const layer = Number(ref[2] ?? ref[3]), letter = ref[4].toLowerCase(), index = Number(ref[5]);
+    const unitKind = Object.keys(TOOL_LETTERS).find((kind) => TOOL_LETTERS[kind] === letter);
+    if (layer >= at.layers || index >= toolCount(at, layer, unitKind)) return { model: there, query, results: [], note: `${at.name} has no ${unitKind.replace("_", " ")} ${index} in layer ${layer}.` };
     return {
       model: there, query,
-      results: [{ id: `L${layer}${unitKind === "head" ? "h" : "n"}${index}`, model: there, kind: unitKind, layer, index, label: "", address: toolAddress(toolUnitPath(there, layer, unitKind, index)) }],
+      results: [{ id: `L${layer}${letter}${index}`, model: there, kind: unitKind, layer, index, label: "", address: toolAddress(toolUnitPath(there, layer, unitKind, index)) }],
       note: "Matched by its id: read it with get_unit.",
     };
   }
@@ -241,12 +249,13 @@ async function toolNeuron(source, model, layer, index, signal) {
 }
 
 async function toolUnit(input, signal) {
-  const { id, model } = toolModel(input), layer = toolLayerOf(input, model), kind = toolKind(input), index = input.index;
-  const most = kind === "head" ? model.heads : model.mlp;
-  if (!Number.isInteger(index) || index < 0 || index >= most) throw new ToolRefusal(`Layer ${layer} of ${model.name} has ${kind}s 0 to ${most - 1}.`);
+  const { id, model } = toolModel(input), layer = toolLayerOf(input, model), kind = toolUnitKind(input), index = input.index;
+  const most = toolCount(model, layer, kind), noun = kind.replace("_", " ");
+  if (!most) throw new ToolRefusal(`Layer ${layer} of ${model.name} has no ${noun}s.`);
+  if (!Number.isInteger(index) || index < 0 || index >= most) throw new ToolRefusal(`Layer ${layer} of ${model.name} has ${noun}s 0 to ${most - 1}.`);
   const source = model.labels ?? id, band = toolBand(model, layer);
   const base = {
-    id: `L${layer}${kind === "head" ? "h" : "n"}${index}`, model: id, modelName: model.name, kind, layer, index, band: band.full,
+    id: `L${layer}${TOOL_LETTERS[kind]}${index}`, model: id, modelName: model.name, kind, layer, index, band: band.full,
     address: toolAddress(toolUnitPath(id, layer, kind, index)),
     labelledBy: !model.labels ? null : model.labels === id ? "Claude Haiku 5.5" : `Claude Haiku 5.5, written for ${SITE.models[model.labels].name}`,
   };
@@ -266,6 +275,7 @@ async function toolUnit(input, signal) {
       note: `The explorer shows its weight reads, drivers and connections: ${base.address}`,
     };
   }
+  if (kind === "attention_neuron" || kind === "query_neuron") return toolChannel(base, id, model, layer, kind, index, signal);
   const [own, lent] = await Promise.all([toolNeuron(id, model, layer, index, signal), source === id ? null : toolNeuron(source, model, layer, index, signal)]);
   if (!own.detail) return { ...base, sides: [], note: "A near-silent neuron: it almost never fires, so the catalog keeps no detail for it." };
   const soon = AbortSignal.any([signal, AbortSignal.timeout(3000)]);
@@ -287,6 +297,36 @@ async function toolUnit(input, signal) {
     };
   }));
   return { ...base, sides, note: `The explorer shows each side's weight reads and exact drivers too: ${base.address}` };
+}
+
+/** An attention neuron or a query neuron, from its model's own build (unfurl.js's readChannel): each side with its
+ *  labels and its firings. A query neuron's faces are its query's (fires on), its key's (attends to) and its write's,
+ *  and each side has its key's evidence and its query's. Its connections are left to the explorer. */
+async function toolChannel(base, id, model, layer, kind, index, signal) {
+  const query = kind === "query_neuron", { detail } = await readChannel(id, model, layer, query ? "q" : "a", index, signal);
+  if (!detail) return { ...base, sides: [], note: `A near-silent ${base.kind.replace("_", " ")}: it almost never fires, so the catalog keeps no detail for it.` };
+  const named = detail.poles.some((pole) => Object.values(pole.label ?? {}).some((value) => typeof value === "string" && value));
+  const evidence = (side) => side.silent ? { nearSilent: true } : {
+    firesOnShareOfTokens: side.act?.rate ?? null,
+    topTokens: (side.peaks ?? []).slice(0, 12).map(([token]) => token),
+    firings: (side.contexts ?? []).slice(0, 5).map(toolFiring),
+    nextTokens: (side.next ?? []).slice(0, 8).map(([token]) => token),
+    ...(side.sources ? { attendedTokens: side.sources.slice(0, 10).map(([token]) => token) } : {}),
+  };
+  const sides = detail.poles.map((pole, i) => {
+    const facts = { side: i === 0 ? "+" : "−" }, label = pole.label ?? {};
+    if (pole.silent) return { ...facts, nearSilent: true };
+    const labels = !named ? {} : query
+      ? { firesOn: label.query, firesOnSure: sure(label.qc), attendsTo: label.key, attendsToSure: sure(label.kc), writes: label.writes, writesSure: sure(label.wc) }
+      : { firesOn: label.fires, firesOnSure: sure(label.fc), attendsTo: label.attends, attendsToSure: sure(label.ac), writes: label.writes, writesSure: sure(label.wc) };
+    return { ...facts, ...labels, ...(query ? { query: evidence(pole.q), key: evidence(pole.k), keyQueryCosine: pole.cos ?? null } : evidence(pole)) };
+  });
+  return {
+    ...base, ...(named ? {} : { labelledBy: null }),
+    ...(query ? { keyHead: detail.h } : { head: detail.h, headId: `L${layer}h${detail.h}` }), channel: detail.c,
+    sides,
+    note: `The explorer shows each side's weight reads, the stream at its firings and its connections: ${base.address}`,
+  };
 }
 
 async function toolGetLayer(input, signal) {
@@ -316,7 +356,7 @@ function serverCard() {
     name: SITE.mcpName,
     version: MCP_SERVER.version,
     title: SITE.name,
-    description: "Search and read the labelled neurons and attention heads of open language models.",
+    description: "Search and read the labelled neurons, attention heads, attention neurons and query neurons of open language models.",
     websiteUrl: SITE.origin,
     repository: { url: SITE.source, source: "github" },
     icons: [{ src: `${SITE.origin}/icon-192.png`, mimeType: "image/png", sizes: ["192x192"] }, { src: `${SITE.origin}/favicon.svg`, mimeType: "image/svg+xml", sizes: ["any"] }],

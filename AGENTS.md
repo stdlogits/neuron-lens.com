@@ -226,7 +226,12 @@ index, vocabulary and heads index once this isolate holds the manifest). For any
 (`layerWords`: its band, and its most legible neurons or its heads with their labels) or a unit's (`describe`), and
 rewrites the page's `<title>` (as the explorer sets it), its description, robots, `og:title`, `og:description`, its
 canonical link and `#app`'s summary. It reads a unit from the catalog as the explorer does (a neuron's two sides in
-its layer's `graph.bin` (or `graph-1.bin`, where it is split) and its detail in the units pack; a head's record and its layer's `heads/L<layer>.json`); a
+its layer's `graph.bin` (or `graph-1.bin`, where it is split) and its detail in the units pack; a head's record and its layer's `heads/L<layer>.json`;
+an attention neuron's or a query neuron's two records' headers in its layer's `attn/` or `query/` `graph.bin`, whose
+record width it learns from the file's size, and its detail in that folder's units pack, from the model's own build, as
+`data.ts` reads them). An attention neuron's and a query neuron's words are its three faces (a query neuron's its query,
+its key and its write, a9's call of 2026-12-14) with one firing (a query neuron's its query's, the read's top writer
+marked) and its other side; its picture is the site's card, since `LinkCard.svelte` draws only neurons and heads. A
 unit's page also gets its last `theme-color` (the one `meta.ts` writes for Discord's bar), and its words are, within
 the 70 and 350 bytes Discord shows, the model, layer and band, what it fires on with one firing, what it makes the
 model say, its other side and the labels' credit, and its layer's colour on the depth ramp in Ledger's light tokens.
@@ -281,7 +286,10 @@ request carrying its version in `_meta` (2026-07-28) is served statelessly, its 
 and `Mcp-Name` headers checked against its body; an `initialize` (2025-11-25, 2025-06-18, 2025-03-26) is answered and
 that client served the same, without a session. Each answer is one JSON object (GET is 405). Any https origin may
 call it, and a localhost page. Within the 10 ms of CPU, its search reads only the labels of each model's most legible
-neurons and of its heads, and a unit's reads, which need the model's vocabulary, are left to the explorer. Its Server
+neurons and of its heads (any unit is found by its id), and a unit's reads, which need the model's vocabulary, are left
+to the explorer. `get_unit` reads every kind but experts and tokens (`kind`: `neuron`, `head`, `attention_neuron`,
+`query_neuron`), an attention neuron's and a query neuron's without their connections; `get_layer` lists neurons or
+heads. Its Server
 Card is at `/mcp/server-card`, named by `/.well-known/ai-catalog.json`, where the Server Card extension's discovery
 puts them (it advises against a card under `/.well-known/`, which some scanners, Cloudflare's Agent Readiness among
 them, still look for); the server's name is `com.neuron-lens/neuron-lens`, and its version `MCP_VERSION` in
@@ -633,10 +641,12 @@ Paths are relative to the model's folder in `stdlogits/neuron-lens-<family>`.
   and 9B and Olmo Hybrid (its other checkpoints carrying Olmo Hybrid 7B Instruct DPO's); Qwen3.5-0.8B's and 2B's come
   after their runs, and the Qwen3.5 bases take their post-trained model's. No translation run has sent their contexts
   or their labels' terms, so both are shown as they are.
-- **Agents and pages.** The WebMCP tools, About and the unfurl worker's cards don't describe experts, attention
-  neurons, query neurons or tokens yet; `llms.md` describes attention neurons and tokens (not experts) and gives their addresses. The
-  unfurl worker answers 200 for their addresses (as the router reads them) but has no words for them: crawlers and
-  link previews get the page as it is.
+- **Agents and pages, for experts and tokens.** The unfurl worker, the MCP and WebMCP tools and About describe
+  attention neurons and query neurons (since 2026-12-14) but not experts or tokens; `llms.md` describes attention
+  neurons, query neurons and tokens (not experts) and gives their addresses. The worker answers 200 for an expert's and
+  a token's address (as the router reads them) but has no words for them, nor for a layer's attention neurons or query
+  neurons: crawlers and link previews get those pages as they are. No attention neuron or query neuron has a link card
+  of its own, and none asks to be indexed.
 - **Gemma 4 12B IT's images and sounds** are held: its media tables were measured in a raw prompt the IT doesn't
   engage with, and may be measured again in its chat template. Until then the release holds none (no media tables,
   optimised inputs or media lenses under `gemma-4-12b-it/`, no media summaries or configs in its record), so

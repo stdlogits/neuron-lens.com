@@ -11,7 +11,7 @@
   import Languages from "./about/Languages.svelte";
   import { reveal } from "./reveal";
   import { APPLE, BRITISH, GROUPS, INDUCTION, OWL } from "./about/specimens";
-  import { COVERAGE, MODELS, MODEL_ORDER } from "../lib/models";
+  import { COVERAGE, MODELS, MODEL_ORDER, attnTotal, queryTotal } from "../lib/models";
   import { formatCount } from "../lib/data";
   import { ensureTerms, translation } from "../lib/translate.svelte";
 
@@ -22,11 +22,15 @@
   // depth, and other languages. Each specimen opens in the explorer.
   const neurons = MODEL_ORDER.reduce((sum, id) => sum + MODELS[id].layers * MODELS[id].mlp, 0);
   const heads = MODEL_ORDER.reduce((sum, id) => sum + (MODELS[id].totalHeads ?? MODELS[id].layers * MODELS[id].heads), 0);
+  const channels = MODEL_ORDER.reduce((sum, id) => sum + attnTotal(MODELS[id]), 0);
+  const slots = MODEL_ORDER.reduce((sum, id) => sum + queryTotal(MODELS[id]), 0);
   // Images and sound appear where the media specimen's model has them in its build (Gemma 4 12B).
   const media = MODELS[APPLE.model].media.length > 0;
   const figures = [
     { value: formatCount(neurons), label: "neurons" },
     { value: formatCount(heads), label: "heads" },
+    ...(channels ? [{ value: formatCount(channels), label: "attention neurons" }] : []),
+    ...(slots ? [{ value: formatCount(slots), label: "query neurons" }] : []),
     { value: "15 million", label: "tokens of text" },
     ...(media ? [{ value: "50,000", label: "images" }, { value: "50,000", label: "sounds" }] : []),
   ];
