@@ -12,9 +12,8 @@
   // canvas, each as strong as the labeller was sure of it (`atlas/levels.ts`). On the Attention tab of a gated model it
   // draws each layer's finest units (a9's idea, 2026-12-13): its attention neurons as a field, a Gated DeltaNet layer's
   // query neurons as a field above them (findings §34: the slots of its memory, as strong as the labeller was sure of
-  // each, before labels as often as both its sides fire), and a layer with neither (Olmo Hybrid's softmax attention) its
-  // heads as bars. Experts are a field too, a cell each in expert order, as strong as the labeller was sure of it (before
-  // labels, as often as it is chosen). Heads are short bars, the surest at the top. Click a unit to open it, a column to open its layer; press and drag to scrub through layers. As
+  // each), and a layer with neither (Olmo Hybrid's softmax attention) its
+  // heads as bars. Experts are a field too, a cell each in expert order, as strong as the labeller was sure of it. An unlabelled model's are all faint. Heads are short bars, the surest at the top. Click a unit to open it, a column to open its layer; press and drag to scrub through layers. As
   // a slider: ←/→ layer, ↑/↓ unit, Enter opens.
   const lens = useLens();
 
@@ -73,11 +72,10 @@
   const neuronColumns = $derived(byLayer(indexReady ? lens.index!.neurons : [], 4));
   const headColumns = $derived(byLayer(headsReady ? lens.heads! : [], 1, true));
   const expertColumns = $derived(byLayer(expertsReady ? lens.experts!.rows as unknown as IndexRow[] : [], 1, true) as unknown as ExpertRow[][]);
-  /** An expert's strength: once labelled, how sure the labeller was of it, as a head's; before, how often the router
-   * chooses it against the model's busiest (square-rooted, so the rarely chosen show). */
-  const busiest = $derived(expertsReady ? lens.experts!.rows.reduce((top, row) => Math.max(top, row[EXPERT_ROW.routed]), 0) : 0);
+  /** An expert's strength: how sure the labeller was of it, as a head's; faint before labels, as every unit of an
+   * unlabelled model is (its tip still says how often the router chooses it). */
   const expertsLabelled = $derived(expertsReady && lens.experts!.rows.some((row) => row[EXPERT_ROW.score] > 0));
-  const expertStrength = (row: ExpertRow) => (expertsLabelled ? strength("head", row[EXPERT_ROW.score]) : busiest > 0 ? Math.sqrt(row[EXPERT_ROW.routed] / busiest) : 0);
+  const expertStrength = (row: ExpertRow) => strength("head", row[EXPERT_ROW.score] || 0);
 
   // A search narrows the map: what it finds keeps its place at full strength, everything else fades.
   const matches = $derived(want === "heads" ? lens.matches.heads : want === "attn" ? lens.matches.attn
@@ -327,8 +325,8 @@
       }
     };
     for (const L of layers) {
-      // A neuron's, attention neuron's or query neuron's opacity is its legibility's (before labels, a query neuron's how
-      // often it fires); an expert's, as `expertStrength` says. A full attention layer has no query neurons (no bytes).
+      // Every unit's opacity is its legibility's, faint before labels. A full attention layer has no query neurons (no
+      // bytes).
       const color = rgb(depthColor(view.model, L));
       const x0 = left(L);
       if (view.mode === "attn") {

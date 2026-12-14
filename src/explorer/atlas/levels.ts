@@ -37,14 +37,11 @@ export function byteStrengths(top: number): Float32Array {
 /** Each query neuron confidence byte's strength (findings §34). The builder writes its score as All's are written
  *  (`query/scores.json`). Labelled, a pole's score is a head's (its surest label and a ninth of all three) and a query
  *  neuron's its surer pole and a quarter of the other, so it reads as a head's, the quarter taken off. Before labels
- *  (`rate`), the score is how often both its sides fire, on a log scale from its layer's median to its top: shown as
- *  it is, a layer's rarely used slots faint. */
+ *  (`rate`, how often both its sides fire) every byte is faint, as an unlabelled model's other units are: a shade
+ *  means how sure the labeller was, and nothing else. */
 export function queryStrengths(top: number, by: "labels" | "rate"): Float32Array {
   const out = new Float32Array(256);
-  if (top > 0) for (let b = 1; b < 256; b += 1) {
-    const share = (b / 255) ** 1.25;
-    out[b] = by === "rate" ? share : strength("head", (top * share) / 1.25);
-  }
+  if (top > 0 && by === "labels") for (let b = 1; b < 256; b += 1) out[b] = strength("head", (top * (b / 255) ** 1.25) / 1.25);
   return out;
 }
 

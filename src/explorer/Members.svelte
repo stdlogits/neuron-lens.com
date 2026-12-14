@@ -50,7 +50,9 @@
   const columns = $derived(width > 0 ? Math.min(64, 2 ** Math.floor(Math.log2(Math.max(1, width / 10)))) : 64);
   const tall = $derived(Math.ceil((group?.count ?? 0) / columns) * (width > 0 ? width / columns : 15));
 
-  const shade = (i: number) => (cells?.[i] ? strength("neuron", cells[i][4]) : NaN);
+  // Faint on an unlabelled model, as the atlas draws it: its rows' scores (a key head's query neurons' how often they
+  // fire) aren't the labeller's.
+  const shade = (i: number) => (cells?.[i] ? (lens.model.labelled ? strength("neuron", cells[i][4]) : 0) : NaN);
   const tip = (i: number) => {
     const row = cells![i];
     return { title: `${idOf(group!.first + i)} · channel ${i}`, body: row[2] ? `+ ${row[2]}` : "+ no firings recorded", sub: row[3] ? `− ${row[3]}` : undefined };
