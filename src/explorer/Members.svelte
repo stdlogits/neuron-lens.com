@@ -42,7 +42,6 @@
   const idOf = (n: number) => (memberUnit === "attn" ? attnId : memberUnit === "query" ? queryId : neuronId)(group!.layer, n);
   const noun = $derived(group?.kind === "head" ? (group.count === 1 ? "attention neuron" : "attention neurons")
     : group?.kind === "key" ? (group.count === 1 ? "query neuron" : "query neurons") : group?.count === 1 ? "neuron" : "neurons");
-  const part = $derived(memberUnit === "neurons" ? "neuron" : "channel");
   // The heads reading a key head: one in Olmicro, two in Qwen3.5 (its value heads outnumber its key heads).
   const readers = $derived(group?.kind === "key" && group.readers ? group.readers : []);
   // Square cells of one size whatever the head or expert holds, so more units only make the field taller: as many to a
@@ -54,7 +53,7 @@
   const shade = (i: number) => (cells?.[i] ? strength("neuron", cells[i][4]) : NaN);
   const tip = (i: number) => {
     const row = cells![i];
-    return { title: `${idOf(group!.first + i)} · ${part} ${i}`, body: row[2] ? `+ ${row[2]}` : "+ no firings recorded", sub: row[3] ? `− ${row[3]}` : undefined };
+    return { title: `${idOf(group!.first + i)} · channel ${i}`, body: row[2] ? `+ ${row[2]}` : "+ no firings recorded", sub: row[3] ? `− ${row[3]}` : undefined };
   };
   function open(i: number, step: boolean) {
     const g = group!;
@@ -72,7 +71,7 @@
         <Mark kind={memberUnit === "neurons" ? "neuron" : memberUnit} color={depthColor(lens.model, group.layer)} />
         {#if group.member === null || shared || group.kind === "key"}<b>{groupId}</b>{:else}<a href={lens.unitHref(group.kind === "head" ? "heads" : "experts", group.layer, group.index)}>{groupId}</a>{/if}
       </span>
-      <span>{group.member === null ? `holds ${formatCount(group.count)} ${noun}` : `${part} ${formatCount(group.member - group.first)} of ${formatCount(group.count)}`}</span>
+      <span>{group.member === null ? `holds ${formatCount(group.count)} ${noun}` : `channel ${formatCount(group.member - group.first)} of ${formatCount(group.count)}`}</span>
       {#if readers.length}
         <span class="quiet">· read by {#each readers as h, i (h)}{i ? ", " : ""}{#if group.member === null && h === group.head}{headId(group.layer, h)}{:else}<a href={lens.unitHref("heads", group.layer, h)}>{i ? `h${h}` : headId(group.layer, h)}</a>{/if}{/each}</span>
       {/if}

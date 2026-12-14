@@ -74,11 +74,11 @@
     const expert = lens.selectedExpert;
     if (expert?.kind === "routed") {
       const hasPage = lens.index?.id === lens.modelId && !!lens.index.experts;
-      return [{ label: `Expert ${expert.expert}`, tip: `Neuron ${expert.local} of ${expert.width}`,
+      return [{ label: `Expert ${expert.expert}, channel ${expert.local}`, tip: `Channel ${expert.local} of ${expert.width}`,
         ...(hasPage ? { href: lens.unitHref("experts", lens.layer, expert.expert) } : {}) }, ...nTags];
     }
     if (expert?.kind === "shared") {
-      return [{ label: "Shared expert", tip: `Always on; neuron ${expert.local} of ${expert.width}` }, ...nTags];
+      return [{ label: `Shared expert, channel ${expert.local}`, tip: `Always on; channel ${expert.local} of ${expert.width}` }, ...nTags];
     }
     return lens.isSharedNeuron
       ? [{ label: "Shared expert", tip: "Always on" }, ...nTags]
