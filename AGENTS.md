@@ -135,9 +135,9 @@ and search over its own evidence (a9's call: the two are empirically close enoug
 italic wherever they show, as lent (Ledger's `lent`; a9's call). Its build stays
 unlabelled; `src/lib/data.ts`'s loaders merge the lender's build into it (titles, scores and confidences in the rows,
 graph records and details; the easiest list, the scores texture, the terms and the word index), so nothing above them
-knows, and a borrower's graph reads two records a node. Its attention neurons are the exception: their loaders read
-the model's own build, which carries the label tables the pipeline copied from the sibling (`fetch.py` always takes
-them).
+knows, and a borrower's graph reads two records a node. Its attention neurons and query neurons are the exception:
+their loaders read the model's own build, which carries the label tables the pipeline copied from the sibling
+(`fetch.py` always takes them).
 An unlabelled model (a size whose labels aren't released yet, and its base) draws every unit faint, and its search finds
 heads, tokens and addresses only (a9's calls).
 Phone widths down to 320 px must not scroll sideways.
@@ -616,16 +616,20 @@ Paths are relative to the model's folder in `stdlogits/neuron-lens-<family>`.
   With experts, `neurons/edges` adds `in_expert_*` and `{o,r}_out_expert_*`, and `heads/edges` `{v,q,k}_in_expert_*`
   and `{o,r}_out_expert_*`. The shared expert has no row, so it has no unit; its neurons are listed after the routed
   experts' in each layer.
-- **Labels**: `neurons/labels/L<l>.parquet`, `heads/labels.parquet`, `attn_neurons/labels/L<l>.parquet` and (once
-  released) `query_neurons/labels/L<l>.parquet` (`key`, `query`, `writes`), row for row as the unit's other tables: `fires` and `writes` (a head's `attends` too, an expert's `routed`), each with its
-  `_conf`, and `labelled_on`; no `note`. A unit the labeller left has empty labels and NaN confidences, and shows its
-  tokens as an unlabelled model's units do. With them an attention neuron's titles are its labels, its legibility goes
-  to `attn/scores.json` and its label words to the word index, as a neuron's do.
+- **Labels**: `neurons/labels/L<l>.parquet`, `heads/labels.parquet`, `attn_neurons/labels/L<l>.parquet` and
+  `query_neurons/labels/L<l>.parquet` (`key`, `query`, `writes`), row for row as the unit's other tables: `fires` and
+  `writes` (a head's `attends` too, an expert's `routed`), each with its `_conf`, and `labelled_on`; no `note`. A unit
+  the labeller left has empty labels and NaN confidences, and shows its tokens as an unlabelled model's units do. With
+  them an attention neuron's titles are its labels, its legibility goes to `attn/scores.json` and its label words to
+  the word index, as a neuron's do; a query neuron's title is key → query, its legibility goes to `query/scores.json`
+  and its label words to the word index (bit 29). Its writes label is built but not shown: its faces are Key and Query.
 
 ### Not yet
 
-- **Query neurons' labels and translations.** Every build so far is unlabelled on its query neurons (their labels aren't
-  released yet), and their contexts are shown untranslated (no translation run has sent them).
+- **Query neurons' translations, and some of their labels.** Their labels are released for every Olmicro, Qwen3.5-4B
+  and 9B and Olmo Hybrid (its other checkpoints carrying Olmo Hybrid 7B Instruct DPO's); Qwen3.5-0.8B's and 2B's come
+  after their runs, and the Qwen3.5 bases take their post-trained model's. No translation run has sent their contexts
+  or their labels' terms, so both are shown as they are.
 - **Agents and pages.** The WebMCP tools, About and the unfurl worker's cards don't describe experts, attention
   neurons, query neurons or tokens yet; `llms.md` describes attention neurons and tokens (not experts) and gives their addresses. The
   unfurl worker answers 200 for their addresses (as the router reads them) but has no words for them: crawlers and
