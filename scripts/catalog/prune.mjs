@@ -14,7 +14,7 @@
 // superseded. Run it after a deploy that moves a model to a new build, from a clone whose branches name every build
 // still wanted; a branch that should keep its builds only needs to exist. An upload in flight elsewhere loses its
 // objects sent so far, which upload.sh notices before it puts the manifest (it stops, and a rerun sends them again).
-// Deleted objects leave catalog/.uploads/objects.log, so upload.sh sends them again if a later build names them. Wrangler's account and sign-in are scripts/wrangler.sh's; the listing and the
+// catalog/.uploads/objects.log keeps only what is still on R2, so upload.sh sends again what a later build names. Wrangler's account and sign-in are scripts/wrangler.sh's; the listing and the
 // deletes go through Cloudflare's API with Wrangler's token, since Wrangler lists no objects.
 
 import { execFileSync } from "node:child_process";
@@ -25,7 +25,9 @@ import { fileURLToPath } from "node:url";
 const BUCKET = "neuron-lens-data";
 const SITE = "https://neuron-lens.com";
 // Cloudflare's API takes 1,200 calls in 5 minutes from a user, uploads included: the deletes keep under 3 a second, and a
-// call it turns away (429) waits as long as it asks.
+// call it turns away (429) holds every worker back as long as it asks. A refused call counts against the limit too, so
+// workers that went on calling while one waited kept the window full: on 2026-12-14 a run stalled that way for half an
+// hour, most calls refused.
 const JOBS = 4;
 const SPACING = 350;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -97,7 +99,8 @@ const call = async (url, init = {}) => {
     // Said aloud, so a run that waits can be told from one that hangs.
     console.log(`prune: ${res.status || res.error.name} on ${init.method ?? "GET"} ${url.includes("/objects/") ? decodeURIComponent(url.split("/objects/")[1]) : "the listing"}; try ${tri + 1} in ${ms / 1000} s`);
     await res.body?.cancel();
-    await sleep(ms);
+    // Every call waits it out, not just this one; the next try takes its turn after.
+    next = Math.max(next, Date.now() + ms);
   }
 };
 
@@ -163,10 +166,13 @@ const worker = async () => {
   }
 };
 await Promise.all(Array.from({ length: JOBS }, worker));
+// The upload log keeps only what is still on R2: not what this run deleted, nor what was gone before it listed (a run
+// stopped part way, or one from another clone).
 const sent = path.join(root, "catalog/.uploads/objects.log");
 if (fs.existsSync(sent)) {
-  const gone = new Set(deleted.filter((o) => o.key.startsWith("o/")).map((o) => o.key.slice(2)));
-  fs.writeFileSync(sent, fs.readFileSync(sent, "utf8").split("\n").filter((l) => l && !gone.has(l)).map((l) => l + "\n").join(""));
+  const gone = new Set(deleted.map((o) => o.key));
+  const up = (l) => present.has(`o/${l}`) && !gone.has(`o/${l}`);
+  fs.writeFileSync(sent, fs.readFileSync(sent, "utf8").split("\n").filter((l) => l && up(l)).map((l) => l + "\n").join(""));
 }
 console.log(`prune: deleted ${deleted.length} objects, ${gb(deleted)}${failed.length ? `; ${failed.length} failed (rerun to finish):\n  ${failed.slice(0, 20).join("\n  ")}` : ""}`);
 if (failed.length) process.exit(1);
