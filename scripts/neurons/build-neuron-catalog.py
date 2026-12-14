@@ -1105,9 +1105,10 @@ def attn_header(L):
 
 def attn_layer(L):
     """A layer's attention neurons as ``neuron_layer`` writes its neurons, under ``attn/L<layer>/``: an index row each,
-    a ``ATTN_WIRE`` record per pole and their details in units packs, no media. Labelled (``attn_neurons/labels/``, a
-    neuron's columns), its titles are its labels, and its legibility and label words go to ``attn/scores.json`` and the
-    word index as a layer's neurons' do."""
+    a ``ATTN_WIRE`` record per pole and their details in units packs, no media. Labelled (``attn_neurons/labels/``: a
+    neuron's columns and, since its relabel, ``attends``, what it picks up at the positions its head reads, as a gated
+    head's), its titles are its labels, and its legibility and label words go to ``attn/scores.json`` and the word index
+    as a layer's neurons' do."""
     path = lambda t: f"{catalog}/attn_neurons/{t}/L{L:02d}.parquet"
     if not os.path.exists(path("reads")):
         return None
@@ -1140,15 +1141,18 @@ def attn_layer(L):
     cur_mode = np.nan_to_num(col(acts, "cur_mode").astype(float))
     next_mode = np.nan_to_num(col(acts, "next_mode").astype(float))
     detector = (cur_mode >= 1 / 3) | (next_mode >= 1 / 3)
+    fires, attends, writes = [""] * n, [""] * n, [""] * n
+    fc, ac, wc = np.zeros(n), np.zeros(n), np.zeros(n)
     if labels is not None:
         fires, writes = ([x or "" for x in labels.column(c).to_pylist()] for c in ("fires", "writes"))
         fc = np.nan_to_num(col(labels, "fires_conf").astype(float))
         wc = np.nan_to_num(col(labels, "writes_conf").astype(float))
-    else:
-        fires, writes = [""] * n, [""] * n
-        fc, wc = np.zeros(n), np.zeros(n)
-    # Its legibility, as a neuron's: how sure the labeller was of the pole's title label, then of its other.
-    pole_score = np.where(silent, -1.0, np.maximum(fc, wc) + np.minimum(fc, wc) / 3)
+        if "attends" in labels.column_names:  # labelled before the relabel: two fields, no attends
+            attends = [x or "" for x in labels.column("attends").to_pylist()]
+            ac = np.nan_to_num(col(labels, "attends_conf").astype(float))
+    # Its legibility, as a neuron's: how sure the labeller was of its surest label, then a third of each other.
+    best = np.maximum.reduce([fc, ac, wc])
+    pole_score = np.where(silent, -1.0, best + (fc + ac + wc - best) / 3)
     neuron_score = np.maximum(pole_score[:per], pole_score[per:]) + 0.25 * np.minimum(pole_score[:per], pole_score[per:])
     act_rows = acts.select(["act_top", "act_max", "rate", "rate_dclm", "rate_zh", "rate_code", "rate_chat", "pos_share",
                             "peak_tokens", "next_tokens", "contexts"]).to_pylist()
@@ -1183,7 +1187,8 @@ def attn_layer(L):
         every = set().union(*fams) if fams else set()
         p = {"pole": int(pole[i]), "reads": [[v, encoded(toks, shared, meas)] for v, toks in rd],
              "shared": sorted(shared)[:12], "measured": sorted(meas & every)[:12],
-             "label": {"fires": fires[i], "fc": round(float(fc[i]), 2), "writes": writes[i], "wc": round(float(wc[i]), 2)},
+             "label": {"fires": fires[i], "fc": round(float(fc[i]), 2), "writes": writes[i], "wc": round(float(wc[i]), 2),
+                       **({"attends": attends[i], "ac": round(float(ac[i]), 2)} if attends[i] else {})},
              "act": {"top": round(a["act_top"], 3), "max": round(a["act_max"], 3), "rate": float(f"{a['rate']:.3g}"),
                      "slices": [float(f"{a[k]:.3g}") for k in ("rate_dclm", "rate_zh", "rate_code", "rate_chat")],
                      "pos": round(a["pos_share"], 3)},
@@ -1243,7 +1248,7 @@ def attn_layer(L):
         # Its words for search, labelled: each pole's label words, as a neuron's outside the easiest. A pole's id is as
         # the explorer reads it, its layer's + poles then − poles on the widest layer's grid (attn_neurons.width).
         for side, i in enumerate(idxs) if labels is not None else ():
-            weights, shown = label_weights([fires[i], writes[i]])
+            weights, shown = label_weights([fires[i], attends[i], writes[i]])
             said = {stem(w) for w in label_words(writes[i] if wc[i] > fc[i] else fires[i])}
             postings.add(L * 2 * ATTN_N + side * ATTN_N + nrn, ATTN, weights, shown, said, pole_score[i])
         record = zlib.compress(json.dumps({"n": nrn, "h": int(head[nrn]), "c": int(channel[nrn]), "poles": poles},
@@ -1272,7 +1277,7 @@ def attn_layer(L):
     heads_n, width = ATTN_SHAPE[L]
     meta = {"layer": L, "band": band(L), "heads": heads_n, "width": width, "reads": header, "stream": stream_header,
             "stats": {"silent": round(float(silent.mean()), 4), "detector": round(float((detector & ~silent).mean()), 4),
-                      "conf": round(float(np.maximum(fc, wc).mean()), 4)}}
+                      "conf": round(float(best.mean()), 4)}}
     print(f"attn L{L:02d}: {per} attention neurons ({heads_n} heads × {width}), silent {meta['stats']['silent']:.2f}", flush=True)
     return {"meta": meta, "scores": neuron_score.astype(np.float32), "postings": postings.packed()}
 

@@ -21,9 +21,9 @@
   // (a9's call): under Fires on, what opens its gate (read at its own token); under Attends to, what its value carries
   // (read at the tokens its head looks at: where it looks is its head's choice, what it picks up there its own); under
   // Writes, what it pushes the model to say. Its head and the head's other channels are the strip under the atlas. Its
-  // labels once it has them (attn_neurons/labels/), else its peak tokens and its write's read stand in. The labeller
-  // writes no Attends to label for attention neurons yet: the tokens its value looked at most stand in (or its value
-  // read's), its own and never lent.
+  // labels once it has them (attn_neurons/labels/: fires, attends and writes since their relabel), else its peak tokens
+  // and its write's read stand in. A model labelled before the relabel has no attends label: the tokens its value looked
+  // at most stand in for it (or its value read's), its own and never lent.
   let { detail, model }: { detail: AttnDetail; model: ModelInfo } = $props();
   const lens = useLens();
   let held: 0 | 1 = 0;
@@ -34,9 +34,8 @@
   const pole = $derived(detail.poles[side] ?? detail.poles[0]);
   // A side the labeller left unlabelled (or a model without labels) shows its tokens instead.
   type AttnPole = AttnDetail["poles"][number];
-  const named = (p: AttnPole) => !!(p.label?.fires || p.label?.writes);
-  /** Its Attends to cell: its label once the labeller writes one, else the tokens its value looked at most, else its
-   * value read's. */
+  const named = (p: AttnPole) => !!(p.label?.fires || p.label?.attends || p.label?.writes);
+  /** Its Attends to cell: its label where it has one, else the tokens its value looked at most, else its value read's. */
   const attends = (p: AttnPole) => p.label?.attends
     ? { label: p.label.attends, confidence: p.label.ac }
     : { ...tokenCell(p.sources?.length ? p.sources.map(([token]) => token) : primaryTokens(p.reads, "value_")), lent: false };
