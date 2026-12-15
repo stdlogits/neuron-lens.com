@@ -13,7 +13,7 @@
 // quoted with its token marked), the units that drive it and that it drives as links, and buttons to the unit, its
 // graph and its layer. Every other platform, and Discord if it won't have the embed, goes by the Open Graph tags.
 //
-// The picture is a neuron's or head's own card where the project is set up to draw one (below, "the picture"), and the
+// The picture, for a link preview, is a neuron's or head's own card where the project is set up to draw one (below, "the picture"), and the
 // site's card where it isn't, and for an attention neuron or a query neuron, which LinkCard.svelte doesn't draw: Cloudflare's hosted browser photographs the unit's address with ?card (the explorer's
 // LinkCard.svelte), once, and the photograph is kept (in Workers KV) and served from there after.
 //
@@ -51,10 +51,12 @@ const VERSION = /^\d+(-[0-9a-f]{12}){1,2}$/;   // a picture's version (versionOf
 // Link previews, search crawlers, and the fetchers of AI assistants and AI search (some, like Claude-User, ChatGPT-User
 // and Perplexity-User, fetch for one person and don't call themselves bots).
 const BOTS = /bot|crawl|spider|slurp|preview|facebookexternalhit|facebot|embedly|whatsapp|telegram|slack|discord|twitter|linkedin|skype|iframely|vkshare|pinterest|reddit|applebot|google|bing|duckduck|yandex|baidu|petal|mastodon|bluesky|bsky|headless|lighthouse|ia_archiver|semrush|ahrefs|-user\b|claude|anthropic|chatgpt|openai|oai-|perplexity|ccbot|meta-external|amazonbot|bytespider|cohere|mistral|youbot|duckassist|diffbot|timpibot|you\.com/i;
-// Of those, the link previews: the only ones that show a unit's picture, so only for them is KV asked whether it is kept
-// (anyone else is named its -new address, which serves the kept picture all the same, so a crawl reads KV not at all;
-// GPTBot's and ClaudeBot's first, on 2026-12-01, read it some 160,000 times in a day, past the free plan's 100,000), and
-// only for Discord whether the card of its connections is.
+// Of those, the link previews: the only ones that show a unit's picture, so only they are named it, only for them is KV
+// asked whether it is kept, and only their fetch of it has it drawn. Anyone else is named the page's own picture, the
+// site's card, so a crawl reads KV not at all (GPTBot's and ClaudeBot's first, on 2026-12-01, read it some 160,000 times
+// in a day, past the free plan's 100,000) and draws nothing: on Workers Paid the hosted browser has no daily cap and
+// bills by the hour, and image crawlers following every unit's picture (Exa's, Amazonbot, GPTBot) had it draw some
+// 50,000 cards a day by 2026-12-14. Only for Discord is KV asked whether the card of its connections is kept.
 const PREVIEWS = /preview|facebookexternalhit|facebot|embedly|whatsapp|telegram|slack|discord|twitter|linkedin|skype|iframely|vkshare|pinterest|reddit|mastodon|bluesky|bsky/i;
 const SURE = 60;                      // the labeller's confidence (of 100) at which a head's page asks to be indexed
 
@@ -111,11 +113,12 @@ export default {
       const [words, kept] = await Promise.all([describe(unit, AbortSignal.timeout(WAIT)), has(false)]);
       // The card of its connections is asked about after, only for Discord, and only for a unit that has some to draw.
       const wired = embedded && words.embed.circuit && /discord/i.test(agent) && (await has(true));
-      // A picture not kept yet, or not asked about (PREVIEWS), is named at an address of its own: whoever asks may get the
-      // site's card in its place (below) and keep that under the address, which the unit's own card then never has to get past.
+      // A picture not kept yet is named at an address of its own: whoever asks may get the site's card in its place
+      // (below) and keep that under the address, which the unit's own card then never has to get past.
       const named = (circuit, there) => `${url.origin}/card${circuit ? "/circuit" : ""}${pathOf(unit)}.webp?v=${versionOf(unit)}${there ? "" : "-new"}`;
       // Discord's embed carries the words itself, so its picture is the unit's connections, where it has any to draw.
-      const pictured = draws(env) && drawable(unit);
+      // Anyone but a link preview is named the page's own picture (PREVIEWS).
+      const pictured = previews && draws(env) && drawable(unit);
       return rewrite(page, words, pictured ? named(false, kept) : null, pictured && words.embed.circuit ? named(true, wired) : null, embedded ? url.origin : null);
     } catch {
       return page;
@@ -698,6 +701,8 @@ async function modelWords({ id, model, heads, home }, signal) {
 // browser (Browser Run's screenshot endpoint) open the unit's address with ?card, which draws the card and nothing
 // else, and photograph it; the photograph is kept and goes out to whoever asked. Every later request is served what
 // was kept, so a unit costs the hosted browser's time once per catalog build (and again if it is shared after KEEP).
+// Only a link preview's fetch draws (PREVIEWS): the free plan's ten minutes a day bounded what crawlers could ask
+// for, but Workers Paid has no daily cap and bills each browser hour past ten a month, and a crawl asks for every unit.
 // If the browser is slow, busy (the free plan takes one request every ten seconds) or out of its day's minutes, the
 // site's card goes out instead, uncached, and a drawing still under way is kept for the next request.
 //
@@ -764,8 +769,9 @@ async function picture(request, env, context, url) {
       known.add(key);
       return drawn(kept);
     }
-    // A HEAD only asks what there is, and a unit whose drawing failed lately isn't tried again yet.
-    if (request.method === "HEAD" || Date.now() - (failed.get(key) ?? 0) < FAILED) return await instead();
+    // Only a link preview has a picture drawn (PREVIEWS): anyone else following an address that was named once gets
+    // the stand-in. A HEAD only asks what there is, and a unit whose drawing failed lately isn't tried again yet.
+    if (request.method === "HEAD" || !PREVIEWS.test(request.headers.get("user-agent") ?? "") || Date.now() - (failed.get(key) ?? 0) < FAILED) return await instead();
     let drawing = drawings.get(key);
     if (!drawing) {
       drawing = draw(env, `${url.origin}${pathOf(unit)}?${circuit ? "card=circuit" : "card"}`);

@@ -119,6 +119,9 @@ const assetRefs = (html) => [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/
 const startsWith = (bytes, text, at = 0) => [...text].every((char, i) => bytes[at + i] === char.charCodeAt(0));
 
 const UNIT = "/qwen3-8b/L8/n344";
+// A link preview's fetcher, as unfurl.js knows one (PREVIEWS): the only reader named a unit's own picture, and the only
+// one whose fetch of it has it drawn.
+const PREVIEW = { "user-agent": "neuron-lens deploy check (link preview)" };
 
 /** The words a page carries for readers that run no script (scripts/site/meta.ts's summary, unfurl.js's view words, or
  *  About and Credits whole), as text. */
@@ -220,16 +223,19 @@ export async function checkHtml(origin, rules, buildDir) {
   assert.match(unit, /<meta property="og:title" content="L8n344 · [^"]+"/, `${UNIT}: its link preview isn't headed with its unit`);
   assert.match(unit, /<meta property="og:description" content="Qwen3-8B · layer 8 of 35 · association layers · [^"]+Labels by Claude Haiku 5\.5"/, `${UNIT}: its link preview doesn't describe its unit`);
   assert.notEqual(unit.match(/<meta name="theme-color" content="([^"]+)">/)?.[1], html.match(/<meta name="theme-color" content="([^"]+)">/)?.[1], `${UNIT}: its link preview has the site's colour, not its layer's`);
-  // Its picture is its own card where the project draws them (unfurl.js, "the picture": a hosted browser photographs
-  // the unit's address with ?card, once, and the photograph is kept), and the site's card where it doesn't. Either
-  // way /card/<its address>.webp answers with a WebP: the unit's card, kept for good, or the site's for now.
+  // Its picture, for a link preview, is its own card where the project draws them (unfurl.js, "the picture": a hosted
+  // browser photographs the unit's address with ?card, once, and the photograph is kept), and the site's card where it
+  // doesn't. Either way /card/<its address>.webp answers with a WebP: the unit's card, kept for good, or the site's for
+  // now. Any other reader (a crawler, as this check's own fetch above) is named the site's card, so it draws nothing.
   const ogImage = (page) => page.match(/<meta property="og:image" content="([^"]+)"/)?.[1];
-  const drawsCards = ogImage(unit) !== ogImage(html), shown = new URL(drawsCards ? ogImage(unit) : `/card${UNIT}.webp`, origin);
+  assert.equal(ogImage(unit), ogImage(html), `${UNIT} names a crawler ${ogImage(unit)}, not the site's card: a crawl would have the hosted browser draw every unit`);
+  const preview = await (await get(origin, UNIT, PREVIEW)).text();
+  const drawsCards = ogImage(preview) !== ogImage(html), shown = new URL(drawsCards ? ogImage(preview) : `/card${UNIT}.webp`, origin);
   if (drawsCards) {
     assert.equal(shown.pathname, `/card${UNIT}.webp`, `${UNIT}'s og:image (${shown.pathname}) is neither the site's card nor its own`);
     assert.ok(shown.searchParams.get("v"), `${UNIT}'s og:image (${shown.pathname + shown.search}) carries no version (?v=), so a link preview can go on showing an old card under it`);
   }
-  const picture = await get(origin, shown.pathname + shown.search), pictureBytes = Buffer.from(await picture.arrayBuffer());
+  const picture = await get(origin, shown.pathname + shown.search, PREVIEW), pictureBytes = Buffer.from(await picture.arrayBuffer());
   assert.equal(picture.status, 200, `${shown.pathname}: HTTP ${picture.status}`);
   assert.ok(mime(picture) === "image/webp" && startsWith(pictureBytes, "RIFF") && startsWith(pictureBytes, "WEBP", 8), `${shown.pathname}: not a WebP (${mime(picture)})`);
   const cached = picture.headers.get("cache-control") ?? "", kept = /\bimmutable\b/.test(cached);

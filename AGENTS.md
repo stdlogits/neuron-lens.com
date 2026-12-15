@@ -246,18 +246,21 @@ A shared link to a unit also carries the unit's own picture since 2026-11-23 (Lu
 project is set up to draw them, and the site's card otherwise. `src/explorer/LinkCard.svelte` is the
 picture: a unit's address with `?card` draws only its link card, 1200 × 630
 in the dark tokens (DESIGN.md), and sets `data-card="drawn"` once it has, or `failed` if it hasn't in 6 s. `unfurl.js` names
-`/card/<the unit's address>.webp?v=<version>` as the page's `og:image` and answers it. The first request
-has Cloudflare's hosted browser (Browser Run's REST screenshot endpoint; Pages Functions get no browser
+`/card/<the unit's address>.webp?v=<version>` as the page's `og:image` for a link preview's fetcher (`PREVIEWS`), and
+answers it. The first request from a link preview has Cloudflare's hosted browser (Browser Run's REST screenshot endpoint; Pages Functions get no browser
 binding) photograph the card page at 2× as a WebP at quality 75 (70 to 115 kB), sends that, and keeps it
 in Workers KV for 60 days; every later request is served what was kept, and the zone's edge caches that
 answer, so a unit costs the browser's time once. The version is the card's look (`DRAWN` in `unfurl.js`:
 raise it when `LinkCard.svelte` or the photograph's settings change) and the builds the card reads, so a
 new look or build is a new address and a new key; a picture not kept yet is named with `-new` after its
 version, so whatever a preview fetched under that address never stands in the kept card's way. Only a link preview's
-fetcher (`PREVIEWS`) has KV asked whether the picture is kept, and only Discord's whether its connections' card is;
-anyone else is named the `-new` address, which serves the kept card all the same, so a crawl reads KV not at all
-(GPTBot's and ClaudeBot's first, on 2026-12-01, read it some 160,000 times in a day, past the free plan's 100,000,
-while it asked for every page). A version not shaped as
+fetcher has KV asked whether the picture is kept, and only Discord's whether its connections' card is. Anyone else is
+named the site's card, so a crawl reads KV not at all (GPTBot's and ClaudeBot's first, on 2026-12-01, read it some
+160,000 times in a day, past the free plan's 100,000, while it asked for every page) and draws nothing; and a card's
+address fetched by anyone else (one named before, in a crawler's queue) is answered with what is kept or the site's
+card, never drawn. Until 2026-12-15 every reader was named the card's address and every fetch of it drew: image
+crawlers (Exa's, Amazonbot, GPTBot) followed it from every unit's page, and once the account was on Workers Paid,
+with no daily cap on the browser, that came to some 50,000 drawings and 40 browser hours a day. A version not shaped as
 `versionOf` writes it (`VERSION`) is answered with the site's card; a HEAD never draws; and a unit whose drawing failed
 isn't tried again for 10 minutes (`FAILED`), the site's card going out meanwhile. If the
 browser takes over 7.5 s, is busy (it is then asked once more, in the background), is out of its day's
@@ -275,7 +278,8 @@ The project's settings hold what the pictures need, for Production only: the KV 
 unit keeps the site's card, as on a preview deployment. KV and not R2, because the catalog is already well past
 R2's free 10 GB and KV's free plan holds 1 GB, some ten thousand cards. On the Workers Free plan the
 hosted browser has 10 minutes a day and takes one request every 10 seconds, and KV has 100,000 reads and
-1,000 writes a day.
+1,000 writes a day. On Workers Paid neither has a daily cap: the browser bills each hour past 10 a month, and KV each
+GB stored past 1, so what bounds the cards' cost is that only link previews draw them.
 
 Agents get the catalog as tools, since 2026-12-01 (Luna's call), described once in `src/lib/agent-tools.ts`
 (`AGENT_TOOLS`, with the instructions an agent reads first): `list_models`, `search_units`, `get_unit` and `get_layer`
