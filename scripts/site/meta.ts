@@ -30,7 +30,7 @@ const CATALOG = `${ORIGIN}/#catalog`;
 const HOMES = COVERED.map(({ family }) => ({ family, ...hubHomes(family) }));
 const RESEARCH = "https://github.com/stdlogits/neuron-lens";
 const SOURCE = "https://github.com/stdlogits/neuron-lens.com";
-// public/card.webp, drawn by scripts/site/render.mjs. Its address carries a version made from its bytes, so a new
+// public/card.webp, the social card (AGENTS.md). Its address carries a version made from its bytes, so a new
 // card has a new address: link previews (Discord's, Slack's, X's) keep a copy of the image they fetched under its
 // address, out of reach of any purge on our side, and a new address is the only way past those copies.
 const CARD_VERSION = createHash("sha256").update(readFileSync(new URL("../../public/card.webp", import.meta.url))).digest("hex").slice(0, 10);
@@ -38,7 +38,7 @@ const CARD = {
   url: `${ORIGIN}/card.webp?v=${CARD_VERSION}`,
   width: 2400,
   height: 1260,
-  alt: "Neuron Lens: six of Qwen3-8B's neurons, each drawn in dots as what it fires on (a cup of coffee, an owl, a tree, a bell, a crescent moon and a cat), with the tokens it fires on and its ID beneath, and a thread from each down to its own layer, lit in the model's atlas.",
+  alt: "Neuron Lens: all 233,472 of Qwen3.5-2B's neurons as points of light in a river that runs up from the lower left to the upper right, each placed along it by its layer and coloured from violet at the first layer to cyan at the last.",
 };
 
 const count = (n: number) => n.toLocaleString("en-US");

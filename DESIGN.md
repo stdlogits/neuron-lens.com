@@ -32,10 +32,10 @@ What the site draws for itself, in Ledger:
   for the current layer, and its depth bands. A read other than the one its depth's label cards rest on is quiet
   (the whole read at reduced opacity, full again when pointed at or focused) and comes last.
 - The mark (`public/favicon.svg`), described in Ledger's DESIGN.md.
-- The social card (`scripts/site/card.html` and `scripts/site/card/`), which is not one of Ledger's painted cards:
-  flat paper like the site, with six of Qwen3-8B's neurons as small figures of what they fire on, each drawn as dots
-  in its layer's colour along flowing strands, over the model's atlas as the explorer draws it. Its type is Ledger's
-  `card.css`, and the depth ramp is still its only colour.
+- The social card (`public/card.webp`), which is not one of Ledger's painted cards: a still from the title slide of a
+  Standard Logits talk, every one of Qwen3.5-2B's neurons as a light on the dark paper, placed along a river and
+  coloured by its layer, with the name over it in Wix Madefor Text and nothing else. The depth ramp is still its only
+  colour.
 - A unit's link card (`src/explorer/LinkCard.svelte`, the unit's address with `?card`): the picture a shared link to a
   neuron or a head carries where the project draws them. Flat paper in the dark tokens, like the social card: the
   unit's pill and the site's name in one row, its label as the main wording (without the examples it ends on, and in

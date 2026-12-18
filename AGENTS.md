@@ -304,22 +304,16 @@ browser has `document.modelContext`, so no other visitor loads it. Chrome offers
 or to a site with an origin trial token (`WEBMCP_ORIGIN_TRIAL` in `src/lib/site.ts`, Chrome 149 to 162; `meta.ts`
 writes it into every page, and none is set yet). A change to a tool changes both sides and raises `MCP_VERSION`.
 
-`node scripts/site/render.mjs` draws the images into `public/`: the social card (`card.webp`: WebP at
-quality 92, as a9l.im's cards are) and, from `favicon.svg`, `favicon.ico`, `apple-touch-icon.png` and the
-manifest's icons. The card is the site's own drawing, not one of Ledger's painted cards (its DESIGN.md, "The marks
-and the cards"), though its type is Ledger's `card.css`: flat paper like the site, the name and the model, then six
-of Qwen3-8B's neurons (`scripts/site/card/card.json`: L3n10265 coffee, L8n344 owl, L12n11885 tree, L20n11348
-bell, L24n10369 moon, L30n10935 cat; the labeller was sure of each, 85 to 95 of 100), each a small figure of
-what it fires on drawn as dots in its layer's colour, with the tokens it fires on and its ID beneath, and a thread
-from each down to its layer in the model's atlas, the neuron pinned where the explorer pins it.
-`scripts/site/card.html` lays it out. `scripts/site/card/figures.py` draws the figures into `figures/`: each is
-modelled (`models.py`), meshed (`mesh.py`), rendered in Blender's Cycles (`blend.py`) and that render drawn as dots
-along flowing strands (`dots.py`); it needs Python with numpy, scipy, scikit-image and Pillow, and Blender.
-`scripts/site/card/atlas.mjs` takes the atlas (`atlas.webp`) and the pins (`atlas.json`) from the site itself.
-Rerun `render.mjs` when the mark or the card changes (`figures.py` first if a figure or a neuron did, `atlas.mjs`
-if the explorer's atlas or a neuron did), and change the card's alt text (`scripts/site/meta.ts`) with what it
-shows; encoding the card needs Python with Pillow (`PYTHON`, or `python3`). `scripts/site/paint/lens.py` painted
-the card before this one (a lens held up to the atlas, an owl through it) and is kept, unused.
+`node scripts/site/render.mjs` draws the mark's images into `public/`: from `favicon.svg`, `favicon.ico`,
+`apple-touch-icon.png` and the manifest's icons. Rerun it when the mark changes. The social card (`card.webp`: WebP at
+quality 92, as a9l.im's cards are) is a picture kept as it is, which `render.mjs` leaves alone: a still from the title
+slide of a Standard Logits talk, every one of Qwen3.5-2B's 233,472 neurons as a light on Ledger's dark paper,
+placed along a river by its layer and coloured by the depth ramp, with the name over it and nothing else. Change the
+card's alt text (`scripts/site/meta.ts`) with what it shows. `scripts/site/card.html` and `scripts/site/card/` drew
+the card before it (six of Qwen3-8B's neurons as figures of what they fire on, drawn in dots, each threaded down to
+its layer in the model's atlas; `card/figures.py` made the figures in Blender and `card/atlas.mjs` took the atlas from
+the site), and `scripts/site/paint/lens.py` painted the one before that (a lens held up to the atlas, an owl through
+it); both are kept, unused.
 
 ## The missing page
 
