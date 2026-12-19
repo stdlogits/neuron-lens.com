@@ -404,8 +404,9 @@
   @keyframes ring-a { from { opacity: 0.9; scale: 0.6; } to { opacity: 0; scale: 2.2; } }
   @keyframes ring-b { from { opacity: 0.9; scale: 0.6; } to { opacity: 0; scale: 2.2; } }
   @media (prefers-reduced-motion: reduce) { .found::before { animation: none; } .node i { transition-delay: 0ms; } }
-  /* The unit itself: an ink core in its mark, as the atlas fills the chosen bar with ink, so it is never taken
-     for the focus ring (an outline, round the mark). */
+  /* The unit itself: its mark is open at the core, the page showing through, so it is never taken for the focus ring
+     (an outline, round the mark). The core is the surface's own colour (the page, the navigator and the link card are
+     all paper), not a hole cut in the mark: a link passing behind the unit would cross a hole. */
   .focus { z-index: 1; }
   .focus i { position: relative; }
   .focus i::after {
@@ -413,7 +414,7 @@
     position: absolute;
     inset: 30%;
     border-radius: calc(0.4 * var(--r, 50%));
-    background: var(--ink);
+    background: var(--paper);
     animation: appear var(--glide) var(--ease) backwards;
   }
   .dim i { opacity: 0.25; }
