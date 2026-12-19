@@ -191,6 +191,12 @@ What the site draws for itself, in Ledger:
   The depth axis down the left names the bands; the credit sits at the foot, so a screenshot carries it.
 - A tap (touch or pen) on a unit in either graph opens its card (`src/explorer/graph/Card.svelte`), the tip's words on
   the tip's glass low on the screen, with a button that goes there; a mouse's click still goes straight there.
+- A unit's tip opens once, whole: its ID over its labels, never the ID first and the labels a moment later. In a field
+  of the atlas the labels are the layer's rows', a megabyte read the first time a layer is pointed at, so the tip waits
+  for them, and the unit the pointer rests on (40 ms) is named meanwhile by its own two records (the same words, a few
+  kB), which are in before the tip is due; where neither can be had it is the ID alone (`Atlas.svelte`). In either
+  graph a node is drawn before the walk has read its record: it has no tip until its label is in, the one pointed at is
+  asked for ahead of the walk's turn, and once the walk is over a node with no label has its name (`Graph.svelte`).
 - The graph's motion (`src/explorer/graph/stage.ts`), on Ledger's curve and durations, all on one clock so a link
   never parts from its nodes. Arriving: the unit swells in; its neighbours bud from it ring by ring (at most
   340 ms in all, strongest first, each link growing with its node); the links that make it a graph draw in behind them; the
