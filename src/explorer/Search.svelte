@@ -135,9 +135,10 @@
     const units = found?.results ?? [], toks = tokens?.results ?? [];
     return lens.unit === "tokens" ? [...toks, ...units] : [...units, ...toks];
   });
-  /** Titles read for results outside the easiest, by model, unit and side. */
+  /** Titles read for results outside the easiest, by model, kind, unit and side (an MLP neuron and an OV neuron of a
+   * layer can share a number). */
   let titles = $state.raw<Record<string, string>>({});
-  const titleKey = (r: Result) => `${lens.modelId}:${r.layer}:${r.index}:${r.side}`;
+  const titleKey = (r: Result) => `${lens.modelId}:${r.unit}:${r.layer}:${r.index}:${r.side}`;
   const titleOf = (r: Result) => r.title || titles[titleKey(r)] || "";
   /** The kinds the results hold, with how many of each, in the order the tabs have them. */
   const KINDS: [Unit, string][] = [["neurons", "MLP neurons"], ["attn", "OV neurons"], ["query", "QK neurons"], ["heads", "Heads"], ["experts", "Experts"], ["tokens", "Tokens"]];
