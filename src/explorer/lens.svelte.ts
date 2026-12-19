@@ -522,7 +522,8 @@ export class Lens {
       const [key, model, layer, n] = [this.neuronKey!, this.modelId, this.layer, this.selected];
       untrack(() => {
         if (this.lineage?.key === key) return;
-        loadLineage(model, layer, n, kind).then((link) => { if (this.neuronKey === key) this.lineage = { key, link }; }, () => {});
+        // (One that doesn't load is none: the unit's bar keeps the last unit's until this one's is known.)
+        loadLineage(model, layer, n, kind).then((link) => { if (this.neuronKey === key) this.lineage = { key, link }; }, () => { if (this.neuronKey === key) this.lineage = { key, link: null }; });
       });
     });
     // The units j and k step to from here, read ahead once this one is in, so a step finds its unit already read.
