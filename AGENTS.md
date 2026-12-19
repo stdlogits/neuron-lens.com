@@ -20,8 +20,10 @@ It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redire
   browser is idle; so are the agent tools, imported only where the browser offers WebMCP (below, "What the site says
   about itself").
 - `src/explorer/`: the explorer. `lens.svelte.ts` is its state (get it with `useLens()`): it reads the
-  address, loads what that place needs and changes place only by going to another address. The rest
-  are its parts: `Atlas` (and `atlas/`), `graph/` (the unit's connections: `trace.ts` walks them,
+  address, loads what that place needs and changes place only by going to another address. The tables the
+  catalog gives (the index, a layer's rows, the shades) are held as they come (`$state.raw`), replaced whole
+  and never changed in place: behind a deep proxy, sorting a sparse model's layer held the page for a third of a
+  second. The rest are its parts: `Atlas` (and `atlas/`), `graph/` (the unit's connections: `trace.ts` walks them,
   `layout.ts` places them, `stage.ts` moves them, `Graph` draws them (its links on a canvas, `ink.ts`), `Connections` is the rail, `Navigator` the same graph full
   screen with its Find (`find.ts`), `Card` a tapped unit's card), `UnitView` (and `unit/`), `Search`
   (and `search/`), `media/`, `ModelPicker` (the model's three rows, each a `Picker` row on a phone), `hold.svelte.ts`

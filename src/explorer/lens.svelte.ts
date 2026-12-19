@@ -56,7 +56,7 @@ export class Lens {
   readonly route = $derived<ExploreRoute>(router.route.page === "explore" ? router.route : { page: "explore", model: DEFAULT_MODEL, layer: null, unit: "neurons", index: null, group: false });
   readonly modelId = $derived<ModelId>(this.route.model);
   /** The model's catalog index (declared here, as the level shown depends on it). */
-  index = $state<CatalogIndex | null>(null);
+  index = $state.raw<CatalogIndex | null>(null);
   readonly model = $derived<ModelInfo>(MODELS[this.modelId]);
   /** Whether the model is sparse, so that its experts are units of their own. */
   readonly expertPages = $derived<boolean>(!!this.model.experts);
@@ -84,30 +84,30 @@ export class Lens {
 
   // ---------- what has loaded (each tagged with the model it belongs to)
 
-  heads = $state<HeadRow[] | null>(null);
+  heads = $state.raw<HeadRow[] | null>(null);
   /** Per layer, one byte per neuron, its legibility 0–255 (the MLP tab's All). */
-  scores = $state<Uint8Array[] | null>(null);
+  scores = $state.raw<Uint8Array[] | null>(null);
   /** The same for OV neurons (the Attention tab's All on a gated model). */
-  attnScores = $state<{ model: ModelId; scores: AttnScores } | null>(null);
+  attnScores = $state.raw<{ model: ModelId; scores: AttnScores } | null>(null);
   /** Every neuron of the current layer. */
-  layerRows = $state<{ model: ModelId; layer: number; rows: IndexRow[] } | null>(null);
+  layerRows = $state.raw<{ model: ModelId; layer: number; rows: IndexRow[] } | null>(null);
   neuron = $state<{ model: ModelId; layer: number; n: number; detail: NeuronDetail } | null>(null);
   /** The selected neuron's counterpart across its model's pruning (a pruned model's parent, a parent's child), by its key. */
   lineage = $state<{ key: string; link: Lineage | null } | null>(null);
   headLayer = $state<{ model: ModelId; layer: number; heads: HeadDetail[] } | null>(null);
   /** A sparse model's experts, every layer's, and the current layer's details. */
-  experts = $state<{ model: ModelId; rows: ExpertRow[] } | null>(null);
+  experts = $state.raw<{ model: ModelId; rows: ExpertRow[] } | null>(null);
   expertLayer = $state<{ model: ModelId; layer: number; experts: ExpertDetail[] } | null>(null);
   /** Every OV neuron of the current layer, and the selected one's detail. */
-  attnRows = $state<{ model: ModelId; layer: number; rows: IndexRow[] } | null>(null);
+  attnRows = $state.raw<{ model: ModelId; layer: number; rows: IndexRow[] } | null>(null);
   attnUnit = $state<{ model: ModelId; layer: number; n: number; detail: AttnDetail } | null>(null);
   /** A DeltaNet model's QK neurons: every one's shade (the Query scope's field), the current layer's, and the
    * selected one's detail. */
-  queryScores = $state<{ model: ModelId; scores: QueryScores } | null>(null);
-  queryRows = $state<{ model: ModelId; layer: number; rows: IndexRow[] } | null>(null);
+  queryScores = $state.raw<{ model: ModelId; scores: QueryScores } | null>(null);
+  queryRows = $state.raw<{ model: ModelId; layer: number; rows: IndexRow[] } | null>(null);
   queryUnit = $state<{ model: ModelId; layer: number; n: number; detail: QueryDetail } | null>(null);
   /** The kept tokens by how often they're seen, and the selected one. */
-  tokenIndex = $state<{ model: ModelId; index: TokenIndex } | null>(null);
+  tokenIndex = $state.raw<{ model: ModelId; index: TokenIndex } | null>(null);
   token = $state<{ model: ModelId; id: number; detail: TokenDetail | null } | null>(null);
   /** The catalog itself failed to load. */
   failed = $state(false);
