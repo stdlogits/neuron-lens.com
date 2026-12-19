@@ -781,9 +781,13 @@ export class Lens {
     const unit: Unit = this.unit === "query" && !memory ? (gated ? "attn" : "heads")
       : this.unit === "attn" && !gated ? "heads" : this.unit === "experts" && !to.experts ? "neurons"
       : this.unit === "heads" && this.scope === "all" && gated ? "attn" : this.unit;
+    // An OV or QK neuron that gives way to the heads goes to its own: the head it is a channel of, or the first head
+    // that reads its key head.
+    const own = unit !== "heads" || this.route.index === null ? null : this.unit === "attn" ? this.attnPlace?.head ?? null
+      : this.unit === "query" ? this.queryPlace?.readers[0] ?? null : null;
     // A QK head's own address stays one: the same key head, by its number.
     const keyHead = !!this.route.keyHead && unit === "query" && this.route.index !== null && !!this.model.queryWidth && !!to.queryWidth;
-    const index = unit === "tokens" || unit !== this.unit ? null
+    const index = unit === "tokens" ? null : unit !== this.unit ? clip(own, to.heads)
       : keyHead ? Math.min(Math.floor(this.route.index! / this.model.queryWidth!), keyHeadsAt(to, layer ?? to.start.query) - 1) * to.queryWidth!
       : clip(this.route.index, unit === "heads" ? to.heads : unit === "attn" ? attnAt(to, layer ?? to.start.attn) || 1
         : unit === "query" ? queryAt(to, layer ?? to.start.query) || 1 : unit === "experts" ? to.experts ?? 1 : to.mlp);
