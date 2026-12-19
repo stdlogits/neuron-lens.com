@@ -2,8 +2,8 @@
      The MLP's are round and the attention's cornered at a quarter of the shorter side, as Ledger's tile is: a neuron a
      dot, an OV neuron a tile of the dot's area, a QK neuron that tile turned a quarter (a rounded diamond, its
      corner easing from 12% at 5 px to the tile's quarter from 10 px up, so its points survive small), a head a slab, an
-     expert a pill. A softmax layer's synthetic units split that diamond in two, on the second ramp: a Q neuron its top half
-     (▲) and a K neuron its bottom half (▼), rounded as the diamond is. A token, which the graph doesn't
+     expert a pill. A softmax layer's synthetic units split that diamond in two, on the second ramp: a K neuron its top half
+     (▲) and a Q neuron its bottom half (▼), as the K neurons' band stands above the Q neurons' (a9), rounded as the diamond is. A token, which the graph doesn't
      draw, is a cross (×, since a + beside a neuron's name is its pole). Each sits centred in a slot as wide as the
      oblongs, so names beside marks of different kinds still line up. --mark-scale sizes it (1: an 8 px dot). -->
 <script lang="ts">
@@ -47,8 +47,8 @@
     translate: -50% -50%;
     rotate: 45deg;
   }
-  .qn::before { top: 100%; }
-  .kn::before { top: 0; }
+  .kn::before { top: 100%; }
+  .qn::before { top: 0; }
   .head, .expert { width: calc(12px * var(--k)); height: calc(6px * var(--k)); margin-inline: 0; }
   .head { border-radius: calc(1.5px * var(--k)); }
   .expert { border-radius: calc(3px * var(--k)); }

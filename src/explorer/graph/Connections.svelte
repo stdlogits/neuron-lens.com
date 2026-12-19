@@ -483,8 +483,8 @@
         {#if showsHeads}<li data-tip="Above its layer's MLP neurons"><UnitMark kind="head" color="var(--tint)" />Head</li>{/if}
         {#if focusKind === "expert"}<li data-tip="Followed through its MLP neurons"><UnitMark kind="expert" color="var(--tint)" />Expert</li>{/if}
         {#if isKQ}
-          <li data-tip="One channel of a query head's queries"><UnitMark kind="qn" color="var(--tint)" />Q neuron</li>
           <li data-tip="One channel of a key-value head's keys"><UnitMark kind="kn" color="var(--tint)" />K neuron</li>
+          <li data-tip="One channel of a query head's queries"><UnitMark kind="qn" color="var(--tint)" />Q neuron</li>
         {/if}
         {#if shownMode !== "with"}
           <li data-tip="Heavier is stronger"><i class="line"></i>Pushes for</li>

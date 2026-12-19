@@ -112,9 +112,9 @@ export function radius(n: GraphNode, w: number, h: number): number {
   return side * (0.12 + 0.13 * Math.min(1, Math.max(0, (side / DIAMOND - 5) / 5)));
 }
 /** How far a mark's rounded point stands inside its box at its top or bottom, where its links end: a diamond's at both,
- * a Q neuron's half (▲) at its top and a K neuron's (▼) at its bottom; their cut sides are flat. */
+ * a K neuron's half (▲) at its top and a Q neuron's (▼) at its bottom; their cut sides are flat. */
 export const tip = (n: GraphNode, w: number, h: number, end: "top" | "bottom") =>
-  turned(n) || (n.kind === "qn" && end === "top") || (n.kind === "kn" && end === "bottom") ? radius(n, w, h) * (Math.SQRT2 - 1) : 0;
+  turned(n) || (n.kind === "kn" && end === "top") || (n.kind === "qn" && end === "bottom") ? radius(n, w, h) * (Math.SQRT2 - 1) : 0;
 
 /** A node's mark: neurons are dots, OV neurons tiles and QK neurons diamonds, because there are so many of
  * them; heads and experts, which hold them, are oblong. A tile has the area of a dot of the same weight (a square looks
