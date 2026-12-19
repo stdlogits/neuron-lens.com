@@ -3,8 +3,11 @@
   import Scale from "./atlas/Scale.svelte";
   import { anyMatch, matchKey, useLens } from "./lens.svelte";
   import { ALL_ROWS, FAINT, byteStrengths, field, queryStrengths, strength } from "./atlas/levels";
-  import { FAST, GLIDE, IN, ease, fadeOut, glide, hideTip, reducedMotion, showTip, type TipContent } from "@stdlogits/ledger";
-  import { EXPERT_ROW, attnId, expertId, formatCount, headId, keyHeadId, loadAttnRows, loadLayerIndex, loadQueryRows, neuronId, queryId, type ExpertRow, type HeadRow, type IndexRow, type Unit } from "../lib/data";
+  import { FAST, GLIDE, IN, TIP_DELAY, ease, fadeOut, glide, hideTip, reducedMotion, showTip, type TipContent } from "@stdlogits/ledger";
+  import {
+    EXPERT_ROW, attnId, attnPoleId, expertId, formatCount, headId, keyHeadId, loadAttnRows, loadAttnWire, loadLayerIndex, loadPoleWire, loadQueryRows, loadQueryWire, neuronId, poleId, queryId,
+    queryPoleId, type ExpertRow, type HeadRow, type IndexRow, type Unit,
+  } from "../lib/data";
   import { attnAt, depthColor, queryAt, type ModelId, type ModelInfo } from "../lib/models";
   import { theme } from "../lib/theme";
 
@@ -109,19 +112,57 @@
     }
     known = next;
   };
+  /** Layers whose rows didn't load: a unit there is named by its own records, or by its ID alone. */
+  const lost = new Set<string>();
+  const again = (layer: number) => { if (pointed?.layer === layer) point(pointed.layer, pointed.slot, pointed.along, pointed.x, pointed.y, true); };
   function peek(kind: Kind, layer: number) {
     const model = lens.modelId;
     if (known[`${kind}:${layer}`] || asked.has(`${model}:${kind}:${layer}`)) return;
     asked.add(`${model}:${kind}:${layer}`);
     (kind === "attn" ? loadAttnRows : kind === "query" ? loadQueryRows : loadLayerIndex)(model, layer).then((rows) => {
       if (lens.modelId !== model) return;
+      lost.delete(`${kind}:${layer}`);
       keep(kind, layer, rows);
-      if (pointed?.layer === layer) point(pointed.layer, pointed.slot, pointed.along, pointed.x, pointed.y, true);
-    }, () => asked.delete(`${model}:${kind}:${layer}`));
+      again(layer);
+    }, () => {
+      asked.delete(`${model}:${kind}:${layer}`);
+      if (lens.modelId !== model) return;
+      lost.add(`${kind}:${layer}`);
+      again(layer);
+    });
+  }
+  // A layer's rows are a megabyte, and the first unit pointed at in a layer had only its ID to show until they came:
+  // its tip opened on the ID and filled in a moment later. So a tip waits for its labels and opens once, whole; and
+  // since the wait for a megabyte shows, the unit the pointer rests on is named meanwhile by its own two records (its
+  // sides' labels, the same words, a few kB), which are in before the tip is due.
+  const REST = 40;
+  /** A unit's two labels by its own records, while its layer's rows are on their way: null once asked and until in
+   * (or where they can't be had). */
+  const lone = new Map<string, [string, string] | null>();
+  function own(kind: Kind, layer: number, unit: number) {
+    const model = lens.modelId, key = `${kind}:${layer}:${unit}`;
+    if (known[`${kind}:${layer}`] || lone.has(key)) return;
+    if (lone.size > 256) lone.clear();
+    lone.set(key, null);
+    const per = (of: "attn" | "query") => (lens.index?.id === model ? lens.index[of === "attn" ? "ov" : "qk"]?.perLayer : undefined) ?? lens.model[of] ?? 1;
+    const side = (sign: 1 | -1) => kind === "attn" ? loadAttnWire(model, attnPoleId(per("attn"), layer, unit, sign), true)
+      : kind === "query" ? loadQueryWire(model, queryPoleId(per("query"), layer, unit, sign), true) : loadPoleWire(model, poleId(lens.model.mlp, layer, unit, sign), true);
+    Promise.all([side(1), side(-1)]).then(([plus, minus]) => {
+      if (lens.modelId !== model) return;
+      lone.set(key, [plus.title, minus.title]);
+      if (pointed?.unit === unit && pointed.kind === kind) again(layer);
+    }, () => {});
+  }
+  /** A field's unit's two labels: its layer's rows', its own records', or (null) still on their way. */
+  function labelsOf(kind: Kind, layer: number, unit: number): [string | undefined, string | undefined] | null {
+    const rows = known[`${kind}:${layer}`];
+    if (rows) return [rows[unit]?.[2], rows[unit]?.[3]];
+    peek(kind, layer);
+    return lone.get(`${kind}:${layer}:${unit}`) ?? (lost.has(`${kind}:${layer}`) ? [undefined, undefined] : null);
   }
   $effect(() => {
     void lens.modelId;
-    untrack(() => { known = {}; order = []; asked.clear(); });
+    untrack(() => { known = {}; order = []; asked.clear(); lost.clear(); lone.clear(); });
   });
   // The current layer's rows, which the lens loads anyway.
   $effect(() => {
@@ -470,7 +511,8 @@
   let area = $state<HTMLDivElement>();
   /** The column under a mouse, washed. */
   let hover = $state<number | null>(null);
-  let pointed: { layer: number; slot: number; along: number; x: number; y: number; unit: number; kind: Unit } | null = null;
+  let pointed: { layer: number; slot: number; along: number; x: number; y: number; unit: number; kind: Unit; since: number } | null = null;
+  let resting = 0;
   /** The pointed bar, lifted to full strength so the tip's subject is plain. */
   let lit = $state<{ layer: number; slot: number } | null>(null);
   /** All mode: the pointed neuron's cell. */
@@ -509,8 +551,9 @@
     return item ? { kind: UNIT_OF[view.mode], index: item.unit } : null;
   }
 
-  /** A unit's ID over its labels, in italic where they were written for a sibling (labelsFrom). */
-  function content(L: number, slot: number, { kind, index: unit }: Hit): TipContent {
+  /** A unit's ID over its labels, in italic where they were written for a sibling (labelsFrom); null while a field's
+   * unit's labels are still on their way. */
+  function content(L: number, slot: number, { kind, index: unit }: Hit): TipContent | null {
     const lent = view.model.labelsFrom ? "both" : undefined;
     if (kind === "experts") {
       const row = expertColumns[L]?.[unit];
@@ -522,16 +565,16 @@
     if (kind === "query") {
       // Its ID with its place in the layer's QK heads (the field reads a QK head's channels, then the next's), and its
       // poles' titles as an OV neuron's (unlabelled: what its key holds → where its query reads).
-      const row = known[`query:${L}`]?.[unit];
-      if (!row) peek("query", L);
+      const labels = labelsOf("query", L, unit);
+      if (!labels) return null;
       const width = lens.queryShapeAt(L).width;
       const place = width ? ` · ${keyHeadId(L, Math.floor(unit / width))}, channel ${unit % width}` : "";
-      return { title: `${queryId(L, unit)}${place}`, body: row?.[2], sub: row?.[3] };
+      return { title: `${queryId(L, unit)}${place}`, body: labels[0] || undefined, sub: labels[1] || undefined };
     }
     if (kind === "attn" || (kind === "neurons" && view.mode === "all")) {
-      const row = known[`${kind}:${L}`]?.[unit];
-      if (!row) peek(kind, L);
-      return { title: (kind === "attn" ? attnId : neuronId)(L, unit), body: row?.[2], sub: row?.[3], lent: kind === "attn" ? undefined : lent };
+      const labels = labelsOf(kind, L, unit);
+      if (!labels) return null;
+      return { title: (kind === "attn" ? attnId : neuronId)(L, unit), body: labels[0] || undefined, sub: labels[1] || undefined, lent: kind === "attn" ? undefined : lent };
     }
     const item = view.columns[L]?.[slot];
     return { title: kind === "heads" ? headId(lens.model, L, unit) : neuronId(L, unit), body: item?.body, sub: item?.sub, lent };
@@ -544,7 +587,7 @@
     if (hit === null && noMemory(L, y) && !holding) {
       // A full attention layer's empty band, named once until the pointer leaves it (unit −1: the layer itself).
       if (!refresh && pointed?.unit === -1 && pointed.layer === L) return;
-      pointed = { layer: L, slot: -1, along, x, y, unit: -1, kind: "query" };
+      pointed = { layer: L, slot: -1, along, x, y, unit: -1, kind: "query", since: performance.now() };
       lit = null;
       spotted = null;
       const box = area!.getBoundingClientRect();
@@ -553,7 +596,8 @@
     }
     if (hit === null) { unpoint(); return; }
     if (!refresh && pointed?.unit === hit.index && pointed.kind === hit.kind && pointed.layer === L) return;
-    pointed = { layer: L, slot: slot ?? -1, along, x, y, unit: hit.index, kind: hit.kind };
+    const since = refresh && pointed ? pointed.since : performance.now();
+    pointed = { layer: L, slot: slot ?? -1, along, x, y, unit: hit.index, kind: hit.kind, since };
     const box = area!.getBoundingClientRect();
     const column = box.width / count;
     let rect: DOMRect;
@@ -565,10 +609,21 @@
       const wide = L === view.layer && slot === view.slot ? 0.86 : 0.62;
       rect = new DOMRect(box.left + L * column + (column * (1 - wide)) / 2, box.top + PAD + slot! * pitchOf(L), column * wide, bar);
     }
+    const tip = content(L, slot ?? -1, hit);
+    clearTimeout(resting);
+    if (!tip) {
+      // Its labels are on their way: no tip yet (and not the last unit's), and once the pointer has rested here, its
+      // own records are asked for.
+      hideTip();
+      if (!refresh) { const [kind, unit] = [hit.kind as Kind, hit.index]; resting = window.setTimeout(() => own(kind, L, unit), REST); }
+      return;
+    }
     // The first waits for the pointer to rest, as every tip does; once one shows, the rest follow the pointer at once.
-    showTip(rect, content(L, slot ?? -1, hit), { wait: true });
+    // One that waited for its labels has rested already.
+    showTip(rect, tip, { wait: !refresh || performance.now() - since < TIP_DELAY });
   }
   function unpoint() {
+    clearTimeout(resting);
     if (!pointed) return;
     pointed = null;
     lit = null;
