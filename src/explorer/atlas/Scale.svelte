@@ -56,7 +56,7 @@
   });
 </script>
 
-<div class="nums" class:dotted={model.globalLayers.length > 0} style:--count={model.layers} aria-hidden="true">
+<div class="nums" class:placed class:dotted={model.globalLayers.length > 0} style:--count={model.layers} aria-hidden="true">
   {#each layers as L (L)}
     <span class="cell" class:on={L === layer} class:first={L === 0} class:last={L === model.layers - 1} style:--L={L} out:fadeOut>
       <span class="n" class:shown={numbered(L)}>{L}</span>
@@ -71,7 +71,8 @@
 </div>
 
 <style>
-  .nums { position: relative; height: 16px; }
+  /* (Clipped across: the numbers of layers another model lacks leave past the right edge as they fade.) */
+  .nums { position: relative; height: 16px; overflow-x: clip; }
   .nums.dotted { height: 22px; }
   /* Each column's number sits at its layer's share of the width, as the atlas's stacks do. */
   .cell {
@@ -82,6 +83,9 @@
     width: calc(100% / var(--count));
     transition: left var(--glide) var(--ease), width var(--glide) var(--ease);
   }
+  /* What another model adds once the numbers are placed: a layer's number comes in from the right edge with its
+     stack, rather than standing where it will be while the others are still on their way past it. */
+  @starting-style { .placed .cell { left: 100%; } }
   /* Numbers are centred on their column and may overhang it: narrow columns are thinned instead. */
   .n {
     position: absolute;
