@@ -607,7 +607,7 @@ export class Lens {
     });
     // The units j and k step to from here, read ahead once this one is in, so a step finds its unit already read.
     $effect(() => {
-      if (!(this.neuronDetail || this.attnDetail || this.queryDetail || this.tokenDetail) || this.selected === null) return;
+      if (!(this.neuronDetail || this.attnDetail || this.queryDetail || this.kqDetail || this.tokenDetail) || this.selected === null) return;
       const [unit, layer, here, around] = [this.unit, this.layer, this.selected, [this.stepTo(1), this.stepTo(-1)]];
       untrack(() => { for (const n of around) if (n !== null && n !== here) this.warmUnit(unit, layer, n); });
     });
