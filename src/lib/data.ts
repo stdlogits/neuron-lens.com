@@ -219,7 +219,7 @@ export interface KQPole {
 /** A K neuron (channel `c` of key-value head `h`) or a Q neuron (channel `c` of query head `h`, reading key-value head
  * `g`): how stable its direction is across halves of the corpus, how heavy-tailed, and a K neuron's pull from the
  * average query (β, through its pairs). */
-export interface KQDetail { n: number; h: number; c: number; g?: number; live: boolean; stability: number; kurtosis: number; beta?: number; poles: [KQPole, KQPole] }
+export interface KQDetail { n: number; h: number; c: number; g?: number; live: boolean; stability: number; kurtosis: number; beta?: number; poles: [KQPole, KQPole]; early?: true }
 export interface KQLayerMeta { layer: number; band?: string; missing?: boolean; heads?: number; width?: number; reads?: ReadInfo[]; stream?: ReadInfo[] | null; stats?: LayerMeta["stats"] }
 export interface QueryPole {
   pole: 1 | -1;
@@ -1106,18 +1106,24 @@ export function loadKQPoleWire(model: ModelId, kind: KQUnit, id: number, early =
 }
 type RawKQPole = Omit<KQPole, "reads" | "stream" | "drivers" | "via"> & { reads: RawRead[]; stream?: RawRead[]; drivers?: RawPairs; via?: ([number, number, number] | [number, number])[] };
 /** A K or Q neuron's detail, from where its record says it is. */
-export const loadKQ = (model: ModelId, kind: KQUnit, layer: number, neuron: number): Promise<KQDetail | null> => details(`${model}/${kind}:${layer}:${neuron}`, async () => {
+export const loadKQ = (model: ModelId, kind: KQUnit, layer: number, neuron: number, early = false): Promise<KQDetail | null> =>
+  earlyFor(model, early) ? kqOf(model, kind, layer, neuron, null) : details(`${model}/${kind}:${layer}:${neuron}`, () => kqOf(model, kind, layer, neuron, loadVocab(model)));
+const kqOf = async (model: ModelId, kind: KQUnit, layer: number, neuron: number, words: Promise<string[]> | null): Promise<KQDetail | null> => {
   const index = await ownIndex(model);
   const dir = KQ_DIR[kind], meta = index[dir];
   if (!meta) return null;
-  const [[pack, offset, length], vocab] = await Promise.all([
-    loadKQPoleWire(model, kind, poleId(meta.perLayer, layer, neuron, 1)).then((wire) => wire.detail), loadVocab(model),
-  ]);
-  if (!length) return null;
-  const raw = JSON.parse(await inflated(await range(await dataUrl(model, `${dir}/L${pad(layer)}/units-${pad(pack)}.bin`), offset, length))) as Omit<KQDetail, "poles"> & { poles: RawKQPole[] };
+  const { perLayer } = meta;
+  const [raw, read] = await Promise.all([raws(`${model}/${kind}:${layer}:${neuron}`, async () => {
+    const [pack, offset, length] = (await loadKQPoleWire(model, kind, poleId(perLayer, layer, neuron, 1))).detail;
+    if (!length) return null;
+    return JSON.parse(await inflated(await range(await dataUrl(model, `${dir}/L${pad(layer)}/units-${pad(pack)}.bin`), offset, length))) as Omit<KQDetail, "poles"> & { poles: RawKQPole[] };
+  }), words]);
+  if (!raw) return null;
+  const vocab = read ?? NO_VOCAB;
   const { reads = [], stream } = meta.layerMeta[layer] ?? {};
   return {
     ...raw,
+    ...(read ? {} : { early: true as const }),
     poles: raw.poles.map((pole) => ({
       ...pole,
       reads: readsOf(reads, pole.reads, vocab),
@@ -1126,7 +1132,7 @@ export const loadKQ = (model: ModelId, kind: KQUnit, layer: number, neuron: numb
       via: (pole.via ?? []).map((v): [number, number, number] => (v.length === 3 ? v : [v[0], 0, v[1]])),
     })) as [KQPole, KQPole],
   };
-});
+};
 /** A K or Q neuron's ID: lower case, its kind's letter (`L9k513`, `L9q1154`). */
 export const kqId = (kind: KQUnit, layer: number, neuron: number) => `L${layer}${kind === "kn" ? "k" : "q"}${neuron}`;
 /** A softmax layer's key-value head as a block (`L9KV4`), and a query head is its Q head (`L9Q12`). */

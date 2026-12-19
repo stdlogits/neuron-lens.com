@@ -44,7 +44,7 @@
   /** What is shown is the last unit, while this one's record is on its way. */
   const stale = $derived(phase === "pending" && !!held);
   /** What is shown was read before its vocabulary: its tokens are blank chips until it is in. */
-  const early = $derived(!!(held && (held.neuron?.early || held.head?.early || held.attn?.early || held.query?.early || held.expert?.early)));
+  const early = $derived(!!(held && (held.neuron?.early || held.head?.early || held.attn?.early || held.query?.early || held.kq?.early || held.expert?.early)));
 
   // A unit chosen from below this one's top (its connections, under it on a phone): the page goes up to the new
   // unit's start, rather than leaving the reader among the last one's connections.

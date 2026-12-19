@@ -772,10 +772,13 @@ export class Lens {
     if (this.kqUnit?.model === model && this.kqUnit.kind === kind && this.kqUnit.layer === layer && this.kqUnit.n === n) return;
     const key = `${model}/L${layer}/${kind}${n}`;
     this.settle(key);
+    const here = () => this.modelId === model && this.unit === kind && this.layer === layer && this.selected === n;
+    const held = () => this.kqUnit?.model === model && this.kqUnit.kind === kind && this.kqUnit.layer === layer && this.kqUnit.n === n;
+    loadKQ(model, kind, layer, n, true).then(async (detail) => { if (detail?.early && await graced() && here() && !held()) this.kqUnit = { model, layer, kind, n, detail }; }, () => {});
     loadKQ(model, kind, layer, n).then((detail) => {
       if (!detail) return this.fail(key);
-      if (this.modelId === model && this.unit === kind && this.layer === layer && this.selected === n) this.kqUnit = { model, layer, kind, n, detail };
-    }, () => this.fail(key));
+      if (here()) this.kqUnit = { model, layer, kind, n, detail };
+    }, () => { if (held() && this.kqUnit!.detail.early) this.kqUnit = null; this.fail(key); });
   }
 
   loadTokenIndex(model: ModelId) {
