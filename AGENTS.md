@@ -483,7 +483,8 @@ them, by the address its manifest gives. The page's head opens the connection to
 `scripts/site/meta.ts`), as the worker's preloads do where it runs.
 A unit's detail is asked for twice (`early`, on `data.ts`'s unit loaders): as soon as its record is in, without the
 vocabulary (a megabyte, where a record is a few kB), its tokens' texts blank and itself marked `early`; and whole,
-which takes its place. Where the vocabulary is already read the first is the second. `UnitView` draws an early one
+which takes its place. The early one is shown only if the whole one is more than `EARLY_GRACE` (250 ms,
+`lens.svelte.ts`) behind it. Where the vocabulary is already read the first is the second. `UnitView` draws an early one
 with a blank chip where each token will stand; whatever needs a unit's tokens (the link card) waits for the whole one.
 
 The search reads the word index (`search/`, `write_search` in the builder): `words.json` lists every word a unit is found

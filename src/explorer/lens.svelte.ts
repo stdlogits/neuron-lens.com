@@ -39,6 +39,9 @@ export const anyMatch = (m: Matches) => m.neurons.size + m.heads.size + m.attn.s
 export const matchKey = (layer: number, index: number) => `${layer}:${index}`;
 /** The tab a unit's kind sits under: experts with the neurons they hold, OV neurons and QK neurons with their
  * heads. */
+/** How long a unit read before its vocabulary waits for the vocabulary before it is shown without it (ms). */
+const EARLY_GRACE = 250;
+const graced = () => new Promise<true>((done) => setTimeout(() => done(true), EARLY_GRACE));
 export type Tab = "neurons" | "heads" | "tokens";
 export const tabOf = (unit: Unit): Tab => (unit === "experts" ? "neurons" : unit === "attn" || unit === "query" ? "heads" : unit);
 /** A tab's scope: All (its every unit; on a gated model's Attention tab, each layer's finest: its QK neurons and
@@ -571,15 +574,17 @@ export class Lens {
   }
 
   // A unit's detail is asked for twice: as soon as its record is in (`early`: its tokens' texts blank until the model's
-  // vocabulary is in, a megabyte where the record is a few kB), which is shown at once, and whole, which takes its place.
-  // Where the vocabulary is already read the first is the second. A whole one that fails takes the early one with it.
+  // vocabulary is in, a megabyte where the record is a few kB), and whole, which takes its place. The early one is
+  // shown only where the whole one is not close behind (`EARLY_GRACE`): its blank tokens stand lower than their
+  // texts, so with the vocabulary a moment away the unit would change height twice. Where the vocabulary is already
+  // read the first is the second. A whole one that fails takes the early one with it.
   loadNeuron(model: ModelId, layer: number, n: number) {
     if (this.neuron?.model === model && this.neuron.layer === layer && this.neuron.n === n) return;
     const key = `${model}/L${layer}/mlp${n}`;
     this.settle(key);
     const here = () => this.modelId === model && this.layer === layer && this.selected === n;
     const held = () => this.neuron?.model === model && this.neuron.layer === layer && this.neuron.n === n;
-    loadNeuron(model, layer, n, true).then((detail) => { if (detail?.early && here() && !held()) this.neuron = { model, layer, n, detail }; }, () => {});
+    loadNeuron(model, layer, n, true).then(async (detail) => { if (detail?.early && await graced() && here() && !held()) this.neuron = { model, layer, n, detail }; }, () => {});
     loadNeuron(model, layer, n).then((detail) => {
       if (!detail) return this.fail(key);
       if (here()) this.neuron = { model, layer, n, detail };
@@ -602,7 +607,7 @@ export class Lens {
     this.settle(key);
     const here = () => this.modelId === model && this.layer === layer;
     const held = () => this.headLayer?.model === model && this.headLayer.layer === layer;
-    loadHeadLayer(model, layer, true).then((heads) => { if (heads[0]?.early && here() && !held()) this.headLayer = { model, layer, heads }; }, () => {});
+    loadHeadLayer(model, layer, true).then(async (heads) => { if (heads[0]?.early && await graced() && here() && !held()) this.headLayer = { model, layer, heads }; }, () => {});
     loadHeadLayer(model, layer).then(
       (heads) => { if (here()) this.headLayer = { model, layer, heads }; },
       () => { if (held() && this.headLayer!.heads[0]?.early) this.headLayer = null; this.fail(key); },
@@ -621,7 +626,7 @@ export class Lens {
     this.settle(key);
     const here = () => this.modelId === model && this.layer === layer;
     const held = () => this.expertLayer?.model === model && this.expertLayer.layer === layer;
-    loadExpertLayer(model, layer, true).then((experts) => { if (experts[0]?.early && here() && !held()) this.expertLayer = { model, layer, experts }; }, () => {});
+    loadExpertLayer(model, layer, true).then(async (experts) => { if (experts[0]?.early && await graced() && here() && !held()) this.expertLayer = { model, layer, experts }; }, () => {});
     loadExpertLayer(model, layer).then(
       (experts) => { if (here()) this.expertLayer = { model, layer, experts }; },
       () => { if (held() && this.expertLayer!.experts[0]?.early) this.expertLayer = null; this.fail(key); },
@@ -644,7 +649,7 @@ export class Lens {
     this.settle(key);
     const here = () => this.modelId === model && this.layer === layer && this.selected === n;
     const held = () => this.attnUnit?.model === model && this.attnUnit.layer === layer && this.attnUnit.n === n;
-    loadAttn(model, layer, n, true).then((detail) => { if (detail?.early && here() && !held()) this.attnUnit = { model, layer, n, detail }; }, () => {});
+    loadAttn(model, layer, n, true).then(async (detail) => { if (detail?.early && await graced() && here() && !held()) this.attnUnit = { model, layer, n, detail }; }, () => {});
     loadAttn(model, layer, n).then((detail) => {
       if (!detail) return this.fail(key);
       if (here()) this.attnUnit = { model, layer, n, detail };
@@ -673,7 +678,7 @@ export class Lens {
     this.settle(key);
     const here = () => this.modelId === model && this.layer === layer && this.selected === n;
     const held = () => this.queryUnit?.model === model && this.queryUnit.layer === layer && this.queryUnit.n === n;
-    loadQuery(model, layer, n, true).then((detail) => { if (detail?.early && here() && !held()) this.queryUnit = { model, layer, n, detail }; }, () => {});
+    loadQuery(model, layer, n, true).then(async (detail) => { if (detail?.early && await graced() && here() && !held()) this.queryUnit = { model, layer, n, detail }; }, () => {});
     loadQuery(model, layer, n).then((detail) => {
       if (!detail) return this.fail(key);
       if (here()) this.queryUnit = { model, layer, n, detail };

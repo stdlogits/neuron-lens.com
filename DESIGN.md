@@ -130,7 +130,9 @@ What the site draws for itself, in Ledger:
   and a place with no strip closes it at once. The new graph then takes over from where the old one stood, and its box is never shorter than what was
   there before until its walk settles, when it glides to its own height, once. A unit is shown as soon as its record
   is in: its labels, figures and firings at once, and each token a blank chip where it will stand until the model's
-  vocabulary arrives (a megabyte, shared by a family's models), when the chips fill in place. A unit followed from its connections (a row, a
+  vocabulary arrives (a megabyte, shared by a family's models), when the chips fill in place. Where the vocabulary is
+  less than a quarter of a second behind the record the unit waits for it and is shown once, whole (blank tokens stand
+  lower than their texts, so showing both would change the unit's height twice). A unit followed from its connections (a row, a
   mark, its card's link) opens at its start: the page glides up to the new unit's number, and puts it right once the
   places above it have settled. Under 600 px of the unit's width its bar keeps its switches on one row and its place in
   the list, previous, next and its link together on the next; its tags' dots hang in the gaps between them, so a tag

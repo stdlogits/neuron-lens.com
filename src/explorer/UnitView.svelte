@@ -17,7 +17,7 @@
   // is the last unit's, though, so nothing in it can be pointed at or followed (inert), and past 150 ms it goes faint,
   // as the rail's graph does. Only a first load, with nothing to keep, shows still washes; a failed one offers to try
   // again. A unit arrives as soon as its record is in, its token chips blank until the model's vocabulary is (`early`,
-  // lib/data.ts), and they fill where they stand.
+  // lib/data.ts), and they fill where they stand; with the vocabulary close behind, it arrives once, whole.
   const lens = useLens();
 
   const detail = $derived(lens.unit === "heads" ? lens.headDetail : lens.unit === "attn" ? lens.attnDetail : lens.unit === "query" ? lens.queryDetail : lens.unit === "experts" ? lens.expertDetail : lens.neuronDetail);
