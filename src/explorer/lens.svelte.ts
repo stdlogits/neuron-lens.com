@@ -929,6 +929,7 @@ export class Lens {
     if (unit === "neurons") this.ahead(loadNeuron(model, layer, index));
     else if (unit === "attn") this.ahead(loadAttn(model, layer, index));
     else if (unit === "query") this.ahead(loadQuery(model, layer, index));
+    else if (isKQ(unit)) this.ahead(loadKQ(model, unit, layer, index));
     else if (unit === "heads") this.ahead(loadHeadLayer(model, layer));
     else if (unit === "experts") this.ahead(loadExpertLayer(model, layer));
     else if (unit === "tokens") this.ahead(loadToken(model, index));
@@ -958,7 +959,12 @@ export class Lens {
       this.ahead(loadHeadLayer(model, at));
       if (attnAt(to, at)) this.ahead(loadAttnRows(model, at));
       if (queryAt(to, at)) this.ahead(loadQueryRows(model, at));
-      if (to.attn && !group && unit !== "heads") { this.ahead(loadAttnScores(model)); if (to.query) this.ahead(loadQueryScores(model)); }
+      if (isKQ(unit) && knAt(to, at)) for (const kind of ["kn", "qn"] as const) this.ahead(loadKQRows(model, kind, at));
+      if (to.attn && !group && unit !== "heads") {
+        this.ahead(loadAttnScores(model));
+        if (to.query) this.ahead(loadQueryScores(model));
+        if (to.kqWidth) for (const kind of ["kn", "qn"] as const) this.ahead(loadKQScores(model, kind));
+      }
     }
   };
   /** A tab the viewer points at or presses: what it opens reads first, asked for before it is chosen, so the tab's
