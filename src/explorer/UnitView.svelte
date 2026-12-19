@@ -9,13 +9,14 @@
   import QueryUnit from "./unit/QueryUnit.svelte";
   import Pending from "./unit/Pending.svelte";
   import { useLens } from "./lens.svelte";
+  import { waiting } from "./hold.svelte";
   import { queryAt } from "../lib/models";
 
   // The chosen neuron or head. Its header stays put (the ID morphs); below it one unit gives way to
   // the next: stepping down the list it rises into place, stepping up it falls. While the next one
   // loads the last stays where it is, so stepping never flashes empty and the pane never changes height twice: it
-  // is the last unit's, though, so nothing in it can be pointed at or followed (inert), and past 150 ms it goes faint,
-  // as the rail's graph does. Only a first load, with nothing to keep, shows still washes; a failed one offers to try
+  // is the last unit's, though, so nothing in it can be pointed at or followed (inert), and past half a second
+  // (hold.svelte.ts) it goes faint, as the rail's graph does. Only a first load, with nothing to keep, shows still washes; a failed one offers to try
   // again. A unit arrives as soon as its record is in, its token chips blank until the model's vocabulary is (`early`,
   // lib/data.ts), and they fill where they stand; with the vocabulary close behind, it arrives once, whole.
   const lens = useLens();
@@ -36,13 +37,7 @@
     if (phase === "ready") lastHeld = { key: unitKey, neuron: lens.unit === "neurons" ? lens.neuronDetail : null, head: lens.unit === "heads" ? lens.headDetail : null, attn: lens.attnDetail, query: lens.queryDetail, expert: lens.expertDetail, layer: lens.layer, model: lens.model, labelled: lens.model.labelled, groupSize: lens.groupSize };
     return lastHeld;
   });
-  let slow = $state(false);
-  $effect(() => {
-    slow = false;
-    if (phase !== "pending") return;
-    const timer = setTimeout(() => (slow = true), 150);
-    return () => clearTimeout(timer);
-  });
+  const wait = waiting(() => phase === "pending");
   const showing = $derived(phase === "failed" ? "failed" : phase === "ready" || held ? "unit" : "pending");
   const key = $derived(showing === "unit" ? held!.key : showing);
   /** What is shown is the last unit, while this one's record is on its way. */
@@ -107,7 +102,7 @@
 </script>
 
 <article class="view" id="unit" aria-labelledby="unit-title" aria-busy={stale || early} bind:this={view}>
-  <UnitBar known={phase !== "pending"} />
+  <UnitBar known={phase !== "pending"} faint={wait.long} />
   <Swap {key} {direction}>
     {#if showing === "failed"}
       <div class="failed" role="alert">
@@ -115,7 +110,7 @@
         <button type="button" class="retry" onclick={() => lens.retry()}>Try again</button>
       </div>
     {:else if showing === "unit" && held}
-      <div class="shown" class:faint={stale && slow} class:early inert={stale}>
+      <div class="shown" class:faint={stale && wait.long} class:early inert={stale}>
         {#if held.head}
           <HeadUnit head={held.head} model={held.model} labelled={held.labelled} groupSize={held.groupSize} layer={held.layer} />
         {:else if held.attn}
@@ -144,7 +139,7 @@
     scroll-margin-top: var(--s5);
   }
   /* The last unit, while the next one's record is on its way. */
-  .shown { min-width: 0; transition: opacity var(--fast) var(--ease); }
+  .shown { min-width: 0; transition: opacity var(--glide) var(--ease); }
   .faint { opacity: 0.4; }
   /* A unit shown before its vocabulary is in: each token a blank chip, about as wide as a token, where it will stand. */
   .early :global(.tok) { min-width: 5ch; background: var(--wash); color: transparent; pointer-events: none; }

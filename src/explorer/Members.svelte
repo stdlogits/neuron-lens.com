@@ -4,6 +4,7 @@
   import PixelField from "./PixelField.svelte";
   import { strength } from "./atlas/levels";
   import { useLens } from "./lens.svelte";
+  import { waiting } from "./hold.svelte";
   import { go } from "../lib/router.svelte";
   import { depthColor, type ModelInfo } from "../lib/models";
   import { attnId, expertId, formatCount, headId, keyHeadId, loadAttnRows, loadLayerIndex, loadQueryRows, neuronId, queryId, type IndexRow } from "../lib/data";
@@ -37,7 +38,8 @@
   });
   const arrived = $derived(here && rows?.key === keyOf() ? rows : null);
   // What the strip shows: this place's group with its layer's rows, once both are known. Until then the last strip
-  // stays as it was, as its own model has it, faint and not to be pressed (its cells are the last place's), so a strip
+  // stays as it was, as its own model has it, not to be pressed (its cells are the last place's) and faint once the
+  // wait is a long one (hold.svelte.ts), so a strip
   // neither closes and opens again while a model's index is on its way nor blanks while a layer's rows are. A place
   // with no strip closes it at once; a first strip, with nothing to keep, opens on a wash.
   interface Shown { group: Group; loaded: { rows: IndexRow[] | null } | null; model: ModelInfo }
@@ -48,6 +50,7 @@
     return kept ?? (here ? { group: here, loaded: null, model: lens.model } : null);
   });
   const stale = $derived(!!shown && shown.group !== here);
+  const wait = waiting(() => stale);
   const group = $derived(shown?.group ?? null);
   const model = $derived(shown?.model ?? lens.model);
   const loaded = $derived(shown?.loaded ?? null);
@@ -82,7 +85,7 @@
 </script>
 
 {#if group}
-  <section class="members" class:stale inert={stale} aria-label={`${groupId}'s ${noun}`} aria-busy={stale} bind:clientWidth={width} transition:expand>
+  <section class="members" class:faint={stale && wait.long} inert={stale} aria-label={`${groupId}'s ${noun}`} aria-busy={stale} bind:clientWidth={width} transition:expand>
     <p class="meta line">
       <!-- Its name beside the mark of the units it holds, as close as a name sits to its mark in the rail's lists; a
            head or an expert whose member is shown links back up to it (a QK head has no page of its own). -->
@@ -106,9 +109,9 @@
 {/if}
 
 <style>
-  .members { display: grid; gap: var(--s2); min-width: 0; transition: opacity var(--fast) var(--ease); }
-  /* The last place's strip, while this one's is on its way. */
-  .stale { opacity: 0.4; }
+  .members { display: grid; gap: var(--s2); min-width: 0; transition: opacity var(--glide) var(--ease); }
+  /* The last place's strip, once this one's has been long in coming. */
+  .faint { opacity: 0.4; }
   .line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2); font-weight: 400; }
   .line b { color: var(--ink); font-weight: 600; }
   .line a { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; transition: text-decoration-color var(--fast) var(--ease); }

@@ -3,7 +3,7 @@
   import { IconButton, LabelText, Meter, MorphText, Segmented, Swap, Tabs, expand, fadeIn } from "@stdlogits/ledger";
   import Card, { type Picked } from "./Card.svelte";
   import Graph from "./Graph.svelte";
-  import { holdHeight } from "../hold.svelte";
+  import { holdHeight, waiting } from "../hold.svelte";
   import { focusOf, headInput, nodeKey, siblingTip, trace, unitName, type Graph as GraphData, type Kind, type Mode, type Reach, type Shape, type Take } from "./trace";
   import { useLens } from "../lens.svelte";
   import { depthColor, type ModelInfo } from "../../lib/models";
@@ -53,8 +53,8 @@
   const unitKey = $derived(`${lens.modelId}/${lens.unit}/${lens.layer}/${lens.selected}`);
   // Another unit's graph stays up while this one's is walked, so a step to a neighbour moves the graph rather than
   // flashing it, and the rail never stands empty between two units or two models: it is the last unit's, though, so
-  // nothing in it can be pointed at or followed (inert), and past 150 ms it and its lists go faint, as the unit view
-  // shows its washes then. It is drawn as that unit's model has it (its units are numbered by that model's shape, and
+  // nothing in it can be pointed at or followed (inert), and past half a second (hold.svelte.ts) it and its lists go
+  // faint, as the unit beside them does. It is drawn as that unit's model has it (its units are numbered by that model's shape, and
   // read by another's they are other units, or none: a Qwen3.5-9B head read as the 0.8B's asked for a record past the
   // end of its heads file), and its lists and its mix stay as they were read, not read again by this place's shape.
   // If the unit's own record doesn't load, the rail says so rather than go on showing the last unit's connections.
@@ -77,20 +77,14 @@
   });
   const focusKind = $derived<Kind>(lens.unit === "heads" ? "head" : isAttn ? "attn" : isExpert ? "expert" : isQuery ? "query" : "neuron");
   const stale = $derived(publishedFor !== unitKey);
-  let slow = $state(false);
-  $effect(() => {
-    slow = false;
-    if (!stale) return;
-    const timer = setTimeout(() => (slow = true), 150);
-    return () => clearTimeout(timer);
-  });
+  const overdue = waiting(() => stale);
   const crossed = $derived(stale && !publishedFor.startsWith(`${lens.modelId}/`));
   const failed = $derived(!stale && !!published?.failed);
   /** The unit this place is at didn't load (or the catalog didn't): there is no graph on its way to wait for. */
   const lost = $derived(stale && (lens.failed || lens.detailFailed));
   const graph = $derived(!published || published.failed || lost ? null : published);
-  /** The last unit's graph, shown faint: past 150 ms of waiting for this one's. */
-  const faint = $derived(stale && slow && graph !== null);
+  /** The last unit's graph, shown faint: once this one's has been long in coming. */
+  const faint = $derived(stale && overdue.long && graph !== null);
   // From a new unit until its graph has settled, the rail keeps the height it had (as the unit view does), so the page
   // doesn't shorten under a reader below it while the walk is still adding to the graph and the lists.
   const hold = holdHeight(() => rail, () => stale || !published?.settled);
@@ -551,7 +545,7 @@
   .waiting { height: 780px; }
   /* The last unit's graph, key and lists, while this unit's are on their way. */
   .held { display: grid; min-width: 0; }
-  .held, .key, .lists, .mix { transition: opacity var(--fast) var(--ease); }
+  .held, .key, .lists, .mix { transition: opacity var(--glide) var(--ease); }
   .faint { opacity: 0.4; }
   .opener { display: contents; }
   /* As the unit view says its own failed load. */
