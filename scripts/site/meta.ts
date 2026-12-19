@@ -132,6 +132,10 @@ function headTags(): HtmlTagDescriptor[] {
   const meta = (attrs: Record<string, string>): HtmlTagDescriptor => ({ tag: "meta", attrs, injectTo: "head" });
   const link = (attrs: Record<string, string>): HtmlTagDescriptor => ({ tag: "link", attrs, injectTo: "head" });
   return [
+    // The catalog's host, which every view reads from: the connection is opened as the page is read, before the
+    // script that asks for the first file has loaded (the worker's preloads do as much where it runs; this stands for
+    // a page it leaves untouched).
+    link({ rel: "preconnect", href: catalog.origin, crossorigin: "" }),
     meta({ name: "description", content: SNIPPET }),
     meta({ name: "robots", content: "index, follow, max-image-preview:large, max-snippet:-1" }),
     meta({ name: "author", content: "a9lim, treetown" }),
