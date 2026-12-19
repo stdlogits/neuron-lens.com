@@ -5,7 +5,7 @@
   import { ALL_ROWS, FAINT, byteStrengths, field, queryStrengths, strength } from "./atlas/levels";
   import { FAST, GLIDE, IN, TIP_DELAY, ease, fadeOut, glide, hideTip, reducedMotion, showTip, type TipContent } from "@stdlogits/ledger";
   import {
-    EXPERT_ROW, attnId, attnPoleId, expertId, formatCount, headId, keyHeadId, kqId, kvHeadId, loadAttnRows, loadAttnWire, loadKQRows, loadLayerIndex, loadPoleWire, loadQueryRows, loadQueryWire, neuronId,
+    EXPERT_ROW, attnId, attnPoleId, expertId, formatCount, headId, keyHeadId, kqId, kvHeadId, loadAttnRows, loadAttnWire, loadKQPoleWire, loadKQRows, loadLayerIndex, loadPoleWire, loadQueryRows, loadQueryWire, neuronId,
     poleId, queryId, queryPoleId, type ExpertRow, type HeadRow, type IndexRow, type Unit,
   } from "../lib/data";
   import { attnAt, depthColor, depthColor2, knAt, qnAt, queryAt, type ModelId, type ModelInfo } from "../lib/models";
@@ -147,8 +147,9 @@
     if (known[`${kind}:${layer}`] || lone.has(key)) return;
     if (lone.size > 256) lone.clear();
     lone.set(key, null);
-    const per = (of: "attn" | "query") => (lens.index?.id === model ? lens.index[of === "attn" ? "ov" : "qk"]?.perLayer : undefined) ?? lens.model[of] ?? 1;
+    const per = (of: "attn" | "query" | "kn" | "qn") => (lens.index?.id === model ? lens.index[({ attn: "ov", query: "qk", kn: "k", qn: "q" } as const)[of]]?.perLayer : undefined) ?? lens.model[of] ?? 1;
     const side = (sign: 1 | -1) => kind === "attn" ? loadAttnWire(model, attnPoleId(per("attn"), layer, unit, sign), true)
+      : kind === "kn" || kind === "qn" ? loadKQPoleWire(model, kind, poleId(per(kind), layer, unit, sign), true)
       : kind === "query" ? loadQueryWire(model, queryPoleId(per("query"), layer, unit, sign), true) : loadPoleWire(model, poleId(lens.model.mlp, layer, unit, sign), true);
     // A neuron with one side has one record.
     Promise.all(kind === "neurons" && lens.model.poles === 1 ? [side(1)] : [side(1), side(-1)]).then(([plus, minus]) => {
@@ -596,11 +597,11 @@
     }
     if (kind === "kn" || kind === "qn") {
       // Its ID with its head and channel (a K neuron's key-value head, a Q neuron's query head), and its titles (query → key).
-      const row = known[`${kind}:${L}`]?.[unit];
-      if (!row) peek(kind, L);
+      const labels = labelsOf(kind, L, unit);
+      if (!labels) return null;
       const w = view.model.kqWidth ?? 1, head = Math.floor(unit / w);
       const place = ` · ${kind === "kn" ? kvHeadId(L, head) : `L${L}Q${head}`}, channel ${unit % w}`;
-      return { title: `${kqId(kind, L, unit)}${place}`, body: row?.[2], sub: row?.[3] };
+      return { title: `${kqId(kind, L, unit)}${place}`, body: labels[0] || undefined, sub: labels[1] || undefined };
     }
     if (kind === "attn" || (kind === "neurons" && view.mode === "all")) {
       const labels = labelsOf(kind, L, unit);
