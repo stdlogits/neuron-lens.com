@@ -5,8 +5,8 @@
   import { strength } from "./atlas/levels";
   import { useLens } from "./lens.svelte";
   import { go } from "../lib/router.svelte";
-  import { depthColor } from "../lib/models";
-  import { attnId, expertId, formatCount, headId, keyHeadId, loadAttnRows, loadLayerIndex, loadQueryRows, neuronId, queryId, type IndexRow } from "../lib/data";
+  import { depthColor, depthColor2 } from "../lib/models";
+  import { attnId, expertId, formatCount, headId, keyHeadId, kqId, kvHeadId, loadAttnRows, loadKQRows, loadLayerIndex, loadQueryRows, neuronId, queryId, type IndexRow } from "../lib/data";
   import type { Group } from "./lens.svelte";
   import Mark from "./UnitMark.svelte";
 
@@ -15,10 +15,13 @@
   // labeller was sure of it, as the atlas draws them, the one shown dotted. Its name over them goes back up to it. Only
   // models with the level have it: a dense model's neurons and an ungated model's heads open nothing here. A DeltaNet head
   // opens a second, its key head's QK neurons (findings §34: the slots of the memory it reads, shared by every head
-  // reading that key head), as a QK neuron shown in its key head opens that one alone.
+  // reading that key head), as a QK neuron shown in its key head opens that one alone. On trial, a softmax head opens its
+  // Q neurons and its key-value head's K neurons, on the second ramp, as a Q or K neuron shown in its head opens its own.
   let { group }: { group: Group | null } = $props();
   const lens = useLens();
-  const memberUnit = $derived(group?.kind === "head" ? ("attn" as const) : group?.kind === "key" ? ("query" as const) : ("neurons" as const));
+  const memberUnit = $derived(group?.kind === "head" ? ("attn" as const) : group?.kind === "key" ? ("query" as const) : group?.kind === "kv" ? ("kn" as const) : group?.kind === "qhead" ? ("qn" as const) : ("neurons" as const));
+  const kq = $derived(memberUnit === "kn" || memberUnit === "qn");
+  const color = $derived(group ? (kq ? depthColor2 : depthColor)(lens.model, group.layer) : "");
 
   // A layer's rows, or null where they didn't load (a build without the layer's units).
   let rows = $state.raw<{ key: string; rows: IndexRow[] | null } | null>(null);
@@ -28,7 +31,7 @@
     if (!key || rows?.key === key) return;
     const [model, g] = [lens.modelId, group!];
     untrack(() => {
-      (g.kind === "head" ? loadAttnRows : g.kind === "key" ? loadQueryRows : loadLayerIndex)(model, g.layer).then(
+      (g.kind === "head" ? loadAttnRows(model, g.layer) : g.kind === "key" ? loadQueryRows(model, g.layer) : g.kind === "kv" ? loadKQRows(model, "kn", g.layer) : g.kind === "qhead" ? loadKQRows(model, "qn", g.layer) : loadLayerIndex(model, g.layer)).then(
         (loaded) => { if (keyOf() === key) rows = { key, rows: loaded }; },
         () => { if (keyOf() === key) rows = { key, rows: null }; },
       );
@@ -38,12 +41,16 @@
   const cells = $derived(group && loaded?.rows ? loaded.rows.slice(group.first, group.first + group.count) : null);
   // A shared expert has no row of its own in the experts tables, so no page to go up to.
   const shared = $derived(group?.kind === "expert" && group.index >= (lens.model.experts ?? 0));
-  const groupId = $derived(!group ? "" : shared ? `L${group.layer}'s shared expert` : group.kind === "key" ? keyHeadId(group.layer, group.index) : group.kind === "head" ? headId(lens.model, group.layer, group.index) : expertId(group.layer, group.index));
-  const idOf = (n: number) => (memberUnit === "attn" ? attnId : memberUnit === "query" ? queryId : neuronId)(group!.layer, n);
+  const groupId = $derived(!group ? "" : shared ? `L${group.layer}'s shared expert` : group.kind === "key" ? keyHeadId(group.layer, group.index) : group.kind === "kv" ? kvHeadId(group.layer, group.index)
+    : group.kind === "head" || group.kind === "qhead" ? headId(lens.model, group.layer, group.index) : expertId(group.layer, group.index));
+  const idOf = (n: number) => (memberUnit === "kn" || memberUnit === "qn" ? kqId(memberUnit, group!.layer, n) : (memberUnit === "attn" ? attnId : memberUnit === "query" ? queryId : neuronId)(group!.layer, n));
   const noun = $derived(group?.kind === "head" ? (group.count === 1 ? "OV neuron" : "OV neurons")
-    : group?.kind === "key" ? (group.count === 1 ? "QK neuron" : "QK neurons") : group?.count === 1 ? "MLP neuron" : "MLP neurons");
+    : group?.kind === "key" ? (group.count === 1 ? "QK neuron" : "QK neurons") : group?.kind === "kv" ? "K neurons" : group?.kind === "qhead" ? "Q neurons"
+    : group?.count === 1 ? "MLP neuron" : "MLP neurons");
   // The V heads reading a QK head: one in Olmicro and Olmo Hybrid, two in Qwen3.5 (its value heads outnumber its key heads).
-  const readers = $derived(group?.kind === "key" && group.readers ? group.readers : []);
+  // A key-value head's K neurons are read by every Q head of its group; a Q head's Q neurons read its key-value head's.
+  const readers = $derived((group?.kind === "key" || group?.kind === "kv") && group.readers ? group.readers : []);
+  const kvOf = $derived(group?.kind === "qhead" && group.readers?.length ? Math.floor(group.readers[0] / group.readers.length) : null);
   // Square cells of one size whatever the head or expert holds, so more units only make the field taller: as many to a
   // row as fit at 10 px or more, a power of two up to 64 (a head's 128 channels in two rows of 64 on a wide screen).
   let width = $state(0);
@@ -70,17 +77,20 @@
       <!-- Its name beside the mark of the units it holds, as close as a name sits to its mark in the rail's lists; a
            head or an expert whose member is shown links back up to it (a QK head has no page of its own). -->
       <span class="name">
-        <Mark kind={memberUnit === "neurons" ? "neuron" : memberUnit} color={depthColor(lens.model, group.layer)} />
-        {#if group.member === null || shared || group.kind === "key"}<b>{groupId}</b>{:else}<a href={lens.unitHref(group.kind === "head" ? "heads" : "experts", group.layer, group.index)}>{groupId}</a>{/if}
+        <Mark kind={memberUnit === "neurons" ? "neuron" : memberUnit} {color} />
+        {#if (group.member === null && group.kind !== "qhead") || shared || group.kind === "key" || group.kind === "kv"}<b>{groupId}</b>{:else}<a href={lens.unitHref(group.kind === "head" || group.kind === "qhead" ? "heads" : "experts", group.layer, group.index)}>{groupId}</a>{/if}
       </span>
       <span>{group.member === null ? `holds ${formatCount(group.count)} ${noun}` : `channel ${formatCount(group.member - group.first)} of ${formatCount(group.count)}`}</span>
       {#if readers.length}
         <span class="quiet">· read by {#each readers as h, i (h)}{i ? ", " : ""}{#if group.member === null && h === group.head}{headId(lens.model, group.layer, h)}{:else}<a href={lens.unitHref("heads", group.layer, h)}>{headId(lens.model, group.layer, h)}</a>{/if}{/each}</span>
       {/if}
+      {#if kvOf !== null && lens.model.kqWidth}
+        <span class="quiet">· reads <a href={lens.hrefFor({ unit: "kn", layer: group.layer, index: kvOf * lens.model.kqWidth, group: true, kvHead: true })}>{kvHeadId(group.layer, kvOf)}</a></span>
+      {/if}
       {#if loaded && !loaded.rows}<span>· not in this build</span>{/if}
     </p>
     {#if cells}
-      <PixelField n={cells.length} strength={shade} color={depthColor(lens.model, group.layer)} selected={group.member === null ? null : group.member - group.first}
+      <PixelField n={cells.length} strength={shade} {color} selected={group.member === null ? null : group.member - group.first}
         {tall} {columns} {tip} {open} label={`${groupId}'s ${noun}`} />
     {:else if !loaded}
       <div class="waiting" style:height="{tall}px" aria-hidden="true"></div>

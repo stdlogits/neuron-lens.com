@@ -13,7 +13,12 @@
 // thirds to its slots, and a slot half of its part to its key and half to its query (`spread`). By weight a slot wires to
 // nothing, and a path into one's key or query ends there, as one into a head's query or key does. Any of the five can be
 // the unit it starts from.
-import { GATE, KEY, QUERY, ROUTER, attnId, attnPoleId, dropAhead, expertId, headId, neuronId, expertKey, expertOfKey, headKey, headOf, loadAttnWire, loadExpertWire, loadHeadWire, loadPoleWire, loadQueryWire, poleId, poleOf, queryId, queryPoleId, type HeadInput, type Link, type Relation, type Through, type Wire } from "../../lib/data";
+//
+// On trial, a softmax layer's K and Q neurons: a query head's logit splits exactly into Q neuron × K neuron pairs
+// through a matrix M, so a Q neuron's inputs there are the K neurons it pairs with (by weight, |M|; in context, its
+// share of its matches each ran through), and a K neuron's outputs the Q neurons that pair with it. Neither is linked to
+// anything else yet: their graphs are one hop, with the other Q (or K) neurons that pair with the same as siblings.
+import { GATE, KEY, QUERY, ROUTER, attnId, attnPoleId, dropAhead, expertId, headId, kqId, neuronId, expertKey, expertOfKey, headKey, headOf, loadAttnWire, loadExpertWire, loadHeadWire, loadKQPoleWire, loadPoleWire, loadQueryWire, poleId, poleOf, queryId, queryPoleId, type HeadInput, type Link, type Relation, type Through, type Wire } from "../../lib/data";
 import { queryAt, type ModelInfo } from "../../lib/models";
 
 /** The three relations on every unit: in context (driven by / drives), in the weights (wired from / wired to), or fires with. */
@@ -21,7 +26,8 @@ export type Mode = "context" | "weights" | "with";
 export type Side = "up" | "down";
 export type Reach = "near" | "far" | "all";
 
-export type Kind = "neuron" | "head" | "attn" | "expert" | "query";
+export type Kind = "neuron" | "head" | "attn" | "expert" | "query" | "kn" | "qn";
+const isKQ = (kind: Kind) => kind === "kn" || kind === "qn";
 
 /** What the walk needs of a build beyond the model's geometry. */
 export interface Shape {
@@ -33,6 +39,9 @@ export interface Shape {
   experts: number;
   /** The width QK neuron ids count in (a pole's over the widest DeltaNet layer), or 0 where the build has none. */
   queryPer: number;
+  /** The widths K and Q neuron ids count in, or 0 where the build has none. */
+  knPer: number;
+  qnPer: number;
 }
 
 export interface GraphNode {
@@ -84,31 +93,31 @@ const REACH: Record<Reach, { floor: number; expand: number; show: number; siblin
  * the query) name QK neurons; a QK neuron's own record names what drives its key at the top level (its query's
  * in `read`) and the OV neurons its reads feed (`drivesAttn`), and nothing by weight below it. */
 const FOLLOW: Record<"context" | "weights", Record<Side, [Relation, Kind][]>> = {
-  context: { up: [["driven", "neuron"], ["heads", "head"], ["drivenAttn", "attn"], ["drivenQuery", "query"]], down: [["drives", "neuron"], ["drivesHeads", "head"], ["drivesAttn", "attn"], ["drivesQuery", "query"]] },
-  weights: { up: [["in", "neuron"], ["inHeads", "head"], ["inAttn", "attn"]], down: [["out", "neuron"], ["outHeads", "head"], ["outAttn", "attn"], ["outQuery", "query"]] },
+  context: { up: [["driven", "neuron"], ["heads", "head"], ["drivenAttn", "attn"], ["drivenQuery", "query"], ["kqMatched", "kn"]], down: [["drives", "neuron"], ["drivesHeads", "head"], ["drivesAttn", "attn"], ["drivesQuery", "query"], ["kqMatched", "qn"]] },
+  weights: { up: [["in", "neuron"], ["inHeads", "head"], ["inAttn", "attn"], ["kqPairs", "kn"]], down: [["out", "neuron"], ["outHeads", "head"], ["outAttn", "attn"], ["outQuery", "query"], ["kqPairs", "qn"]] },
 };
 
 /** Its place in the order the model computes things: a layer's QK neurons (its memory's slots, read by its
  * attention), then its attention, then its MLP. */
-const place = (n: { layer: number; kind: Kind }) => n.layer * 3 + (n.kind === "query" ? 0 : n.kind === "neuron" || n.kind === "expert" ? 2 : 1);
+const place = (n: { layer: number; kind: Kind }) => n.layer * 3 + (n.kind === "query" || isKQ(n.kind) ? 0 : n.kind === "neuron" || n.kind === "expert" ? 2 : 1);
 /** A QK neuron's input a view is of: its query, or else its key (the top-level links). */
 const queryInput = (channel: Through): Through => (channel === QUERY ? QUERY : KEY);
 
 /** A head's inputs in words, for a tip: a share of `what it writes`, or of `where it looks`. */
 export const headInput = (who: string, through: Through) => (through === 0 ? `what ${who} writes` : `where ${who} looks through its ${through === 1 ? "query" : "key"}`);
 
-export const nodeKey = (kind: Kind, id: number) => `${kind[0]}${id}`;
+export const nodeKey = (kind: Kind, id: number) => `${kind === "kn" ? "K" : kind === "qn" ? "Q" : kind[0]}${id}`;
 
 /** A node's name: L8mlp344 +, L20Q17 (a DeltaNet layer's L21V19), L3ov40 −, L24MLP17, L7qk440 +. */
 export const unitName = (model: ModelInfo, n: { kind: Kind; layer: number; index: number; pole: number }) =>
   n.kind === "head" ? headId(model, n.layer, n.index) : n.kind === "expert" ? expertId(n.layer, n.index)
-  : `${(n.kind === "attn" ? attnId : n.kind === "query" ? queryId : neuronId)(n.layer, n.index)} ${n.pole > 0 ? "+" : "−"}`;
+  : `${n.kind === "kn" || n.kind === "qn" ? kqId(n.kind, n.layer, n.index) : (n.kind === "attn" ? attnId : n.kind === "query" ? queryId : neuronId)(n.layer, n.index)} ${n.pole > 0 ? "+" : "−"}`;
 
 /** What a share upstream of a unit is of, in words: its activation, or the input of it a view is of. */
 export const sharedInput = (kind: Kind, channel: Through) =>
   kind === "head" ? headInput("it", channel) : kind === "attn" ? (channel === GATE ? "what opens its gate" : "what it carries")
   : kind === "expert" ? (channel === ROUTER ? "the router's margin for it" : "its output")
-  : kind === "query" ? (channel === QUERY ? "its query" : "its key") : "its activation";
+  : kind === "query" ? (channel === QUERY ? "its query" : "its key") : kind === "qn" ? "its pairings" : kind === "kn" ? "its pairings" : "its activation";
 
 /** The input of a unit a view is of, in words: a head's value, query or key, an OV neuron's value or gate, an
  * expert's output or router margin, a QK neuron's key or query. */
@@ -120,6 +129,8 @@ export const inputName = (kind: Kind, channel: Through) =>
  * context), so by weight its siblings share only what feeds it. */
 export function siblingTip([above, below]: [number, number], mode: Mode, kind: Kind, channel: Through = 0): string {
   const input = inputName(kind, channel);
+  if (kind === "qn") return `Pairs with ${above} of the same K neurons`;
+  if (kind === "kn") return `Pairs with ${below} of the same Q neurons`;
   if (mode === "weights" && kind === "query") return `Its ${input} is wired from ${above} of the same units`;
   if (mode === "weights") {
     if (input) return `Its ${input} is wired from ${above} of the same units, and it wires to ${below} of the same`;
@@ -137,7 +148,7 @@ export type Take = () => Graph;
 function decode(model: ModelInfo, shape: Shape, kind: Kind, id: number): { layer: number; index: number; pole: 1 | -1 | 0 } {
   if (kind === "head") { const { layer, head } = headOf(model.heads, id); return { layer, index: head, pole: 0 }; }
   if (kind === "expert") { const { layer, expert } = expertOfKey(shape.experts, id); return { layer, index: expert, pole: 0 }; }
-  const { layer, neuron, pole } = poleOf(kind === "attn" ? shape.attnPer : kind === "query" ? shape.queryPer : model.mlp, id);
+  const { layer, neuron, pole } = poleOf(kind === "attn" ? shape.attnPer : kind === "query" ? shape.queryPer : kind === "kn" ? shape.knPer : kind === "qn" ? shape.qnPer : model.mlp, id);
   return { layer, index: neuron, pole };
 }
 
@@ -153,6 +164,7 @@ function node(walk: Walk, kind: Kind, id: number, side: Side): GraphNode {
 
 const LOADERS: Record<Kind, (model: ModelInfo["id"], id: number, ahead?: boolean) => Promise<Wire>> = {
   neuron: loadPoleWire, head: loadHeadWire, attn: loadAttnWire, expert: loadExpertWire, query: loadQueryWire,
+  kn: (model, id) => loadKQPoleWire(model, "kn", id), qn: (model, id) => loadKQPoleWire(model, "qn", id),
 };
 const wireOf = (walk: Walk, target: GraphNode, ahead = false) => LOADERS[target.kind](walk.model.id, target.id, ahead);
 
@@ -176,6 +188,9 @@ function follow(walk: Walk, from: Kind, wire: Wire, mode: Exclude<Mode, "with">,
   const { attnLayers, attnPer, queryPer } = walk.shape;
   const fine = attnLayers.size > 0 && (mode === "context" || from === "neuron" || from === "attn");
   return FOLLOW[mode][side].flatMap(([relation, kind]) => {
+    // A K or Q neuron's lists name only the other kind: a Q neuron's above it, a K neuron's below.
+    const pair = relation === "kqPairs" || relation === "kqMatched";
+    if (pair !== isKQ(from) || (pair && from !== (side === "up" ? "qn" : "kn"))) return [];
     if ((kind === "attn" && !attnPer) || (kind === "query" && !queryPer) || (relation === "drivenQuery" && !own)) return [];
     const list = sub && side === "up" ? (sub[relation as keyof Omit<HeadInput, "mix">] ?? []) : wire.links[relation];
     const kept = kind === "head" && fine ? list.filter(([id]) => !attnLayers.has(headOf(walk.model.heads, id).layer)) : list;
@@ -286,6 +301,9 @@ const ROW: Record<Kind, { down: Record<"context" | "weights", Relation>; up: Rec
   // A QK neuron wires to nothing, so nothing below it lists it by weight; in context an OV neuron lists the
   // slots it read through.
   query: { down: { context: "drivesQuery", weights: "outQuery" }, up: { context: "drivenQuery", weights: null } },
+  // A Q neuron's parents are K neurons, which list it among their pairs; a K neuron's children are Q neurons, which list it.
+  qn: { down: { context: "kqMatched", weights: "kqPairs" }, up: { context: null, weights: null } },
+  kn: { down: { context: "kqMatched", weights: "kqPairs" }, up: { context: "kqMatched", weights: "kqPairs" } },
 };
 
 /** Its siblings: the units in its own row (which no link can reach, since a layer's units of a kind all read the same
@@ -368,9 +386,10 @@ async function siblings(walk: Walk, focus: GraphNode, mode: Exclude<Mode, "with"
   });
 
   // By weight a QK neuron feeds nothing, so its siblings are ranked by what feeds them alone.
-  const upOnly = focus.kind === "query" && weights;
+  // A Q neuron has only parents (K neurons) and a K neuron only children (Q neurons): each is ranked by its one side.
+  const upOnly = (focus.kind === "query" && weights) || focus.kind === "qn", downOnly = focus.kind === "kn";
   const chosen = [...tally]
-    .map(([id, held]) => ({ id, held, both: upOnly ? Math.max(held.up, 0) : Math.sqrt(Math.max(held.up, 0) * Math.max(held.down, 0)) }))
+    .map(([id, held]) => ({ id, held, both: upOnly ? Math.max(held.up, 0) : downOnly ? Math.max(held.down, 0) : Math.sqrt(Math.max(held.up, 0) * Math.max(held.down, 0)) }))
     .filter(({ both }) => both > 0)
     .sort((a, b) => b.both - a.both)
     .slice(0, REACH[reach].siblings);
@@ -382,13 +401,14 @@ async function siblings(walk: Walk, focus: GraphNode, mode: Exclude<Mode, "with"
 }
 
 /** The node of a unit in a model: a neuron's pole, a head, an OV neuron's pole, an expert or a QK neuron's pole. */
-export function focusOf(model: ModelInfo, shape: Shape, unit: "neurons" | "heads" | "attn" | "experts" | "query", layer: number, index: number, pole: number): GraphNode {
+export function focusOf(model: ModelInfo, shape: Shape, unit: "neurons" | "heads" | "attn" | "experts" | "query" | "kn" | "qn", layer: number, index: number, pole: number): GraphNode {
   const sign: 1 | -1 = pole < 0 ? -1 : 1;
   const at = (kind: Kind, id: number, p: 1 | -1 | 0): GraphNode => ({ key: nodeKey(kind, id), kind, id, layer, index, pole: p, side: "focus", flow: 1, onward: 1 });
   if (unit === "heads") return at("head", headKey(model.heads, layer, index), 0);
   if (unit === "attn") return at("attn", attnPoleId(shape.attnPer, layer, index, pole), sign);
   if (unit === "experts") return at("expert", expertKey(shape.experts, layer, index), 0);
   if (unit === "query") return at("query", queryPoleId(shape.queryPer, layer, index, pole), sign);
+  if (unit === "kn" || unit === "qn") { const per = unit === "kn" ? shape.knPer : shape.qnPer; return at(unit, layer * 2 * per + (sign < 0 ? per : 0) + index, sign); }
   return at("neuron", poleId(model.mlp, layer, index, pole), sign);
 }
 

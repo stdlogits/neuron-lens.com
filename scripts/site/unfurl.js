@@ -153,6 +153,8 @@ function renamed(pathname) {
   if (!parts || !parts[0] || !Object.hasOwn(SITE.models, parts[0]) || parts.length > 3) return null;
   const layered = parts.length === 3 && /^L\d+$/.test(parts[1]);
   const unit = layered ? parts[2].match(/^([naqeh])(\d{1,7})$/) : null;
+  // (A softmax layer's q<k> is a Q neuron now, on trial: it stays.)
+  if (unit?.[1] === "q" && SITE.models[parts[0]].qnLayers?.[Number(parts[1].slice(1))]) return null;
   const last = parts.length - 1, level = (parts.length === 2 || layered) && Object.hasOwn(RENAMED_LEVELS, parts[last]) ? RENAMED_LEVELS[parts[last]] : null;
   if (!unit && !level) return null;
   const letters = !unit ? null : unit[1] === "h" ? lettersOf({ model: SITE.models[parts[0]], layer: Number(parts[1].slice(1)), kind: "h" }) : RENAMED_UNITS[unit[1]];
@@ -186,6 +188,14 @@ function viewAt(pathname) {
   const layer = Number(digits);
   if (third === undefined || third === "heads") return { page: "layer", id, model, layer, heads: third === "heads" };
   if ((third === "ov" && model.attn) || (third === "qk" && model.query) || (third === "experts" && model.experts)) return level;
+  // On trial, a softmax layer's K and Q neurons (k<k>, q<k>; at a DeltaNet layer q<k> is 3.x's QK neuron, which
+  // `renamed` moves) and its key-value heads (KV<k>), levels this has no words for yet.
+  const kq = model.kqWidth ? third.match(/^(k|q|KV)(\d{1,6})$/) : null;
+  if (kq && (kq[1] !== "q" || model.qnLayers?.[layer])) {
+    const count = kq[1] === "q" ? model.qnLayers?.[layer] ?? 0 : (model.knLayers?.[layer] ?? 0) / (kq[1] === "KV" ? model.kqWidth : 1);
+    return Number(kq[2]) < count ? level : missing;
+  }
+  if ((third === "k" || third === "q") && model.kqWidth && (third === "k" ? model.knLayers : model.qnLayers)?.[layer]) return level;
   // Blocks in upper case, named by the weights they own (Q, V, QK, MLP); units in lower case (mlp, ov, qk).
   const unit = third.match(/^(mlp|ov|qk|QK|MLP|Q|V)(\d{1,7})$/);
   if (!unit) return missing;

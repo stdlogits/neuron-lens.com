@@ -4,8 +4,8 @@
   import { anyMatch, matchKey, useLens } from "./lens.svelte";
   import { ALL_ROWS, FAINT, byteStrengths, field, queryStrengths, strength } from "./atlas/levels";
   import { GLIDE, IN, ease, fadeOut, glide, hideTip, showTip, type TipContent } from "@stdlogits/ledger";
-  import { EXPERT_ROW, attnId, expertId, formatCount, headId, keyHeadId, loadAttnRows, loadLayerIndex, loadQueryRows, neuronId, queryId, type ExpertRow, type HeadRow, type IndexRow, type Unit } from "../lib/data";
-  import { attnAt, depthColor, queryAt, type ModelId, type ModelInfo } from "../lib/models";
+  import { EXPERT_ROW, attnId, expertId, formatCount, headId, keyHeadId, kqId, kvHeadId, loadAttnRows, loadKQRows, loadLayerIndex, loadQueryRows, neuronId, queryId, type ExpertRow, type HeadRow, type IndexRow, type Unit } from "../lib/data";
+  import { attnAt, depthColor, depthColor2, knAt, qnAt, queryAt, type ModelId, type ModelInfo } from "../lib/models";
   import { theme } from "../lib/theme";
 
   // The map of every layer, a column a layer. All draws every neuron of a layer as a field of cells in index order on a
@@ -45,6 +45,9 @@
   const attnStrength = $derived<Float32Array | null>(attnScores ? byteStrengths(attnScores.top) : null);
   const queryScores = $derived(lens.queryScores?.model === lens.modelId ? lens.queryScores.scores : null);
   const queryStrength = $derived<Float32Array | null>(queryScores ? queryStrengths(queryScores.top, queryScores.by) : null);
+  /** K and Q neurons (on trial), at a softmax layer where a DeltaNet layer has its QK neurons. */
+  const kqScores = $derived(lens.kqScores?.model === lens.modelId ? lens.kqScores : null);
+  const kqStrength = $derived({ kn: kqScores ? queryStrengths(kqScores.kn.top, kqScores.kn.by) : null, qn: kqScores ? queryStrengths(kqScores.qn.top, kqScores.qn.by) : null });
   /** The mode asked for, whether its units are in, and whether they failed (so there is nothing to wait for). */
   // (All waits for the layer's rows too, which place its selected unit.)
   const expertsReady = $derived(lens.experts?.model === lens.modelId);
@@ -53,7 +56,7 @@
   const headless = (model: ModelInfo) => !!model.attn && Array.from({ length: model.layers }, (_, L) => L).some((L) => !attnAt(model, L));
   /** The Attention tab's All: every OV neuron's shade, every QK neuron's (a DeltaNet model), and the heads of
    * a layer with neither. */
-  const attnReady = $derived(attnStrength !== null && (!lens.model.query || queryStrength !== null) && (!headless(lens.model) || headsReady));
+  const attnReady = $derived(attnStrength !== null && (!lens.model.query || queryStrength !== null) && (!lens.model.kqWidth || kqScores !== null) && (!headless(lens.model) || headsReady));
   const wanted = $derived(want === "heads" ? headsReady : want === "experts" ? expertsReady
     : want === "all" ? byteStrength !== null && lens.selected !== null : attnReady && lens.selected !== null);
   const failed = $derived(lens.failed || (want === "heads" ? lens.failures.includes(lens.headIndexKey) : want === "experts" ? lens.failures.includes(lens.expertIndexKey)
@@ -81,7 +84,7 @@
   const matches = $derived(want === "heads" ? lens.matches.heads : want === "attn" ? lens.matches.attn
     : want === "experts" ? lens.matches.experts : lens.matches.neurons);
   /** Whether a search lights anything the plot draws (the Attention tab's All draws three kinds). */
-  const searching = $derived(want === "attn" ? lens.matches.attn.size + lens.matches.query.size + lens.matches.heads.size > 0 : matches.size > 0);
+  const searching = $derived(want === "attn" ? lens.matches.attn.size + lens.matches.query.size + lens.matches.kn.size + lens.matches.qn.size + lens.matches.heads.size > 0 : matches.size > 0);
   function opacity(s: number, matched: boolean) {
     if (searching) return matched ? 1 : FAINT;
     return FAINT + (1 - FAINT) * s;
@@ -89,7 +92,7 @@
 
   // A field names a unit from its layer's full index (neurons', OV neurons' or QK neurons'), loaded the first
   // time it's wanted.
-  type Kind = "neurons" | "attn" | "query";
+  type Kind = "neurons" | "attn" | "query" | "kn" | "qn";
   let known = $state.raw<Record<string, IndexRow[]>>({});
   const asked = new Set<string>();
   // A layer's rows are megabytes: the last few layers looked at are kept (and the current one), the rest read again if asked.
@@ -113,7 +116,7 @@
     const model = lens.modelId;
     if (known[`${kind}:${layer}`] || asked.has(`${model}:${kind}:${layer}`)) return;
     asked.add(`${model}:${kind}:${layer}`);
-    (kind === "attn" ? loadAttnRows : kind === "query" ? loadQueryRows : loadLayerIndex)(model, layer).then((rows) => {
+    (kind === "attn" ? loadAttnRows(model, layer) : kind === "query" ? loadQueryRows(model, layer) : kind === "kn" || kind === "qn" ? loadKQRows(model, kind, layer) : loadLayerIndex(model, layer)).then((rows) => {
       if (lens.modelId !== model) return;
       keep(kind, layer, rows);
       if (pointed?.layer === layer) point(pointed.layer, pointed.slot, pointed.along, pointed.x, pointed.y, true);
@@ -212,18 +215,24 @@
   // layer, a full attention layer leaving the QK neurons' band empty (a9's pick, 2026-12-13, over each layer drawn
   // from its top).
   const BAND_GAP = 4;
-  const memory = $derived(view.mode === "attn" && (view.model.query ?? 0) > 0);
+  // A softmax layer's K and Q neurons (on trial) take that band, Q neurons first, then K neurons from a fresh row, on the
+  // second ramp: the band is as tall as the most either kind of layer needs.
+  const memory = $derived(view.mode === "attn" && ((view.model.query ?? 0) > 0 || !!view.model.kqWidth));
   const bands = $derived.by(() => {
-    const q = memory ? view.model.query ?? 0 : 0;
+    const kq = view.model.kqWidth ? Math.max(...Array.from({ length: view.model.layers }, (_, L) => qnAt(view.model, L) + knAt(view.model, L))) : 0;
+    const q = memory ? Math.max(view.model.query ?? 0, kq) : 0;
     const h = height - PAD * 2 - (q ? BAND_GAP : 0);
     const { g, cw } = field(q + (view.model.attn ?? 0), (width / count) * share, h);
-    const top = Math.ceil(q / g);
-    return { g, cw, ch: h / (top + Math.ceil((view.model.attn ?? 0) / g)), top };
+    const rows = (L: number) => Math.ceil(qnAt(view.model, L) / g) + Math.ceil(knAt(view.model, L) / g);
+    const top = Math.max(Math.ceil((view.model.query ?? 0) / g), ...(kq ? Array.from({ length: view.model.layers }, (_, L) => rows(L)) : [0]));
+    return { g, cw, ch: h / (top + Math.ceil((view.model.attn ?? 0) / g)), top: memory ? top : 0 };
   });
+  /** Where a softmax layer's K neurons start in its band: the row after its Q neurons. */
+  const kStart = (L: number) => Math.ceil(qnAt(view.model, L) / bands.g);
   /** How far below the plot's padding the OV neurons start: below the QK neurons' band and the gap. */
   const attnTop = $derived(bands.top ? bands.top * bands.ch + BAND_GAP : 0);
   /** A unit's cell in the Attention tab's All, in px from the plot's corner. */
-  const cellOf = (kind: Unit, L: number, i: number) => ({ x: left(L) + (i % bands.g) * bands.cw, y: PAD + (kind === "query" ? 0 : attnTop) + Math.floor(i / bands.g) * bands.ch });
+  const cellOf = (kind: Unit, L: number, i: number) => ({ x: left(L) + (i % bands.g) * bands.cw, y: PAD + (kind === "query" || kind === "qn" ? 0 : kind === "kn" ? kStart(L) * bands.ch : attnTop) + Math.floor(i / bands.g) * bands.ch });
   /** A field's cell size. */
   const cellSize = $derived(view.mode === "attn" ? { cw: bands.cw, ch: bands.ch } : { cw: grid.cw, ch: grid.ch });
   /** A unit's cell centre, in either kind of field. */
@@ -232,9 +241,10 @@
     return { x: at.x + cellSize.cw / 2, y: at.y + cellSize.ch / 2 };
   };
   /** How many units of a kind a layer has in the Attention tab's All. */
-  const countOf = (kind: Unit, L: number) => (kind === "query" ? queryAt(view.model, L) : kind === "attn" ? attnAt(view.model, L) : 0);
-  /** A full attention layer's empty band, where a DeltaNet layer has its QK neurons. */
-  const noMemory = (L: number, y: number) => memory && !queryAt(view.model, L) && y >= PAD && y < PAD + bands.top * bands.ch;
+  const countOf = (kind: Unit, L: number) => (kind === "query" ? queryAt(view.model, L) : kind === "attn" ? attnAt(view.model, L) : kind === "kn" ? knAt(view.model, L) : kind === "qn" ? qnAt(view.model, L) : 0);
+  /** A full attention layer's empty band, where a DeltaNet layer has its QK neurons (and, on trial, a softmax layer
+   * its Q and K neurons). */
+  const noMemory = (L: number, y: number) => memory && !queryAt(view.model, L) && !qnAt(view.model, L) && y >= PAD && y < PAD + bands.top * bands.ch;
   /** The unit whose cell holds a point of the plot, if any. Across its column's width (as a bar is), the nearest
    * cell of the row: the field fills only the middle of a column, and a point beside it is no less on that row. */
   function cellAt(L: number, x: number, y: number): Hit | null {
@@ -242,9 +252,12 @@
       const { g, cw, ch } = bands;
       const cx = Math.max(0, Math.min(g - 1, Math.floor((x - left(L)) / cw)));
       const top = attnTop;
-      const kind: Unit = y < PAD + top - BAND_GAP / 2 ? "query" : "attn";
+      const inBand = y < PAD + top - BAND_GAP / 2;
+      const row = Math.max(0, Math.floor((y - PAD) / ch));
+      const kind: Unit = !inBand ? "attn" : queryAt(view.model, L) ? "query" : qnAt(view.model, L) ? (row < kStart(L) ? "qn" : "kn") : "query";
       if (kind === "query" && !queryAt(view.model, L)) return null;
-      const i = Math.max(0, Math.floor((y - PAD - (kind === "query" ? 0 : top)) / ch)) * g + cx;
+      const first = kind === "attn" ? top : kind === "kn" ? kStart(L) * ch : 0;
+      const i = Math.max(0, Math.floor((y - PAD - first) / ch)) * g + cx;
       return i < countOf(kind, L) ? { kind, index: i } : null;
     }
     const cx = Math.max(0, Math.min(grid.g - 1, Math.floor((x - left(L)) / grid.cw)));
@@ -280,7 +293,7 @@
   // Each neuron's opacity, as the bars': lit by a search; a cell takes the brightest neuron that falls in it.
   $effect(() => {
     if (!isField(view.mode) || holding || !canvas || !probe || width === 0) return;
-    if (view.mode === "all" ? !byteStrength || !lens.scores : view.mode === "attn" ? !attnStrength || !attnScores || (memory && (!queryStrength || !queryScores))
+    if (view.mode === "all" ? !byteStrength || !lens.scores : view.mode === "attn" ? !attnStrength || !attnScores || (!!view.model.query && (!queryStrength || !queryScores)) || (!!view.model.kqWidth && !kqScores)
       : !expertsReady) return;
     void theme.mode;
     const scale = dpr;
@@ -300,6 +313,7 @@
     };
     const hits = byLayer(view.mode === "attn" ? lens.matches.attn : matches);
     const queryHits = view.mode === "attn" ? byLayer(lens.matches.query) : null;
+    const kqHits = { kn: byLayer(lens.matches.kn), qn: byLayer(lens.matches.qn) };
     const image = new ImageData(W, H);
     const px = image.data;
     /** n cells from (x0, y0), g a row, each cw × ch, the i-th as strong as `strengthOf(i)` (a cell taking its brightest). */
@@ -331,8 +345,15 @@
       const x0 = left(L);
       if (view.mode === "attn") {
         const { g, cw, ch } = bands;
-        const query = memory ? queryScores!.layers[L] ?? new Uint8Array() : new Uint8Array();
+        const query = memory && queryScores ? queryScores.layers[L] ?? new Uint8Array() : new Uint8Array();
         paint(query.length, (i) => queryStrength![query[i]], queryHits!.get(L), x0, PAD, g, cw, ch, color);
+        if (kqScores && qnAt(view.model, L)) {
+          const brass = rgb(depthColor2(view.model, L));
+          for (const kind of ["qn", "kn"] as const) {
+            const bytes = kqScores[kind].layers[L] ?? new Uint8Array();
+            paint(bytes.length, (i) => kqStrength[kind]![bytes[i]], kqHits[kind].get(L), x0, PAD + (kind === "kn" ? kStart(L) * ch : 0), g, cw, ch, brass);
+          }
+        }
         const attn = attnScores!.layers[L] ?? new Uint8Array();
         paint(attn.length, (i) => attnStrength![attn[i]], hits.get(L), x0, PAD + attnTop, g, cw, ch, color);
         continue;
@@ -383,7 +404,7 @@
   // The search result being looked at: its bar lifted and its column washed, or in All mode a dot on its cell.
   const peeked = $derived.by(() => {
     const p = lens.peek;
-    const drawn = view.mode === "attn" ? p?.unit === "attn" || p?.unit === "query" || p?.unit === "heads" : p?.unit === lens.unit;
+    const drawn = view.mode === "attn" ? p?.unit === "attn" || p?.unit === "query" || p?.unit === "kn" || p?.unit === "qn" || p?.unit === "heads" : p?.unit === lens.unit;
     if (!p || !drawn || !view.ready || holding) return null;
     if (isField(view.mode) && p.unit !== "heads") {
       const n = view.mode === "attn" ? countOf(p.unit, p.layer) : perLayer;
@@ -487,6 +508,14 @@
       const width = lens.queryShapeAt(L).width;
       const place = width ? ` · ${keyHeadId(L, Math.floor(unit / width))}, channel ${unit % width}` : "";
       return { title: `${queryId(L, unit)}${place}`, body: row?.[2], sub: row?.[3] };
+    }
+    if (kind === "kn" || kind === "qn") {
+      // Its ID with its head and channel (a K neuron's key-value head, a Q neuron's query head), and its titles (query → key).
+      const row = known[`${kind}:${L}`]?.[unit];
+      if (!row) peek(kind, L);
+      const w = view.model.kqWidth ?? 1, head = Math.floor(unit / w);
+      const place = ` · ${kind === "kn" ? kvHeadId(L, head) : `L${L}Q${head}`}, channel ${unit % w}`;
+      return { title: `${kqId(kind, L, unit)}${place}`, body: row?.[2], sub: row?.[3] };
     }
     if (kind === "attn" || (kind === "neurons" && view.mode === "all")) {
       const row = known[`${kind}:${L}`]?.[unit];
@@ -595,7 +624,7 @@
     unpoint();
   }
 
-  const NOUN: Record<Unit, string> = { heads: "head", attn: "OV neuron", query: "QK neuron", experts: "expert", neurons: "MLP neuron", tokens: "token" };
+  const NOUN: Record<Unit, string> = { heads: "head", attn: "OV neuron", query: "QK neuron", kn: "K neuron", qn: "Q neuron", experts: "expert", neurons: "MLP neuron", tokens: "token" };
   const valueText = $derived(`Layer ${lens.layer}, ${lens.band.name}${lens.selected === null ? "" : `, ${NOUN[lens.unit]} ${lens.selected}`}`);
 </script>
 

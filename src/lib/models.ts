@@ -74,6 +74,16 @@ export interface ModelInfo {
   /** QK neurons to a key head (a QK head's channels: 128 in Qwen3.5 and Olmicro, 96 in Olmo Hybrid), which counts a
    * DeltaNet layer's QK heads. */
   queryWidth?: number;
+  /** K and Q neurons (synthetic, on trial): a softmax attention layer's keys and queries in an ICA basis fitted per
+   * key-value head and per query head, so the logit splits exactly into Q neuron × K neuron pairs through a matrix M
+   * (neuron-lens kq_neurons). Each kind's widest layer's count (the grid poles are numbered on) and each layer's own,
+   * 0 where a layer has none (a DeltaNet layer, or a layer with RoPE). `kqWidth` is a head's channels. Set only once
+   * the model's build has them. */
+  kn?: number;
+  knLayers?: number[];
+  qn?: number;
+  qnLayers?: number[];
+  kqWidth?: number;
   /** Poles per neuron: two for a gated MLP (SwiGLU, GEGLU), one for an ungated MLP (Pythia's GELU). */
   poles: 1 | 2;
   bands: BandInfo[];
@@ -82,7 +92,7 @@ export interface ModelInfo {
   media: Modality[];
   examples: string[];
   /** Where each level opens: its starting layer (tokens have none). */
-  start: { neurons: number; heads: number; attn: number; query: number; experts: number; tokens: number };
+  start: { neurons: number; heads: number; attn: number; query: number; experts: number; tokens: number; kn: number; qn: number };
   /** The two labels a head's card in the layer strip shows: the ones that held up when checked blind. */
   headCard: ["fires" | "attends" | "writes", "fires" | "attends" | "writes"];
   /** The model this one was pruned from (neuron-lens findings §20), with the same layers and heads, and each neuron
@@ -167,7 +177,7 @@ export const MODELS: Record<ModelId, ModelInfo> = {
     globalLayers: [],
     media: [],
     examples: ["owl", "Bible", "she", "money", "圣经", "L20Q17"],
-    start: { neurons: 8, heads: 20, attn: 20, query: 20, experts: 8, tokens: 0 },
+    start: { neurons: 8, heads: 20, attn: 20, query: 20, experts: 8, tokens: 0, kn: 20, qn: 20 },
     headCard: ["attends", "writes"],
   },
   "gemma-4-12b": {
@@ -182,28 +192,30 @@ export const MODELS: Record<ModelId, ModelInfo> = {
     globalLayers: [5, 11, 17, 23, 29, 35, 41, 47],
     media: ["image", "audio"],
     examples: ["panda", "mosque", "Arabic", "rain", "熊猫", "L28Q6"],
-    start: { neurons: 23, heads: 28, attn: 28, query: 28, experts: 23, tokens: 0 },
+    start: { neurons: 23, heads: 28, attn: 28, query: 28, experts: 23, tokens: 0, kn: 28, qn: 28 },
     headCard: ["fires", "attends"],
   },
 };
 
 /** A model's profile in ladder.json (bands.py). */
-interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size: string; base: boolean; stage?: string; labelled: boolean; layers: number; mlp: number; heads: number; totalHeads?: number; attn?: number; attnLayers?: number[]; query?: number; queryLayers?: number[]; queryWidth?: number; experts?: number; expertWidth?: number; self: number; poles?: 1 | 2; global?: number[]; media?: Modality[] }
+interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size: string; base: boolean; stage?: string; labelled: boolean; layers: number; mlp: number; heads: number; totalHeads?: number; attn?: number; attnLayers?: number[]; query?: number; queryLayers?: number[]; queryWidth?: number; kn?: number; knLayers?: number[]; qn?: number; qnLayers?: number[]; kqWidth?: number; experts?: number; expertWidth?: number; self: number; poles?: 1 | 2; global?: number[]; media?: Modality[] }
 
 function fromLadder(id: ModelId, m: Ladder): ModelInfo {
   const at = (share: number) => Math.round(share * (m.layers - 1));
   // QK neurons open at the DeltaNet layer nearest the heads' start (a full attention layer has none).
-  const memory = (layer: number) => {
-    for (let d = 0; m.queryLayers && d < m.layers; d += 1) for (const l of [layer - d, layer + d]) if (m.queryLayers[l]) return l;
+  const memory = (layer: number, layers = m.queryLayers) => {
+    for (let d = 0; layers && d < m.layers; d += 1) for (const l of [layer - d, layer + d]) if (layers[l]) return l;
     return layer;
   };
   return {
     id, name: m.name, family: m.family, size: m.size, base: m.base, ...(m.stage ? { stage: m.stage } : {}), hub: m.hub, labelled: m.labelled,
     layers: m.layers, mlp: m.mlp, heads: m.heads, ...(m.totalHeads ? { totalHeads: m.totalHeads } : {}), ...(m.attn ? { attn: m.attn } : {}), ...(m.attnLayers ? { attnLayers: m.attnLayers } : {}),
     ...(m.query && m.queryLayers ? { query: m.query, queryLayers: m.queryLayers, ...(m.queryWidth ? { queryWidth: m.queryWidth } : {}) } : {}),
+    ...(m.kn && m.knLayers && m.qn && m.qnLayers && m.kqWidth ? { kn: m.kn, knLayers: m.knLayers, qn: m.qn, qnLayers: m.qnLayers, kqWidth: m.kqWidth } : {}),
     ...(m.experts && m.expertWidth ? { experts: m.experts, expertWidth: m.expertWidth } : {}), poles: m.poles ?? 2, bands: bandsOf(id),
     globalLayers: m.global ?? [], media: m.media ?? [], examples: [],
-    start: { neurons: at(8 / 35), heads: at(20 / 35), attn: at(20 / 35), query: memory(at(20 / 35)), experts: at(8 / 35), tokens: 0 },
+    start: { neurons: at(8 / 35), heads: at(20 / 35), attn: at(20 / 35), query: memory(at(20 / 35)), experts: at(8 / 35), tokens: 0,
+      kn: memory(at(20 / 35), m.knLayers), qn: memory(at(20 / 35), m.qnLayers) },
     headCard: m.family === "Gemma 4" ? ["fires", "attends"] : ["attends", "writes"],
   };
 }
@@ -301,6 +313,10 @@ export const queryTotal = (model: ModelInfo) => model.queryLayers?.reduce((sum, 
 export const deltaNetAt = (model: ModelInfo, layer: number) => queryAt(model, layer) > 0;
 /** A head's letter in its ID and address: V in a DeltaNet layer, Q in a softmax layer. */
 export const headLetter = (model: ModelInfo, layer: number) => (deltaNetAt(model, layer) ? "V" : "Q");
+/** A softmax layer's K neurons and Q neurons (none elsewhere), and its key-value heads and query heads as they hold them. */
+export const knAt = (model: ModelInfo, layer: number) => model.knLayers?.[layer] ?? 0;
+export const qnAt = (model: ModelInfo, layer: number) => model.qnLayers?.[layer] ?? 0;
+export const kvHeadsAt = (model: ModelInfo, layer: number) => (model.kqWidth ? Math.floor(knAt(model, layer) / model.kqWidth) : 0);
 /** A DeltaNet layer's key heads (QK heads), each holding `queryWidth` QK neurons; none elsewhere. */
 export const keyHeadsAt = (model: ModelInfo, layer: number) => (model.queryWidth ? Math.floor(queryAt(model, layer) / model.queryWidth) : 0);
 
@@ -313,6 +329,9 @@ export const bandRange = (band: BandInfo) => (band.first === band.last ? `L${ban
 export const depthShare = (model: ModelInfo, layer: number) => Math.round(100 - (layer / (model.layers - 1)) * 100);
 /** Layer colour on the violet → cyan depth ramp: the site's one accent. */
 export const depthColor = (model: ModelInfo, layer: number) => `color-mix(in oklch, var(--deep) ${depthShare(model, layer)}%, var(--late))`;
+/** The same depth on Ledger's second ramp, brass to pale gold: the colour of a second kind of unit, the synthetic K
+ * and Q neurons (a thing's tint comes from one ramp, never mixed across the two). */
+export const depthColor2 = (model: ModelInfo, layer: number) => `color-mix(in oklch, var(--deep2) ${depthShare(model, layer)}%, var(--late2))`;
 
 export const MODALITY_NAMES: Record<Modality, { noun: string; plural: string; title: string }> = {
   image: { noun: "image", plural: "images", title: "In images" },

@@ -5,7 +5,7 @@
 // a new node joins beside what it connects to, so only the finished graph is seated from scratch. The
 // rail spreads each row across its width; the navigator (`open`) seats each node as far from the next as
 // its mark or the title under it needs, at its own size, with the unit at x = 0.
-import { queryAt, type ModelInfo } from "../../lib/models";
+import { qnAt, queryAt, type ModelInfo } from "../../lib/models";
 import type { Graph, GraphNode } from "./trace";
 
 export interface Placed extends GraphNode { x: number; y: number; w: number; h: number }
@@ -28,30 +28,33 @@ const ROOM = 9;
 
 // A layer is two rows: its attention (heads and OV neurons), which writes into its stream, then its MLP (neurons
 // and experts). A Gated DeltaNet layer has a third above them: its QK neurons, the slots of its memory, which its
-// attention reads (a full attention layer has none).
+// attention reads (a full attention layer has none). On trial, a softmax layer with K and Q neurons has two above its
+// attention: its K neurons, then its Q neurons, which read them.
 const attention = (n: GraphNode) => n.kind === "head" || n.kind === "attn";
-/** A node's row within its layer: 0 its QK neurons, 1 its attention, 2 its MLP. */
-const slotOf = (n: GraphNode) => (n.kind === "query" ? 0 : attention(n) ? 1 : 2);
+/** A node's row within its layer: −1 its K neurons, 0 its QK neurons or Q neurons, 1 its attention, 2 its MLP. */
+const slotOf = (n: GraphNode) => (n.kind === "kn" ? -1 : n.kind === "query" || n.kind === "qn" ? 0 : attention(n) ? 1 : 2);
 
 /** A model's rows down the page: how many, and where each layer's first is. */
-export interface Grid { count: number; first: number[]; query: boolean[] }
+export interface Grid { count: number; first: number[]; query: boolean[]; kq: boolean[] }
 const grids = new WeakMap<ModelInfo, Grid>();
 export function gridOf(model: ModelInfo): Grid {
   let grid = grids.get(model);
   if (grid) return grid;
   const first: number[] = [];
   const query: boolean[] = [];
+  const kq: boolean[] = [];
   let count = 0;
   for (let layer = 0; layer < model.layers; layer += 1) {
     first.push(count);
     query.push(queryAt(model, layer) > 0);
-    count += query[layer] ? 3 : 2;
+    kq.push(qnAt(model, layer) > 0);
+    count += kq[layer] ? 4 : query[layer] ? 3 : 2;
   }
-  grids.set(model, (grid = { count, first, query }));
+  grids.set(model, (grid = { count, first, query, kq }));
   return grid;
 }
 /** A layer's row of a kind of unit (a QK neuron's falls to its attention's where the layer keeps none). */
-const rowIn = (grid: Grid, layer: number, slot: number) => (grid.first[layer] ?? 2 * layer) + Math.max(0, slot - (grid.query[layer] ? 0 : 1));
+const rowIn = (grid: Grid, layer: number, slot: number) => (grid.first[layer] ?? 2 * layer) + Math.max(0, slot + (grid.kq[layer] ? 1 : grid.query[layer] ? 0 : -1));
 const rowOf = (grid: Grid, n: GraphNode) => rowIn(grid, n.layer, slotOf(n));
 
 /** How far down the page a layer's rows sit: every row the same distance from the next, except that the unit at the centre opens its own by ROOM on each side, so what is next to it stands as clear as any row does. */
@@ -113,8 +116,10 @@ function mark(n: GraphNode, top: number) {
   const weight = n.side === "focus" ? 1 : Math.sqrt(n.flow / top);
   const oblong = n.kind === "head" || n.kind === "expert";
   const dot = n.side === "focus" ? 18 : 5 + 8 * weight;
-  const w = oblong ? (n.side === "focus" ? 40 : 10 + 22 * weight) : n.kind === "attn" ? 0.91 * dot : n.kind === "query" ? DIAMOND * Math.SQRT2 * dot : dot;
-  const h = oblong ? (n.side === "focus" ? 12 : 6) : w;
+  // A K or Q neuron's half diamond (UnitMark.svelte), its triangle's box: twice as wide as tall, of the dot's area.
+  const half = n.kind === "kn" || n.kind === "qn";
+  const w = oblong ? (n.side === "focus" ? 40 : 10 + 22 * weight) : half ? 1.35 * dot : n.kind === "attn" ? 0.91 * dot : n.kind === "query" ? DIAMOND * Math.SQRT2 * dot : dot;
+  const h = oblong ? (n.side === "focus" ? 12 : 6) : half ? 0.72 * dot : w;
   return { w, h };
 }
 

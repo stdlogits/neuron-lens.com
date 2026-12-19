@@ -55,6 +55,12 @@ Output, JSON unless named otherwise:
   query side's, then what its reads feed), ``qk/scores.json`` their legibility (unlabelled: how often both sides fire,
   ``by: "rate"``), and ``index.json``'s ``query`` their shape and each layer's reads; MLP neuron, head and OV neuron
   records end with their links to them (``RELATIONS_QUERY``, ``HEAD_QUERY_RELATIONS``, ``ATTN_QUERY_RELATIONS``);
+- ``k/L<layer>/`` and ``q/L<layer>/`` (``index.json``, ``graph.bin``, ``units-<pack>.bin``): a softmax attention's K and Q
+  neurons (its key-value heads' and query heads' channels in a fitted basis, neuron-lens findings §35; ``k_neurons/`` and
+  ``q_neurons/``' ``acts``, ``reads``, ``firings``, ``sources``) as a layer's QK neurons are written, one side each
+  (``KN_WIRE``, ``QN_WIRE`` records: the other kind's poles each pairs with through ``M``, then those its top firings'
+  matches ran through), ``k/scores.json`` and ``q/scores.json`` as ``qk/scores.json`` (unlabelled: all zero), and
+  ``index.json``'s ``kn`` and ``qn`` their shape and each layer's reads; nothing else links to them yet;
 - ``experts/{index.json,L<layer>.json,graph.bin}``: a sparse model's experts, units as heads are: a row each in the
   index, each layer's details in one file (its labels, where the router chooses it, its mean map's reads, the stream
   at its firings, its drivers, routing and top firings), and an ``EXPERT_WIRE`` record each (``experts/{acts,
@@ -142,6 +148,9 @@ QUERY_READS = ["read_S", "read_S_z", "read_R", "read_R_z"]
 # part of the output; a key's term in every later read of its slot), the next word; a read adds the stream at its top writer.
 QUERY_STREAM = {"k": ["before_R", "before_S", "attn_R", "attn_S", "write_R", "write_S", "pred"],
                 "q": ["before_R", "before_S", "src_R", "src_S", "attn_R", "attn_S", "write_R", "write_S", "pred"]}
+# What the stream holds at a K or Q neuron's top firings (``k_neurons/firings``, ``q_neurons/firings``): entering its
+# mixer (what its key or query row reads) and the next word.
+KQ_STREAM = ["before_R", "before_S", "pred"]
 # A gated head's shared gate direction (``heads/reads``' ``gate_*``), what opens all its channels at once.
 HEAD_GATE_READS = [f"gate_{l}{s}" for l in ("S", "R") for s in ("", "_z", "_neg", "_neg_z")]
 EXPERT_READS = [f"router_{l}{s}" for l in ("S", "R") for s in ("", "_z")] + [f"ov_{l}{n}{s}" for l in ("R", "S") for n in ("", "_neg") for s in ("", "_z")]
@@ -192,6 +201,11 @@ ATTN_WEIGHT_READ_OF = {"before_R": "value_R", "before_S": "value_S", "attn_R": "
 # with each side. Where a model has them, a pole's, a head's and an OV neuron's records end with their links to
 # them (``RELATIONS_QUERY``, ``HEAD_QUERY_RELATIONS``, ``ATTN_QUERY_RELATIONS``): the weight edges into their rows, what
 # they drive in context, and on an OV neuron the QK neurons its firings are read through.
+# A softmax attention's K and Q neurons are a sixth and seventh (``k/L<layer>/graph.bin``, ``KN_WIRE``;
+# ``q/L<layer>/graph.bin``, ``QN_WIRE``; findings §35): an id is a pole's over its kind's widest softmax layer (layer ×
+# 2·N + neuron, + N for a − pole). A record's ``pairs`` are the other kind's poles that raise the logit with it through
+# ``M``, by |M| (the partner's pole carries ``M``'s sign: pole · sign M); its ``matched`` the other kind's poles its top
+# firings' matches ran through (``match_partner``), each its share of the matches. Nothing else links to them yet.
 ENTRY = np.dtype([("id", "<u4"), ("v", "<f2")])
 RELATIONS = ("in", "out", "driven", "drives", "heads", "with", "drives_heads", "in_heads", "out_heads")
 RELATIONS_ATTN = ("in_attn", "out_attn", "driven_attn", "drives_attn")
@@ -208,6 +222,7 @@ HEAD_QUERY_RELATIONS = ("drives_query",)
 ATTN_QUERY_RELATIONS = ("driven_query", "out_query", "drives_query")
 QUERY_RELATIONS = ("driven", "heads", "driven_attn", "q_driven", "q_heads", "q_driven_attn", "in", "in_attn", "q_in", "q_in_attn",
                    "drives_attn", "with", "q_with")
+KQ_RELATIONS = ("pairs", "matched")
 EXPERT_RELATIONS = ("driven", "heads", "driven_attn", "in", "in_heads", "in_experts",
                     "r_driven", "r_heads", "r_driven_attn", "r_in", "r_in_heads", "r_in_experts",
                     "out", "out_heads", "out_experts", "with")
@@ -240,6 +255,8 @@ HAS_ATTN = os.path.isdir(f"{catalog}/ov_neurons/reads")
 HAS_TOKENS = os.path.exists(f"{catalog}/tokens/reads.parquet")
 HAS_EXPERTS = os.path.exists(f"{catalog}/experts/acts.parquet")
 HAS_QUERY = os.path.isdir(f"{catalog}/qk_neurons/acts")
+HAS_KN = os.path.isdir(f"{catalog}/k_neurons/acts")
+HAS_QN = os.path.isdir(f"{catalog}/q_neurons/acts")
 POLE_LINKS = RELATIONS + (RELATIONS_ATTN if HAS_ATTN else ()) + (RELATIONS_EXPERTS if HAS_EXPERTS else ()) + (RELATIONS_QUERY if HAS_QUERY else ())
 HEAD_LINKS = HEAD_WEIGHT_RELATIONS + (HEAD_ATTN_RELATIONS if HAS_ATTN else ()) + (HEAD_EXPERT_RELATIONS if HAS_EXPERTS else ()) + (HEAD_QUERY_RELATIONS if HAS_QUERY else ())
 ATTN_LINKS = (ATTN_EXPERT_RELATIONS if HAS_EXPERTS else ()) + (ATTN_QUERY_RELATIONS if HAS_QUERY else ())
@@ -249,6 +266,7 @@ HEAD_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in HEAD_RELATIONS], ("mi
 ATTN_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in ATTN_RELATIONS], ("mix_g", "<f2", (3,)), *[(r, ENTRY, (K,)) for r in ATTN_LINKS]])
 EXPERT_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in EXPERT_RELATIONS], ("mix_r", "<f2", (3,))])
 QUERY_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in QUERY_RELATIONS], ("mix_q", "<f2", (3,))])
+KN_WIRE = QN_WIRE = np.dtype([*HEADER, *[(r, ENTRY, (K,)) for r in KQ_RELATIONS]])
 # A layer's pole records past what one R2 object takes from Wrangler (300 MiB) go in two files, split by sign: graph.bin
 # the + poles, graph-1.bin the − poles (index.json's graphParts; Qwen3.5-35B-A3B's layers are 438 MB). The readers
 # (data.ts, unfurl.js, mcp.js) take a layer's − pole from graph-1.bin where its build has one.
@@ -256,16 +274,16 @@ GRAPH_CAP = 300 * 2**20
 SPLIT_GRAPH = POLES == 2 and POLES * MLP * WIRE.itemsize > GRAPH_CAP
 assert MLP * WIRE.itemsize <= GRAPH_CAP, "a layer's poles of one sign outgrow an object"
 # The site reads a record's lists off its length and the index (data.ts, wireOf): what each kind adds is a fixed block.
-assert (WIRE.itemsize, HEAD_WIRE.itemsize, ATTN_WIRE.itemsize, EXPERT_WIRE.itemsize, QUERY_WIRE.itemsize) == (
+assert (WIRE.itemsize, HEAD_WIRE.itemsize, ATTN_WIRE.itemsize, EXPERT_WIRE.itemsize, QUERY_WIRE.itemsize, KN_WIRE.itemsize) == (
     992 + 384 * HAS_ATTN + 288 * HAS_EXPERTS + 192 * HAS_QUERY, 1772 + 384 * HAS_ATTN + 480 * HAS_EXPERTS + 96 * HAS_QUERY,
-    1670 + 96 * HAS_EXPERTS + 288 * HAS_QUERY, 1670, 1382)
+    1670 + 96 * HAS_EXPERTS + 288 * HAS_QUERY, 1670, 1382, 320)
 
 
-def attn_shape():
-    """Per layer, its OV neurons' heads and channels a head (``ov_neurons/acts``' ``head``, ``channel``), and the widest layer's count."""
+def unit_shape(site):
+    """Per layer with a table of these units, its heads and channels a head (``<site>/acts``' ``head``, ``channel``)."""
     shape = {}
     for L in range(LAYERS):
-        path = f"{catalog}/ov_neurons/acts/L{L:02d}.parquet"
+        path = f"{catalog}/{site}/acts/L{L:02d}.parquet"
         if os.path.exists(path):
             t = pq.read_table(path, columns=["head", "channel"])
             shape[L] = (int(col(t, "head").max()) + 1, int(col(t, "channel").max()) + 1)
@@ -550,7 +568,7 @@ def head_ids(layer, head):
     return np.where(layer >= 0, layer.astype(np.int64) * HEADS + head.astype(np.int64), NONE).astype("<u4")
 
 
-ATTN_SHAPE = attn_shape() if HAS_ATTN else {}
+ATTN_SHAPE = unit_shape("ov_neurons") if HAS_ATTN else {}
 ATTN_N = max((h * c for h, c in ATTN_SHAPE.values()), default=0)  # the widest attention layer's OV neurons
 
 
@@ -559,24 +577,25 @@ def attn_ids(layer, neuron, pole):
     return np.where(layer >= 0, layer.astype(np.int64) * 2 * ATTN_N + neuron.astype(np.int64) + (pole < 0) * ATTN_N, NONE).astype("<u4")
 
 
-def query_shape():
-    """Per DeltaNet layer, its key heads and channels a key head (``qk_neurons/acts``' ``head``, ``channel``)."""
-    shape = {}
-    for L in range(LAYERS):
-        path = f"{catalog}/qk_neurons/acts/L{L:02d}.parquet"
-        if os.path.exists(path):
-            t = pq.read_table(path, columns=["head", "channel"])
-            shape[L] = (int(col(t, "head").max()) + 1, int(col(t, "channel").max()) + 1)
-    return shape
-
-
-QUERY_SHAPE = query_shape() if HAS_QUERY else {}
+QUERY_SHAPE = unit_shape("qk_neurons") if HAS_QUERY else {}  # per DeltaNet layer, its key heads and channels a key head
 QUERY_N = max((h * c for h, c in QUERY_SHAPE.values()), default=0)  # the widest DeltaNet layer's QK neurons
 
 
 def query_ids(layer, neuron, pole):
     """A list of QK neuron poles' global ids, NONE where the list is padded."""
     return np.where(layer >= 0, layer.astype(np.int64) * 2 * QUERY_N + neuron.astype(np.int64) + (pole < 0) * QUERY_N, NONE).astype("<u4")
+
+
+# Per softmax layer, its K neurons' key-value heads and Q neurons' query heads, each with its channels a head, and each
+# kind's widest layer's count.
+KQ_SHAPE = {"k": unit_shape("k_neurons") if HAS_KN else {}, "q": unit_shape("q_neurons") if HAS_QN else {}}
+KQ_N = {kind: max((h * c for h, c in KQ_SHAPE[kind].values()), default=0) for kind in "kq"}
+
+
+def kq_ids(kind, layer, neuron, pole):
+    """A list of K (``kind`` "k") or Q neuron poles' global ids, NONE where the list is padded."""
+    N = KQ_N[kind]
+    return np.where((layer >= 0) & (neuron >= 0), layer.astype(np.int64) * 2 * N + neuron.astype(np.int64) + (pole < 0) * N, NONE).astype("<u4")
 
 
 def query_list(table, prefix, value, channel=None):
@@ -1300,13 +1319,13 @@ def query_reads(L):
     return read_header(order, set(fams), set(order))
 
 
-def query_stream_header(L, side):
-    """A side's stream reads (``qk_neurons/firings``): entering its mixer, at a read's top writer, the whole mixer's
-    write, the side's own write and the next word; the stream through the depth's input lens, the writes through the
-    R-lens, and the next word primary."""
+def query_stream_header(L, fams):
+    """A QK neuron side's stream reads (``qk_neurons/firings``, ``QUERY_STREAM``): entering its mixer, at a read's top
+    writer, the whole mixer's write, the side's own write and the next word; or a K or Q neuron's (``KQ_STREAM``). The
+    stream through the depth's input lens, the writes through the R-lens, and the next word primary."""
     inp = "S" if (L == 0 or L <= PLAN["s_last"]) else "R"
     trusted = {f"before_{inp}", f"src_{inp}", "attn_R", "write_R", "pred"}
-    order = [c for f in QUERY_STREAM[side] for c in (f, f"{f}_z")]
+    order = [c for f in fams for c in (f, f"{f}_z")]
     return [{"col": c, "trust": "primary" if c == "pred" else "trusted" if c.removesuffix("_z") in trusted else "weak"} for c in order]
 
 
@@ -1323,7 +1342,7 @@ def query_layer(L):
     if not os.path.exists(path("reads")):
         return None
     header = query_reads(L)
-    stream_header = {side: query_stream_header(L, side) for side in "kq"}
+    stream_header = {side: query_stream_header(L, QUERY_STREAM[side]) for side in "kq"}
     keyed = ["neuron", "pole", "head", "channel"]
     reads = pq.read_table(path("reads"), columns=[*keyed, "cos_key_query", *[f"{side}_{x}" for side in "kq" for x in ("lag", "tap")],
                                                    *[f"{side}_{c}_{x}" for side in "kq" for c in QUERY_READS for x in ("ids", "val")]])
@@ -1496,6 +1515,191 @@ def query_layer(L):
             "stats": {"silent": round(float(silent.mean()), 4), "conf": round(float(np.maximum.reduce([conf[k] for k in conf]).mean()), 4)}}
     print(f"qk L{L:02d}: {per} QK neurons ({heads_n} key heads × {width}), silent {meta['stats']['silent']:.2f}", flush=True)
     return {"meta": meta, "scores": neuron_score.astype(np.float32), "postings": postings.packed(), "labelled": labelled}
+
+
+# ---------- K and Q neurons, one layer and kind per process
+
+def kq_layer(kind, L):
+    """A softmax layer's K neurons (``kind`` "k": its key-value heads' key channels) or Q neurons ("q": its query heads'
+    query channels) in their fitted basis (findings §35), as ``query_layer`` writes a QK neuron's side, under
+    ``k/L<layer>/`` or ``q/L<layer>/``: an index row each, a ``KN_WIRE`` or ``QN_WIRE`` record per pole and their details
+    in units packs. A pole's row is read as a QK neuron side's (``query_reads``); its partners are the other kind's poles
+    that raise the logit with it through ``M`` (``pairs_*``, by |M|); each top firing's match is the other side of its
+    strongest pairing there (a Q neuron's earlier key, a K neuron's later query: ``match_*``), marked ⟪ ⟫ in its
+    contexts, with how far away it was, its share of the query's work, and the partner carrying most of it. Unlabelled:
+    its title reads query → key (a Q neuron's peak tokens → its matches', a K neuron's matches' → its peak tokens), and
+    its score is 0, or −1 silent (a shade is the labeller's confidence alone); its fit's stability is in its record."""
+    other = "q" if kind == "k" else "k"
+    path = lambda t, k=kind: f"{catalog}/{k}_neurons/{t}/L{L:02d}.parquet"
+    if not os.path.exists(path("reads")):
+        return None
+    header = query_reads(L)
+    stream_header = query_stream_header(L, KQ_STREAM)
+    keyed = ["neuron", "pole", "head", "channel"]
+    pair_cols = [f"pairs_{other}_{x}" for x in ("layer", "neuron", "pole", "val")]
+    reads = pq.read_table(path("reads"), columns=[*keyed, "live", "stability", "kurtosis", *(["beta"] if kind == "k" else []), *pair_cols,
+                                                   *[f"{c}_{x}" for c in QUERY_READS for x in ("ids", "val")]])
+    act_cols = ["act_top", "act_max", "rate", "rate_dclm", "rate_zh", "rate_code", "rate_chat", "pos_share", "peak_tokens", "next_tokens", "contexts"]
+    acts = pq.read_table(path("acts"), columns=[*keyed, *act_cols, "cur_mode", "next_mode", "top_pos"])
+    firings, sources = table_or_none(path("firings")), table_or_none(path("sources"))
+    n = reads.num_rows
+    per = n // 2
+    neuron, pole = col(reads, "neuron").astype(int), col(reads, "pole").astype(int)
+    for t in (acts, firings, sources):
+        assert t is None or ((col(t, "neuron") == neuron).all() and (col(t, "pole") == pole).all()), f"{kind} L{L}: tables out of order"
+    assert (neuron[:per] == np.arange(per)).all() and (pole[:per] == 1).all(), f"{kind} L{L}: + poles first, by neuron"
+    head, channel = col(reads, "head").astype(int), col(reads, "channel").astype(int)
+    live = col(reads, "live").astype(bool)
+    stability, kurtosis = col(reads, "stability").astype(float), col(reads, "kurtosis").astype(float)
+    beta = col(reads, "beta").astype(float) if kind == "k" else None
+    rep = KQ_SHAPE["q"][L][0] // KQ_SHAPE["k"][L][0] if L in KQ_SHAPE["q"] and L in KQ_SHAPE["k"] else 1  # query heads a key-value head
+
+    ids, vals = {}, {}
+    for c in QUERY_READS:
+        ids[c], vals[c] = mat(reads, f"{c}_ids", np.int32), mat(reads, f"{c}_val")
+    for h in stream_header if firings is not None else ():
+        c = h["col"]
+        ids[c], vals[c] = mat(firings, f"{c}_ids", np.int32), mat(firings, f"{c}_val")
+    with np.errstate(all="ignore"):
+        mean_top = {c: np.nan_to_num(np.nanmean(np.where(ids[c][:, :8] >= 0, v[:, :8], np.nan), axis=1)) for c, v in vals.items()}
+    pct = {c: np.searchsorted(np.sort(m), m) * 100 // n for c, m in mean_top.items()}
+    hubs = {c: (np.zeros(VOCAB, bool) if c.endswith("_z") else hubs_of(ids[c])) for c in ids}
+    act_rows = acts.select(act_cols).to_pylist()
+    top_pos = mat(acts, "top_pos", np.int32)
+    tops = np.nan_to_num(col(acts, "act_top").astype(float))
+    # Silent as a QK neuron side is (under a tenth of its layer's median top firing), or in its head's null space.
+    silent = ~live | (tops < 0.1 * float(np.median(tops[tops > 0])) if (tops > 0).any() else np.ones(n, bool))
+    cur_mode = np.nan_to_num(col(acts, "cur_mode").astype(float))
+    next_mode = np.nan_to_num(col(acts, "next_mode").astype(float))
+    pole_score = np.where(silent, -1.0, 0.0)
+    neuron_score = np.maximum(pole_score[:per], pole_score[per:])
+
+    # Its partners through M: the other kind's poles, each on the sign of pole · M (a − pole's list is its + pole's, the
+    # partners' poles flipped).
+    p_layer, p_neuron, p_pole = (mat(reads, f"pairs_{other}_{x}", np.int32) for x in ("layer", "neuron", "pole"))
+    p_val = mat(reads, f"pairs_{other}_val")
+    pair_ids = kq_ids(other, p_layer, p_neuron, p_pole)
+    # sign M between each of this kind's neurons and the other kind's, where either side's + poles list the pair, so a
+    # match's partner can be given its pole (this pole · sign M: the matched term is positive); + where neither lists it.
+    n_other = int(np.prod(KQ_SHAPE[other][L])) if L in KQ_SHAPE[other] else int(p_neuron.max(initial=-1)) + 1
+    sign = np.zeros((per, max(n_other, 1)), np.int8)
+    got = p_neuron[:per] >= 0
+    sign[np.nonzero(got)[0], p_neuron[:per][got]] = p_pole[:per][got]
+    back = table_or_none(path("reads", other), [f"pairs_{kind}_neuron", f"pairs_{kind}_pole"])
+    if back is not None:
+        b_neuron, b_pole = mat(back, f"pairs_{kind}_neuron", np.int32)[:n_other], mat(back, f"pairs_{kind}_pole", np.int32)[:n_other]
+        got = b_neuron >= 0
+        rows_, these = np.nonzero(got)[0], b_neuron[got]
+        unset = sign[these, rows_] == 0
+        sign[these[unset], rows_[unset]] = b_pole[got][unset]
+
+    # Each top firing's match (``sources``): where, its share of the query's work, its partner (and a K neuron's query head).
+    if sources is not None:
+        m_pos, m_share = mat(sources, "match_pos", np.int32), mat(sources, "match_share")
+        m_partner = mat(sources, "match_partner", np.int32)
+        m_head = mat(sources, "match_head", np.int32) if kind == "k" else None
+        m_contexts, m_tokens = sources.column("match_contexts").to_pylist(), sources.column("match_tokens").to_pylist()
+        self_share = col(sources, "self_share").astype(float)
+    matched_ids, matched_vals = np.full((n, K), NONE, "<u4"), np.zeros((n, K), np.float32)
+    via = [[] for _ in range(n)]
+    found = [0, 0]  # matches through a partner whose pole sign M gives, and all
+    for i in range(n) if sources is not None else ():
+        ok = (m_pos[i] >= 0) & (m_partner[i] >= 0)
+        total = int((m_pos[i] >= 0).sum())
+        if not ok.any():
+            continue
+        partners, counts = np.unique(m_partner[i][ok], return_counts=True)
+        order = np.argsort(-counts, kind="stable")[:K]
+        partners, counts = partners[order], counts[order]
+        s = sign[neuron[i], partners] if n_other else np.zeros(len(partners), np.int8)
+        found[0] += int(counts[s != 0].sum())
+        found[1] += int(counts.sum())
+        poles = np.where(s != 0, pole[i] * s, 1)
+        matched_ids[i, :len(partners)] = kq_ids(other, np.full(len(partners), L), partners, poles)
+        matched_vals[i, :len(partners)] = counts / total
+        via[i] = [[int(x), round(float(c) / total, 3)] for x, c in zip(partners[:8], counts[:8])]
+
+    def title(i):
+        """Query → key: a Q neuron's peak tokens → its matches', a K neuron's matches' → its peak tokens (three each)."""
+        top3 = lambda s: ", ".join(dict.fromkeys(x for x in (t.strip() for t, _ in parse_counts(s, 3)) if x))
+        own, match = top3(act_rows[i]["peak_tokens"]), top3(m_tokens[i] if sources is not None else "")
+        q_side, k_side = (own, match) if kind == "q" else (match, own)
+        return f"{q_side} → {k_side}" if q_side and k_side else q_side or k_side
+
+    def pole_detail(i):
+        a = act_rows[i]
+        peaks = parse_counts(a["peak_tokens"], 6)
+        meas = {stem(t) for t, _ in peaks}
+        meas.discard("")
+        rd, fam_keys = [], collections.defaultdict(set)
+        for h in header:
+            c, fam = h["col"], h["col"].removesuffix("_z")
+            toks = merged([int(t) for t in ids[c][i] if t >= 0 and not hubs[c][t]], limit=LIMIT[h["trust"]])
+            if h["trust"] != "weak":
+                fam_keys[fam] |= {k for _, _, k in toks[:24] if k and not k.startswith("\u0001")}
+            rd.append((int(pct[c][i]), toks))
+        fams = list(fam_keys.values())
+        shared = set().union(*[u & v for j, u in enumerate(fams) for v in fams[j + 1:]]) if len(fams) > 1 else set()
+        every = set().union(*fams) if fams else set()
+        contexts = contexts_of(m_contexts[i] if sources is not None else "") or contexts_of(a["contexts"])
+        p = {"pole": int(pole[i]), "reads": [[v, encoded(toks, shared, meas)] for v, toks in rd], "shared": sorted(shared)[:12],
+             "act": {"top": num(a["act_top"]), "max": num(a["act_max"]), "rate": num(a["rate"]),
+                     "slices": [num(a[k]) for k in ("rate_dclm", "rate_zh", "rate_code", "rate_chat")], "pos": num(a["pos_share"])},
+             "peaks": peaks, "next": parse_counts(a["next_tokens"], 6), "contexts": contexts,
+             "partners": [[int(x), int(s), num(v)] for x, s, v in zip(p_neuron[i][:K], p_pole[i][:K], p_val[i][:K]) if x >= 0],
+             "silent": bool(silent[i]), "score": float(pole_score[i]),
+             "detector": "token" if cur_mode[i] >= 1 / 3 else "next" if next_mode[i] >= 1 / 3 else None}
+        if sources is not None:
+            # Each shown firing's match: how far away (a Q neuron's key back, a K neuron's query ahead) and its share of the
+            # query's work; a K neuron's adds the query head that drew on it.
+            far = lambda j: int(top_pos[i][j] - m_pos[i][j]) if kind == "q" else int(m_pos[i][j] - top_pos[i][j])
+            p["match"] = [([far(j), num(m_share[i][j])] + ([int(m_head[i][j])] if kind == "k" else [])) if m_pos[i][j] >= 0 else None
+                          for j in range(min(len(contexts), m_pos.shape[1]))]
+            p["matchTokens"] = parse_counts(m_tokens[i], 6)
+            p["self"] = num(self_share[i])
+            p["via"] = via[i]
+        if firings is not None:
+            p["stream"] = [[int(pct[h["col"]][i]), encoded(merged([int(t) for t in ids[h["col"]][i] if t >= 0 and not hubs[h["col"]][t]],
+                                                                 limit=LIMIT[h["trust"]]), every, meas)] for h in stream_header]
+        return p
+
+    d_out = f"{out}/{kind}/L{L:02d}"
+    os.makedirs(d_out, exist_ok=True)
+    wires = blank_wires(n, KN_WIRE if kind == "k" else QN_WIRE, KQ_RELATIONS)
+    put_wires(wires, "pairs", pair_ids, p_val)
+    put_wires(wires, "matched", matched_ids, matched_vals)
+
+    pack, written, stream = 0, 0, open(f"{d_out}/units-{0:02d}.bin", "wb")
+    rows = []
+    for nrn in range(per):
+        idxs = (nrn, per + nrn)
+        unit = {"n": nrn, "h": int(head[nrn]), "c": int(channel[nrn]), **({"g": int(head[nrn]) // rep} if kind == "q" else {}),
+                "live": bool(live[nrn]), "stability": num(stability[nrn]), "kurtosis": num(kurtosis[nrn]),
+                **({"beta": num(beta[nrn])} if kind == "k" else {}), "poles": [pole_detail(i) for i in idxs]}
+        record = zlib.compress(json.dumps(unit, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8"), 9)
+        if written + len(record) > PACK:
+            stream.close()
+            pack, written, stream = pack + 1, 0, open(f"{d_out}/units-{pack + 1:02d}.bin", "wb")
+        stream.write(record)
+        titles = []
+        for i in idxs:
+            wires[i]["pack"], wires[i]["off"], wires[i]["len"] = pack, written, len(record)
+            titles.append(title(i))
+            wires[i]["title"] = utf8_fit(titles[-1], 110)
+            wires[i]["conf"] = 0
+            wires[i]["flags"] = 2 if silent[i] else 0
+        written += len(record)
+        flags = FLAG_DETECTOR if any(p["detector"] for p in unit["poles"]) else 0
+        rows.append([nrn, titles[0], titles[1], float(neuron_score[nrn]), flags, 0, 0])
+    stream.close()
+    wires.tofile(f"{d_out}/graph.bin")
+    json.dump({"layer": L, "neurons": rows}, open(f"{d_out}/index.json", "w"), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    heads_n, width = KQ_SHAPE[kind][L]
+    meta = {"layer": L, "band": band(L), "heads": heads_n, "width": width, "reads": header, "stream": stream_header if firings is not None else None,
+            "stats": {"silent": round(float(silent.mean()), 4), "live": round(float(live.mean()), 4), "conf": 0.0}}
+    print(f"{kind} L{L:02d}: {per} {kind.upper()} neurons ({heads_n} heads × {width}), silent {meta['stats']['silent']:.2f}, "
+          f"matches' partners signed {found[0] / max(found[1], 1):.3f}", flush=True)
+    return {"meta": meta, "scores": neuron_score.astype(np.float32)}
 
 
 # ---------- tokens: each kept token's two rows read end to end (findings §28)
@@ -2152,6 +2356,8 @@ def main():
         attn_layers = dict(zip(attn_only, pool.map(attn_layer, attn_only))) if attn_only else {}
         query_only = [L for L in ONLY if L in QUERY_SHAPE]
         query_layers = dict(zip(query_only, pool.map(query_layer, query_only))) if query_only else {}
+        kq_only = [(kind, L) for kind, has in (("k", HAS_KN), ("q", HAS_QN)) if has for L in ONLY if L in KQ_SHAPE[kind]]
+        kq_layers = dict(zip(kq_only, pool.starmap(kq_layer, kq_only))) if kq_only else {}
     n_tokens = tokens() if HAS_TOKENS else 0
 
     metas, curated, scores = [], [], []
@@ -2183,6 +2389,12 @@ def main():
             for L in range(LAYERS)]
         json.dump({"top": round(query_top, 4), "by": "labels" if query_labelled else "rate", "layers": query_scores},
                   open(f"{out}/qk/scores.json", "w"), separators=(",", ":"), allow_nan=False)
+    # K and Q neurons are unlabelled, and a shade is the labeller's confidence: their scores are all zero.
+    for kind, has in (("k", HAS_KN), ("q", HAS_QN)):
+        if has:
+            json.dump({"top": 0.0, "by": "labels", "layers": ["" if not (res := kq_layers.get((kind, L))) else base64.b64encode(
+                np.zeros(len(res["scores"]), np.uint8).tobytes()).decode() for L in range(LAYERS)]},
+                open(f"{out}/{kind}/scores.json", "w"), separators=(",", ":"), allow_nan=False)
 
     forms = write_search([head_postings, *(res["postings"] for res in layers.values() if res),
                           *(res["postings"] for res in attn_layers.values() if res), *(res["postings"] for res in query_layers.values() if res),
@@ -2199,6 +2411,9 @@ def main():
                **({"query": {"perLayer": QUERY_N, "wire": QUERY_WIRE.itemsize, "labelled": query_labelled,
                              "layerMeta": [(query_layers.get(L) or {"meta": {"layer": L, "missing": True}})["meta"] for L in range(LAYERS)]}}
                   if HAS_QUERY else {}),
+               **{key: {"perLayer": KQ_N[kind], "wire": wire.itemsize, "labelled": False,
+                        "layerMeta": [(kq_layers.get((kind, L)) or {"meta": {"layer": L, "missing": True}})["meta"] for L in range(LAYERS)]}
+                  for key, kind, has, wire in (("kn", "k", HAS_KN, KN_WIRE), ("qn", "q", HAS_QN, QN_WIRE)) if has},
                **({"tokens": {"kept": n_tokens, "block": TOKEN_BLOCK}} if HAS_TOKENS else {}),
                "layerMeta": metas, "neurons": [c["row"] for c in curated],
                "columns": ["layer", "neuron", "titlePlus", "titleMinus", "score", "flags", "confPlus", "confMinus"]},

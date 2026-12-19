@@ -35,7 +35,7 @@
 // `parse` reads them and `href` writes only the new forms. (A key head had no address before; lower-case k is kept
 // for K neurons.)
 import { tick } from "svelte";
-import { DEFAULT_MODEL, MODELS, attnAt, deltaNetAt, headLetter, isModelId, keyHeadsAt, queryAt, type ModelId } from "./models";
+import { DEFAULT_MODEL, MODELS, attnAt, deltaNetAt, headLetter, isModelId, keyHeadsAt, knAt, kvHeadsAt, qnAt, queryAt, type ModelId } from "./models";
 import { unknownFirst, type Missing } from "./missing";
 import type { Unit } from "./data";
 
@@ -54,6 +54,8 @@ export interface ExploreRoute {
   graph?: boolean;
   /** A QK head's own address: its QK neurons in it (group), the first (`index`, key head · width) shown. */
   keyHead?: boolean;
+  /** A key-value head's own address (`KV<g>`): its K neurons in it (group), the first shown. */
+  kvHead?: boolean;
   /** A unit drawn as its link card and nothing else: what it is and where, or ("circuit") its connections. */
   card?: boolean | "circuit";
 }
@@ -105,6 +107,17 @@ export function parse(pathname: string, search = ""): Route {
   // A full attention layer has no memory and so no QK neurons: its OV neurons (or heads) stand in.
   if (third === "qk" || third === "query") return !model.query ? missing({ kind: "page", parts })
     : { ...route, unit: queryAt(model, route.layer) ? "query" : attnAt(model, route.layer) ? "attn" : "heads" };
+  // K and Q neurons (on trial): a softmax layer's k<n> and q<n>, and its key-value head KV<g>. At a DeltaNet layer q<n>
+  // stays 3.x's QK neuron.
+  const kq = third.match(/^(k|q|KV)(\d{1,7})$/);
+  if (kq && model.kqWidth && (kq[1] !== "q" || qnAt(model, route.layer))) {
+    const index = Number(kq[2]);
+    if (kq[1] === "KV") return index < kvHeadsAt(model, route.layer) ? { ...route, unit: "kn", index: index * model.kqWidth, group: true, kvHead: true } : missing({ kind: "page", parts });
+    const kind = kq[1] === "k" ? "kn" : "qn";
+    if (index >= (kind === "kn" ? knAt(model, route.layer) : qnAt(model, route.layer))) return missing({ kind: "page", parts });
+    return { ...route, unit: kind, index, group: query.has("head"), graph: query.has("graph") };
+  }
+  if (third === "k" || third === "q") return !model.kqWidth || !(third === "k" ? knAt : qnAt)(model, route.layer) ? missing({ kind: "page", parts }) : { ...route, unit: third === "k" ? "kn" : "qn" };
   const unit = third.match(/^(mlp|ov|qk|MLP|QK|[nhaeqQV])(\d{1,7})$/);
   if (!unit) return missing({ kind: "page", parts });
   const kind = OLD_LETTERS[unit[1]] ?? unit[1];
@@ -182,6 +195,12 @@ export function href(route: Route): string {
     if (!attnAt(MODELS[model], layer)) return `${base}/heads`; // an ungated layer's heads stand in for its OV neurons
     const query = [grouped ? "head" : "", route.graph && index !== null ? "graph" : ""].filter(Boolean).join("&");
     return `${index === null ? `${base}/ov` : `${base}/ov${index}`}${query ? `?${query}` : ""}`;
+  }
+  if (unit === "kn" || unit === "qn") {
+    const info = MODELS[model], letter = unit === "kn" ? "k" : "q";
+    if (route.kvHead && unit === "kn" && index !== null && info.kqWidth && index % info.kqWidth === 0 && !route.graph) return `${base}/KV${index / info.kqWidth}`;
+    const query = [grouped ? "head" : "", route.graph && index !== null ? "graph" : ""].filter(Boolean).join("&");
+    return `${index === null ? `${base}/${letter}` : `${base}/${letter}${index}`}${query ? `?${query}` : ""}`;
   }
   if (unit === "query") {
     const info = MODELS[model];

@@ -7,6 +7,7 @@
   import AttnUnit from "./unit/AttnUnit.svelte";
   import ExpertUnit from "./unit/ExpertUnit.svelte";
   import QueryUnit from "./unit/QueryUnit.svelte";
+  import KQUnit from "./unit/KQUnit.svelte";
   import Pending from "./unit/Pending.svelte";
   import { holdHeight } from "./hold.svelte";
   import { useLens } from "./lens.svelte";
@@ -17,15 +18,15 @@
   // after 150 ms, and a failed one offers to try again.
   const lens = useLens();
 
-  const detail = $derived(lens.unit === "heads" ? lens.headDetail : lens.unit === "attn" ? lens.attnDetail : lens.unit === "query" ? lens.queryDetail : lens.unit === "experts" ? lens.expertDetail : lens.neuronDetail);
+  const detail = $derived(lens.unit === "heads" ? lens.headDetail : lens.unit === "attn" ? lens.attnDetail : lens.unit === "query" ? lens.queryDetail : lens.unit === "kn" || lens.unit === "qn" ? lens.kqDetail : lens.unit === "experts" ? lens.expertDetail : lens.neuronDetail);
   const phase = $derived(detail ? "ready" : lens.detailFailed ? "failed" : "pending");
   const unitKey = $derived(`${lens.modelId}/${lens.unit}/${lens.layer}/${lens.selected}`);
 
   // What was last on screen, for as long as it takes the next to arrive.
-  interface Held { key: string; neuron: typeof lens.neuronDetail; head: typeof lens.headDetail; attn: typeof lens.attnDetail; query: typeof lens.queryDetail; expert: typeof lens.expertDetail; layer: number; model: typeof lens.model; labelled: boolean; groupSize: number }
+  interface Held { key: string; neuron: typeof lens.neuronDetail; head: typeof lens.headDetail; attn: typeof lens.attnDetail; query: typeof lens.queryDetail; kq: typeof lens.kqDetail; kqKind: "kn" | "qn" | null; expert: typeof lens.expertDetail; layer: number; model: typeof lens.model; labelled: boolean; groupSize: number }
   let lastHeld: Held | null = null;
   const held = $derived.by<Held | null>(() => {
-    if (phase === "ready") lastHeld = { key: unitKey, neuron: lens.unit === "neurons" ? lens.neuronDetail : null, head: lens.unit === "heads" ? lens.headDetail : null, attn: lens.attnDetail, query: lens.queryDetail, expert: lens.expertDetail, layer: lens.layer, model: lens.model, labelled: lens.model.labelled, groupSize: lens.groupSize };
+    if (phase === "ready") lastHeld = { key: unitKey, neuron: lens.unit === "neurons" ? lens.neuronDetail : null, head: lens.unit === "heads" ? lens.headDetail : null, attn: lens.attnDetail, query: lens.queryDetail, kq: lens.kqDetail, kqKind: lens.unit === "kn" || lens.unit === "qn" ? lens.unit : null, expert: lens.expertDetail, layer: lens.layer, model: lens.model, labelled: lens.model.labelled, groupSize: lens.groupSize };
     return lastHeld;
   });
   let slow = $state(false);
@@ -110,6 +111,8 @@
       <AttnUnit detail={held.attn} model={held.model} />
     {:else if showing === "unit" && held?.query}
       <QueryUnit detail={held.query} model={held.model} />
+    {:else if showing === "unit" && held?.kq && held.kqKind}
+      <KQUnit detail={held.kq} kind={held.kqKind} model={held.model} layer={held.layer} />
     {:else if showing === "unit" && held?.expert}
       <ExpertUnit expert={held.expert} model={held.model} />
     {:else if showing === "unit" && held?.neuron}

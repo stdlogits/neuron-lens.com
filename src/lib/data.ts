@@ -41,7 +41,10 @@ export async function dataUrl(set: ModelId | "lineage", path: string): Promise<s
  * A Gated DeltaNet's QK neurons (§34) are its key heads' channels, each a slot of its memory, beside its OV neurons under
  * the Attention tab. The kinds keep their 3.x names in the code and the built catalog's records ("neurons" the MLP
  * neurons, "attn" the OV neurons, "query" the QK neurons); the addresses, IDs and the catalog's folders say mlp, ov and qk. */
-export type Unit = "neurons" | "heads" | "attn" | "query" | "experts" | "tokens";
+export type Unit = "neurons" | "heads" | "attn" | "query" | "experts" | "tokens" | "kn" | "qn";
+/** The synthetic softmax units (on trial): K neurons, a key-value head's keys in an ICA basis, and Q neurons, a query
+ * head's queries in theirs; the logit splits exactly into Q neuron × K neuron pairs through M (neuron-lens kq_neurons). */
+export type KQUnit = "kn" | "qn";
 export type Trust = "primary" | "trusted" | "weak";
 export type NeuronColumn =
   | "read_S" | "read_S_z" | "read_R" | "read_R_z"
@@ -183,6 +186,33 @@ export interface QuerySide {
   stream?: LensRead[];
 }
 export interface QueryLabel { key: string; kc: number; query: string; qc: number; writes: string; wc: number }
+
+/** A K or Q neuron's pole. Its match at each shown context is the other side of its strongest pairing there: for a Q
+ * neuron the earlier key it drew on most, for a K neuron the later query that drew on it most ([how far, its share of
+ * that query's work through the pair]); `partners` are the other kind's poles it pairs with through M, by |M|, and
+ * `via` the other kind's neurons its matches ran through, by share of its matches. */
+export interface KQPole {
+  pole: 1 | -1;
+  reads: LensRead[];
+  stream?: LensRead[];
+  act: Pole["act"];
+  peaks: [string, number][];
+  next: [string, number][];
+  contexts: Pole["contexts"];
+  match: ([number, number] | null)[];
+  matchTokens: [string, number][];
+  self: number | null;
+  partners: [number, number, number][];
+  via: [number, number][];
+  silent: boolean;
+  score: number;
+  detector: "token" | "next" | null;
+}
+/** A K neuron (channel `c` of key-value head `h`) or a Q neuron (channel `c` of query head `h`, reading key-value head
+ * `g`): how stable its direction is across halves of the corpus, how heavy-tailed, and a K neuron's pull from the
+ * average query (β, through its pairs). */
+export interface KQDetail { n: number; h: number; c: number; g?: number; live: boolean; stability: number; kurtosis: number; beta?: number; poles: [KQPole, KQPole] }
+export interface KQLayerMeta { layer: number; band?: string; missing?: boolean; heads?: number; width?: number; reads?: ReadInfo[]; stream?: ReadInfo[] | null; stats?: LayerMeta["stats"] }
 export interface QueryPole {
   pole: 1 | -1;
   k: QuerySide;
@@ -300,6 +330,9 @@ export interface CatalogIndex {
    * presence also says pole, head and OV neuron records end with their links to them), whether the labeller has
    * read them, and each layer's shape and reads. */
   query?: { perLayer: number; wire: number; labelled: boolean; layerMeta: QueryLayerMeta[] };
+  /** K and Q neurons (synthetic, on trial): as QK neurons are listed, a kind each. */
+  kn?: { perLayer: number; wire: number; layerMeta: KQLayerMeta[] };
+  qn?: { perLayer: number; wire: number; layerMeta: KQLayerMeta[] };
   /** A sparse model's experts: how many to a layer, how many neurons each holds, the bytes in an expert's record of
    * `experts/graph.bin` (whose presence also says neuron, head and OV neuron records end with their links to
    * experts), and whether the labeller has read them. */
@@ -458,6 +491,11 @@ export const loadQueryRows = (model: ModelId, layer: number) => layers(`${model}
 export interface QueryScores extends AttnScores { by: "labels" | "rate" }
 export const loadQueryScores = (model: ModelId) => memo(`${model}/query-scores`, async (): Promise<QueryScores> => {
   const { top, by, layers } = await load<{ top: number; by: "labels" | "rate"; layers: string[] }>(model, "qk/scores.json");
+  return { top, by, layers: layers.map(decodeScores) };
+});
+/** K or Q neurons' shades, as QK neurons' (unlabelled: all faint). */
+export const loadKQScores = (model: ModelId, kind: "kn" | "qn") => memo(`${model}/${kind}-scores`, async (): Promise<QueryScores> => {
+  const { top, by, layers } = await load<{ top: number; by: "labels" | "rate"; layers: string[] }>(model, `${kind === "kn" ? "k" : "q"}/scores.json`);
   return { top, by, layers: layers.map(decodeScores) };
 });
 const ownHeadRows = (model: ModelId) => load<{ heads: HeadRow[] }>(model, "heads/index.json");
@@ -683,7 +721,11 @@ const inflated = (bytes: ArrayBuffer) => new Response(new Blob([bytes]).stream()
 
 export type Relation = "in" | "out" | "inHeads" | "outHeads" | "driven" | "drives" | "heads" | "with" | "drivesHeads"
   | "inAttn" | "outAttn" | "drivenAttn" | "drivesAttn" | "inExperts" | "outExperts" | "drivesExperts"
-  | "outQuery" | "drivesQuery" | "drivenQuery";
+  | "outQuery" | "drivesQuery" | "drivenQuery"
+  /** A K or Q neuron's partners on the other side of the logit (on trial): through M, and in its matches. */
+  | "kqPairs" | "kqMatched";
+const ALL_RELATIONS: Relation[] = ["in", "out", "inHeads", "outHeads", "driven", "drives", "heads", "with", "drivesHeads", "inAttn", "outAttn", "drivenAttn",
+  "drivesAttn", "inExperts", "outExperts", "drivesExperts", "outQuery", "drivesQuery", "drivenQuery", "kqPairs", "kqMatched"];
 const POLE_RELATIONS_BASE = ["in", "out", "driven", "drives", "heads", "with", "drivesHeads"] as const;
 const POLE_RELATIONS_EXT = [...POLE_RELATIONS_BASE, "inHeads", "outHeads"] as const;
 /** Where a model has OV neurons, a pole's record ends with its links to them; where it has experts, after those
@@ -1023,6 +1065,65 @@ export const loadQuery = (model: ModelId, layer: number, neuron: number): Promis
   });
   return { n: raw.n, h: raw.h, c: raw.c, poles: raw.poles.map((pole) => ({ ...pole, k: sideOf("k", pole.k), q: sideOf("q", pole.q) })) as [QueryPole, QueryPole] };
 });
+
+// ---------- K and Q neurons (synthetic, on trial): `k/` and `q/`, laid out as QK neurons' `qk/`
+
+const KQ_DIR: Record<KQUnit, string> = { kn: "k", qn: "q" };
+/** Every K or Q neuron of a softmax layer, as a layer's neurons are listed: [neuron, title +, title −, …]; a title
+ * reads query → key, its peaks and the tokens its matches land on. */
+export const loadKQRows = (model: ModelId, kind: KQUnit, layer: number) => layers(`${model}/${kind}-rows:${layer}`, async () =>
+  (await fetchJson<{ layer: number; neurons: RawRow[] }>(model, `${KQ_DIR[kind]}/L${pad(layer)}/index.json`)).neurons.map((row): IndexRow => [layer, ...row]));
+/** A K or Q neuron pole's record: its header (title, where its detail is) and its links, `pairs` through M and
+ * `matched` in context, ids on the other kind's grid. */
+export interface KQWire { title: string; silent: boolean; detail: [number, number, number]; pairs: Link[]; matched: Link[] }
+export function loadKQWire(model: ModelId, kind: KQUnit, layer: number, neuron: number, pole: number): Promise<KQWire> {
+  return records(`${model}/${kind}-wire:${layer}:${neuron}:${pole}`, async () => {
+    const meta = (await ownIndex(model))[kind];
+    if (!meta) throw new Error(`${model} has no ${kind === "kn" ? "K" : "Q"} neurons`);
+    const layerMeta = meta.layerMeta[layer];
+    const width = (layerMeta?.heads ?? 0) * (layerMeta?.width ?? 0);
+    const buffer = await range(await dataUrl(model, `${KQ_DIR[kind]}/L${pad(layer)}/graph.bin`), (neuron + (pole < 0 ? width : 0)) * meta.wire, meta.wire);
+    const view = new DataView(buffer), bytes = new Uint8Array(buffer);
+    let end = TITLE_START;
+    while (end < TITLE_START + TITLE_BYTES && bytes[end] !== 0) end += 1;
+    const per = (meta.wire - LINKS_START) / 2 / ENTRY_BYTES;
+    const lists = readLinks(view, LINKS_START, per, ["pairs", "matched"]);
+    return { title: utf8.decode(bytes.subarray(TITLE_START, end)), silent: (bytes[1] & 2) !== 0, detail: [bytes[2], view.getUint32(4, true), view.getUint32(8, true)],
+      pairs: lists.get("pairs") ?? [], matched: lists.get("matched") ?? [] };
+  });
+}
+/** A K or Q neuron pole's record as the connections graph reads a unit's (trace.ts), by its id on its kind's grid
+ * (`layer · 2N + n`, `+ N` for its − pole): its partners through M (`kqPairs`) and in its matches (`kqMatched`), every
+ * other list empty. */
+export async function loadKQPoleWire(model: ModelId, kind: KQUnit, id: number): Promise<Wire> {
+  const meta = (await ownIndex(model))[kind];
+  if (!meta) throw new Error(`${model} has no ${kind === "kn" ? "K" : "Q"} neurons`);
+  const { layer, neuron, pole } = poleOf(meta.perLayer, id);
+  const wire = await loadKQWire(model, kind, layer, neuron, pole);
+  const links = Object.fromEntries(ALL_RELATIONS.map((relation) => [relation, [] as Link[]])) as Record<Relation, Link[]>;
+  links.kqPairs = wire.pairs;
+  links.kqMatched = wire.matched;
+  return { title: wire.title, conf: 0, writes: false, silent: wire.silent, mix: [0, 0, 0], links, detail: wire.detail, hasWeightEdges: true };
+}
+type RawKQPole = Omit<KQPole, "reads" | "stream" | "peaks" | "next" | "matchTokens"> & { reads: RawRead[]; stream?: RawRead[]; peaks: [string, number][]; next: [string, number][]; matchTokens: [string, number][] };
+/** A K or Q neuron's detail, from where its record says it is. */
+export const loadKQ = (model: ModelId, kind: KQUnit, layer: number, neuron: number): Promise<KQDetail | null> => details(`${model}/${kind}:${layer}:${neuron}`, async () => {
+  const index = await ownIndex(model);
+  const meta = index[kind];
+  if (!meta) return null;
+  const [[pack, offset, length], vocab] = await Promise.all([loadKQWire(model, kind, layer, neuron, 1).then((wire) => wire.detail), loadVocab(model)]);
+  if (!length) return null;
+  const raw = JSON.parse(await inflated(await range(await dataUrl(model, `${KQ_DIR[kind]}/L${pad(layer)}/units-${pad(pack)}.bin`), offset, length))) as Omit<KQDetail, "poles"> & { poles: RawKQPole[] };
+  const { reads = [], stream } = meta.layerMeta[layer] ?? {};
+  return {
+    ...raw,
+    poles: raw.poles.map((pole) => ({ ...pole, reads: readsOf(reads, pole.reads, vocab), stream: stream && pole.stream ? readsOf(stream, pole.stream, vocab) : undefined })) as [KQPole, KQPole],
+  };
+});
+/** A K or Q neuron's ID: lower case, its kind's letter (`L9k513`, `L9q1154`). */
+export const kqId = (kind: KQUnit, layer: number, neuron: number) => `L${layer}${kind === "kn" ? "k" : "q"}${neuron}`;
+/** A softmax layer's key-value head as a block (`L9KV4`), and a query head is its Q head (`L9Q12`). */
+export const kvHeadId = (layer: number, head: number) => `L${layer}KV${head}`;
 
 /** An OV neuron's or a QK neuron's labels, a pole each, read without its reads and so without the
  * vocabulary they need: what the About page shows of its specimens. */

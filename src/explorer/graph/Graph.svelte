@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import { Icon, fadeIn, fadeOut, hideTip } from "@stdlogits/ledger";
-  import { bandOf, depthColor, type ModelInfo } from "../../lib/models";
+  import { bandOf, depthColor, depthColor2, type ModelInfo } from "../../lib/models";
   import { percent, type Through } from "../../lib/data";
   import { Ink, OVERSCAN, type View } from "./ink";
   import { gridOf, layout, rows, spanOf, type Crop, type Layout, type Open, type Spot } from "./layout";
@@ -53,7 +53,10 @@
   let width = $state(0);
   // The rail keeps every row as far from the next as a model of two rows a layer has them, so a Gated DeltaNet's third
   // row (its QK neurons) makes it taller rather than packing its rows closer; the navigator sets its own height.
-  const HEIGHT = $derived(open ? height : height * gridOf(model).count / (2 * model.layers));
+  // A K or Q neuron's graph (on trial) is one hop within its layer, its K row and Q row: the rail spreads those three
+  // times as far apart, so its partners' links fan out rather than lie flat.
+  const pairs = $derived(graph.nodes.some((n) => n.side === "focus" && (n.kind === "kn" || n.kind === "qn")));
+  const HEIGHT = $derived(open ? height : height * gridOf(model).count / (2 * model.layers) * (pairs ? 3 : 1));
   // The rail shows only the layers its graph reaches, as far apart as ever, with the same room above the first
   // row and below the last (a graph of a row or two gets a little more, evenly); the axis marks what it leaves
   // out with ^ and v. The navigator shows them all, to pan through.
@@ -149,11 +152,19 @@
   });
 
   const nameOf = (n: Parameters<typeof unitName>[1]) => unitName(model, n);
+  /** A unit's colour: its layer's on the depth ramp, a K or Q neuron's on the second (brass). */
+  const colorOf = (n: { kind: string; layer: number }) => (n.kind === "kn" || n.kind === "qn" ? depthColor2 : depthColor)(model, n.layer);
   /** How it stands to the unit, under its title in the tip. */
   function standing(n: Seated): string | undefined {
     if (n.side === "focus") return undefined;
     if (n.side === "sibling") return siblingTip(n.shares ?? [0, 0], mode, n.kind, channel);
     if (mode === "with") return `Active at ${Math.round(n.flow * 5)} of its first 5 top firings`;
+    if (n.kind === "kn" || n.kind === "qn") {
+      // A K or Q neuron's partner: its part of the unit's pairings through M, or of its matches in real text.
+      const share = percent(Math.min(1, n.flow), n.flow < 0.1 ? 1 : 0);
+      if (mode === "weights") return `${share} of its pairings through M`;
+      return n.side === "up" ? `${share} of its matches ran through this K neuron` : `${share} of its matches were this Q neuron's`;
+    }
     if (mode !== "weights") {
       const shareOf = (part: number) => percent(Math.min(1, part), part < 0.1 ? 1 : 0);
       if (n.side === "up") return `${shareOf(n.flow)} of ${sharedInput(focus?.kind ?? "neuron", channel)}`;
@@ -190,7 +201,7 @@
     if (!touch || !onpick || event.defaultPrevented) return;
     event.preventDefault();
     hideTip();
-    onpick({ key: node.key, kind: node.kind, name: nameOf(node), title: node.wire?.title ?? "", lent: !!model.labelsFrom, sub: standing(node), href: href(node.kind, node.layer, node.index), color: depthColor(model, node.layer) });
+    onpick({ key: node.key, kind: node.kind, name: nameOf(node), title: node.wire?.title ?? "", lent: !!model.labelsFrom, sub: standing(node), href: href(node.kind, node.layer, node.index), color: colorOf(node) });
   }
   const depth = $derived(rows(graph, HEIGHT, model, crop ?? undefined));
   /** The layer numbers down the left, every fifth; with the rail cropped, those it shows, and at its top a ^ for
@@ -224,7 +235,7 @@
     const against = edge.value < 0;
     const ends = found ? Number(found.has(edge.from)) + Number(found.has(edge.to)) : 0;
     return {
-      color: ink ? ink.color(against ? "var(--ink3)" : depthColor(model, layers.get(edge.from) ?? 0)) : "",
+      color: ink ? ink.color(against ? "var(--ink3)" : /^[KQ]/.test(edge.from) ? depthColor2(model, layers.get(edge.from) ?? 0) : depthColor(model, layers.get(edge.from) ?? 0)) : "",
       width: 0.7 + 3.3 * strength,
       alpha: lit ? (lit.edges.has(edge.key) ? 0.95 : 0.06) : found ? [0.03, 0.12, 0.5 + 0.45 * strength][ends] : 0.28 + 0.5 * strength,
       against,
@@ -241,7 +252,7 @@
     // The navigator's canvas draws past the screen, so a pan mostly moves what is drawn.
     const made = new Ink(canvas, () => stage.restyle(false), untrack(() => (surface ? OVERSCAN : 0)));
     ink = made;
-    untrack(() => stage.draw(made, look, (key) => dim(key) || away(key), (n) => depthColor(model, n.layer)));
+    untrack(() => stage.draw(made, look, (key) => dim(key) || away(key), (n) => colorOf(n)));
     return () => {
       made.destroy();
       if (ink === made) ink = null;
@@ -294,9 +305,11 @@
         class:away={away(node.key)}
         class:found={found?.has(node.key)}
         class:turned={node.kind === "query"}
+        class:kn={node.kind === "kn"}
+        class:qn={node.kind === "qn"}
         style:--wave={wave ? `${wave.get(node.key) ?? 0}ms` : undefined}
         style:--ring={round % 2 ? "ring-a" : "ring-b"}
-        style:--c={depthColor(model, node.layer)}
+        style:--c={colorOf(node)}
         use:seat={node.key}
         use:hush
         href={href(node.kind, node.layer, node.index)}
@@ -313,7 +326,7 @@
         onpointerdown={pressed}
         onpointercancel={() => (touched = false)}
         onclick={(event) => clicked(event, node)}
-      ><i style:background={depthColor(model, node.layer)}></i>{#if labels?.has(node.key)}<span class="label {labels.get(node.key)}" class:lent={!!(node.wire?.title && model.labelsFrom)} use:titled={[node.key, labels.get(node.key)!]} in:fadeIn out:fadeOut>{node.wire?.title || nameOf(node)}</span>{/if}</a>
+      ><i style:background={colorOf(node)}></i>{#if labels?.has(node.key)}<span class="label {labels.get(node.key)}" class:lent={!!(node.wire?.title && model.labelsFrom)} use:titled={[node.key, labels.get(node.key)!]} in:fadeIn out:fadeOut>{node.wire?.title || nameOf(node)}</span>{/if}</a>
     {/each}
   {/if}
 </div>
@@ -352,6 +365,9 @@
   /* A QK neuron's diamond: a square turned 45° inside its box, which is the diamond's (layout.ts). */
   .turned i { width: 70.71%; height: 70.71%; margin: 14.64%; rotate: 45deg; }
   .turned.found::before { inset: calc(14.64% - 3px); rotate: 45deg; }
+  /* A K or Q neuron's half diamond (UnitMark.svelte): a Q neuron the top half, a K neuron the bottom. */
+  .qn i { border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  .kn i { border-radius: 0; clip-path: polygon(0 0, 100% 0, 50% 100%); }
   /* A search: what it didn't find falls away and what it found rings once, both spreading out from the middle
      of the screen (--wave); each new search rings again (--ring alternates between two names for one ring). */
   .node i { transition-delay: var(--wave, 0ms), 0ms, 0ms; }

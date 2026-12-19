@@ -30,7 +30,7 @@
   const lens = useLens();
   const SHOWN = 10;
   /** The mark a result's unit has in the connections graph (a token has none: it keeps the depth chip). */
-  const KIND: Record<Unit, Kind | "token"> = { neurons: "neuron", heads: "head", attn: "attn", query: "query", experts: "expert", tokens: "token" };
+  const KIND: Record<Unit, Kind | "token" | "kn" | "qn"> = { neurons: "neuron", heads: "head", attn: "attn", query: "query", kn: "kn", qn: "qn", experts: "expert", tokens: "token" };
   const MOST = 50;
   const RECENT = 6;
   const RECENT_KEY = "neuron-lens:recent-searches";
