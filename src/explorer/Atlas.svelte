@@ -147,9 +147,10 @@
     const per = (of: "attn" | "query") => (lens.index?.id === model ? lens.index[of === "attn" ? "ov" : "qk"]?.perLayer : undefined) ?? lens.model[of] ?? 1;
     const side = (sign: 1 | -1) => kind === "attn" ? loadAttnWire(model, attnPoleId(per("attn"), layer, unit, sign), true)
       : kind === "query" ? loadQueryWire(model, queryPoleId(per("query"), layer, unit, sign), true) : loadPoleWire(model, poleId(lens.model.mlp, layer, unit, sign), true);
-    Promise.all([side(1), side(-1)]).then(([plus, minus]) => {
+    // A neuron with one side has one record.
+    Promise.all(kind === "neurons" && lens.model.poles === 1 ? [side(1)] : [side(1), side(-1)]).then(([plus, minus]) => {
       if (lens.modelId !== model) return;
-      lone.set(key, [plus.title, minus.title]);
+      lone.set(key, [plus.title, minus?.title ?? ""]);
       if (pointed?.unit === unit && pointed.kind === kind) again(layer);
     }, () => {});
   }
