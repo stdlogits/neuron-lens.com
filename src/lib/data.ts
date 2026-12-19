@@ -34,6 +34,8 @@ export async function dataUrl(set: ModelId | "lineage", path: string): Promise<s
   if (!object) throw new Error(`${set}/${path}: not in its build`);
   return `${catalog.origin}/o/${object}`;
 }
+/** A model's build asked for ahead of its files: its manifest, which every one of them waits for. */
+export const loadBuild = (model: ModelId) => dataUrl(model, "index.json");
 
 /** The levels of the catalog: MLP neurons, heads, the OV neurons a gated head holds (findings §31; heads are to them
  * as experts are to MLP neurons), and the tokens, each kept one's embedding and unembedding rows read end to end (§28). */
@@ -376,6 +378,15 @@ const fetchJson = async <T>(model: ModelId, name: string) => fetch(await dataUrl
   return response.json() as Promise<T>;
 });
 const load = <T>(model: ModelId, name: string) => memo(`${model}/${name}`, () => fetchJson<T>(model, name));
+/** A file several builds hold as one object (a family's models share a vocabulary: six objects for the 46 models),
+ * read and parsed once for all of them, by its address. Only for what nothing changes once read. */
+const loadShared = <T>(model: ModelId, name: string) => memo(`${model}/${name}`, async () => {
+  const url = await dataUrl(model, name);
+  return memo(`@${url}`, () => fetch(url).then((response) => {
+    if (!response.ok) throw new Error(`${name}: ${response.status}`);
+    return response.json() as Promise<T>;
+  }));
+});
 
 const pad = (value: number, width = 2) => String(value).padStart(width, "0");
 
@@ -387,7 +398,7 @@ type RawPole = Omit<Pole, "reads" | "orth" | "stream" | "drivers" | "media"> & {
 type RawHead = Omit<HeadDetail, "reads" | "stream" | "drivers" | "keys" | "outRz"> & { reads: RawRead[]; stream?: RawRead[]; drivers: RawPairs; keys: RawPairs; outRz: RawToken[] };
 
 // Details name tokens by id; vocab.json decodes every id once.
-const loadVocab = (model: ModelId) => load<string[]>(model, "vocab.json");
+const loadVocab = (model: ModelId) => loadShared<string[]>(model, "vocab.json");
 const tokensOf = (raw: RawToken[], vocab: string[]): LensToken[] =>
   raw.map((t) => (typeof t === "number" ? [vocab[t] ?? "", 1, 0] : [vocab[t[0]] ?? "", t[1], t[2]]));
 const readsOf = (header: ReadInfo[], raw: RawRead[], vocab: string[]): LensRead[] =>
