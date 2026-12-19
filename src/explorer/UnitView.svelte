@@ -14,7 +14,8 @@
   // The chosen neuron or head. Its header stays put (the ID morphs); below it one unit gives way to
   // the next: stepping down the list it rises into place, stepping up it falls. While the next one
   // loads the last stays where it is, so stepping never flashes empty; a slow load shows still washes
-  // after 150 ms, and a failed one offers to try again.
+  // after 150 ms, and a failed one offers to try again. A unit arrives as soon as its record is in, its token chips
+  // blank until the model's vocabulary is (`early`, lib/data.ts), and they fill where they stand.
   const lens = useLens();
 
   const detail = $derived(lens.unit === "heads" ? lens.headDetail : lens.unit === "attn" ? lens.attnDetail : lens.unit === "query" ? lens.queryDetail : lens.unit === "experts" ? lens.expertDetail : lens.neuronDetail);
@@ -37,6 +38,8 @@
   });
   const showing = $derived(phase === "failed" ? "failed" : phase === "ready" || (held && !slow) ? "unit" : "pending");
   const key = $derived(showing === "unit" ? held!.key : showing);
+  /** What is shown was read before its vocabulary: its tokens are blank chips until it is in. */
+  const early = $derived(!!(held && (held.neuron?.early || held.head?.early || held.attn?.early || held.query?.early || held.expert?.early)));
 
   // A unit chosen from below this one's top (its connections, under it on a phone): the page goes up to the new
   // unit's start, rather than leaving the reader among the last one's connections.
@@ -96,7 +99,7 @@
   });
 </script>
 
-<article class="view" id="unit" aria-labelledby="unit-title" bind:this={view} style:min-height={hold.minHeight}>
+<article class="view" id="unit" aria-labelledby="unit-title" aria-busy={early} bind:this={view} style:min-height={hold.minHeight}>
   <UnitBar />
   <Swap {key} {direction}>
     {#if showing === "failed"}
@@ -104,16 +107,20 @@
         <p>This one didn't load.</p>
         <button type="button" class="retry" onclick={() => lens.retry()}>Try again</button>
       </div>
-    {:else if showing === "unit" && held?.head}
-      <HeadUnit head={held.head} model={held.model} labelled={held.labelled} groupSize={held.groupSize} layer={held.layer} />
-    {:else if showing === "unit" && held?.attn}
-      <AttnUnit detail={held.attn} model={held.model} />
-    {:else if showing === "unit" && held?.query}
-      <QueryUnit detail={held.query} model={held.model} />
-    {:else if showing === "unit" && held?.expert}
-      <ExpertUnit expert={held.expert} model={held.model} />
-    {:else if showing === "unit" && held?.neuron}
-      <NeuronUnit detail={held.neuron} model={held.model} layer={held.layer} labelled={held.labelled} />
+    {:else if showing === "unit" && held}
+      <div class="shown" class:early>
+        {#if held.head}
+          <HeadUnit head={held.head} model={held.model} labelled={held.labelled} groupSize={held.groupSize} layer={held.layer} />
+        {:else if held.attn}
+          <AttnUnit detail={held.attn} model={held.model} />
+        {:else if held.query}
+          <QueryUnit detail={held.query} model={held.model} />
+        {:else if held.expert}
+          <ExpertUnit expert={held.expert} model={held.model} />
+        {:else if held.neuron}
+          <NeuronUnit detail={held.neuron} model={held.model} layer={held.layer} labelled={held.labelled} />
+        {/if}
+      </div>
     {:else}
       <Pending columns={lens.unit === "heads" || lens.unit === "query" ? 3 : 2} wait={!held} />
     {/if}
@@ -129,6 +136,10 @@
     min-width: 0;
     scroll-margin-top: var(--s5);
   }
+  .shown { min-width: 0; }
+  /* A unit shown before its vocabulary is in: each token a blank chip, about as wide as a token, where it will stand. */
+  .early :global(.tok) { min-width: 5ch; background: var(--wash); color: transparent; pointer-events: none; }
+  .early :global(.tok > *) { visibility: hidden; }
   .failed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding: var(--s5) 0; color: var(--ink2); font: var(--type-body); }
   .retry {
     height: 36px;

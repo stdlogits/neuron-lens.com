@@ -152,7 +152,9 @@ export interface PoleMedia {
   ranks: [number | null, number | null, number | null] | null;
   opt?: Optimised;
 }
-export interface NeuronDetail { n: number; poles: [Pole] | [Pole, Pole]; sharedGate?: LensRead[] }
+/** `early`: read before its model's vocabulary was in (loadNeuron and the loaders like it), so its tokens' texts are
+ * blank: everything else, its labels, numbers and firings, is as it will be. */
+export interface NeuronDetail { n: number; poles: [Pole] | [Pole, Pole]; sharedGate?: LensRead[]; early?: true }
 /** An OV neuron: channel `c` of head `h`, n = h · width + c, read as a neuron is. */
 /** An OV neuron's labels: a neuron's, and (once the labeller writes one) what it attends to. */
 export interface AttnLabel extends NeuronLabel { attends?: string; ac?: number }
@@ -196,10 +198,12 @@ export interface QueryPole {
   score: number;
 }
 /** A QK neuron: channel `c` of key head `h`, n = h · width + c; a pole each sign, each with a key and a query. */
-export interface QueryDetail { n: number; h: number; c: number; poles: [QueryPole, QueryPole] }
+export interface QueryDetail { n: number; h: number; c: number; poles: [QueryPole, QueryPole]; early?: true }
 
 export interface HeadLabel { fires: string; fc: number; attends: string; ac: number; writes: string; wc: number }
 export interface HeadDetail {
+  /** Read before the vocabulary was in: its tokens' texts are blank (NeuronDetail). */
+  early?: true;
   h: number;
   kv: number;
   label: HeadLabel;
@@ -370,6 +374,9 @@ function recent(most: number) {
 // A record is a few kB parsed; a neuron's detail or a layer's heads tens to hundreds; a layer's rows a few MB.
 const records = recent(4000);
 const details = recent(48);
+// A detail as stored, its tokens still ids: what is shown before the vocabulary is in and what is shown after are
+// both made from one read of it.
+const raws = recent(12);
 const layers = recent(6);
 const docs = recent(64);
 
@@ -398,7 +405,19 @@ type RawPole = Omit<Pole, "reads" | "orth" | "stream" | "drivers" | "media"> & {
 type RawHead = Omit<HeadDetail, "reads" | "stream" | "drivers" | "keys" | "outRz"> & { reads: RawRead[]; stream?: RawRead[]; drivers: RawPairs; keys: RawPairs; outRz: RawToken[] };
 
 // Details name tokens by id; vocab.json decodes every id once.
-const loadVocab = (model: ModelId) => loadShared<string[]>(model, "vocab.json");
+/** The vocabularies read so far. */
+const vocabRead = new Map<ModelId, string[]>();
+const loadVocab = (model: ModelId) => memo(`${model}/vocab`, async () => {
+  const vocab = await loadShared<string[]>(model, "vocab.json");
+  vocabRead.set(model, vocab);
+  return vocab;
+});
+// A unit's detail can be asked for `early`: made as soon as its record is in, without waiting for the vocabulary (a
+// megabyte, where the record is a few kB), its tokens' texts blank and itself marked `early`; the explorer shows that
+// until the whole one arrives. Once the vocabulary has been read there is nothing to be early for, and the whole
+// detail is what comes back. `words` below is the vocabulary on its way, or null for an early detail.
+const NO_VOCAB: string[] = [];
+const earlyFor = (model: ModelId, early: boolean) => early && !vocabRead.has(model);
 const tokensOf = (raw: RawToken[], vocab: string[]): LensToken[] =>
   raw.map((t) => (typeof t === "number" ? [vocab[t] ?? "", 1, 0] : [vocab[t[0]] ?? "", t[1], t[2]]));
 const readsOf = (header: ReadInfo[], raw: RawRead[], vocab: string[]): LensRead[] =>
@@ -492,6 +511,8 @@ export type ExpertRow = [number, number, string, string, string, number, number,
 export const EXPERT_ROW = { title: 2, chosenFor: 3, writes: 4, routed: 8, weight: 9, rate: 10, score: 11 } as const;
 export interface ExpertLabel { fires: string; fc: number; routed: string; rc: number; writes: string; wc: number }
 export interface ExpertDetail {
+  /** Read before the vocabulary was in: its tokens' texts are blank (NeuronDetail). */
+  early?: true;
   e: number;
   label: ExpertLabel;
   /** Its activation is its output's norm: `rate` the share of tokens where it fires (past a quarter of its typical top
@@ -521,16 +542,20 @@ interface ExpertFile { layer: number; reads: ReadInfo[]; stream?: ReadInfo[]; ex
 /** Every expert's row, for the atlas. */
 export const loadExpertIndex = (model: ModelId) => memo(`${model}/experts`, async () => (await load<{ experts: ExpertRow[] }>(model, "experts/index.json")).experts);
 /** A layer's experts, in one file as its heads are. */
-export const loadExpertLayer = (model: ModelId, layer: number) => details(`${model}/experts:${layer}`, async () => {
-  const [file, vocab] = await Promise.all([fetchJson<ExpertFile>(model, `experts/L${pad(layer)}.json`), loadVocab(model)]);
+export const loadExpertLayer = (model: ModelId, layer: number, early = false) =>
+  earlyFor(model, early) ? expertLayerOf(model, layer, null) : details(`${model}/experts:${layer}`, () => expertLayerOf(model, layer, loadVocab(model)));
+const expertLayerOf = async (model: ModelId, layer: number, words: Promise<string[]> | null) => {
+  const [file, read] = await Promise.all([raws(`${model}/experts:${layer}`, () => fetchJson<ExpertFile>(model, `experts/L${pad(layer)}.json`)), words]);
+  const vocab = read ?? NO_VOCAB;
   return file.experts.map((expert): ExpertDetail => ({
     ...expert,
+    ...(read ? {} : { early: true as const }),
     reads: readsOf(file.reads, expert.reads, vocab),
     stream: file.stream && expert.stream ? readsOf(file.stream, expert.stream, vocab) : undefined,
     drivers: expert.drivers ? pairsOf(expert.drivers, vocab) : undefined,
     routes: expert.routes ? pairsOf(expert.routes, vocab) : undefined,
   }));
-});
+};
 
 // ---------- the word index: read whole, and each word's postings by range
 
@@ -915,29 +940,33 @@ export const loadHeadWire = (model: ModelId, id: number, ahead = false) => withL
 /** One neuron's detail, from where its record says it is; a borrower's with its lender's labels and scores. */
 // A lender's read that fails fails the whole detail (and so is asked again), rather than leave the unit with its own
 // labels drawn as lent.
-export const loadNeuron = (model: ModelId, layer: number, neuron: number): Promise<NeuronDetail | null> => details(`${model}/neuron:${layer}:${neuron}`, async () => {
+export const loadNeuron = (model: ModelId, layer: number, neuron: number, early = false): Promise<NeuronDetail | null> =>
+  earlyFor(model, early) ? neuronOf(model, layer, neuron, null) : details(`${model}/neuron:${layer}:${neuron}`, () => neuronOf(model, layer, neuron, loadVocab(model)));
+const neuronOf = async (model: ModelId, layer: number, neuron: number, words: Promise<string[]> | null): Promise<NeuronDetail | null> => {
   const from = lender(model);
-  const [own, theirs] = await Promise.all([ownNeuron(model, layer, neuron), from ? rawNeuron(from, layer, neuron) : null]);
+  const [own, theirs] = await Promise.all([ownNeuron(model, layer, neuron, words), from ? rawNeuron(from, layer, neuron) : null]);
   if (!own || !theirs) return own;
   return { ...own, poles: own.poles.map((pole, i) => ({ ...pole, label: theirs.poles[i].label, score: theirs.poles[i].score })) as [Pole] | [Pole, Pole] };
-});
+};
 type RawNeuron = { n: number; poles: [RawPole] | [RawPole, RawPole] };
 /** A neuron's detail as stored, its tokens still ids (a lender's is read only for its labels and scores). */
-const rawNeuron = async (model: ModelId, layer: number, neuron: number): Promise<RawNeuron | null> => {
+const rawNeuron = (model: ModelId, layer: number, neuron: number) => raws(`${model}/neuron:${layer}:${neuron}`, async (): Promise<RawNeuron | null> => {
   const index = await ownIndex(model);
   const [pack, offset, length] = (await ownPoleWire(model, poleId(index.neuronsPerLayer, layer, neuron, 1), false)).detail;
   if (!length) return null;
   return JSON.parse(await inflated(await range(await dataUrl(model, `mlp/L${pad(layer)}/units-${pad(pack)}.bin`), offset, length))) as RawNeuron;
-};
-const ownNeuron = async (model: ModelId, layer: number, neuron: number): Promise<NeuronDetail | null> => {
-  const [index, raw, vocab] = await Promise.all([ownIndex(model), rawNeuron(model, layer, neuron), loadVocab(model)]);
+});
+const ownNeuron = async (model: ModelId, layer: number, neuron: number, words: Promise<string[]> | null): Promise<NeuronDetail | null> => {
+  const [index, raw, read] = await Promise.all([ownIndex(model), rawNeuron(model, layer, neuron), words]);
   if (!raw) return null;
+  const vocab = read ?? NO_VOCAB;
   const { reads = [], orth = [], stream = [], shared } = index.layerMeta[layer];
   const sharedGate = shared && index.sharedStart !== undefined && raw.n >= index.sharedStart
     ? readsOf(shared.header, shared.reads, vocab)
     : undefined;
   return {
     n: raw.n,
+    ...(read ? {} : { early: true as const }),
     ...(sharedGate ? { sharedGate } : {}),
     poles: raw.poles.map((pole) => ({
       ...pole,
@@ -950,17 +979,23 @@ const ownNeuron = async (model: ModelId, layer: number, neuron: number): Promise
   };
 };
 /** An OV neuron's detail, from where its record says it is. */
-export const loadAttn = (model: ModelId, layer: number, neuron: number): Promise<AttnDetail | null> => details(`${model}/attn:${layer}:${neuron}`, async () => {
+export const loadAttn = (model: ModelId, layer: number, neuron: number, early = false): Promise<AttnDetail | null> =>
+  earlyFor(model, early) ? attnOf(model, layer, neuron, null) : details(`${model}/attn:${layer}:${neuron}`, () => attnOf(model, layer, neuron, loadVocab(model)));
+const attnOf = async (model: ModelId, layer: number, neuron: number, words: Promise<string[]> | null): Promise<AttnDetail | null> => {
   const index = await ownIndex(model);
   if (!index.ov) return null;
-  const [[pack, offset, length], vocab] = await Promise.all([
-    loadAttnWire(model, attnPoleId(index.ov.perLayer, layer, neuron, 1)).then((wire) => wire.detail), loadVocab(model),
-  ]);
-  if (!length) return null;
-  const raw = JSON.parse(await inflated(await range(await dataUrl(model, `ov/L${pad(layer)}/units-${pad(pack)}.bin`), offset, length))) as RawNeuron & { h: number; c: number };
+  const { perLayer } = index.ov;
+  const [raw, read] = await Promise.all([raws(`${model}/attn:${layer}:${neuron}`, async () => {
+    const [pack, offset, length] = (await loadAttnWire(model, attnPoleId(perLayer, layer, neuron, 1))).detail;
+    if (!length) return null;
+    return JSON.parse(await inflated(await range(await dataUrl(model, `ov/L${pad(layer)}/units-${pad(pack)}.bin`), offset, length))) as RawNeuron & { h: number; c: number };
+  }), words]);
+  if (!raw) return null;
+  const vocab = read ?? NO_VOCAB;
   const { reads = [], stream = [] } = index.ov.layerMeta[layer] ?? {};
   return {
     n: raw.n, h: raw.h, c: raw.c,
+    ...(read ? {} : { early: true as const }),
     poles: raw.poles.map((pole) => ({
       ...pole,
       reads: readsOf(reads, pole.reads, vocab),
@@ -970,21 +1005,26 @@ export const loadAttn = (model: ModelId, layer: number, neuron: number): Promise
       media: undefined,
     })) as unknown as [Pole] | [Pole, Pole],
   };
-});
+};
 
 type RawQuerySide = Omit<QuerySide, "reads" | "stream" | "drivers" | "holds"> & { reads: RawRead[]; stream?: RawRead[]; drivers: RawPairs; holds?: RawToken[] };
 type RawQuery = { n: number; h: number; c: number; poles: (Omit<QueryPole, "k" | "q"> & { k: RawQuerySide; q: RawQuerySide })[] };
 /** A side's reads under its own names: the catalog's column, prefixed with the side. */
 const sided = (side: QuerySideKey, header: ReadInfo[]) => header.map((info) => ({ ...info, col: `${side}_${info.col}` as ReadColumn }));
 /** A QK neuron's detail, from where its record says it is. */
-export const loadQuery = (model: ModelId, layer: number, neuron: number): Promise<QueryDetail | null> => details(`${model}/query:${layer}:${neuron}`, async () => {
+export const loadQuery = (model: ModelId, layer: number, neuron: number, early = false): Promise<QueryDetail | null> =>
+  earlyFor(model, early) ? queryOf(model, layer, neuron, null) : details(`${model}/query:${layer}:${neuron}`, () => queryOf(model, layer, neuron, loadVocab(model)));
+const queryOf = async (model: ModelId, layer: number, neuron: number, words: Promise<string[]> | null): Promise<QueryDetail | null> => {
   const index = await ownIndex(model);
   if (!index.qk) return null;
-  const [[pack, offset, length], vocab] = await Promise.all([
-    loadQueryWire(model, queryPoleId(index.qk.perLayer, layer, neuron, 1)).then((wire) => wire.detail), loadVocab(model),
-  ]);
-  if (!length) return null;
-  const raw = JSON.parse(await inflated(await range(await dataUrl(model, `qk/L${pad(layer)}/units-${pad(pack)}.bin`), offset, length))) as RawQuery;
+  const { perLayer } = index.qk;
+  const [raw, read] = await Promise.all([raws(`${model}/query:${layer}:${neuron}`, async () => {
+    const [pack, offset, length] = (await loadQueryWire(model, queryPoleId(perLayer, layer, neuron, 1))).detail;
+    if (!length) return null;
+    return JSON.parse(await inflated(await range(await dataUrl(model, `qk/L${pad(layer)}/units-${pad(pack)}.bin`), offset, length))) as RawQuery;
+  }), words]);
+  if (!raw) return null;
+  const vocab = read ?? NO_VOCAB;
   const { reads = [], stream } = index.qk.layerMeta[layer] ?? {};
   const sideOf = (side: QuerySideKey, rawSide: RawQuerySide): QuerySide => ({
     ...rawSide,
@@ -993,8 +1033,8 @@ export const loadQuery = (model: ModelId, layer: number, neuron: number): Promis
     drivers: pairsOf(rawSide.drivers, vocab),
     holds: rawSide.holds ? tokensOf(rawSide.holds, vocab) : undefined,
   });
-  return { n: raw.n, h: raw.h, c: raw.c, poles: raw.poles.map((pole) => ({ ...pole, k: sideOf("k", pole.k), q: sideOf("q", pole.q) })) as [QueryPole, QueryPole] };
-});
+  return { n: raw.n, h: raw.h, c: raw.c, ...(read ? {} : { early: true as const }), poles: raw.poles.map((pole) => ({ ...pole, k: sideOf("k", pole.k), q: sideOf("q", pole.q) })) as [QueryPole, QueryPole] };
+};
 
 /** An OV neuron's or a QK neuron's labels, a pole each, read without its reads and so without the
  * vocabulary they need: what the About page shows of its specimens. */
@@ -1045,12 +1085,17 @@ export const loadVocabulary = (model: ModelId) => loadVocab(model);
 
 type HeadFile = { layer: number; reads: ReadInfo[]; stream?: ReadInfo[]; heads: RawHead[] };
 /** A layer's heads in detail; a borrower's with its lender's labels and scores. */
-export const loadHeadLayer = (model: ModelId, layer: number) => details(`${model}/heads:${layer}`, async () => {
+export const loadHeadLayer = (model: ModelId, layer: number, early = false) =>
+  earlyFor(model, early) ? headLayerOf(model, layer, null) : details(`${model}/heads:${layer}`, () => headLayerOf(model, layer, loadVocab(model)));
+const headFile = (model: ModelId, layer: number) => raws(`${model}/heads:${layer}`, () => fetchJson<HeadFile>(model, `heads/L${pad(layer)}.json`));
+const headLayerOf = async (model: ModelId, layer: number, words: Promise<string[]> | null) => {
   const from = lender(model);
-  const [file, vocab, lent] = await Promise.all([fetchJson<HeadFile>(model, `heads/L${pad(layer)}.json`), loadVocab(model), from ? fetchJson<HeadFile>(from, `heads/L${pad(layer)}.json`) : null]);
+  const [file, read, lent] = await Promise.all([headFile(model, layer), words, from ? headFile(from, layer) : null]);
+  const vocab = read ?? NO_VOCAB;
   const theirs = new Map(lent?.heads.map((head) => [head.h, head]));
   return file.heads.map((head): HeadDetail => ({
     ...head,
+    ...(read ? {} : { early: true as const }),
     ...(theirs.has(head.h) ? { label: theirs.get(head.h)!.label, score: theirs.get(head.h)!.score } : {}),
     reads: readsOf(file.reads, head.reads, vocab),
     stream: file.stream && head.stream ? readsOf(file.stream, head.stream, vocab) : undefined,
@@ -1058,7 +1103,7 @@ export const loadHeadLayer = (model: ModelId, layer: number) => details(`${model
     drivers: pairsOf(head.drivers, vocab),
     keys: pairsOf(head.keys, vocab),
   }));
-});
+};
 /** An image or sound by number, from its block of the media document files. */
 export async function loadMediaDoc(model: ModelId, modality: Modality, doc: number, block: number): Promise<MediaDoc | null> {
   const name = `media/${modality}/d${pad(Math.floor(doc / block), 3)}.json`;

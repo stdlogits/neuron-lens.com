@@ -476,6 +476,10 @@ A viewer whose browser asks to save data (`navigator.connection.saveData`) gets 
 family's models share a vocabulary (six objects for the 46 models): `loadShared` reads and parses one once for all of
 them, by the address its manifest gives. The page's head opens the connection to the catalog's host (`preconnect`, in
 `scripts/site/meta.ts`), as the worker's preloads do where it runs.
+A unit's detail is asked for twice (`early`, on `data.ts`'s unit loaders): as soon as its record is in, without the
+vocabulary (a megabyte, where a record is a few kB), its tokens' texts blank and itself marked `early`; and whole,
+which takes its place. Where the vocabulary is already read the first is the second. `UnitView` draws an early one
+with a blank chip where each token will stand; whatever needs a unit's tokens (the link card) waits for the whole one.
 
 The search reads the word index (`search/`, `write_search` in the builder): `words.json` lists every word a unit is found
 by, as `stem()` keys it, sorted and front-coded, with how many units each has and how it shows; it loads whole on the

@@ -559,14 +559,20 @@ export class Lens {
     loadAttnScores(model).then((scores) => { if (this.modelId === model) this.attnScores = { model, scores }; }, () => this.fail(key));
   }
 
+  // A unit's detail is asked for twice: as soon as its record is in (`early`: its tokens' texts blank until the model's
+  // vocabulary is in, a megabyte where the record is a few kB), which is shown at once, and whole, which takes its place.
+  // Where the vocabulary is already read the first is the second. A whole one that fails takes the early one with it.
   loadNeuron(model: ModelId, layer: number, n: number) {
     if (this.neuron?.model === model && this.neuron.layer === layer && this.neuron.n === n) return;
     const key = `${model}/L${layer}/mlp${n}`;
     this.settle(key);
+    const here = () => this.modelId === model && this.layer === layer && this.selected === n;
+    const held = () => this.neuron?.model === model && this.neuron.layer === layer && this.neuron.n === n;
+    loadNeuron(model, layer, n, true).then((detail) => { if (detail?.early && here() && !held()) this.neuron = { model, layer, n, detail }; }, () => {});
     loadNeuron(model, layer, n).then((detail) => {
       if (!detail) return this.fail(key);
-      if (this.modelId === model && this.layer === layer && this.selected === n) this.neuron = { model, layer, n, detail };
-    }, () => this.fail(key));
+      if (here()) this.neuron = { model, layer, n, detail };
+    }, () => { if (held() && this.neuron!.detail.early) this.neuron = null; this.fail(key); });
   }
 
   loadRows(model: ModelId, layer: number) {
@@ -583,9 +589,12 @@ export class Lens {
     if (this.headLayer?.model === model && this.headLayer.layer === layer) return;
     const key = `${model}/L${layer}/heads`;
     this.settle(key);
+    const here = () => this.modelId === model && this.layer === layer;
+    const held = () => this.headLayer?.model === model && this.headLayer.layer === layer;
+    loadHeadLayer(model, layer, true).then((heads) => { if (heads[0]?.early && here() && !held()) this.headLayer = { model, layer, heads }; }, () => {});
     loadHeadLayer(model, layer).then(
-      (heads) => { if (this.modelId === model && this.layer === layer) this.headLayer = { model, layer, heads }; },
-      () => this.fail(key),
+      (heads) => { if (here()) this.headLayer = { model, layer, heads }; },
+      () => { if (held() && this.headLayer!.heads[0]?.early) this.headLayer = null; this.fail(key); },
     );
   }
 
@@ -599,9 +608,12 @@ export class Lens {
     if (this.expertLayer?.model === model && this.expertLayer.layer === layer) return;
     const key = `${model}/L${layer}/experts`;
     this.settle(key);
+    const here = () => this.modelId === model && this.layer === layer;
+    const held = () => this.expertLayer?.model === model && this.expertLayer.layer === layer;
+    loadExpertLayer(model, layer, true).then((experts) => { if (experts[0]?.early && here() && !held()) this.expertLayer = { model, layer, experts }; }, () => {});
     loadExpertLayer(model, layer).then(
-      (experts) => { if (this.modelId === model && this.layer === layer) this.expertLayer = { model, layer, experts }; },
-      () => this.fail(key),
+      (experts) => { if (here()) this.expertLayer = { model, layer, experts }; },
+      () => { if (held() && this.expertLayer!.experts[0]?.early) this.expertLayer = null; this.fail(key); },
     );
   }
 
@@ -619,10 +631,13 @@ export class Lens {
     if (this.attnUnit?.model === model && this.attnUnit.layer === layer && this.attnUnit.n === n) return;
     const key = `${model}/L${layer}/ov${n}`;
     this.settle(key);
+    const here = () => this.modelId === model && this.layer === layer && this.selected === n;
+    const held = () => this.attnUnit?.model === model && this.attnUnit.layer === layer && this.attnUnit.n === n;
+    loadAttn(model, layer, n, true).then((detail) => { if (detail?.early && here() && !held()) this.attnUnit = { model, layer, n, detail }; }, () => {});
     loadAttn(model, layer, n).then((detail) => {
       if (!detail) return this.fail(key);
-      if (this.modelId === model && this.layer === layer && this.selected === n) this.attnUnit = { model, layer, n, detail };
-    }, () => this.fail(key));
+      if (here()) this.attnUnit = { model, layer, n, detail };
+    }, () => { if (held() && this.attnUnit!.detail.early) this.attnUnit = null; this.fail(key); });
   }
 
   loadQueryScores(model: ModelId) {
@@ -645,10 +660,13 @@ export class Lens {
     if (this.queryUnit?.model === model && this.queryUnit.layer === layer && this.queryUnit.n === n) return;
     const key = `${model}/L${layer}/qk${n}`;
     this.settle(key);
+    const here = () => this.modelId === model && this.layer === layer && this.selected === n;
+    const held = () => this.queryUnit?.model === model && this.queryUnit.layer === layer && this.queryUnit.n === n;
+    loadQuery(model, layer, n, true).then((detail) => { if (detail?.early && here() && !held()) this.queryUnit = { model, layer, n, detail }; }, () => {});
     loadQuery(model, layer, n).then((detail) => {
       if (!detail) return this.fail(key);
-      if (this.modelId === model && this.layer === layer && this.selected === n) this.queryUnit = { model, layer, n, detail };
-    }, () => this.fail(key));
+      if (here()) this.queryUnit = { model, layer, n, detail };
+    }, () => { if (held() && this.queryUnit!.detail.early) this.queryUnit = null; this.fail(key); });
   }
 
   loadTokenIndex(model: ModelId) {
