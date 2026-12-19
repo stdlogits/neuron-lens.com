@@ -88,7 +88,9 @@ What the site draws for itself, in Ledger:
   on the atlas; the one arrowed to or pointed at is picked out there too. An empty field shows the recent searches (this
   browser only). ⌘/ctrl-click or a middle click opens a result in a new tab; a press outside puts the results away.
   Random (or r) opens a curated MLP neuron or a head at random. The button stands beside the examples only where it fits on
-  their line; on a line of its own (a phone, or a model with no examples) it is left out, and r still works. Where the
+  their line; on a line of its own (a phone, or a model with no examples) it is left out, and r still works. The
+  examples' row opens and closes with its model (240 ms, with the gap above it), so what is under the search glides to
+  its place. Where the
   field's whole prompt would be cut (under 520 px) it says "Search words, IDs or layers".
   As the query changes, results that stay glide to their new places (240 ms), those that go fade (120 ms) and new ones
   rise; the chips' paper slides like a segmented control's, counts morph, and the notes open and close. On the atlas,
