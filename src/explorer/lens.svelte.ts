@@ -1032,10 +1032,12 @@ export class Lens {
   private kindAt = (layer: number, kind: Unit): Unit => {
     if (!this.attnAll) return this.unit;
     if (kind === "query" && queryAt(this.model, layer)) return "query";
+    if (isKQ(kind) && (kind === "kn" ? knAt : qnAt)(this.model, layer)) return kind;
     return attnAt(this.model, layer) ? "attn" : "heads";
   };
   /** The kind a run of layer changes set out browsing, and the address it last went to: QK neurons scrubbed across a
-   * full attention layer (its OV neurons standing in) come back on the next DeltaNet layer. */
+   * full attention layer (its OV neurons standing in) come back on the next DeltaNet layer, and K or Q neurons
+   * scrubbed across the DeltaNet layers on the next softmax layer. */
   private browsing: { kind: Unit; at: string } | null = null;
   /** Choosing a layer adds a history entry; scrubbing across the atlas replaces it. */
   setLayer = (layer: number, commit = true) => {
