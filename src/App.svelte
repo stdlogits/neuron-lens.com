@@ -84,7 +84,7 @@
 <style>
   .site { display: flex; flex-direction: column; min-height: 100svh; }
   /* The header sits a section from the page's title (its own padding and this), and the footer a section and its own padding below. */
-  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; width: 100%; max-width: var(--page); margin: 0 auto; padding: calc(var(--space-section) - var(--space-item)) var(--gutter) var(--space-section); }
+  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; width: 100%; max-width: var(--page); margin: 0 auto; padding: calc(var(--space-section) - var(--space-item)) var(--gutter-right) var(--space-section) var(--gutter-left); }
   main:focus { outline: none; }
   .skip { position: fixed; left: var(--s2); top: var(--s2); z-index: 60; padding: var(--s2) var(--s4); border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: var(--type-control); transform: translateY(-200%); }
   .skip:focus { transform: none; }

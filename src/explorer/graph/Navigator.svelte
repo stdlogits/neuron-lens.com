@@ -892,7 +892,10 @@
 
 <style>
   /* Nothing here scrolls or zooms the page, by touch either: a pinch on the bar is no zoom of the page. */
-  .navigator { position: fixed; inset: 0; z-index: 20; overflow: clip; background: var(--paper); outline: none; touch-action: none; overscroll-behavior: contain; }
+  .navigator { position: fixed; inset: 0; z-index: 20; overflow: clip; background: var(--paper); outline: none; touch-action: none; overscroll-behavior: contain;
+    /* Beside a notch or an island (a phone turned sideways) the map, its axis and its bar start past it: a strip of
+       paper as wide as the screen's inset, which what is placed in here is measured from. */
+    border: 0 solid var(--paper); border-left-width: env(safe-area-inset-left, 0px); border-right-width: env(safe-area-inset-right, 0px); }
   .view { position: absolute; inset: 0; overflow: clip; cursor: grab; touch-action: none; overscroll-behavior: contain; }
   .view:active { cursor: grabbing; }
   /* What moves every frame of a pan has a layer of its own and moves by a translation alone (the marks and links together,
