@@ -519,7 +519,7 @@ export class Lens {
     // neurons doesn't: it keeps the last).
     $effect(() => {
       if (this.tab !== "heads" || !this.model.attn) return;
-      const all = this.unit === "attn" || this.unit === "query" ? !this.route.group : this.unit === "heads" && attnAt(this.model, this.layer) ? false : null;
+      const all = this.unit === "attn" || this.unit === "query" || isKQ(this.unit) ? !this.route.group : this.unit === "heads" && attnAt(this.model, this.layer) ? false : null;
       if (all !== null) untrack(() => { this.inAll = all; });
     });
     // A sparse model's experts, once its index says it has them, and the current layer's.
@@ -1009,8 +1009,8 @@ export class Lens {
     this.graphEntry = open ? to : null;
     go(to, { replace: !open });
   };
-  /** All or the tab's experts or heads: a neuron, OV neuron or QK neuron open stays open, shown in its expert
-   * or head (a QK neuron in its key head) or among All; an expert or head open gives way to the layer's units, but
+  /** All or the tab's experts or heads: a neuron, OV neuron, QK neuron, K neuron or Q neuron open stays open, shown in
+   * its expert or head (a QK neuron in its key head) or among All; an expert or head open gives way to the layer's units, but
    * for a head both scopes draw (at a layer without OV neurons), which stays open and only the atlas changes. */
   setScope = (scope: Scope) => {
     if (scope === this.scope || this.tab === "tokens") return;
@@ -1023,7 +1023,7 @@ export class Lens {
     }
     this.inAll = !grouped;
     if (this.unit === "heads" && !attnAt(this.model, this.layer)) return;
-    const member = this.unit === "attn" || this.unit === "query" ? this.unit : null;
+    const member = this.unit === "attn" || this.unit === "query" || isKQ(this.unit) ? this.unit : null;
     const index = member ? this.route.index : null;
     go(this.hrefFor(member && index !== null ? { unit: member, index, group: grouped } : { unit: grouped ? "heads" : "attn", index: null, group: false }));
   };
