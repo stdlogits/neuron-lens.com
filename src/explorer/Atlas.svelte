@@ -215,24 +215,25 @@
   // layer, a full attention layer leaving the QK neurons' band empty (a9's pick, 2026-12-13, over each layer drawn
   // from its top).
   const BAND_GAP = 4;
-  // A softmax layer's K and Q neurons (on trial) take that band, Q neurons first, then K neurons from a fresh row, on the
-  // second ramp: the band is as tall as the most either kind of layer needs.
+  // A softmax layer's K and Q neurons (on trial), on the second ramp, are bands of their own as QK and OV neurons are
+  // (a9, 2026-12-19): K neurons in a band on top, which a DeltaNet layer leaves empty, and Q neurons in the QK neurons'
+  // band, a query side level with a query side. Each band is as tall as the most any layer needs.
   const memory = $derived(view.mode === "attn" && ((view.model.query ?? 0) > 0 || !!view.model.kqWidth));
   const bands = $derived.by(() => {
-    const kq = view.model.kqWidth ? Math.max(...Array.from({ length: view.model.layers }, (_, L) => qnAt(view.model, L) + knAt(view.model, L))) : 0;
-    const q = memory ? Math.max(view.model.query ?? 0, kq) : 0;
-    const h = height - PAD * 2 - (q ? BAND_GAP : 0);
-    const { g, cw } = field(q + (view.model.attn ?? 0), (width / count) * share, h);
-    const rows = (L: number) => Math.ceil(qnAt(view.model, L) / g) + Math.ceil(knAt(view.model, L) / g);
-    const top = Math.max(Math.ceil((view.model.query ?? 0) / g), ...(kq ? Array.from({ length: view.model.layers }, (_, L) => rows(L)) : [0]));
-    return { g, cw, ch: h / (top + Math.ceil((view.model.attn ?? 0) / g)), top: memory ? top : 0 };
+    const most = (at: (model: ModelInfo, L: number) => number) => Math.max(0, ...Array.from({ length: view.model.layers }, (_, L) => at(view.model, L)));
+    const k = memory && view.model.kqWidth ? most(knAt) : 0;
+    const q = memory ? Math.max(view.model.query ?? 0, view.model.kqWidth ? most(qnAt) : 0) : 0;
+    const h = height - PAD * 2 - (k ? BAND_GAP : 0) - (q ? BAND_GAP : 0);
+    const { g, cw } = field(k + q + (view.model.attn ?? 0), (width / count) * share, h);
+    const kRows = Math.ceil(k / g), qRows = Math.ceil(q / g);
+    const ch = h / (kRows + qRows + Math.ceil((view.model.attn ?? 0) / g));
+    const qTop = kRows ? kRows * ch + BAND_GAP : 0;
+    return { g, cw, ch, kRows, qRows, qTop, attnTop: qTop + (qRows ? qRows * ch + BAND_GAP : 0) };
   });
-  /** Where a softmax layer's K neurons start in its band: the row after its Q neurons. */
-  const kStart = (L: number) => Math.ceil(qnAt(view.model, L) / bands.g);
-  /** How far below the plot's padding the OV neurons start: below the QK neurons' band and the gap. */
-  const attnTop = $derived(bands.top ? bands.top * bands.ch + BAND_GAP : 0);
+  /** How far below the plot's padding a kind's band starts: K neurons on top, then QK or Q neurons, then OV neurons. */
+  const topOf = (kind: Unit) => (kind === "kn" ? 0 : kind === "query" || kind === "qn" ? bands.qTop : bands.attnTop);
   /** A unit's cell in the Attention tab's All, in px from the plot's corner. */
-  const cellOf = (kind: Unit, L: number, i: number) => ({ x: left(L) + (i % bands.g) * bands.cw, y: PAD + (kind === "query" || kind === "qn" ? 0 : kind === "kn" ? kStart(L) * bands.ch : attnTop) + Math.floor(i / bands.g) * bands.ch });
+  const cellOf = (kind: Unit, L: number, i: number) => ({ x: left(L) + (i % bands.g) * bands.cw, y: PAD + topOf(kind) + Math.floor(i / bands.g) * bands.ch });
   /** A field's cell size. */
   const cellSize = $derived(view.mode === "attn" ? { cw: bands.cw, ch: bands.ch } : { cw: grid.cw, ch: grid.ch });
   /** A unit's cell centre, in either kind of field. */
@@ -242,22 +243,25 @@
   };
   /** How many units of a kind a layer has in the Attention tab's All. */
   const countOf = (kind: Unit, L: number) => (kind === "query" ? queryAt(view.model, L) : kind === "attn" ? attnAt(view.model, L) : kind === "kn" ? knAt(view.model, L) : kind === "qn" ? qnAt(view.model, L) : 0);
-  /** A full attention layer's empty band, where a DeltaNet layer has its QK neurons (and, on trial, a softmax layer
-   * its Q and K neurons). */
-  const noMemory = (L: number, y: number) => memory && !queryAt(view.model, L) && !qnAt(view.model, L) && y >= PAD && y < PAD + bands.top * bands.ch;
+  /** The empty band a layer leaves under a point, if any: a DeltaNet layer's in the K neurons' band, a full attention
+   * layer's in the QK neurons' band (where, on trial, a softmax layer has its Q neurons). */
+  const emptyBand = (L: number, y: number) => {
+    if (!memory) return null;
+    const { kRows, qRows, qTop, ch } = bands;
+    if (kRows && !knAt(view.model, L) && y >= PAD && y < PAD + kRows * ch)
+      return { kind: "kn" as Unit, top: 0, rows: kRows, body: queryAt(view.model, L) ? "Gated DeltaNet: no K neurons; its keys are its QK neurons' key sides" : "No K neurons" };
+    if (qRows && !queryAt(view.model, L) && !qnAt(view.model, L) && y >= PAD + qTop && y < PAD + qTop + qRows * ch)
+      return { kind: "query" as Unit, top: qTop, rows: qRows, body: "Full attention: no memory, no QK neurons" };
+    return null;
+  };
   /** The unit whose cell holds a point of the plot, if any. Across its column's width (as a bar is), the nearest
    * cell of the row: the field fills only the middle of a column, and a point beside it is no less on that row. */
   function cellAt(L: number, x: number, y: number): Hit | null {
     if (view.mode === "attn") {
-      const { g, cw, ch } = bands;
+      const { g, cw, ch, kRows, qRows, qTop, attnTop } = bands;
       const cx = Math.max(0, Math.min(g - 1, Math.floor((x - left(L)) / cw)));
-      const top = attnTop;
-      const inBand = y < PAD + top - BAND_GAP / 2;
-      const row = Math.max(0, Math.floor((y - PAD) / ch));
-      const kind: Unit = !inBand ? "attn" : queryAt(view.model, L) ? "query" : qnAt(view.model, L) ? (row < kStart(L) ? "qn" : "kn") : "query";
-      if (kind === "query" && !queryAt(view.model, L)) return null;
-      const first = kind === "attn" ? top : kind === "kn" ? kStart(L) * ch : 0;
-      const i = Math.max(0, Math.floor((y - PAD - first) / ch)) * g + cx;
+      const kind: Unit = kRows && y < PAD + qTop - BAND_GAP / 2 ? "kn" : qRows && y < PAD + attnTop - BAND_GAP / 2 ? (queryAt(view.model, L) ? "query" : "qn") : "attn";
+      const i = Math.max(0, Math.floor((y - PAD - topOf(kind)) / ch)) * g + cx;
       return i < countOf(kind, L) ? { kind, index: i } : null;
     }
     const cx = Math.max(0, Math.min(grid.g - 1, Math.floor((x - left(L)) / grid.cw)));
@@ -346,16 +350,16 @@
       if (view.mode === "attn") {
         const { g, cw, ch } = bands;
         const query = memory && queryScores ? queryScores.layers[L] ?? new Uint8Array() : new Uint8Array();
-        paint(query.length, (i) => queryStrength![query[i]], queryHits!.get(L), x0, PAD, g, cw, ch, color);
-        if (kqScores && qnAt(view.model, L)) {
+        paint(query.length, (i) => queryStrength![query[i]], queryHits!.get(L), x0, PAD + topOf("query"), g, cw, ch, color);
+        if (kqScores && (qnAt(view.model, L) || knAt(view.model, L))) {
           const brass = rgb(depthColor2(view.model, L));
           for (const kind of ["qn", "kn"] as const) {
             const bytes = kqScores[kind].layers[L] ?? new Uint8Array();
-            paint(bytes.length, (i) => kqStrength[kind]![bytes[i]], kqHits[kind].get(L), x0, PAD + (kind === "kn" ? kStart(L) * ch : 0), g, cw, ch, brass);
+            paint(bytes.length, (i) => kqStrength[kind]![bytes[i]], kqHits[kind].get(L), x0, PAD + topOf(kind), g, cw, ch, brass);
           }
         }
         const attn = attnScores!.layers[L] ?? new Uint8Array();
-        paint(attn.length, (i) => attnStrength![attn[i]], hits.get(L), x0, PAD + attnTop, g, cw, ch, color);
+        paint(attn.length, (i) => attnStrength![attn[i]], hits.get(L), x0, PAD + topOf("attn"), g, cw, ch, color);
         continue;
       }
       const { g, cw, ch } = grid;
@@ -530,14 +534,15 @@
   /** Name the unit under the pointer in the tip, which glides from bar to bar (or cell to cell). */
   function point(L: number, slot: number | null, along: number, x: number, y: number, refresh = false) {
     const hit = unitAt(L, slot, x, y);
-    if (hit === null && noMemory(L, y) && !holding) {
-      // A full attention layer's empty band, named once until the pointer leaves it (unit −1: the layer itself).
-      if (!refresh && pointed?.unit === -1 && pointed.layer === L) return;
-      pointed = { layer: L, slot: -1, along, x, y, unit: -1, kind: "query" };
+    const empty = hit === null && !holding ? emptyBand(L, y) : null;
+    if (empty) {
+      // An empty band, named once until the pointer leaves it (unit −1: the layer itself).
+      if (!refresh && pointed?.unit === -1 && pointed.layer === L && pointed.kind === empty.kind) return;
+      pointed = { layer: L, slot: -1, along, x, y, unit: -1, kind: empty.kind };
       lit = null;
       spotted = null;
       const box = area!.getBoundingClientRect();
-      showTip(new DOMRect(box.left + left(L), box.top + PAD, fieldWidth, bands.top * bands.ch), { title: `Layer ${L}`, body: "Full attention: no memory, no QK neurons" }, { wait: true });
+      showTip(new DOMRect(box.left + left(L), box.top + PAD + empty.top, fieldWidth, empty.rows * bands.ch), { title: `Layer ${L}`, body: empty.body }, { wait: true });
       return;
     }
     if (hit === null) { unpoint(); return; }
