@@ -373,8 +373,9 @@ export class Lens {
     experts: this.model.layers * (this.model.experts ?? 0),
     tokens: this.index?.id === this.modelId ? this.index.tokens?.kept ?? null : null,
   });
-  /** Whether this model's build has a token level (every 3.0 build does). */
-  readonly hasTokens = $derived(this.index?.id === this.modelId ? !!this.index.tokens : this.unit === "tokens");
+  /** Whether this model's build has a token level (every 3.0 build does). Until its index says, the tab stays as it
+   * was (the last model's answer, or there from the start), so the tabs don't lose one and gain it back at each model. */
+  readonly hasTokens = $derived(this.unit === "tokens" || (this.index ? !!this.index.tokens : true));
   /** What the selected unit is, in the words its page's title gives it: a neuron's first label on the side read, a
    * head's surer card label (headTitle in search/engine.ts). */
   readonly unitLabel = $derived.by(() => {
