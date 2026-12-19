@@ -550,6 +550,9 @@ through the OV/QK rename: it holds a model's heads, OV neurons and QK neurons), 
   head) gets a second strip under its own, its QK head's QK neurons ("L21V19 holds 128 OV neurons", then "L21QK9 holds
   128 QK neurons · read by L21V18, L21V19": several V heads share one QK head on Qwen3.5, and the strip names every
   one that reads it).
+- **Coming back to a tab** opens it where it was left (its unit and scope, kept outside the address as the side being
+  read is: `left` in `lens.svelte.ts`), while the layer is still the one it was left at, or coming from or going to the
+  tokens, which have no layer. At another layer a tab opens at its All there, as it does the first time.
 - **An expert**, an MLP, is `/<model>/L<l>/MLP<n>` (3.x's and 4.0's `e<n>`; case tells it from MLP neuron `mlp<n>`);
   the level is `/<model>/experts` or `/<model>/L<l>/experts`. In the atlas each
   layer's experts are a field of cells, shaded by how legible each is, as heads are; an unlabelled model's are faint,

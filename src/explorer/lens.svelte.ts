@@ -453,6 +453,11 @@ export class Lens {
         if (query && this.queryScores?.model !== model) this.loadQueryScores(model);
       });
     });
+    // Where each tab is, for coming back to it (setTab).
+    $effect(() => {
+      const { model, unit, layer, index, group, keyHead } = this.route;
+      this.left.set(`${model}/${this.tab}`, { at: this.layer, place: { unit, layer, index, group, keyHead }, all: this.inAll });
+    });
     // Which of the Attention tab's scopes the viewer is in, where the address says (a head at a layer without OV
     // neurons doesn't: it keeps the last).
     $effect(() => {
@@ -835,10 +840,19 @@ export class Lens {
   };
   /** Only a model's manifest (a few kB): for a menu of models as it opens, where which will be chosen isn't known. */
   warmBuild = (model: ModelId) => { if (model !== this.modelId) this.ahead(loadBuild(model)); };
-  /** Another tab, at its All: a gated model's Attention tab opens on its OV neurons. Tokens have no layer, so from
-   * them a tab opens at its starting layer. */
+  /** Where each of a model's tabs was last (the unit and scope open in it), kept outside the address. */
+  private left = new Map<string, { at: number; place: Partial<Omit<ExploreRoute, "page">>; all: boolean }>();
+  /** Another tab: where it was left, while the layer is still the one it was left at (or coming from or going to the
+   * tokens, which have no layer); else at its All: a gated model's Attention tab opens on its OV neurons, and from
+   * the tokens a tab opens at its starting layer. */
   setTab = (tab: Tab) => {
     if (tab === this.tab) return;
+    const was = this.left.get(`${this.modelId}/${tab}`);
+    if (was && (tab === "tokens" || this.unit === "tokens" || was.at === this.layer)) {
+      if (tab === "heads") this.inAll = was.all;
+      go(this.hrefFor(was.place));
+      return;
+    }
     const unit: Unit = tab === "heads" && this.model.attn ? "attn" : tab;
     if (tab === "heads") this.inAll = true;
     go(this.hrefFor({ unit, index: null, group: false, ...(this.unit === "tokens" ? { layer: null } : {}) }));
