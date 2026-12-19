@@ -10,7 +10,7 @@ import {
   type AttnDetail, type AttnScores, type CatalogIndex, type ExpertDetail, type ExpertRow, type HeadDetail, type HeadRow, type IndexRow, type Lineage,
   type NeuronDetail, type QueryDetail, type QueryScores, type TokenDetail, type TokenIndex, type Unit,
 } from "../lib/data";
-import { DEFAULT_MODEL, MODELS, MODEL_ORDER, attnAt, attnTotal, bandOf, depthColor, queryAt, queryTotal, traced, type ModelId, type ModelInfo } from "../lib/models";
+import { DEFAULT_MODEL, MODELS, MODEL_ORDER, attnAt, attnTotal, bandOf, depthColor, keyHeadsAt, queryAt, queryTotal, traced, type ModelId, type ModelInfo } from "../lib/models";
 import { go, href, router, type ExploreRoute } from "../lib/router.svelte";
 import { setTermsModel } from "../lib/translate.svelte";
 import { HOME_TITLE, SITE_NAME } from "../lib/site";
@@ -757,7 +757,7 @@ export class Lens {
   setModel = async (model: ModelId) => {
     if (model === this.modelId) return;
     const [from, key] = [this.modelId, this.neuronKey];
-    const { to, unit, layer, group } = this.placeIn(model);
+    const { to, unit, layer, group, keyHead } = this.placeIn(model);
     let { index } = this.placeIn(model);
     if (this.unit === "neurons" && this.route.index !== null && traced(from, model)) {
       const link = this.lineage?.key === key ? this.lineage.link : await loadLineage(from, this.layer, this.route.index).catch(() => null);
@@ -765,7 +765,7 @@ export class Lens {
       if (link?.neuron != null) index = link.neuron;
     }
     if (this.unit === "neurons" && index !== null) this.carrySide(model, layer ?? to.start.neurons, index);
-    go(this.hrefFor({ model, unit, layer, index, group }));
+    go(this.hrefFor({ model, unit, layer, index, group, keyHead }));
   };
   /** This place in another model, but for a pruned pair's counterpart (setModel reads that as it goes). */
   private placeIn = (model: ModelId) => {
@@ -781,11 +781,14 @@ export class Lens {
     const unit: Unit = this.unit === "query" && !memory ? (gated ? "attn" : "heads")
       : this.unit === "attn" && !gated ? "heads" : this.unit === "experts" && !to.experts ? "neurons"
       : this.unit === "heads" && this.scope === "all" && gated ? "attn" : this.unit;
+    // A QK head's own address stays one: the same key head, by its number.
+    const keyHead = !!this.route.keyHead && unit === "query" && this.route.index !== null && !!this.model.queryWidth && !!to.queryWidth;
     const index = unit === "tokens" || unit !== this.unit ? null
+      : keyHead ? Math.min(Math.floor(this.route.index! / this.model.queryWidth!), keyHeadsAt(to, layer ?? to.start.query) - 1) * to.queryWidth!
       : clip(this.route.index, unit === "heads" ? to.heads : unit === "attn" ? attnAt(to, layer ?? to.start.attn) || 1
         : unit === "query" ? queryAt(to, layer ?? to.start.query) || 1 : unit === "experts" ? to.experts ?? 1 : to.mlp);
     const group = this.route.group && (unit === "neurons" ? !!to.experts : unit === "attn" || unit === "query");
-    return { to, unit, layer, index, group };
+    return { to, unit, layer, index, group, keyHead };
   };
 
   // ---------- reading ahead (the loaders keep what they read, so what is asked for here is in hand when it is shown)
