@@ -186,6 +186,7 @@ test("with ?card=circuit a unit's address draws the card of its connections", as
 const TOUR = ["/","/gemma-4-12b", "/qwen3-8b/L8/mlp344", "/qwen3-8b/L20/Q17", "/gemma-4-12b/L33/mlp12225", "/gemma-4-12b/L28/heads", "/gemma-4-12b/L14/mlp8313?all", "/about", "/guide", "/credits", "/no-such-page", "/qwen-8b/L8/mlp344", "/qwen3-8b/L99/mlp344", "/gemma-4-12b/L8/mlp99999", "/qwen3-8b/L20/Q40"];
 
 test("no console errors anywhere on the tour", async ({ page }) => {
+  test.slow(); // fifteen pages: CI's runners take 25-31 s, past the default 30
   const errors: string[] = [];
   page.on("console", (message) => { if (message.type() === "error") errors.push(`${page.url()}: ${message.text()}`); });
   page.on("pageerror", (error) => errors.push(`${page.url()}: ${error.message}`));
@@ -198,6 +199,7 @@ test("no console errors anywhere on the tour", async ({ page }) => {
 
 for (const width of [390, 320]) {
   test(`nothing scrolls sideways at ${width} px`, async ({ page }) => {
+    test.slow();
     await page.setViewportSize({ width, height: 844 });
     const wide: string[] = [];
     for (const path of TOUR) {
