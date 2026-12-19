@@ -208,7 +208,12 @@
   const ready = $derived(lens.selected !== null && indexed && (isHead || (isExpert ? expertPer > 0 : isAttn ? attnPer > 0 && lens.attnDetail !== null
     : isQuery ? queryPer > 0 && lens.queryDetail !== null : lens.neuronDetail !== null)));
   // The walk publishes the graph each time it reaches a layer, often several times a frame: it is taken as it
-  // stands, laid out and drawn once a frame (or after 100 ms, for a page given no frames).
+  // stands, laid out and drawn once a frame (or after 100 ms, for a page given no frames). Where the last unit's graph
+  // is still up, this one's first takes its place once it has more than the unit alone (its first ring, or the whole
+  // of a graph that ends there), or after FIRST_RING ms: the unit by itself is the walk's first word, a tenth of a
+  // second ahead of the rest on a quick connection, and one graph giving way to a lone mark and then to the next
+  // graph emptied the rail between them.
+  const FIRST_RING = 400;
   let latest: object | null = null;
   $effect(() => {
     void attempt;
@@ -219,12 +224,19 @@
     let queued: Take | null = null;
     let frame = 0;
     let timer = 0;
+    const began = performance.now();
     const flush = () => {
       cancelAnimationFrame(frame);
       clearTimeout(timer);
       frame = timer = 0;
       if (latest === token && queued) {
-        published = queued();
+        const next = queued();
+        const left = FIRST_RING - (performance.now() - began);
+        if (publishedFor !== walked && graph && next.nodes.length < 2 && !next.settled && !next.failed && left > 0) {
+          timer = window.setTimeout(flush, left);
+          return;
+        }
+        published = next;
         publishedFor = walked;
         publishedModel = model;
       }
