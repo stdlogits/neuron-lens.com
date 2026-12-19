@@ -198,6 +198,9 @@ export function href(route: Route): string {
   }
   if (unit === "kn" || unit === "qn") {
     const info = MODELS[model], letter = unit === "kn" ? "k" : "q";
+    // A layer without them (any but a softmax layer of a model that has them): its OV neurons or its heads, as for a
+    // QK neuron. Their letters would be read there as nothing, or q<n> at a DeltaNet layer as a QK neuron.
+    if (!(unit === "kn" ? knAt : qnAt)(info, layer)) return attnAt(info, layer) ? `${base}/ov` : `${base}/heads`;
     if (route.kvHead && unit === "kn" && index !== null && info.kqWidth && index % info.kqWidth === 0 && !route.graph) return `${base}/KV${index / info.kqWidth}`;
     const query = [grouped ? "head" : "", route.graph && index !== null ? "graph" : ""].filter(Boolean).join("&");
     return `${index === null ? `${base}/${letter}` : `${base}/${letter}${index}`}${query ? `?${query}` : ""}`;

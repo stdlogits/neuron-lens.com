@@ -10,7 +10,7 @@ import {
   type AttnDetail, type AttnScores, type CatalogIndex, type ExpertDetail, type ExpertRow, type HeadDetail, type HeadRow, type IndexRow, type Lineage,
   type NeuronDetail, type QueryDetail, type QueryScores, type TokenDetail, type TokenIndex, type Unit,
 } from "../lib/data";
-import { DEFAULT_MODEL, MODELS, MODEL_ORDER, attnAt, attnTotal, bandOf, depthColor, depthColor2, keyHeadsAt, knAt, qnAt, queryAt, queryTotal, traced, type ModelId, type ModelInfo } from "../lib/models";
+import { DEFAULT_MODEL, MODELS, MODEL_ORDER, attnAt, attnTotal, bandOf, depthColor, depthColor2, keyHeadsAt, knAt, kvHeadsAt, qnAt, queryAt, queryTotal, traced, type ModelId, type ModelInfo } from "../lib/models";
 const isKQ = (unit: Unit): unit is KQUnit => unit === "kn" || unit === "qn";
 import { go, href, router, type ExploreRoute } from "../lib/router.svelte";
 import { setTermsModel } from "../lib/translate.svelte";
@@ -868,7 +868,7 @@ export class Lens {
   setModel = async (model: ModelId) => {
     if (model === this.modelId) return;
     const [from, key] = [this.modelId, this.neuronKey];
-    const { to, unit, layer, group, keyHead } = this.placeIn(model);
+    const { to, unit, layer, group, keyHead, kvHead } = this.placeIn(model);
     let { index } = this.placeIn(model);
     if (this.unit === "neurons" && this.route.index !== null && traced(from, model)) {
       const link = this.lineage?.key === key ? this.lineage.link : await loadLineage(from, this.layer, this.route.index).catch(() => null);
@@ -876,7 +876,7 @@ export class Lens {
       if (link?.neuron != null) index = link.neuron;
     }
     if (this.unit === "neurons" && index !== null) this.carrySide(model, layer ?? to.start.neurons, index);
-    go(this.hrefFor({ model, unit, layer, index, group, keyHead }));
+    go(this.hrefFor({ model, unit, layer, index, group, keyHead, kvHead }));
   };
   /** This place in another model, but for a pruned pair's counterpart (setModel reads that as it goes). */
   private placeIn = (model: ModelId) => {
@@ -889,23 +889,32 @@ export class Lens {
     const gated = attnAt(to, layer ?? to.start.attn) > 0;
     // QK neurons give way, where the other model has none at that layer, to its OV neurons (or heads).
     const memory = queryAt(to, layer ?? to.start.query) > 0;
+    // K and Q neurons do the same where the other model has none at that layer (all but a softmax layer of a model
+    // that has them): without this its address was written as it stood, and read there as nothing, or at a DeltaNet
+    // layer as 3.x's QK neuron of that number.
+    const kq = isKQ(this.unit) && (this.unit === "kn" ? knAt : qnAt)(to, layer ?? to.start.attn) > 0;
     // (A head chosen there keeps its number, in the gated model's Heads scope: only the Attention tab's All with no
     // head chosen gives way to the OV neurons.)
-    const unit: Unit = this.unit === "query" && !memory ? (gated ? "attn" : "heads")
+    const unit: Unit = (this.unit === "query" && !memory) || (isKQ(this.unit) && !kq) ? (gated ? "attn" : "heads")
       : this.unit === "attn" && !gated ? "heads" : this.unit === "experts" && !to.experts ? "neurons"
       : this.unit === "heads" && this.scope === "all" && gated && this.route.index === null ? "attn" : this.unit;
     // An OV or QK neuron that gives way to the heads goes to its own: the head it is a channel of, or the first head
-    // that reads its key head.
+    // that reads its key head. A Q neuron's is its Q head, a K neuron's the first Q head of its key-value head.
+    const place = this.kqPlace;
     const own = unit !== "heads" || this.route.index === null ? null : this.unit === "attn" ? this.attnPlace?.head ?? null
-      : this.unit === "query" ? this.queryPlace?.readers[0] ?? null : null;
-    // A QK head's own address stays one: the same key head, by its number.
+      : this.unit === "query" ? this.queryPlace?.readers[0] ?? null
+      : place ? (this.unit === "kn" ? place.kv * place.ratio : place.head) : null;
+    // A QK head's own address stays one: the same key head, by its number. So does a key-value head's.
     const keyHead = !!this.route.keyHead && unit === "query" && this.route.index !== null && !!this.model.queryWidth && !!to.queryWidth;
+    const kvHead = !!this.route.kvHead && unit === "kn" && this.route.index !== null && !!this.model.kqWidth && !!to.kqWidth;
     const index = unit === "tokens" ? null : unit !== this.unit ? clip(own, to.heads)
       : keyHead ? Math.min(Math.floor(this.route.index! / this.model.queryWidth!), keyHeadsAt(to, layer ?? to.start.query) - 1) * to.queryWidth!
+      : kvHead ? Math.min(Math.floor(this.route.index! / this.model.kqWidth!), kvHeadsAt(to, layer ?? to.start.attn) - 1) * to.kqWidth!
       : clip(this.route.index, unit === "heads" ? to.heads : unit === "attn" ? attnAt(to, layer ?? to.start.attn) || 1
-        : unit === "query" ? queryAt(to, layer ?? to.start.query) || 1 : unit === "experts" ? to.experts ?? 1 : to.mlp);
-    const group = this.route.group && (unit === "neurons" ? !!to.experts : unit === "attn" || unit === "query");
-    return { to, unit, layer, index, group, keyHead };
+        : unit === "query" ? queryAt(to, layer ?? to.start.query) || 1 : unit === "kn" ? knAt(to, layer ?? to.start.attn) : unit === "qn" ? qnAt(to, layer ?? to.start.attn)
+        : unit === "experts" ? to.experts ?? 1 : to.mlp);
+    const group = this.route.group && (unit === "neurons" ? !!to.experts : unit === "attn" || unit === "query" || isKQ(unit));
+    return { to, unit, layer, index, group, keyHead, kvHead };
   };
 
   // ---------- reading ahead (the loaders keep what they read, so what is asked for here is in hand when it is shown)
