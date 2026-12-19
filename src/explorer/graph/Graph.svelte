@@ -73,6 +73,12 @@
     const all = rows(graph, HEIGHT, model);
     return all.row(crop.last) - all.row(crop.first) + 2 * crop.pad;
   });
+  // While its walk is still adding to it, the rail's box is never shorter than what stood there before (the last
+  // settled graph, or the room kept for the first): a new unit's first links alone would close it up, and the key and
+  // the lists under it would rise and come back down as it fills. Settled, it glides to its own height, once.
+  let rested = untrack(() => (open || !axis ? 0 : height));
+  $effect(() => { if (graph.settled) rested = BOX; });
+  const box = $derived(graph.settled ? BOX : Math.max(BOX, untrack(() => rested)));
   let shown = $state.raw<Shown>({ nodes: [], edges: [] });
   const stage = new Stage(() => (shown = stage.shown()));
   onDestroy(() => stage.destroy());
@@ -274,7 +280,7 @@
   });
 </script>
 
-<div class="graph" bind:clientWidth={width} style:height={`${BOX}px`} data-settled={graph.settled ? "" : undefined}>
+<div class="graph" bind:clientWidth={width} style:height={`${box}px`} data-settled={graph.settled ? "" : undefined}>
   {#if width > 0}
     {#each ticks as tick, i (tick.key)}
       {#if tick.edge}

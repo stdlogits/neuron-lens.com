@@ -6,7 +6,7 @@
   import { holdHeight } from "../hold.svelte";
   import { focusOf, headInput, nodeKey, siblingTip, trace, unitName, type Graph as GraphData, type Kind, type Mode, type Reach, type Shape, type Take } from "./trace";
   import { useLens } from "../lens.svelte";
-  import { depthColor } from "../../lib/models";
+  import { depthColor, type ModelInfo } from "../../lib/models";
   import UnitMark from "../UnitMark.svelte";
   import { GATE, KEY, QUERY, ROUTER, attnId, expertId, expertOfKey, headId, headOf, loadAttnWire, loadExpertWire, loadHeadWire, loadPoleWire, loadQueryWire, neuronId, percent, poleOf, queryId, type Link, type Through } from "../../lib/data";
 
@@ -46,15 +46,18 @@
     if (key !== hovered) wait = window.setTimeout(() => (hovered = key), key ? 120 : 90);
   }
   onDestroy(() => clearTimeout(wait));
-  /** The graph the walk last published, and which unit it is of. */
+  /** The graph the walk last published, which unit it is of, and that unit's model. */
   let published = $state.raw<GraphData | null>(null);
   let publishedFor = $state("");
+  let publishedModel = $state.raw<ModelInfo>(lens.model);
   const unitKey = $derived(`${lens.modelId}/${lens.unit}/${lens.layer}/${lens.selected}`);
-  // Another unit's graph is held only a moment while this one's is walked, so a step to a neighbour moves the graph
-  // rather than flashing it; past 150 ms it gives way to the waiting state, as the unit view's does, and if the unit's
-  // own record doesn't load, the rail says so rather than go on showing the last unit's connections. Another model's graph
-  // isn't held at all: its units are numbered by that model's shape, and read by this one's they are other units, or
-  // none (a Qwen3.5-9B head read as the 0.8B's asked for a record past the end of its heads file).
+  // Another unit's graph stays up while this one's is walked, so a step to a neighbour moves the graph rather than
+  // flashing it, and the rail never stands empty between two units or two models: it is the last unit's, though, so
+  // nothing in it can be pointed at or followed (inert), and past 150 ms it and its lists go faint, as the unit view
+  // shows its washes then. It is drawn as that unit's model has it (its units are numbered by that model's shape, and
+  // read by another's they are other units, or none: a Qwen3.5-9B head read as the 0.8B's asked for a record past the
+  // end of its heads file), and its lists and its mix stay as they were read, not read again by this place's shape.
+  // If the unit's own record doesn't load, the rail says so rather than go on showing the last unit's connections.
   // Every kind of unit has its graph, walked through the finest units the build has (trace.ts): an OV neuron's
   // with its value and its gate, an expert's with its output and its router and a QK neuron's with its key and its
   // query, as a head's with its value, query and key.
@@ -83,10 +86,14 @@
   });
   const crossed = $derived(stale && !publishedFor.startsWith(`${lens.modelId}/`));
   const failed = $derived(!stale && !!published?.failed);
-  const graph = $derived(!published || published.failed || (stale && (slow || crossed)) ? null : published);
-  // While the next unit's graph is walked, the rail keeps the last one's height (as the unit view does), so the page
-  // doesn't shorten under a reader below it.
-  const hold = holdHeight(() => rail, () => stale && (slow || crossed));
+  /** The unit this place is at didn't load (or the catalog didn't): there is no graph on its way to wait for. */
+  const lost = $derived(stale && (lens.failed || lens.detailFailed));
+  const graph = $derived(!published || published.failed || lost ? null : published);
+  /** The last unit's graph, shown faint: past 150 ms of waiting for this one's. */
+  const faint = $derived(stale && slow && graph !== null);
+  // From a new unit until its graph has settled, the rail keeps the height it had (as the unit view does), so the page
+  // doesn't shorten under a reader below it while the walk is still adding to the graph and the lists.
+  const hold = holdHeight(() => rail, () => stale || !published?.settled);
   let attempt = $state(0);
   function retry() {
     published = null;
@@ -114,7 +121,7 @@
   // A unit tapped in the rail's graph: its card over the page, and what connects it lit, until it is put away,
   // its unit leaves the graph, the graph is of another unit, or the graph is scrolled out of view.
   let picked = $state.raw<Picked | null>(null);
-  const lit = $derived(picked?.key ?? hovered);
+  const lit = $derived(stale ? null : picked?.key ?? hovered);
   let pickedFor = "";
   $effect(() => {
     const nodes = graph?.nodes ?? [];
@@ -127,7 +134,7 @@
     picked = next;
     pickedFor = graph?.nodes.find((node) => node.side === "focus")?.key ?? "";
   };
-  $effect(() => { if (lens.graphOpen) untrack(() => (picked = null)); });
+  $effect(() => { if (lens.graphOpen || stale) untrack(() => (picked = null)); });
   let figure = $state<HTMLElement>();
   $effect(() => {
     if (!picked || !figure) return;
@@ -209,7 +216,7 @@
     if (!ready) return;
     const token = {};
     latest = token;
-    const walked = unitKey;
+    const [walked, model] = [unitKey, lens.model];
     let queued: Take | null = null;
     let frame = 0;
     let timer = 0;
@@ -220,6 +227,7 @@
       if (latest === token && queued) {
         published = queued();
         publishedFor = walked;
+        publishedModel = model;
       }
       queued = null;
     };
@@ -241,7 +249,9 @@
   // The record the lists read is the graph's unit's, which for a moment after a step to another kind of unit is still the
   // last one's: the lists and the mix wait for a record of the kind the page is on (a neuron's has no query side).
   const focusNode = $derived(graph?.nodes.find((node) => node.side === "focus") ?? null);
-  const focusWire = $derived(focusNode && focusNode.kind === focusKind ? focusNode.wire ?? null : null);
+  const focusWire = $derived(!stale && focusNode && focusNode.kind === focusKind ? focusNode.wire ?? null : null);
+  /** The kind of unit the graph shown is of (the last unit's, while this one's is walked): what its key names. */
+  const shownKind = $derived<Kind>(focusNode?.kind ?? focusKind);
 
   interface Row { key: string; kind: Kind; name: string; layer: number; index: number; href: string; value: number; title: string; low: boolean; mirrored: boolean; through: Through[]; shares?: [number, number] }
 
@@ -390,8 +400,10 @@
       if (at) lens.warmUnit(UNITS[at.kind], at.layer, at.index);
     });
   });
-  /** One list giving way to the next: a new unit, or a new view of it. */
-  const listKey = $derived(`${graph?.nodes.find((node) => node.side === "focus")?.key ?? ""}/${shownMode}/${shownChannel}`);
+  /** One list giving way to the next: a new unit, or a new view of it (the last unit's stay as they are while this one's
+   * graph is walked, whatever views this one has). */
+  let lastList = "";
+  const listKey = $derived.by(() => (stale && focusNode ? lastList : (lastList = `${focusNode?.key ?? ""}/${shownMode}/${shownChannel}`)));
 
   const UNITS = { neuron: "neurons", head: "heads", attn: "attn", expert: "experts", query: "query" } as const;
   const hrefFor = (kind: Kind, layer: number, index: number) => lens.unitHref(UNITS[kind], layer, index);
@@ -430,8 +442,13 @@
   // A share can run past the whole, with another taking it back.
   const signedPercent = (value: number) => `${value < -0.005 ? "−" : ""}${percent(Math.abs(value) < 0.005 ? 0 : Math.abs(value))}`;
   const top = (rows: Row[]) => Math.max(1e-9, ...rows.map((r) => Math.abs(r.value)));
-  const mix = $derived(!focusWire || shownMode === "weights" || shownMode === "with" ? null : isHead && input === 1 ? focusWire.query!.mix : isHead && input === 2 ? focusWire.key!.mix
-    : isAttn && input === GATE ? focusWire.gate!.mix : isExpert && input === ROUTER ? focusWire.router!.mix : isQuery && input === QUERY ? focusWire.read!.mix : focusWire.mix);
+  let lastMix: [number, number, number] | null = null;
+  const mix = $derived.by(() => {
+    // The last unit's, while this one's graph is walked (as the lists are).
+    if (stale && focusNode) return lastMix;
+    return (lastMix = !focusWire || shownMode === "weights" || shownMode === "with" ? null : isHead && input === 1 ? focusWire.query!.mix : isHead && input === 2 ? focusWire.key!.mix
+      : isAttn && input === GATE ? focusWire.gate!.mix : isExpert && input === ROUTER ? focusWire.router!.mix : isQuery && input === QUERY ? focusWire.read!.mix : focusWire.mix);
+  });
   const mixTip = $derived(`Where ${isHead ? headInput("it", input) : isAttn ? (input === GATE ? "what opens its gate" : "what it carries") : isExpert ? expertInput("it", input)
     : isQuery ? `its ${queryInputName(input)}` : "its activation"} comes from`);
   const showsHeads = $derived(graph?.nodes.some((node) => node.kind === "head") ?? false);
@@ -441,7 +458,7 @@
   const showsAgainst = $derived(graph?.edges.some((edge) => edge.value < 0) ?? false);
 </script>
 
-<aside class="rail" id="connections" aria-label="Connections" bind:this={rail} style:min-height={hold.minHeight}>
+<aside class="rail" id="connections" aria-label="Connections" aria-busy={stale} bind:this={rail} style:min-height={hold.minHeight}>
   <div class="figure" bind:this={figure}>
     <div class="tools">
       {#if modes.length > 1}<Segmented options={modes} value={shownMode} onchange={(value: Mode) => (mode = value)} label="Which connections" />{/if}
@@ -451,7 +468,7 @@
     </div>
 
     {#if mix}
-      <div class="mix" data-tip={mixTip} transition:expand>
+      <div class="mix" class:faint inert={stale} data-tip={mixTip} transition:expand>
         <div class="bar" aria-hidden="true"><i style:flex-grow={Math.max(mix[0], 0)}></i><i class="two" style:flex-grow={Math.max(mix[1], 0)}></i><i class="three" style:flex-grow={Math.max(mix[2], 0)}></i></div>
         <p class="meta"><MorphText text={`MLP ${signedPercent(mix[0])} · attention ${signedPercent(mix[1])} · embedding ${signedPercent(mix[2])}`} /></p>
       </div>
@@ -464,14 +481,16 @@
       {/await}
     {/if}
     {#if graph && !lens.graphOpen}
-      <Graph {graph} model={lens.model} mode={shownMode} channel={shownChannel} href={hrefFor} hovered={lit} {point} onpick={pick} />
+      <div class="held" class:faint inert={stale}>
+      <Graph {graph} model={publishedModel} mode={shownMode} channel={shownChannel} href={hrefFor} hovered={lit} {point} onpick={pick} />
+      </div>
       {#if picked}<Card {picked} close={() => (picked = null)} fixed />{/if}
-      <ul class="key meta" aria-label="Key">
-        {#if showsNeurons || focusKind === "neuron"}<li data-tip="Larger is stronger"><UnitMark kind="neuron" color="var(--tint)" />MLP neuron</li>{/if}
+      <ul class="key meta" class:faint aria-label="Key">
+        {#if showsNeurons || shownKind === "neuron"}<li data-tip="Larger is stronger"><UnitMark kind="neuron" color="var(--tint)" />MLP neuron</li>{/if}
         {#if showsAttn}<li data-tip="One channel of a head"><UnitMark kind="attn" color="var(--tint)" />OV neuron</li>{/if}
-        {#if showsQuery || focusKind === "query"}<li data-tip="One slot of a head's memory: its key writes it, its query reads it"><UnitMark kind="query" color="var(--tint)" />QK neuron</li>{/if}
+        {#if showsQuery || shownKind === "query"}<li data-tip="One slot of a head's memory: its key writes it, its query reads it"><UnitMark kind="query" color="var(--tint)" />QK neuron</li>{/if}
         {#if showsHeads}<li data-tip="Above its layer's MLP neurons"><UnitMark kind="head" color="var(--tint)" />Head</li>{/if}
-        {#if focusKind === "expert"}<li data-tip="Followed through its MLP neurons"><UnitMark kind="expert" color="var(--tint)" />Expert</li>{/if}
+        {#if shownKind === "expert"}<li data-tip="Followed through its MLP neurons"><UnitMark kind="expert" color="var(--tint)" />Expert</li>{/if}
         {#if shownMode !== "with"}
           <li data-tip="Heavier is stronger"><i class="line"></i>Pushes for</li>
           {#if showsAgainst}<li data-tip="Lowers its target"><i class="line against"></i>Pushes against</li>{/if}
@@ -485,7 +504,7 @@
     {:else}<div class="waiting" aria-hidden="true"></div>{/if}
   </div>
 
-  <div class="lists">
+  <div class="lists" class:faint inert={stale}>
     {#each sides as side (side.title)}
       <section class="side">
         <h3 class="head" data-tip={side.tip}>{side.title}</h3>
@@ -493,9 +512,9 @@
           <div class="rows">
             {#each side.rows as item, i (item.key)}
               <a class="row rise" style:--i={i} class:on={lit === item.key} href={item.href} onpointerenter={() => point(item.key)} onpointerleave={() => point(null)} onfocus={() => point(item.key)} onblur={() => point(null)}>
-                <span class="id"><UnitMark kind={item.kind} color={depthColor(lens.model, item.layer)} />{item.name}{#if item.mirrored}<span class="mirror" data-tip="Other side pushes opposite">±</span>{/if}{#if item.through.length}<span data-tip={`The inputs of that ${item.kind === "attn" ? "OV neuron" : item.kind === "expert" ? "expert" : item.kind === "query" ? "QK neuron" : "head"} it reaches, strongest first`}>· {item.through.map((through) => throughName(item.kind, through)).join(", ")}</span>{/if}</span>
+                <span class="id"><UnitMark kind={item.kind} color={depthColor(publishedModel, item.layer)} />{item.name}{#if item.mirrored}<span class="mirror" data-tip="Other side pushes opposite">±</span>{/if}{#if item.through.length}<span data-tip={`The inputs of that ${item.kind === "attn" ? "OV neuron" : item.kind === "expert" ? "expert" : item.kind === "query" ? "QK neuron" : "head"} it reaches, strongest first`}>· {item.through.map((through) => throughName(item.kind, through)).join(", ")}</span>{/if}</span>
                 <span class="value" data-tip={valueTip(side.title, item)}><Meter value={Math.abs(item.value) / top(side.rows)} label={valueTip(side.title, item)} />{shownValue(side.title, item)}</span>
-                <span class="title" class:low={item.low}>{#key item.title}<span in:fadeIn>{#if item.title}<LabelText text={item.title} lent={!!lens.model.labelsFrom} />{:else}&nbsp;{/if}</span>{/key}</span>
+                <span class="title" class:low={item.low}>{#key item.title}<span in:fadeIn>{#if item.title}<LabelText text={item.title} lent={!!publishedModel.labelsFrom} />{:else}&nbsp;{/if}</span>{/key}</span>
               </a>
             {:else}
               <p class="meta none">{side.none ?? "None"}</p>
@@ -530,6 +549,10 @@
   .mix i.three { background: color-mix(in oklch, var(--tint) 18%, transparent); }
   .mix .meta { font-weight: 400; }
   .waiting { height: 780px; }
+  /* The last unit's graph, key and lists, while this unit's are on their way. */
+  .held { display: grid; min-width: 0; }
+  .held, .key, .lists, .mix { transition: opacity var(--fast) var(--ease); }
+  .faint { opacity: 0.4; }
   .opener { display: contents; }
   /* As the unit view says its own failed load. */
   .failed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding: var(--s5) 0; color: var(--ink2); font: var(--type-body); }

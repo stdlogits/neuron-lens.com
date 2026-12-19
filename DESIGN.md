@@ -116,7 +116,11 @@ What the site draws for itself, in Ledger:
   600 px of its width; from 1028 px the gap widens to a desktop's. Side by side, both columns are part of the page
   and scroll with it, the shorter one leaving blank space under it; nothing in them scrolls on its own.
   While the next unit loads, the unit and its connections keep the height they had (`src/explorer/hold.svelte.ts`), so
-  the page never shortens under a reader below them and pulls them up. A unit followed from its connections (a row, a
+  the page never shortens under a reader below them and pulls them up; the rail keeps it until the new graph has
+  settled. The rail never stands empty between two units or two models: the last unit's graph, key, mix and lists stay
+  up while the next one's are walked, as that unit's own model has them, inert (they are the last unit's), and faint
+  past 150 ms. The new graph then takes over from where the old one stood, and its box is never shorter than what was
+  there before until its walk settles, when it glides to its own height, once. A unit followed from its connections (a row, a
   mark, its card's link) opens at its start: the page glides up to the new unit's number, and puts it right once the
   places above it have settled. Under 600 px of the unit's width its bar keeps its switches on one row and its place in
   the list, previous, next and its link together on the next; its tags' dots hang in the gaps between them, so a tag
