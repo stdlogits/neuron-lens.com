@@ -476,7 +476,9 @@ keep what they read, so what was asked for is in hand, or on its way, when it is
 vocabulary and atlas shades, this layer's rows and this place's unit there, once its pill is pointed at (the pointer
 resting 100 ms), focused or pressed (`ModelPicker.svelte`); the manifests of the builds a press away (each family's
 first model, this family's sizes and kinds) once the page is idle, and of a menu's options as it opens on a phone; the
-units `j` and `k` step to, once the unit shown is in; and a connection the pointer rests on, in the graph or the lists.
+units `j` and `k` step to, once the unit shown is in; a connection the pointer rests on, in the graph or the lists;
+and what a tab opens (`warmTab`: the tokens' index and the token it shows, or another tab's shades, its layer's rows
+and the unit it was left at), once the tab is pointed at, focused or pressed (`Explorer.svelte`).
 A viewer whose browser asks to save data (`navigator.connection.saveData`) gets only what a press asks for. A
 family's models share a vocabulary (six objects for the 46 models): `loadShared` reads and parses one once for all of
 them, by the address its manifest gives. The page's head opens the connection to the catalog's host (`preconnect`, in

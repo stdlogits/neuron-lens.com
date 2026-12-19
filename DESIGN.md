@@ -74,10 +74,19 @@ What the site draws for itself, in Ledger:
   bringing the new ones in from the right edge and one with fewer letting the rest slide off it and fade, while every
   bar takes its new strength and depth colour, new bars fade in and spare ones fade out. The layer numbers and band
   names glide with the columns, and the column wash with them. A field, a canvas, gives way to the next over the same
-  240 ms and curve, the one going as fast as the one coming, so the plot never pales between them; where the models
+  240 ms and curve, the one going as fast as the one coming and their inks added (`mix-blend-mode: plus-lighter`
+  within the plots' own layer; laid over each other as usual, two half-faded plots let the page through), so the plot
+  never pales between them, whether it is another model's or the same model's other tab; where the models
   differ in their count of layers both fields are scaled across meanwhile, so each layer's column glides to its new
   place as its number does, rather than two fields of different columns showing through each other. With nothing to
   draw yet the plot stands at the height it will have.
+- The layers' view and the tokens' (`src/explorer/Explorer.svelte`). The two share nothing on screen (the atlas, its
+  strips, the unit and its connections; the token map and the token), and each starts as washes until its first files
+  are in. So on a change between them the last view stays as it was, over the next one's place, until the next has its
+  first screen (the tokens' index and the token shown, or the unit shown) or 600 ms have gone; then the two crossfade
+  over 240 ms, their inks added as the atlas's plots are, while the map's part and the panes' part each glide from the
+  last view's height to the next one's. A change back before the last view has given way keeps it and drops the view
+  that was never shown. Under reduced motion one view replaces the other at once.
 - The search (`src/explorer/Search.svelte`, matching in `search/engine.ts`), as wide as the atlas under it. A word finds
   every pole whose labels hold it (an MLP, OV or QK neuron's), and the easiest MLP neurons' poles and the heads by all their words; an ID (or a unit's pasted address) opens its unit, and
   "L8" or "layer 8" its layer. Each word counts: units matching every word come first, and a title holding the whole
@@ -122,12 +131,21 @@ What the site draws for itself, in Ledger:
   600 px of its width; from 1028 px the gap widens to a desktop's. Side by side, both columns are part of the page
   and scroll with it, the shorter one leaving blank space under it; nothing in them scrolls on its own.
   While the next unit loads, the last one stays where it is, and so do its connections: inert (they are the last
-  unit's), and faint past 150 ms, so neither pane stands empty between two units or two models and the page never
-  shortens under a reader below them and pulls them up. Only a first load, with nothing to keep, shows still washes.
+  unit's), and faint only once the wait is a long one (half a second, `FAINT_AFTER` in `src/explorer/hold.svelte.ts`:
+  dimmed sooner, a quick switch showed the last unit, the last unit gone faint and then the next, which read as a
+  flash), so neither pane stands empty between two units or two models and the page never
+  shortens under a reader below them and pulls them up. The unit's ID changes at once where the address names the
+  unit; at a place that names none (a tab, a layer) it stays the last unit's until the layer's list has picked one. Only a first load, with nothing to keep, shows still washes.
   The rail keeps its height (`src/explorer/hold.svelte.ts`) until the new graph has settled, and draws the last
   unit's graph, key, mix and lists as that unit's own model has them. The strips under the atlas wait the same way
-  (`Members.svelte`): the last strip stays, faint, until this place's head or expert and its layer's rows are known,
-  and a place with no strip closes it at once. The new graph then takes over from where the old one stood, and its box is never shorter than what was
+  (`Members.svelte`): the last strip stays (faint after the same wait) until this place's head or expert and its layer's rows are known,
+  and a place with no strip closes it at once. The new graph takes the last one's place once it has more than the
+  unit alone (its first ring; the walk's first word is the unit by itself, a tenth of a second ahead of the rest, and a
+  graph giving way to a lone mark emptied the rail), or 400 ms into its walk. Where the last graph held the new unit,
+  what stays glides and the rest withdraws, as ever; where it didn't (another tab's, another model's, a step down the
+  list), nothing stays to withdraw into, and the last graph fades where it stands for as long as the new one's rings
+  take to open (`stage.ts`), so one dissolves into the other. A unit's inputs (Value and Gate, Query, Key and Value)
+  open and close as a row that folds with the gap above it, the graph gliding to its place. The new graph's box is never shorter than what was
   there before until its walk settles, when it glides to its own height, once. A unit is shown as soon as its record
   is in: its labels, figures and firings at once, and each token a blank chip where it will stand until the model's
   vocabulary arrives (a megabyte, shared by a family's models), when the chips fill in place. Where the vocabulary is
