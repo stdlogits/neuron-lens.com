@@ -119,7 +119,9 @@ What the site draws for itself, in Ledger:
   unit's), and faint past 150 ms, so neither pane stands empty between two units or two models and the page never
   shortens under a reader below them and pulls them up. Only a first load, with nothing to keep, shows still washes.
   The rail keeps its height (`src/explorer/hold.svelte.ts`) until the new graph has settled, and draws the last
-  unit's graph, key, mix and lists as that unit's own model has them. The new graph then takes over from where the old one stood, and its box is never shorter than what was
+  unit's graph, key, mix and lists as that unit's own model has them. The strips under the atlas wait the same way
+  (`Members.svelte`): the last strip stays, faint, until this place's head or expert and its layer's rows are known,
+  and a place with no strip closes it at once. The new graph then takes over from where the old one stood, and its box is never shorter than what was
   there before until its walk settles, when it glides to its own height, once. A unit is shown as soon as its record
   is in: its labels, figures and firings at once, and each token a blank chip where it will stand until the model's
   vocabulary arrives (a megabyte, shared by a family's models), when the chips fill in place. A unit followed from its connections (a row, a

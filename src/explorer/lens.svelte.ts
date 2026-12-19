@@ -251,6 +251,11 @@ export class Lens {
     const key = this.selectedKv ?? Math.floor(this.selected / this.keyRatio(this.layer));
     return { kind: "key", layer: this.layer, index: key, first: key * width, count: width, member: null, head: this.selected, readers: this.readersOf(key) };
   });
+  /** Whether this place has each strip, as far as the model's own shape says: so while its index is on its way (a
+   * head's width is the build's to say), when `group` and `keyGroup` are still null. */
+  readonly groupExpected = $derived(this.grouped && (this.unit === "experts" || (this.unit === "neurons" && !!this.model.experts)
+    || ((this.unit === "heads" || this.unit === "attn") && attnAt(this.model, this.layer) > 0) || (this.unit === "query" && queryAt(this.model, this.layer) > 0)));
+  readonly keyGroupExpected = $derived(this.grouped && this.unit === "heads" && queryAt(this.model, this.layer) > 0);
   readonly tokenDetail = $derived<TokenDetail | null>(this.unit === "tokens" && this.token?.model === this.modelId && this.token.id === this.selected ? this.token.detail : null);
   readonly headDetail = $derived<HeadDetail | null>(
     this.unit === "heads" && this.selected !== null && this.headLayer?.model === this.modelId && this.headLayer.layer === this.layer ? this.headLayer.heads.find((head) => head.h === this.selected) ?? null : null,

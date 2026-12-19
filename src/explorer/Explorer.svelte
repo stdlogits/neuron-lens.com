@@ -71,7 +71,7 @@
         <Tabs options={scopes} value={scopeValue} onchange={pickScope} label="Which units" />
       </div>
     </div>
-    {#if lens.unit === "tokens"}<TokenMap />{:else}<Atlas /><Members group={lens.group} /><Members group={lens.keyGroup} />{/if}
+    {#if lens.unit === "tokens"}<TokenMap />{:else}<Atlas /><Members group={lens.group} expected={lens.groupExpected} /><Members group={lens.keyGroup} expected={lens.keyGroupExpected} />{/if}
   </section>
 
   {#if lens.failed && lens.index?.id !== lens.modelId}
