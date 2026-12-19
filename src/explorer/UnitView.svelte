@@ -9,6 +9,7 @@
   import QueryUnit from "./unit/QueryUnit.svelte";
   import Pending from "./unit/Pending.svelte";
   import { useLens } from "./lens.svelte";
+  import { queryAt } from "../lib/models";
 
   // The chosen neuron or head. Its header stays put (the ID morphs); below it one unit gives way to
   // the next: stepping down the list it rises into place, stepping up it falls. While the next one
@@ -20,7 +21,12 @@
   const lens = useLens();
 
   const detail = $derived(lens.unit === "heads" ? lens.headDetail : lens.unit === "attn" ? lens.attnDetail : lens.unit === "query" ? lens.queryDetail : lens.unit === "experts" ? lens.expertDetail : lens.neuronDetail);
-  const phase = $derived(detail ? "ready" : lens.detailFailed ? "failed" : "pending");
+  // A DeltaNet head lists the QK neurons it reads its memory through by their titles (unit/MemoryList.svelte), which
+  // are the layer's rows' and come a moment after the head: it waits for them, the last unit staying meanwhile, since
+  // they would double the list's height under the reader once the head was up.
+  const whole = $derived(lens.unit !== "heads" || !lens.headDetail?.memory?.length || !lens.model.query || !queryAt(lens.model, lens.layer)
+    || (lens.queryRows?.model === lens.modelId && lens.queryRows.layer === lens.layer) || lens.failures.includes(lens.queryRowsKey));
+  const phase = $derived(detail && whole ? "ready" : lens.detailFailed ? "failed" : "pending");
   const unitKey = $derived(`${lens.modelId}/${lens.unit}/${lens.layer}/${lens.selected}`);
 
   // What was last on screen, for as long as it takes the next to arrive.

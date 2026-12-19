@@ -2,15 +2,23 @@
   import { LabelText, Meter } from "@stdlogits/ledger";
   import UnitMark from "../UnitMark.svelte";
   import { useLens } from "../lens.svelte";
-  import { queryId, type HeadDetail } from "../../lib/data";
-  import { depthColor } from "../../lib/models";
+  import { queryId, type HeadDetail, type IndexRow } from "../../lib/data";
+  import { MODELS, depthColor } from "../../lib/models";
 
   // A DeltaNet head's reads of its memory, split exactly over its key head's channels (findings §34): the QK neurons
   // its OV neurons' firings go through most, each with its mean share, as the rail lists a unit's connections.
-  // Their titles come from the layer's QK neurons, which the lens reads for a DeltaNet head's page.
+  // Their titles come from the layer's QK neurons, which the lens reads for a DeltaNet head's page. They are its own
+  // model's (the one the lens was at when the head was shown) and are kept once read: a head held while the next place
+  // loads (UnitView) keeps them when the lens has gone on to that place, and never takes another model's.
   let { head, layer }: { head: HeadDetail; layer: number } = $props();
   const lens = useLens();
-  const rows = $derived(lens?.queryRows?.model === lens?.modelId && lens?.queryRows?.layer === layer ? lens.queryRows.rows : null);
+  const own = lens?.modelId;
+  let kept: IndexRow[] | null = null;
+  const rows = $derived.by(() => {
+    const read = lens?.queryRows;
+    if (read && read.model === own && read.layer === layer) kept = read.rows;
+    return kept;
+  });
   const titleOf = (n: number, pole: number) => {
     const row = rows?.find((r) => r[1] === n);
     return row ? (pole > 0 ? row[2] : row[3]) : "";
@@ -23,7 +31,7 @@
 <div class="rows">
   {#each items as item (`${item.n}${item.pole}`)}
     <a class="row" href={lens?.unitHref("query", layer, item.n)}>
-      <span class="id"><UnitMark kind="query" color={depthColor(lens.model, layer)} />{queryId(layer, item.n)} {item.pole > 0 ? "+" : "−"}</span>
+      <span class="id"><UnitMark kind="query" color={depthColor(own ? MODELS[own] : lens.model, layer)} />{queryId(layer, item.n)} {item.pole > 0 ? "+" : "−"}</span>
       <span class="value"><Meter value={Math.abs(item.share) / top} label="" />{shown(item.share)}</span>
       {#if item.title}<span class="title"><LabelText text={item.title} /></span>{/if}
     </a>
