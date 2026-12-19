@@ -263,7 +263,7 @@
     }
     if (kind === "head") {
       const { layer, head } = headOf(lens.model.heads, id);
-      return { ...told, name: headId(layer, head), layer, href: lens.unitHref("heads", layer, head) };
+      return { ...told, name: headId(lens.model, layer, head), layer, href: lens.unitHref("heads", layer, head) };
     }
     const { layer, neuron, pole } = poleOf(lens.model.mlp, id);
     return { ...told, name: `${neuronId(layer, neuron)} ${pole > 0 ? "+" : "−"}`, layer, href: lens.unitHref("neurons", layer, neuron) };
@@ -390,7 +390,7 @@
   const graphHref = (kind: Kind, layer: number, index: number) => lens.hrefFor({ unit: UNITS[kind], layer, index,
     group: (kind === "neuron" || kind === "attn" || kind === "query") && lens.grouped && lens.tab === (kind === "neuron" ? "neurons" : "heads"), graph: true });
   const navFocus = $derived(navGraph?.nodes.find((node) => node.side === "focus") ?? null);
-  const focusName = $derived(navFocus ? unitName(navFocus) : "");
+  const focusName = $derived(navFocus ? unitName(lens.model, navFocus) : "");
   const shownValue = (title: string, { value, kind, shares }: Row) => {
     // (A QK neuron wires to nothing, so by weight its siblings share only what feeds it.)
     if (title === "Siblings") return isQuery && shownMode === "weights" ? `↑${shares?.[0] ?? 0}` : `↑${shares?.[0] ?? 0} ↓${shares?.[1] ?? 0}`;

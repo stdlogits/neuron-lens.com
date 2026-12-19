@@ -4,7 +4,7 @@
   import { anyMatch, matchKey, useLens } from "./lens.svelte";
   import { ALL_ROWS, FAINT, byteStrengths, field, queryStrengths, strength } from "./atlas/levels";
   import { GLIDE, IN, ease, fadeOut, glide, hideTip, showTip, type TipContent } from "@stdlogits/ledger";
-  import { EXPERT_ROW, attnId, expertId, formatCount, headId, loadAttnRows, loadLayerIndex, loadQueryRows, neuronId, queryId, type ExpertRow, type HeadRow, type IndexRow, type Unit } from "../lib/data";
+  import { EXPERT_ROW, attnId, expertId, formatCount, headId, keyHeadId, loadAttnRows, loadLayerIndex, loadQueryRows, neuronId, queryId, type ExpertRow, type HeadRow, type IndexRow, type Unit } from "../lib/data";
   import { attnAt, depthColor, queryAt, type ModelId, type ModelInfo } from "../lib/models";
   import { theme } from "../lib/theme";
 
@@ -480,12 +480,12 @@
         : { title: expertId(L, unit), body: row[EXPERT_ROW.title] || undefined, sub: `Chosen for ${formatShare(row[EXPERT_ROW.routed])} of tokens` };
     }
     if (kind === "query") {
-      // Its ID with its place in the layer's key heads (the field reads a key head's channels, then the next's), and its
+      // Its ID with its place in the layer's QK heads (the field reads a QK head's channels, then the next's), and its
       // poles' titles as an OV neuron's (unlabelled: what its key holds → where its query reads).
       const row = known[`query:${L}`]?.[unit];
       if (!row) peek("query", L);
       const width = lens.queryShapeAt(L).width;
-      const place = width ? ` · key head ${Math.floor(unit / width)}, channel ${unit % width}` : "";
+      const place = width ? ` · ${keyHeadId(L, Math.floor(unit / width))}, channel ${unit % width}` : "";
       return { title: `${queryId(L, unit)}${place}`, body: row?.[2], sub: row?.[3] };
     }
     if (kind === "attn" || (kind === "neurons" && view.mode === "all")) {
@@ -494,7 +494,7 @@
       return { title: (kind === "attn" ? attnId : neuronId)(L, unit), body: row?.[2], sub: row?.[3], lent: kind === "attn" ? undefined : lent };
     }
     const item = view.columns[L]?.[slot];
-    return { title: (kind === "heads" ? headId : neuronId)(L, unit), body: item?.body, sub: item?.sub, lent };
+    return { title: kind === "heads" ? headId(lens.model, L, unit) : neuronId(L, unit), body: item?.body, sub: item?.sub, lent };
   }
 
   const fieldWidth = $derived((width / count) * share);

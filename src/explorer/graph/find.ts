@@ -1,10 +1,12 @@
-// What a search in the full-screen graph finds among the units it shows: a unit by its ID (L8mlp344, mlp344,
-// L8 for a whole layer, h3, L8h3, ov40, e17, qk440, L7qk440, and 3.x's n344, a40, q440), or by its words: in its title, or among what the search finds for them
+// What a search in the full-screen graph finds among the units it shows: a unit by its ID, read in any case
+// (L8mlp344, mlp344, L8 for a whole layer, Q3 or V3 for a head, L20Q17, ov40, MLP17 for an expert, qk440, L7qk440, and
+// the first forms n344, h3, a40, e17, q440), each reading where only case tells two apart (mlp17 an MLP neuron and an
+// expert; a QK head is no node of its own); or by its words: in its title, or among what the search finds for them
 // (search/engine.ts: every pole's label words, and every word of the easiest MLP neurons and the heads), so a word
 // finds a unit whose shown title doesn't say it. A word in another script also looks for its English.
 import { stem } from "@stdlogits/ledger";
 import { matchKey, type Matches } from "../lens.svelte";
-import { parseRef } from "../../lib/data";
+import { parseRefs } from "../../lib/data";
 import type { ModelInfo } from "../../lib/models";
 import type { GraphNode, Kind } from "./trace";
 
@@ -13,19 +15,21 @@ export interface Sources { model: ModelInfo; found: Matches | null }
 
 const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 
-/** An ID, or part of one: a layer, a kind and an index, any of which may be left open. */
-const KINDS: Record<string, Kind> = { mlp: "neuron", ov: "attn", qk: "query", n: "neuron", h: "head", a: "attn", e: "expert", q: "query", neurons: "neuron", heads: "head", attn: "attn", experts: "expert", query: "query" };
-function idOf(text: string, model: ModelInfo): { layer?: number; kind?: Kind; index?: number } | null {
-  const ref = parseRef(text, model);
-  if (ref) return { layer: ref.layer, kind: KINDS[ref.unit], index: ref.index };
+type Id = { layer?: number; kind?: Kind; index?: number };
+/** An ID, or part of one: a layer, a kind and an index, any of which may be left open; a kind's letters may name two. */
+const KINDS: Record<string, Kind[]> = {
+  mlp: ["neuron", "expert"], ov: ["attn"], qk: ["query"], n: ["neuron"], h: ["head"], q: ["head", "query"], v: ["head"], a: ["attn"], e: ["expert"],
+  neurons: ["neuron"], heads: ["head"], attn: ["attn"], experts: ["expert"], query: ["query"],
+};
+const UNIT_KIND: Record<string, Kind> = { neurons: "neuron", heads: "head", attn: "attn", experts: "expert", query: "query" };
+function idsOf(text: string, model: ModelInfo): Id[] | null {
+  const refs = parseRefs(text, model).filter((ref) => !ref.keyHead);
+  if (refs.length) return refs.map((ref) => ({ layer: ref.layer, kind: UNIT_KIND[ref.unit], index: ref.index }));
   const bare = text.toLowerCase().replace(/[\s·.:,_/+\-−]/g, "");
-  const parts = bare.match(/^(?:l(\d{1,2}))?(?:(mlp|ov|qk|[nhaeq])(\d{1,6}))?$/);
+  const parts = bare.match(/^(?:l(\d{1,2}))?(?:(mlp|ov|qk|[nhaeqv])(\d{1,6}))?$/);
   if (!parts || (!parts[1] && !parts[2])) return null;
-  return {
-    layer: parts[1] === undefined ? undefined : Number(parts[1]),
-    kind: parts[2] === undefined ? undefined : KINDS[parts[2]],
-    index: parts[3] === undefined ? undefined : Number(parts[3]),
-  };
+  const layer = parts[1] === undefined ? undefined : Number(parts[1]), index = parts[3] === undefined ? undefined : Number(parts[3]);
+  return parts[2] === undefined ? [{ layer, index }] : KINDS[parts[2]].map((kind) => ({ layer, kind, index }));
 }
 
 /** The keys of the units a query finds among these, or null for no query. */
@@ -33,10 +37,10 @@ export function find(query: string, nodes: GraphNode[], from: Sources): Set<stri
   const text = query.trim();
   if (!text) return null;
   const found = new Set<string>();
-  const id = idOf(text, from.model);
-  if (id) {
+  const ids = idsOf(text, from.model);
+  if (ids) {
     for (const n of nodes) {
-      if ((id.layer === undefined || n.layer === id.layer) && (id.kind === undefined || n.kind === id.kind) && (id.index === undefined || n.index === id.index)) found.add(n.key);
+      if (ids.some((id) => (id.layer === undefined || n.layer === id.layer) && (id.kind === undefined || n.kind === id.kind) && (id.index === undefined || n.index === id.index))) found.add(n.key);
     }
     return found;
   }

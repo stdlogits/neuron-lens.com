@@ -159,7 +159,7 @@ export async function checkHtml(origin, rules, buildDir) {
   assert.ok(about.includes("<title>About · Neuron Lens</title>") && summaryText(about).length > 3000, "/about doesn't carry the About page (the build's about.html)");
   assert.deepEqual(canonicals(layer), [`${SITE_ORIGIN}${LAYER}`], `${LAYER}: its canonical link`);
   assert.ok(layer.includes("<title>Gemma 4 12B layer 33 attention heads · Neuron Lens</title>"), `${LAYER} isn't titled as its layer's heads`);
-  assert.ok(layer.includes(`href="/gemma-4-12b/L33/h0"`), `${LAYER}'s words don't link its heads`);
+  assert.ok(layer.includes(`href="/gemma-4-12b/L33/Q0"`), `${LAYER}'s words don't link its heads (as Q heads)`);
   assert.match(robotsOf(layer) ?? "", /^index, follow/, `${LAYER} asks not to be indexed`);
   // A unit's address carries its words in its head, for link previews, and in its body, for readers that run no script
   // (scripts/site/unfurl.js, which runs at Cloudflare and reads the catalog): its title as the explorer sets it, the
@@ -177,9 +177,12 @@ export async function checkHtml(origin, rules, buildDir) {
   }
   // An address that names no view is the missing page with a 404, and nothing else is served under /.well-known/; the
   // drowse.ai links the router still reads answer 200, and the Guide is the build's own page.
-  // (An address in a form since renamed that names nothing is missing as it is, not moved first.)
+  // (An address in a form since renamed that names nothing is missing as it is, not moved first. A block's letters are
+  // read in their case, and a head's must be its layer's kind: Q at a softmax layer, V at a DeltaNet layer.)
   for (const path of ["/qwen3-8b/L8/mlp99999", "/qwen3-8b/L8/n99999", "/qwen3-8b/L99", "/gemma-4-12b/L3/x", "/airflow", "/Qwen3-8B/L8/mlp344", "/.well-known/mcp.json",
-    "/qwen3-8b/L8/ov0", "/qwen3-8b/L8/a0", "/qwen3-8b/ov", "/qwen3-8b/attn", "/qwen3-8b/L8/qk0", "/qwen3-8b/experts", "/qwen3-8b/tokens/x"]) {
+    "/qwen3-8b/L8/ov0", "/qwen3-8b/L8/a0", "/qwen3-8b/ov", "/qwen3-8b/attn", "/qwen3-8b/L8/qk0", "/qwen3-8b/experts", "/qwen3-8b/tokens/x",
+    "/qwen3.5-2b/L0/Q0", "/qwen3.5-2b/L3/V0", "/qwen3-8b/L20/V17", "/qwen3-8b/L20/q17", "/qwen3-8b/L20/h99", "/qwen3-8b/L20/Q99", "/qwen3-8b/L8/MLP0",
+    "/qwen3-8b/L8/QK0", "/qwen3.5-2b/L3/QK0", "/qwen3.5-2b/L0/QK16", "/qwen3-30b-a3b/L24/Mlp17", "/qwen3-30b-a3b/L24/e999"]) {
     const response = await get(origin, path);
     assert.equal(response.status, 404, `${path}: HTTP ${response.status}, not 404`);
     await response.body?.cancel();
@@ -187,16 +190,20 @@ export async function checkHtml(origin, rules, buildDir) {
   // So do the levels the router reads that the worker has no words for: tokens, OV and QK neurons, and experts.
   for (const path of ["/neurons?model=qwen3-8b&layer=8&neuron=344", "/?model=gemma-4-12b", "/qwen3-8b/tokens", "/qwen3-8b/tokens/9625",
     "/qwen3.5-2b/ov", "/qwen3.5-2b/L10/ov", "/qwen3.5-2b/L10/ov371", "/olmicro-275m-base/qk", "/olmicro-275m-base/L7/qk440",
-    "/qwen3-30b-a3b/experts", "/qwen3-30b-a3b/L24/e17", "/qwen3.5-35b-a3b/L20/e200"]) {
+    "/qwen3-30b-a3b/experts", "/qwen3-30b-a3b/L24/MLP17", "/qwen3.5-35b-a3b/L20/MLP200", "/olmicro-275m-base/L7/QK3", "/qwen3-8b/L20/Q17", "/qwen3.5-2b/L0/V3"]) {
     const response = await get(origin, path);
     assert.equal(response.status, 200, `${path}: HTTP ${response.status}, though the router reads it`);
     await response.body?.cancel();
   }
-  // An address in a form since renamed (an MLP neuron's n<k>, an OV neuron's a<k>, a QK neuron's q<k>, the levels attn
-  // and query) is moved for good to its name now, its query kept, before the page is read (unfurl.js, renamed); a HEAD too.
+  // An address in a form since renamed (an MLP neuron's n<k>, an OV neuron's a<k>, a QK neuron's q<k>, a head's h<k>, an
+  // expert's e<k>, the levels attn and query) is moved for good to its name now, its query kept, before the page is read
+  // (unfurl.js, renamed); a HEAD too. A head's letter is its layer's kind: Q at a softmax layer, V at a DeltaNet layer.
   for (const [path, now] of [["/qwen3-8b/L8/n344", "/qwen3-8b/L8/mlp344"], ["/qwen3-8b/L8/n344?graph", "/qwen3-8b/L8/mlp344?graph"],
     ["/qwen3.5-2b/attn", "/qwen3.5-2b/ov"], ["/qwen3.5-2b/L10/attn", "/qwen3.5-2b/L10/ov"], ["/qwen3.5-2b/L10/a371?head", "/qwen3.5-2b/L10/ov371?head"],
-    ["/olmicro-275m-base/query", "/olmicro-275m-base/qk"], ["/olmicro-275m-base/L7/q440", "/olmicro-275m-base/L7/qk440"]]) {
+    ["/olmicro-275m-base/query", "/olmicro-275m-base/qk"], ["/olmicro-275m-base/L7/q440", "/olmicro-275m-base/L7/qk440"],
+    ["/qwen3-8b/L20/h17", "/qwen3-8b/L20/Q17"], ["/gemma-4-12b/L35/h14?graph", "/gemma-4-12b/L35/Q14?graph"],
+    ["/qwen3.5-2b/L0/h3", "/qwen3.5-2b/L0/V3"], ["/qwen3.5-2b/L3/h3", "/qwen3.5-2b/L3/Q3"],
+    ["/qwen3-30b-a3b/L24/e17", "/qwen3-30b-a3b/L24/MLP17"], ["/qwen3.5-35b-a3b/L20/e200", "/qwen3.5-35b-a3b/L20/MLP200"]]) {
     for (const method of ["GET", "HEAD"]) {
       const response = await fetch(new URL(path, origin), { method, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(30_000) });
       assert.equal(response.status, 301, `${method} ${path}: HTTP ${response.status}, not 301 to ${now}`);

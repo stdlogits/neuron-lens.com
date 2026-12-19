@@ -141,7 +141,7 @@
     <p>An <b>MLP neuron</b> works on one token at a time: when the token's stream points a certain way, it fires and contributes its own direction.</p>
     {#if pruned.length}<p>{new Intl.ListFormat("en").format(pruned.map(([child, parent]) => `${child.name} was cut down from ${parent.name}`))}, keeping every head and some of the MLP neurons, the quietest cut first. A neuron's page names the one it came from, or what became of it, and switching between the two models goes there.</p>{/if}
     <p>This is an illustration of both of them on five tokens. This is just an example: the MLP neuron is from {qwen.name} and the head is from {gemma.name}.</p>
-    {#if finer}<p>{families} have finer units as well. Their heads' output is gated channel by channel, so each channel is a unit, an <b>OV neuron</b>. Most of their layers also trade attention for a memory (a Gated DeltaNet) in which each key head keeps a slot per channel: one token's key writes the slot and a later token's query reads it back. Each slot is a unit too, a <b>QK neuron</b>.</p>{/if}
+    {#if finer}<p>{families} have finer units as well. Their heads' output is gated channel by channel, so each channel is a unit, an <b>OV neuron</b>. Most of their layers also trade attention for a memory (a Gated DeltaNet) in which each key head (a QK head, which owns the query and key its value heads share) keeps a slot per channel: one token's key writes the slot and a later token's query reads it back. Each slot is a unit too, a <b>QK neuron</b>. A block, which owns weights, is named in capitals for them (a softmax layer's Q heads, a DeltaNet's V heads and QK heads, an expert's MLP), and a unit in lower case.</p>{/if}
   {/snippet}
   <div class="spec">
     <figure
@@ -203,7 +203,7 @@
           style:top="{g.head.y}px"
           style:width="{g.head.w}px"
           style:height="{g.head.h}px"
-          data-tip-title={headId(GROUPS.layer, GROUPS.h)}
+          data-tip-title={headId(MODELS[GROUPS.model], GROUPS.layer, GROUPS.h)}
           data-tip="At “both”, looks back at the pair it groups"
           onpointerenter={() => (focus = "head")}
           onpointerleave={() => (focus = null)}

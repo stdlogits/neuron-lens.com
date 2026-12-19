@@ -38,7 +38,8 @@
    2048,
    2048,
    0
-  ]
+  ],
+  "queryWidth": 128
  },
  "qwen3.5-2b": {
   "name": "Qwen3.5-2B",
@@ -79,7 +80,8 @@
    2048,
    2048,
    0
-  ]
+  ],
+  "queryWidth": 128
  },
  "qwen3.5-4b": {
   "name": "Qwen3.5-4B",
@@ -128,7 +130,8 @@
    2048,
    2048,
    0
-  ]
+  ],
+  "queryWidth": 128
  },
  "qwen3.5-9b": {
   "name": "Qwen3.5-9B",
@@ -177,7 +180,8 @@
    2048,
    2048,
    0
-  ]
+  ],
+  "queryWidth": 128
  },
  "qwen3.5-35b-a3b": {
   "name": "Qwen3.5-35B-A3B",
@@ -236,7 +240,8 @@
    2048,
    2048,
    0
-  ]
+  ],
+  "queryWidth": 128
  },
  "qwen3.5-0.8b-base": {
   "name": "Qwen3.5-0.8B-Base",
@@ -277,7 +282,8 @@
    2048,
    2048,
    0
-  ]
+  ],
+  "queryWidth": 128
  },
  "qwen3.5-2b-base": {
   "name": "Qwen3.5-2B-Base",
@@ -318,7 +324,8 @@
    2048,
    2048,
    0
-  ]
+  ],
+  "queryWidth": 128
  },
  "qwen3.5-4b-base": {
   "name": "Qwen3.5-4B-Base",
@@ -367,7 +374,8 @@
    2048,
    2048,
    0
-  ]
+  ],
+  "queryWidth": 128
  },
  "qwen3.5-9b-base": {
   "name": "Qwen3.5-9B-Base",
@@ -416,7 +424,8 @@
    2048,
    2048,
    0
-  ]
+  ],
+  "queryWidth": 128
  },
  "qwen3-0.6b": {
   "name": "Qwen3-0.6B",
@@ -576,7 +585,8 @@
    1024,
    1024,
    0
-  ]
+  ],
+  "queryWidth": 128
  },
  "olmicro-450m-base": {
   "name": "Olmicro 450M",
@@ -624,7 +634,8 @@
    1024,
    1024,
    0
-  ]
+  ],
+  "queryWidth": 128
  },
  "olmicro-810m-base": {
   "name": "Olmicro 810M",
@@ -672,7 +683,8 @@
    2048,
    2048,
    0
-  ]
+  ],
+  "queryWidth": 128
  },
  "olmicro-1.4b-base": {
   "name": "Olmicro 1.4B",
@@ -730,7 +742,8 @@
    2048,
    2048,
    0
-  ]
+  ],
+  "queryWidth": 128
  },
  "olmicro-2.7b-base": {
   "name": "Olmicro 2.7B",
@@ -808,7 +821,8 @@
    2048,
    2048,
    0
-  ]
+  ],
+  "queryWidth": 128
  },
  "olmo-hybrid-instruct-sft-7b": {
   "name": "Olmo Hybrid 7B Instruct SFT",
@@ -891,7 +905,8 @@
    2880,
    2880,
    0
-  ]
+  ],
+  "queryWidth": 96
  },
  "olmo-hybrid-instruct-dpo-7b": {
   "name": "Olmo Hybrid 7B Instruct DPO",
@@ -974,7 +989,8 @@
    2880,
    2880,
    0
-  ]
+  ],
+  "queryWidth": 96
  },
  "olmo-hybrid-think-sft-7b": {
   "name": "Olmo Hybrid 7B Think SFT",
@@ -1057,7 +1073,8 @@
    2880,
    2880,
    0
-  ]
+  ],
+  "queryWidth": 96
  },
  "olmo-hybrid-7b": {
   "name": "Olmo Hybrid 7B",
@@ -1140,7 +1157,8 @@
    2880,
    2880,
    0
-  ]
+  ],
+  "queryWidth": 96
  },
  "olmo-3-7b-instruct-sft": {
   "name": "OLMo 3 7B Instruct SFT",

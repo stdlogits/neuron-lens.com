@@ -61,11 +61,22 @@ It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redire
   issue forms send the analysis to `stdlogits/neuron-lens` and the design to `stdlogits/ledger`.
 
 Addresses: `/`, `/<model>`, `/<model>/L<layer>`, `/<model>/L<layer>/mlp<neuron>`, `/<model>/heads`,
-`/<model>/L<layer>/heads`, `/<model>/L<layer>/h<head>` (and the levels past them, below: "Units past neurons and heads"),
-`/about`, `/guide`, `/credits`. The kinds' names in an address and an ID (`L8mlp344`, `L3ov17`, `L7qk440`) are the
-catalog's since 2026-12-18 (neuron-lens's MLP, OV and QK neurons); 3.x's `n<k>`, `a<k>`, `q<k>`, `/attn` and `/query`
-still read, rewritten to them: `parse` reads both and `href` writes the new, and the worker answers an old address with a
-301 to its new one (below, "What the site says about itself"). A unit's address with `?graph` opens its connections full screen, and with `?card` is its link card alone (below, "What the site says about itself"). The worker also answers `/mcp` (the MCP server), `/mcp/server-card`, `/.well-known/ai-catalog.json` and `/.well-known/api-catalog`. Anything else is the missing page, which says what is wrong with it (below, "The missing page"), answered with a 404. Bare addresses are Qwen3-8B.
+`/<model>/L<layer>/heads`, `/<model>/L<layer>/Q<head>` or `/V<head>` (and the levels past them, below: "Units past
+neurons and heads"), `/about`, `/guide`, `/credits`. The kinds' names in an address and an ID are the catalog's since
+2026-12-18 (neuron-lens's MLP, OV and QK neurons), and case tells a unit from a block (a9's call, 2026-12-18): a
+**unit** is written in lower case (`L8mlp344` an MLP neuron, `L3ov17` an OV neuron, `L7qk440` a QK neuron), and a
+**block**, which owns the weights its units are channels of, in capitals, named by the weights it owns: a softmax
+attention layer's head (a query head) is a Q head (`L20Q17`), a Gated DeltaNet layer's head (a value head, owning its
+value, write strength, decay, gate and output) a V head (`L21V19`), a DeltaNet key head (owning the query and key its
+V heads share) a QK head (`L21QK9`), and an expert an MLP (`L24MLP17`). So `/L24/mlp17` is MLP neuron 17 and
+`/L24/MLP17` expert 17, and matching is case-sensitive. A head's letter is its layer's kind (`deltaNetAt` in
+`models.ts`: a layer is a DeltaNet's where it has QK neurons), and the other letter names nothing there: Qwen3.5, Olmicro
+and Olmo Hybrid mix the two. `KV<k>` (a softmax layer's shared key and value head) and lower-case `k<k>` are kept free
+for K neurons, not built. 3.x's `n<k>`, `a<k>`, `q<k>`, `/attn` and `/query`, and 3.x's and 4.0's `h<k>` (a head, Q or V
+by its layer) and `e<k>` (an expert, `MLP<k>`), still read, rewritten to them: `parse` reads both and `href` writes the
+new, and the worker answers an old address with a 301 to its new one (below, "What the site says about itself"). So
+lower-case `q440` is still the old QK neuron, and `Q17` the new Q head. A key head had no address before; its strip's
+name (`L13k7`) was never one. A unit's address with `?graph` opens its connections full screen, and with `?card` is its link card alone (below, "What the site says about itself"). The worker also answers `/mcp` (the MCP server), `/mcp/server-card`, `/.well-known/ai-catalog.json` and `/.well-known/api-catalog`. Anything else is the missing page, which says what is wrong with it (below, "The missing page"), answered with a 404. Bare addresses are Qwen3-8B.
 
 ## Design
 
@@ -221,8 +232,9 @@ and every file at the root, About, the Guide and Credits among them; Pages takes
 served as files and count as none of the account's Function requests. The worker reads an address as the router
 does (`viewAt`, which mirrors `parse` in `src/lib/router.svelte.ts`): one that names no view, or the missing page,
 goes out with a 404, but for `/` with a query and `/neurons` and `/neuron-lens` (drowse.ai's old links, which the
-router reads). A 3.x address that names a view in its new form (`n<k>`, `a<k>`, `q<k>` after a layer, or a model's or
-layer's `/attn` or `/query`) is answered, for every reader and method, with a 301 to that form (`renamed` in
+router reads). A 3.x or 4.0 address that names a view in its new form (`n<k>`, `a<k>`, `q<k>`, `h<k>` or `e<k>` after
+a layer, or a model's or layer's `/attn` or `/query`; `h<k>` to `Q<k>` or `V<k>` by its layer) is answered, for every
+reader and method, with a 301 to that form (`renamed` in
 `unfurl.js`; its query kept, cached a day so the names can still change), and one that names nothing keeps its 404; a
 card's address in an old form is read as the new. Under `/.well-known/` it answers only the AI Catalog and the API catalog (below). A person's browser opening a view
 (`Sec-Fetch-Dest: document` from no crawler `BOTS` knows) isn't kept waiting for the catalog: its page goes out with
@@ -296,10 +308,13 @@ request carrying its version in `_meta` (2026-07-28) is served statelessly, its 
 and `Mcp-Name` headers checked against its body; an `initialize` (2025-11-25, 2025-06-18, 2025-03-26) is answered and
 that client served the same, without a session. Each answer is one JSON object (GET is 405). Any https origin may
 call it, and a localhost page. Within the 10 ms of CPU, its search reads only the labels of each model's most legible
-MLP neurons and of its heads (any unit is found by its id, in its new form or 3.x's), and a unit's reads, which need the model's vocabulary, are left
+MLP neurons and of its heads (any unit is found by its id, in any case, in its new form or 3.x's and 4.0's, and where
+only case tells two apart it returns both: `mlp17` in a sparse layer is MLP neuron 17 and expert 17, whose `kind` is
+`expert`, and `qk9` in a DeltaNet layer QK neuron 9 and QK head 9, `qk_head`; MCP 2.1.0), and a unit's reads, which need the model's vocabulary, are left
 to the explorer. `get_unit` reads every kind but experts and tokens (`kind`: `mlp_neuron`, `head`, `ov_neuron`,
 `qk_neuron`; 3.x's `neuron`, `attention_neuron` and `query_neuron` are refused with the kinds named, MCP 2.0.0), an OV
-neuron's and a QK neuron's without their connections; `get_layer` lists MLP neurons (`mlpNeurons`) or heads, and
+neuron's and a QK neuron's without their connections, each id in its new form (a head's `headKind` is `Q head` or
+`V head`; a V head and a QK neuron name their QK head, `keyHeadId`); `get_layer` lists MLP neurons (`mlpNeurons`) or heads, and
 `list_models` counts each kind (`mlpNeuronsPerLayer`, `mlpNeurons`, `heads`, `ovNeurons`, `qkNeurons`). Its Server
 Card is at `/mcp/server-card`, named by `/.well-known/ai-catalog.json`, where the Server Card extension's discovery
 puts them (it advises against a card under `/.well-known/`, which some scanners, Cloudflare's Agent Readiness among
@@ -460,8 +475,13 @@ range (the engine's `EXACT` and `NEAR`). A labelled model indexes every MLP neur
 label words and every expert by its labels', and its most legible MLP neurons' poles and its heads by all their words
 (reads, peaks, translations); an unlabelled one, its heads. A result without a title in the index (an MLP neuron outside the
 most legible, an OV neuron, an expert) gets its title from its graph record as it shows. The same field finds kept
-tokens by their text (`findTokens`), lit in the tokens' field. An MLP neuron's ID needs its L or its mlp (`L8 344`, `8mlp344`; 3.x's `8n344` too) and a head's its h, so a bare number
-(`3.14`) is searched as a word; a unit's address pasted whole opens in the model it names (`parseRef` in `data.ts`).
+tokens by their text (`findTokens`), lit in the tokens' field. An MLP neuron's ID needs its L or its mlp (`L8 344`, `8mlp344`; 3.x's `8n344` too) and a head's its letter, so a bare number
+(`3.14`) is searched as a word; a unit's address pasted whole opens in the model it names, case and all (`parseRefs` in
+`data.ts`). A typed ID is read in any case, and where only case tells two apart the search lists both, the one the case
+typed names first (Enter opens it): `L24 mlp17` in a sparse layer is MLP neuron 17 and expert 17, `L21 qk9` in a
+DeltaNet layer QK neuron 9 and QK head 9 (a QK head's row opens its address). `q<k>` is a Q head in a softmax layer and
+the old QK neuron in a DeltaNet layer, `h<k>` a head either way and `e<k>` an expert; `k` reads as nothing. The graph's
+Find reads IDs the same way.
 
 The types in `src/lib/data.ts` mirror the builder's output. Change both together, then regenerate the
 e2e mock catalog (`node e2e/fixtures/build.mjs`) so the specs see the new shape.
@@ -506,10 +526,12 @@ through the OV/QK rename: it holds a model's heads, OV neurons and QK neurons), 
   Choosing one opens a field of its units under the atlas, square cells of one size (64 to a row on a wide screen, so
   a head of 256 channels stands twice as tall as one of 128), each as strong as its legibility, in index order.
   Pointing at a cell names it; a click opens it, shown in its expert or head (`?expert`, `?head`), where j/k step within
-  it. Switching scope keeps an MLP neuron or OV neuron open; the strip shows in this scope only. A DeltaNet head
-  gets a second strip under its own, its key head's QK neurons (several heads share one key head on Qwen3.5, and
-  the strip names every head that reads it).
-- **An expert** is `/<model>/L<l>/e<n>`; the level is `/<model>/experts` or `/<model>/L<l>/experts`. In the atlas each
+  it. Switching scope keeps an MLP neuron or OV neuron open; the strip shows in this scope only. A DeltaNet head (a V
+  head) gets a second strip under its own, its QK head's QK neurons ("L21V19 holds 128 OV neurons", then "L21QK9 holds
+  128 QK neurons · read by L21V18, L21V19": several V heads share one QK head on Qwen3.5, and the strip names every
+  one that reads it).
+- **An expert**, an MLP, is `/<model>/L<l>/MLP<n>` (3.x's and 4.0's `e<n>`; case tells it from MLP neuron `mlp<n>`);
+  the level is `/<model>/experts` or `/<model>/L<l>/experts`. In the atlas each
   layer's experts are a field of cells, shaded by how legible each is, as heads are; an unlabelled model's are faint,
   as its other units are (a9's nit, 2026-12-14: a shade means the labeller's confidence and nothing else, so neither
   how often the router chooses an expert nor how often a QK neuron fires stands in). Its page has a row of faces (labelled: what it fires on, what the router chooses it
@@ -535,9 +557,13 @@ through the OV/QK rename: it holds a model's heads, OV neurons and QK neurons), 
   head's channels, each one's mean share).
 - **A QK neuron** (findings §34) is `/<model>/L<l>/qk<n>` (3.x's `q<n>`), with `n = key head · width + channel` (`?head` shows it in
   its key head); the level, the Attention tab's All with its QK neurons listed, is `/<model>/qk` or
-  `/<model>/L<l>/qk` (3.x's `query`; a full attention layer's OV neurons stand in). `q<k>` and `k<k>` are kept free for
-  a softmax attention's Q and K neurons, if they are built: neuron-lens reserves those names, so a QK neuron's two
-  sides are its key side and its query side, never "K neuron" and "Q neuron". It is a slot of a DeltaNet layer's memory: its key writes the slot and its query
+  `/<model>/L<l>/qk` (3.x's `query`; a full attention layer's OV neurons stand in). Its key head, a **QK head**, has no
+  page of its own: its address `/<model>/L<l>/QK<k>` opens its QK neurons in it, its first shown (`/qk<k·width>?head`,
+  as a layer's address shows its first unit), and stays that address until another is chosen (`keyHead` on the
+  route). The router needs the width before the index loads, so it is `queryWidth` in `ladder.json` (128, or 96 on
+  Olmo Hybrid; `bands.py` reads it from the fetched `qk_neurons/reads`' `channel` column). `KV<k>` and lower-case `k<k>`
+  are kept free for a softmax attention's K neurons, if they are built: neuron-lens reserves Q and K neurons for a
+  softmax split, so a QK neuron's two sides are its key side and its query side, never "K neuron" and "Q neuron". It is a slot of a DeltaNet layer's memory: its key writes the slot and its query
   reads it, so each sign has two sides, its key side (`k`) and its query side (`q`). Its mark is the OV neuron's tile
   turned a quarter, a rounded diamond. Its page:
   - faces: an OV neuron's three columns (a9's call, 2026-12-14), the poles as tabs: Fires on, its query (read
@@ -555,8 +581,8 @@ through the OV/QK rename: it holds a model's heads, OV neurons and QK neurons), 
     query's own size.
 
   Its title is key → query (the slot's story), and its − sign's tip says that it reads its slot negated, mostly what the
-  + key wrote (§34's population finding, not a claim about the unit). Its bar names its key head (linked to the first
-  head reading it), its channel, DeltaNet, and where each side's convolution reads. It has no weight edges out: what it
+  + key wrote (§34's population finding, not a claim about the unit). Its bar names its QK head (linked to the first
+  V head reading it), its channel, DeltaNet, and where each side's convolution reads. It has no weight edges out: what it
   feeds is its own layer's OV neurons, through their value, in context.
 - **Tokens.** `/<model>/tokens` draws every kept token as one wide field, a cell each in id order, as strong as its
   rank by how often it's seen (a token the catalog doesn't keep leaves its cell blank). The search finds tokens by their

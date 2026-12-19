@@ -1,7 +1,7 @@
 // The ways back from a missing page: the place an address points at, clipped to a model's shape (as switching models
 // keeps the place); one digit too many dropped; and, for an address the router can't read, the nearest real one.
 import { parse } from "../../lib/router.svelte";
-import { MODEL_ORDER, MODELS, isModelId, type ModelInfo } from "../../lib/models";
+import { MODEL_ORDER, MODELS, headLetter, isModelId, type ModelInfo } from "../../lib/models";
 import { PAGES, edits } from "../../lib/missing";
 
 export interface Place { path: string; label: string }
@@ -13,12 +13,13 @@ export function clip(model: ModelInfo, rest: string[]): Place {
   if (!L) return { path: `/${model.id}`, label: model.name };
   const layer = Math.min(Number(L[1]), model.layers - 1);
   if (rest[1] === "heads") return { path: `/${model.id}/L${layer}/heads`, label: `the heads of L${layer}` };
-  // An MLP neuron (3.x's n too) or a head.
-  const unit = rest[1]?.match(/^(mlp|n|h)(\d+)$/i);
+  // An MLP neuron (3.x's n too) or a head (Q or V, 3.x's h), a head with its layer's letter in this model.
+  const unit = rest[1]?.match(/^(mlp|n|h|Q|V)(\d+)$/);
   if (!unit) return { path: `/${model.id}/L${layer}`, label: `layer ${layer}` };
-  const kind = unit[1].toLowerCase() === "h" ? "h" : "mlp";
-  const index = Math.min(Number(unit[2]), (kind === "h" ? model.heads : model.mlp) - 1);
-  return { path: `/${model.id}/L${layer}/${kind}${index}`, label: `L${layer}${kind}${index}` };
+  const head = unit[1] === "h" || unit[1] === "Q" || unit[1] === "V";
+  const letters = head ? headLetter(model, layer) : "mlp";
+  const index = Math.min(Number(unit[2]), (head ? model.heads : model.mlp) - 1);
+  return { path: `/${model.id}/L${layer}/${letters}${index}`, label: `L${layer}${letters}${index}` };
 }
 
 /** One typed digit too many: a doubled digit first, then the last, then any other; the first that fits the width. */
@@ -46,20 +47,28 @@ function named(parts: string[]): string {
   return third === "heads" ? `the heads of ${second}` : `${second}${third}`;
 }
 
+/** A unit's or block's part spelled the ways it might mean: without leading zeros, in its own case, then as a unit
+ * (lower case), then as a block (capitals), since case tells mlp17 (an MLP neuron) from MLP17 (an expert). */
+function spellings(third: string): string[] {
+  const unit = third.match(/^(mlp|ov|qk|[nhaeqv])0*(\d+)$/i);
+  if (!unit) return [third];
+  const [, letters, digits] = unit;
+  return [...new Set([letters, letters.toLowerCase(), letters.toUpperCase()].map((k) => k + digits))];
+}
+
 /** The nearest real address when the fix is small: the right case, no leading zeros, a page or model a typo or two
  * away, a part too many dropped, or else the model's own page; null when nothing is close. */
 export function repair(parts: string[]): Place | null {
   if (!parts.length) return null;
-  const fix = (p: string[]) => {
+  const fix = (p: string[]): string[][] => {
     const [first, second, third] = p;
     const lower = first.toLowerCase();
     const page = PAGES.find((name) => edits(lower, name) <= 2);
     const model = isModelId(lower) ? lower : MODEL_ORDER.find((id) => edits(lower, id) <= 1);
     const out = [page && !model ? page : model ?? first];
     if (second !== undefined) out.push(second.replace(/^l0*(\d)/i, "L$1"));
-    if (third !== undefined) out.push(third.replace(/^(mlp|ov|qk|[nhaeq])0*(\d)/i, (_, k: string, d: string) => k.toLowerCase() + d));
-    return out;
+    return third === undefined ? [out] : spellings(third).map((spelt) => [...out, spelt]);
   };
-  const found = [fix(parts), fix(parts.slice(0, 3)), fix(parts.slice(0, 2)), fix(parts.slice(0, 1))].find((p) => has(p) && p.join("/") !== parts.join("/"));
+  const found = [parts, parts.slice(0, 3), parts.slice(0, 2), parts.slice(0, 1)].flatMap(fix).find((p) => has(p) && p.join("/") !== parts.join("/"));
   return found ? { path: `/${found.join("/")}`, label: named(found) } : null;
 }

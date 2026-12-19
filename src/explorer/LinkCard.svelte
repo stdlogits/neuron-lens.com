@@ -290,7 +290,7 @@
 <div class="card" data-card={status} class:lost={status === "failed"} style:--tint={lens.tint} bind:this={card}>
   {@render top()}
 
-  <section class="unit" aria-label={lens.selected === null ? undefined : head ? headId(lens.layer, lens.selected) : neuronId(lens.layer, lens.selected)}>
+  <section class="unit" aria-label={lens.selected === null ? undefined : head ? headId(lens.model, lens.layer, lens.selected) : neuronId(lens.layer, lens.selected)}>
     {#if loaded}
       {#if title}<h1 class="label" class:long class:lent={!!lens.model.labelsFrom && !silent} bind:this={label}>{shown}</h1>{/if}
       <div class="reads" class:big={!title} bind:this={reads}>

@@ -131,13 +131,17 @@ export const headStrength = (head: HeadDetail): Fact[] => [
 /** A score as a figure, or nothing where the catalog has none (QK self·R before L1). */
 const score = (k: string, value: number | null, tip: string): Fact[] => (value === null ? [] : [{ k, v: signed(value), tip }]);
 
+/** A Gated DeltaNet layer's head (a V head) has a decay and a write strength among its reads. */
+const deltaNet = (head: HeadDetail) => head.reads.some((r) => r.col.startsWith("beta_") || r.col.startsWith("decay_"));
+
 export const headAttending = (head: HeadDetail, groupSize: number): Fact[] => [
   ...score("Seeks its own token", head.copy.selfS, "QK self·S, median"),
   ...score("Seeks what it's about to say", head.copy.selfR, "QK self·R, median"),
   ...score("Looks where its weights say", head.copy.qkCtx, "QK·S against real attention"),
   ...score("Attends to what it copies", head.copy.qkOv, "QK·S against OV·R"),
-  { k: "Key-value head", v: String(head.kv), tip: groupSize > 1 ? `Shared with ${groupSize - 1} other ${groupSize - 1 === 1 ? "head" : "heads"}` : "Its own" },
-  ...(groupSize > 1 ? [{ k: "Shared by", v: `${groupSize} heads`, tip: "Same keys and values" }] : []),
+  // What it shares: a V head its QK head (queries and keys), a Q head its KV head (keys and values).
+  { k: deltaNet(head) ? "QK head" : "KV head", v: String(head.kv), tip: groupSize > 1 ? `Shared with ${groupSize - 1} other ${groupSize - 1 === 1 ? "head" : "heads"}` : "Its own" },
+  ...(groupSize > 1 ? [{ k: "Shared by", v: `${groupSize} heads`, tip: deltaNet(head) ? "Same queries and keys" : "Same keys and values" }] : []),
 ];
 
 /** Copying scores of an OV map: a head's, or an expert's mean map read as one. */

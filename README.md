@@ -6,8 +6,10 @@ and base, and Qwen3.5-35B-A3B; Gemma 4 12B, post-trained and base; OLMo 3 7B at 
 responds to and what it makes the model say: the words and ideas that set it off, the examples where it fired hardest,
 and what pushing it promotes. Besides the MLP neurons and the heads, where attention is gated (Qwen3.5, Olmicro, Olmo
 Hybrid's DeltaNet layers) each head's output channels are units too, OV neurons, and a Gated DeltaNet's memory slots are
-QK neurons. Every unit has an address (`/qwen3-8b/L8/mlp344`, `/gemma-4-12b/L35/h14`, `/qwen3.5-2b/L10/ov371`,
-`/qwen3.5-2b/L8/qk100`); the 3.x addresses (`n344`, `a371`, `q100`, `/attn`, `/query`) redirect to them.
+QK neurons. Every unit has an address (`/qwen3-8b/L8/mlp344`, `/gemma-4-12b/L35/Q14`, `/qwen3.5-2b/L10/ov371`,
+`/qwen3.5-2b/L8/qk100`): units in lower case, and blocks, named by the weights they own, in capitals (a softmax layer's
+Q heads, a Gated DeltaNet's V heads and QK heads, a sparse model's experts as `MLP17`). The 3.x and 4.0 addresses
+(`n344`, `a371`, `q100`, `h14`, `e17`, `/attn`, `/query`) redirect to them.
 
 The readings come from the neuron-lens analysis (weight lenses, top firings, steering checks), with
 labels by Claude Haiku 5.5.

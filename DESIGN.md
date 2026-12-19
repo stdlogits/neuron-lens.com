@@ -97,9 +97,11 @@ What the site draws for itself, in Ledger:
   layer's finest units: a DeltaNet layer's QK neurons as a field above its OV neurons, 4 px apart, every
   cell one size; a full attention layer leaves the QK neurons' band empty (paper, no wash; its tip says why), and a
   layer with neither draws its heads as bars; a
-  DeltaNet head's strip of OV neurons has a second strip under it, its key head's QK neurons, named "L13k7
-  holds 128 QK neurons · read by …" (`k` a key head, as `h` a head and `e` an expert). Each strip's name sits beside
-  the mark of the units it holds (an expert's MLP neurons a dot, a head's OV neurons a tile, a key head's QK
+  DeltaNet head's strip of OV neurons ("L21V19 holds 128 OV neurons") has a second strip under it, its QK head's QK
+  neurons, named "L21QK9 holds 128 QK neurons · read by L21V18, L21V19". Blocks are named in capitals by the weights
+  they own (a Q head, a V head, a QK head, an expert's MLP) and units in lower case (mlp, ov, qk), so the case of a
+  name says which it is. Each strip's name sits beside
+  the mark of the units it holds (an expert's MLP neurons a dot, a head's OV neurons a tile, a QK head's QK
   neurons a diamond), as close as the rail's lists set a name to its mark. A QK neuron's faces are an OV neuron's three columns: Fires on (its
   query), Attends to (its key) and Writes. Its baskets keep that order, Fires on and Attends to, each column's tip naming
   its side, and Stream adds Writes; the columns stack under 600 px of the unit's width. A read's contexts mark where it read (⟦ ⟧, the hit's tint) and where the slot was written (⟪ ⟫, the
@@ -148,7 +150,8 @@ What the site draws for itself, in Ledger:
   A title with no room waits for a closer zoom, and its tip still names it; a title is part of its unit's target. Rows
   are spaced for a two-line title under each mark at the opening zoom. The bar over it holds the unit, the views, the
   reach, Back and Find, with close at the top right; on a phone the views and reach take a row under the unit. Find
-  (the search button, "/" or ⌘/ctrl-F) takes a unit's ID (L8mlp344, mlp344, ov12, L8, h3; 3.x's L8n344 and n344 too) or a word in a unit's title or among
+  (the search button, "/" or ⌘/ctrl-F) takes a unit's ID in any case (L8mlp344, mlp344, ov12, L8, Q3 or V3, MLP17; 3.x's L8n344, n344 and h3 too; mlp17
+  in a sparse model finds MLP neuron 17 and expert 17 both) or a word in a unit's title or among
   its labels (the word index): what it finds stays and rings once, the rest falls away, both spreading out from
   the middle of the screen, the view glides to take in what was found, and Enter steps from one to the next.
   The depth axis down the left names the bands; the credit sits at the foot, so a screenshot carries it.

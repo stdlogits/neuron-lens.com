@@ -172,7 +172,7 @@ export class Lens {
   readonly selected = $derived<number | null>(this.route.index ?? this.order[0] ?? (this.unit === "heads" ? this.headRows[0]?.[1] : this.unit === "neurons" ? this.neuronRows[0]?.[1] : null) ?? null);
   readonly position = $derived(this.selected === null ? -1 : this.order.indexOf(this.selected));
   readonly selectedId = $derived(this.selected === null ? null
-    : this.unit === "heads" ? headId(this.layer, this.selected)
+    : this.unit === "heads" ? headId(this.model, this.layer, this.selected)
     : this.unit === "attn" ? attnId(this.layer, this.selected)
     : this.unit === "query" ? queryId(this.layer, this.selected)
     : this.unit === "experts" ? expertId(this.layer, this.selected)
@@ -712,10 +712,12 @@ export class Lens {
   // ---------- going places
 
   /** The address of a place in this model (or another). */
-  /** Anywhere but the full-screen graph, unless it is asked for. */
+  /** Anywhere but the full-screen graph or a QK head's own address, unless it is asked for. */
   hrefFor = (place: Partial<Omit<ExploreRoute, "page">>) => {
-    return href({ ...this.route, layer: this.layer, graph: false, ...place, page: "explore" });
+    return href({ ...this.route, layer: this.layer, graph: false, keyHead: false, ...place, page: "explore" });
   };
+  /** A QK head's own address (its QK neurons in it, its first shown). */
+  keyHeadHref = (layer: number, key: number) => this.hrefFor({ unit: "query", layer, index: key * (this.model.queryWidth ?? 0), group: true, keyHead: true });
   unitHref = (unit: Unit, layer: number, index: number | null) => this.hrefFor({ unit, layer, index, group: this.groupFor(unit) });
 
   /** Another model, at the same place: a neuron of a pruned pair goes to its counterpart where one is traced (a9's

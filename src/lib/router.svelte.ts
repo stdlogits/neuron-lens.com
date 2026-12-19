@@ -5,9 +5,11 @@
 //   /gemma-4-12b/L33/mlp12225      an MLP neuron (?graph opens its connections full screen, as it does a head's)
 //   /gemma-4-12b/heads             heads, at the model's starting layer for heads
 //   /gemma-4-12b/L35/heads         a layer's heads
-//   /gemma-4-12b/L35/h14           a head (a unit's address with ?card draws only its link card, the
-//                                  picture scripts/site/unfurl.js has taken of it; ?card=circuit the
-//                                  one of its connections, which Discord shows)
+//   /gemma-4-12b/L35/Q14           a head: a softmax attention layer's Q head (a query head); a Gated
+//                                  DeltaNet layer's are V heads (value heads), /qwen3.5-2b/L0/V3 (a unit's
+//                                  address with ?card draws only its link card, the picture
+//                                  scripts/site/unfurl.js has taken of it; ?card=circuit the one of its
+//                                  connections, which Discord shows)
 //   /qwen3.5-2b/ov                 a gated model's attention: every layer's finest units (its QK neurons above
 //                                  its OV neurons, or its heads where it has neither), at the starting
 //                                  layer for heads, its OV neurons listed; /qwen3.5-2b/L3/ov a layer's
@@ -18,15 +20,22 @@
 //                                  attention layer's OV neurons stand in, as its heads do where it has none)
 //   /olmicro-275m-base/L7/qk440    a QK neuron: channel 440 mod the key head's width of key head 440 ÷ width
 //                                  (?head shows it in its key head, among the layer's heads)
+//   /olmicro-275m-base/L7/QK3      a QK head (a DeltaNet key head), which has no page of its own: its QK
+//                                  neurons in it, its first shown, as a layer's address shows its first
 //   /qwen3-30b-a3b/experts         a sparse model's experts; /qwen3-30b-a3b/L24/experts a layer's
-//   /qwen3-30b-a3b/L24/e17         an expert (its MLP neurons are mlp13056–mlp13823; ?expert shows one in its expert)
+//   /qwen3-30b-a3b/L24/MLP17       an expert, an MLP (its MLP neurons are mlp13056–mlp13823; ?expert shows one
+//                                  in its expert)
 //   /qwen3-8b/tokens               the kept tokens, most often seen first; /qwen3-8b/tokens/9625 one by id
 //   /about, /credits
+// A unit's letters are in lower case and a block's (what owns the weights its units are channels of) in capitals,
+// named by the weights it owns (a9's call, 2026-12-18), so case matters: mlp17 is an MLP neuron, MLP17 an expert.
 // Links from drowse.ai's old page (/neuron-lens?model=…&layer=…&neuron=…, redirected here with their
-// query) are rewritten to these paths on arrival, and so are 3.x's addresses: n<k> (an MLP neuron), a<k> and /attn
-// (OV neurons), q<k> and /query (QK neurons). `parse` reads them and `href` writes only the new forms.
+// query) are rewritten to these paths on arrival, and so are 3.x's and 4.0's addresses: n<k> (an MLP neuron), a<k>
+// and /attn (OV neurons), q<k> and /query (QK neurons), h<k> (a head: Q or V by its layer) and e<k> (an expert).
+// `parse` reads them and `href` writes only the new forms. (A key head had no address before; lower-case k is kept
+// for K neurons.)
 import { tick } from "svelte";
-import { DEFAULT_MODEL, MODELS, attnAt, isModelId, queryAt, type ModelId } from "./models";
+import { DEFAULT_MODEL, MODELS, attnAt, deltaNetAt, headLetter, isModelId, keyHeadsAt, queryAt, type ModelId } from "./models";
 import { unknownFirst, type Missing } from "./missing";
 import type { Unit } from "./data";
 
@@ -43,6 +52,8 @@ export interface ExploreRoute {
   group: boolean;
   /** A unit's connections, full screen. */
   graph?: boolean;
+  /** A QK head's own address: its QK neurons in it (group), the first (`index`, key head · width) shown. */
+  keyHead?: boolean;
   /** A unit drawn as its link card and nothing else: what it is and where, or ("circuit") its connections. */
   card?: boolean | "circuit";
 }
@@ -50,8 +61,9 @@ export interface ExploreRoute {
 export type Route = ExploreRoute | { page: "about" } | { page: "guide" } | { page: "credits" } | { page: "missing"; why: Missing };
 
 const missing = (why: Missing): Route => ({ page: "missing", why });
-/** 3.x's letters for the kinds that have names now: n an MLP neuron, a an OV neuron, q a QK neuron. */
-const OLD_LETTERS: Record<string, string> = { n: "mlp", a: "ov", q: "qk" };
+/** 3.x's and 4.0's letters for the kinds that have names now: n an MLP neuron, a an OV neuron, q a QK neuron, h a head
+ * (Q or V by its layer), e an expert (MLP). */
+const OLD_LETTERS: Record<string, string> = { n: "mlp", a: "ov", q: "qk", e: "MLP" };
 
 export function parse(pathname: string, search = ""): Route {
   const query = new URLSearchParams(search);
@@ -93,10 +105,17 @@ export function parse(pathname: string, search = ""): Route {
   // A full attention layer has no memory and so no QK neurons: its OV neurons (or heads) stand in.
   if (third === "qk" || third === "query") return !model.query ? missing({ kind: "page", parts })
     : { ...route, unit: queryAt(model, route.layer) ? "query" : attnAt(model, route.layer) ? "attn" : "heads" };
-  const unit = third.match(/^(mlp|ov|qk|[nhaeq])(\d{1,7})$/);
+  const unit = third.match(/^(mlp|ov|qk|MLP|QK|[nhaeqQV])(\d{1,7})$/);
   if (!unit) return missing({ kind: "page", parts });
   const kind = OLD_LETTERS[unit[1]] ?? unit[1];
   const index = Number(unit[2]);
+  // A head's letter is its layer's: Q in a softmax layer, V in a DeltaNet layer (3.x's h is either).
+  if ((kind === "Q" && deltaNetAt(model, route.layer)) || (kind === "V" && !deltaNetAt(model, route.layer))) return missing({ kind: "page", parts });
+  if (kind === "QK") {
+    const width = model.queryWidth ?? 0;
+    if (!width || index >= keyHeadsAt(model, route.layer) || unit[2].length > 4) return missing({ kind: "page", parts });
+    return { ...route, unit: "query", index: index * width, group: true, keyHead: true };
+  }
   if (kind === "ov") {
     if (index >= attnAt(model, route.layer) || unit[2].length > 6) return missing({ kind: "page", parts });
     // (3.0 first wrote ?all for an OV neuron shown in its head.)
@@ -106,15 +125,16 @@ export function parse(pathname: string, search = ""): Route {
     if (index >= queryAt(model, route.layer) || unit[2].length > 6) return missing({ kind: "page", parts });
     return { ...route, unit: "query", index, group: query.has("head"), graph: query.has("graph") };
   }
-  if (kind === "e") {
+  if (kind === "MLP") {
     if (!model.experts || index >= model.experts || unit[2].length > 4) return missing({ kind: "page", parts });
     return { ...route, unit: "experts", index };
   }
-  if (index >= (kind === "h" ? model.heads : model.mlp)) return missing({ kind: kind === "h" ? "head" : "neuron", model: id, layer: route.layer, asked: index });
+  const head = kind === "Q" || kind === "V" || kind === "h";
+  if (index >= (head ? model.heads : model.mlp)) return missing({ kind: head ? "head" : "neuron", model: id, layer: route.layer, asked: index });
   if (unit[2].length > 6) return missing({ kind: "page", parts });
   const graph = query.has("graph");
   const card = query.get("card") === "circuit" ? "circuit" : query.has("card");
-  if (kind === "h") return { ...route, unit: "heads", index, graph, card };
+  if (head) return { ...route, unit: "heads", index, graph, card };
   return { ...route, index, group: !!model.experts && query.has("expert"), graph, card };
 }
 
@@ -154,8 +174,8 @@ export function href(route: Route): string {
   }
   const base = `/${model}/L${layer}`;
   const ofUnit = [route.graph ? "graph" : "", route.card === "circuit" ? "card=circuit" : route.card ? "card" : ""].filter((flag) => flag && index !== null);
-  if (unit === "heads") return index === null ? `${base}/heads` : `${base}/h${index}${ofUnit.length ? `?${ofUnit.join("&")}` : ""}`;
-  if (unit === "experts") return index === null ? `${base}/experts` : `${base}/e${index}`;
+  if (unit === "heads") return index === null ? `${base}/heads` : `${base}/${headLetter(MODELS[model], layer)}${index}${ofUnit.length ? `?${ofUnit.join("&")}` : ""}`;
+  if (unit === "experts") return index === null ? `${base}/experts` : `${base}/MLP${index}`;
   // A unit in its head or expert says so; a layer's own address is its All.
   const grouped = route.group && index !== null;
   if (unit === "attn") {
@@ -166,6 +186,8 @@ export function href(route: Route): string {
   if (unit === "query") {
     const info = MODELS[model];
     if (!queryAt(info, layer)) return attnAt(info, layer) ? `${base}/ov` : `${base}/heads`; // a full attention layer
+    // A QK head's own address, while its first QK neuron is the one shown.
+    if (route.keyHead && index !== null && info.queryWidth && index % info.queryWidth === 0 && !route.graph) return `${base}/QK${index / info.queryWidth}`;
     const query = [grouped ? "head" : "", route.graph && index !== null ? "graph" : ""].filter(Boolean).join("&");
     return `${index === null ? `${base}/qk` : `${base}/qk${index}`}${query ? `?${query}` : ""}`;
   }

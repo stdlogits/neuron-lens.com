@@ -6,11 +6,11 @@
 // browser hands it to the agent as JSON.
 import { AGENT_TOOLS, UNIT_KINDS } from "./agent-tools";
 import {
-  PATTERN_NAMES, attnPoleId, headId, headKey, loadAttn, loadAttnWire, loadHeadIndex, loadHeadLayer, loadHeadWire,
+  PATTERN_NAMES, attnPoleId, expertId, headId, headKey, keyHeadId, loadAttn, loadAttnWire, loadHeadIndex, loadHeadLayer, loadHeadWire,
   loadIndex, loadLayerIndex, loadNeuron, loadPoleWire, loadQuery, loadQueryWire, loadWords, neuronId, poleId, poleOf,
   queryPoleId, rolesOf, type AttnLabel, type HeadDetail, type LensRead, type Link, type Pole, type QuerySide,
 } from "./data";
-import { DEFAULT_MODEL, MODELS, MODEL_ORDER, attnAt, attnTotal, bandOf, isModelId, queryAt, queryTotal, type ModelId, type ModelInfo } from "./models";
+import { DEFAULT_MODEL, MODELS, MODEL_ORDER, attnAt, attnTotal, bandOf, deltaNetAt, headLetter, isModelId, queryAt, queryTotal, type ModelId, type ModelInfo } from "./models";
 import { go, href, parse, router } from "./router.svelte";
 import { ORIGIN } from "./site";
 import type { ContextLine } from "@stdlogits/ledger";
@@ -33,12 +33,19 @@ const address = (path: string) => `${ORIGIN}${path}`;
 type Kind = (typeof UNIT_KINDS)[number];
 /** Each kind's letters in a unit's id and address, its level's in a layer's, its name in words, and the kind each of
  *  the explorer's units (router.svelte.ts's Unit) is. */
-const LETTER: Record<Kind, string> = { mlp_neuron: "mlp", head: "h", ov_neuron: "ov", qk_neuron: "qk" };
+/** What a search by id also finds: a sparse layer's experts (MLPs) and a DeltaNet layer's key heads (QK heads), which
+ *  get_unit doesn't read. */
+type Found = Kind | "expert" | "qk_head";
+/** A unit's letters in lower case, a block's in capitals (a head's Q or V by its layer). */
+const LETTER: Record<Exclude<Found, "head">, string> = { mlp_neuron: "mlp", ov_neuron: "ov", qk_neuron: "qk", expert: "MLP", qk_head: "QK" };
 const LEVEL: Record<Kind, string> = { mlp_neuron: "", head: "/heads", ov_neuron: "/ov", qk_neuron: "/qk" };
 const NOUN: Record<Kind, string> = { mlp_neuron: "MLP neuron", head: "attention head", ov_neuron: "OV neuron", qk_neuron: "QK neuron" };
 const KIND_OF: Record<string, Kind> = { neurons: "mlp_neuron", heads: "head", attn: "ov_neuron", query: "qk_neuron" };
-const unitPath = (model: ModelId, layer: number, kind: Kind, index: number) => `/${model}/L${layer}/${LETTER[kind]}${index}`;
-const unitId = (layer: number, kind: Kind, index: number) => `L${layer}${LETTER[kind]}${index}`;
+const letters = (model: ModelInfo, layer: number, kind: Found) => (kind === "head" ? headLetter(model, layer) : LETTER[kind]);
+const unitPath = (model: ModelId, layer: number, kind: Found, index: number) => `/${model}/L${layer}/${letters(MODELS[model], layer, kind)}${index}`;
+const unitId = (model: ModelInfo, layer: number, kind: Found, index: number) => `L${layer}${letters(model, layer, kind)}${index}`;
+/** A head's kind of block: a softmax layer's Q head, a DeltaNet layer's V head. */
+const headKind = (model: ModelInfo, layer: number) => `${headLetter(model, layer)} head`;
 /** How many units of a kind a layer has. */
 const countOf = (model: ModelInfo, layer: number, kind: Kind) => (kind === "head" ? model.heads : kind === "ov_neuron" ? attnAt(model, layer) : kind === "qk_neuron" ? queryAt(model, layer) : model.mlp);
 
@@ -107,12 +114,14 @@ async function searchUnits(input: Input) {
   const { findId, findWords } = await import("../explorer/search/engine");
   const [index, heads] = await Promise.all([loadIndex(model.id), loadHeadIndex(model.id).catch(() => null)]);
   const found = findId(query, model, index, heads) ?? await findWords(query, model, index, heads, await loadWords(model.id), null);
-  // (An expert, or a token, isn't a kind these tools read.)
+  // (A token isn't a kind these tools read; an expert or a QK head is found only by its id.)
+  const kindOfResult = (result: (typeof found.results)[number]): Found | null =>
+    result.keyHead ? "qk_head" : result.unit === "experts" ? "expert" : Object.hasOwn(KIND_OF, result.unit) ? KIND_OF[result.unit] : null;
   const results = await Promise.all(found.results
-    .filter((result) => Object.hasOwn(KIND_OF, result.unit) && (kind === "any" || kind === KIND_OF[result.unit]))
+    .filter((result) => { const unit = kindOfResult(result); return unit !== null && (kind === "any" || kind === unit); })
     .slice(0, limit)
     .map(async (result) => {
-      const unit = KIND_OF[result.unit], head = unit === "head", sign = result.side === 1 ? -1 : 1;
+      const unit = kindOfResult(result)!, head = unit === "head" || unit === "expert" || unit === "qk_head", sign = result.side === 1 ? -1 : 1;
       // A unit outside the easiest has its label in its record, read when shown.
       const record = unit === "mlp_neuron" ? loadPoleWire(model.id, poleId(model.mlp, result.layer, result.index, sign))
         : unit === "ov_neuron" ? loadIndex(model.id).then((index) => loadAttnWire(model.id, attnPoleId(index.attn!.perLayer, result.layer, result.index, sign)))
@@ -120,7 +129,7 @@ async function searchUnits(input: Input) {
         : null;
       const label = result.title || (record ? await record.then((wire) => wire.title, () => "") : "");
       return {
-        id: unitId(result.layer, unit, result.index), model: model.id, kind: unit,
+        id: unitId(model, result.layer, unit, result.index), model: model.id, kind: unit,
         layer: result.layer, index: result.index, ...(head ? {} : { side: sign < 0 ? "−" : "+" }), label,
         address: address(unitPath(model.id, result.layer, unit, result.index)),
       };
@@ -136,7 +145,7 @@ async function getUnit(input: Input) {
   if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= most) throw new Refused(`Layer ${layer} of ${model.name} has ${noun}s 0 to ${most - 1}.`);
   const band = bandOf(model, layer);
   const base = {
-    id: unitId(layer, kind, index), model: model.id, modelName: model.name, kind, layer, index,
+    id: unitId(model, layer, kind, index), model: model.id, modelName: model.name, kind, layer, index,
     band: band.name, address: address(unitPath(model.id, layer, kind, index)),
     labelledBy: !model.labelled ? null : model.labelsFrom ? `Claude Haiku 5.5, written for ${MODELS[model.labelsFrom].name}` : "Claude Haiku 5.5",
   };
@@ -144,13 +153,13 @@ async function getUnit(input: Input) {
     const head = (await loadHeadLayer(model.id, layer)).find((h) => h.h === index);
     if (!head) throw new Refused(`${base.id} of ${model.name} isn't in the catalog.`);
     const wire = await loadHeadWire(model.id, headKey(model.heads, layer, index)).catch(() => null);
-    return { ...base, ...headFacts(head), drivenBy: wire ? await linked(model, wire.links.driven) : [], drives: wire ? await linked(model, wire.links.drives) : [] };
+    return { ...base, headKind: headKind(model, layer), ...headFacts(head), ...(deltaNetAt(model, layer) ? { keyHeadId: keyHeadId(layer, head.kv) } : {}), drivenBy: wire ? await linked(model, wire.links.driven) : [], drives: wire ? await linked(model, wire.links.drives) : [] };
   }
   if (kind === "ov_neuron") {
     const detail = await loadAttn(model.id, layer, index);
     if (!detail) return { ...base, sides: [], note: "A near-silent OV neuron: it almost never fires, so the catalog keeps no detail for it." };
     return {
-      ...base, head: detail.h, headId: headId(layer, detail.h), channel: detail.c,
+      ...base, head: detail.h, headId: headId(model, layer, detail.h), channel: detail.c,
       sides: detail.poles.map((pole, i) => ({ side: i === 0 ? "+" : "−", ...(pole.silent ? { nearSilent: true } : { ...poleFacts(pole), ...labelled(pole.label), attendedTokens: (pole.sources ?? []).slice(0, 10).map(([token]) => token) }) })),
     };
   }
@@ -158,7 +167,7 @@ async function getUnit(input: Input) {
     const detail = await loadQuery(model.id, layer, index);
     if (!detail) return { ...base, sides: [], note: "A near-silent QK neuron: it almost never fires, so the catalog keeps no detail for it." };
     return {
-      ...base, keyHead: detail.h, channel: detail.c,
+      ...base, keyHead: detail.h, keyHeadId: keyHeadId(layer, detail.h), channel: detail.c,
       sides: detail.poles.map((pole, i) => ({
         side: i === 0 ? "+" : "−",
         ...(pole.silent ? { nearSilent: true } : {
@@ -232,7 +241,7 @@ async function getLayer(input: Input) {
     return {
       ...facts,
       heads: rows.map(([, h, kv, fires, attends, writes, fc, ac, wc]) => ({
-        id: headId(layer, h), index: h, kvHead: kv, firesOn: fires, firesOnSure: fc, attendsTo: attends, attendsToSure: ac, writes, writesSure: wc,
+        id: headId(model, layer, h), headKind: headKind(model, layer), index: h, kvHead: kv, firesOn: fires, firesOnSure: fc, attendsTo: attends, attendsToSure: ac, writes, writesSure: wc,
         address: address(unitPath(model.id, layer, "head", h)),
       })),
     };
@@ -270,9 +279,11 @@ async function currentView() {
   if (route.page !== "explore") return { page: route.page, address: route.page === "missing" ? null : address(href(route)) };
   const model = MODELS[route.model];
   return {
-    page: "explore", model: route.model, modelName: model.name, kind: KIND_OF[route.unit] ?? (route.unit === "experts" ? "expert" : "token"),
+    page: "explore", model: route.model, modelName: model.name, kind: route.keyHead ? "qk_head" : KIND_OF[route.unit] ?? (route.unit === "experts" ? "expert" : "token"),
     layer: route.layer ?? model.start[route.unit], index: route.index,
-    ...(route.index !== null && route.layer !== null && Object.hasOwn(KIND_OF, route.unit) ? { id: unitId(route.layer, KIND_OF[route.unit], route.index) } : {}),
+    ...(route.index !== null && route.layer !== null && route.keyHead && model.queryWidth ? { id: keyHeadId(route.layer, route.index / model.queryWidth) }
+      : route.index !== null && route.layer !== null && Object.hasOwn(KIND_OF, route.unit) ? { id: unitId(model, route.layer, KIND_OF[route.unit], route.index) }
+      : route.index !== null && route.layer !== null && route.unit === "experts" ? { id: expertId(route.layer, route.index) } : {}),
     address: address(href(route).split("?")[0]),
   };
 }

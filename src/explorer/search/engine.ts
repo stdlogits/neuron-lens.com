@@ -2,14 +2,14 @@
 // (lib/data.ts Words: every neuron's, OV neuron's and labelled QK neuron's pole's label words, every expert's,
 // and every word of the easiest neurons' poles and of every head), and each matched form's units are read best first
 // from its postings, the head of a long list only; kept tokens are matched by their text (findTokens); an ID
-// such as "L33 12225", "L28h6", "L7q440" or a unit's pasted address resolves to its unit directly, and "L8" or
+// such as "L33 12225", "L28Q6", "L7qk440" or a unit's pasted address resolves to its unit directly, and "L8" or
 // "layer 8" to its layer. A query in another script is also looked up in its English, so 熊猫 finds
 // what panda finds. Each word of a query counts: units that match every word come first, and one whose
 // title holds the whole phrase rises. A word with nothing close among the forms is matched within a
 // typo or two of one, marked ≈, and a query that finds nothing offers the nearest word it could mean.
 import { FOREIGN, stem } from "@stdlogits/ledger";
 import { matchKey, noMatches, type Matches } from "../lens.svelte";
-import { POSTING, attnPoleOf, loadPostings, parseRef, poleOf, queryPoleOf, type CatalogIndex, type HeadRow, type Terms, type TokenIndex, type Unit, type Words } from "../../lib/data";
+import { POSTING, attnPoleOf, loadPostings, parseRefs, poleOf, queryPoleOf, type CatalogIndex, type HeadRow, type Terms, type TokenIndex, type Unit, type Words } from "../../lib/data";
 import type { ModelInfo } from "../../lib/models";
 
 export interface Result {
@@ -28,6 +28,8 @@ export interface Result {
   fuzzy?: boolean;
   /** Its title holds the whole query. */
   titled?: boolean;
+  /** A QK head (a DeltaNet key head, `index` its number), found by its ID: it has no page or label of its own. */
+  keyHead?: boolean;
 }
 
 export interface Found {
@@ -58,6 +60,7 @@ export function headTitle(row: HeadRow, model: ModelInfo): string {
 export function matchesOf(list: Result[]): Matches {
   const keys = noMatches();
   for (const r of list) {
+    if (r.keyHead) continue; // (a QK head isn't a unit the atlas draws)
     if (r.unit === "tokens") keys.tokens.add(r.index);
     else keys[r.unit].add(matchKey(r.layer, r.index));
   }
@@ -87,23 +90,24 @@ export function findTokens(query: string, vocab: string[], index: TokenIndex): {
   return { results, lit };
 }
 
-/** Resolves an ID, or null when the query isn't one. */
+/** Resolves an ID, or null when the query isn't one: what it names, both where only case tells two apart
+ * ("L24 mlp17" in a sparse layer is an MLP neuron and an expert; data.ts's `parseRefs`). */
 export function findId(query: string, model: ModelInfo, index: CatalogIndex, heads: HeadRow[] | null): Found | null {
-  const ref = parseRef(query, model);
+  const refs = parseRefs(query, model);
   // Another model's pasted address opens there on Enter; its unit isn't this model's to list.
-  if (!ref || ref.model) return null;
-  let found: Result;
-  if (ref.unit === "attn" || ref.unit === "query" || ref.unit === "experts") {
-    found = { unit: ref.unit, layer: ref.layer, index: ref.index, side: 0, title: "", matched: "", score: 1 };
-  } else if (ref.unit === "heads") {
-    const row = heads?.find((r) => r[0] === ref.layer && r[1] === ref.index);
-    found = { unit: "heads", layer: ref.layer, index: ref.index, side: 2, title: row ? headTitle(row, model) : "", matched: "", score: 1 };
-  } else {
+  if (!refs.length || refs[0].model) return null;
+  const results = refs.map((ref): Result => {
+    if (ref.keyHead) return { unit: "query", layer: ref.layer, index: ref.index, side: 2, title: "", matched: "", score: 1, keyHead: true };
+    if (ref.unit === "attn" || ref.unit === "query" || ref.unit === "experts") return { unit: ref.unit, layer: ref.layer, index: ref.index, side: 0, title: "", matched: "", score: 1 };
+    if (ref.unit === "heads") {
+      const row = heads?.find((r) => r[0] === ref.layer && r[1] === ref.index);
+      return { unit: "heads", layer: ref.layer, index: ref.index, side: 2, title: row ? headTitle(row, model) : "", matched: "", score: 1 };
+    }
     // Any neuron opens: one outside the most legible opens with every neuron of its layer listed.
     const row = index.neurons.find((r) => r[0] === ref.layer && r[1] === ref.index);
-    found = { unit: "neurons", layer: ref.layer, index: ref.index, side: 0, title: row?.[2] ?? "", matched: "", score: 1 };
-  }
-  return { results: [found], matches: matchesOf([found]), byId: true, terms: [] };
+    return { unit: "neurons", layer: ref.layer, index: ref.index, side: 0, title: row?.[2] ?? "", matched: "", score: 1 };
+  });
+  return { results, matches: matchesOf(results), byId: true, terms: [] };
 }
 
 /** "L8", "layer 8": a layer, or null. */

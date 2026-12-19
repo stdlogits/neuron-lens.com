@@ -4,11 +4,12 @@
 // the home page and the addresses under a model only (the build's _routes.json; any other request never reaches it):
 // it reads the view from the catalog, as the explorer would, and writes its title, description and (for a unit) layer
 // colour into the page's head, and its words into the page's body ("the words of a view", below), with its one
-// canonical address and whether it asks to be indexed. A unit is an MLP neuron, a head, an OV neuron or a QK neuron;
-// the levels it has no words for yet (a layer's OV neurons and QK neurons, experts, tokens) go out as they are. An address under a model that names no view goes out with a 404, and
+// canonical address and whether it asks to be indexed. A unit is an MLP neuron, a head (a Q head or a V head), an OV
+// neuron or a QK neuron; the levels it has no words for yet (a layer's OV neurons and QK neurons, experts, an expert
+// and a QK head, tokens) go out as they are. An address under a model that names no view goes out with a 404, and
 // /.well-known/ answers 404. An address in a form since renamed (an MLP neuron's n<k>, an OV neuron's a<k>, a QK
-// neuron's q<k>, the levels attn and query) is moved for good (301) to its name now. Whatever else goes wrong (the
-// catalog slow or changed), the page is served as it is.
+// neuron's q<k>, the levels attn and query, a head's h<k> and an expert's e<k>) is moved for good (301) to its name
+// now. Whatever else goes wrong (the catalog slow or changed), the page is served as it is.
 //
 // Discord also reads a "component embed" from the page's head and lays the preview out from it in place of the title
 // and description: the same words in its Markdown (captions in bold, the tokens it fires on as chips, a firing
@@ -31,7 +32,7 @@ const SITE = /*SITE*/null;
 // OV neurons add (384 bytes to either) and a sparse model's experts (288 to a pole's, 480 to a head's).
 const WIRES = new Set([800, 992, 1376, 1280, 1664, 1568, 1856]), HEAD_WIRES = new Set([1004, 1772, 2156, 2252, 2636, 2732]);
 const wireCache = new Map();
-const UNIT = /^\/([a-z0-9.-]+)\/L(\d{1,2})\/(mlp|n|h)(\d{1,6})\/?$/;   // (n: an MLP neuron as its address was first written)
+const UNIT = /^\/([a-z0-9.-]+)\/L(\d{1,2})\/(mlp|n|Q|V|h)(\d{1,6})\/?$/;   // (n and h: an MLP neuron's and a head's addresses as first written)
 const WAIT = 2500;                    // ms for the catalog, after which the page goes out as it is
 const WIRED = 1200;                   // ms for the names of what an MLP neuron is wired to, after which the embed goes without them
 const TITLE = 70, DESCRIPTION = 350;  // bytes: what Discord shows of each
@@ -41,7 +42,7 @@ const COMPONENT = 3000;               // bytes: the most Discord takes of a comp
 const EMBED = true;                   // every unit's page carries Discord's embed (false: only an address with ?discord, for trying a change to it)
 const LINKS = 128, PER = 16, ENTRY = 6, DRIVEN = 2, DRIVES = 3;   // a pole's record: where its links start, and which lists (src/lib/data.ts, wireOf)
 const SILENT = "near-silent MLP neuron";
-const PICTURE = /^\/card(\/circuit)?(\/[a-z0-9.-]+\/L\d{1,2}\/(?:mlp|n|h)\d{1,6})\.webp$/;
+const PICTURE = /^\/card(\/circuit)?(\/[a-z0-9.-]+\/L\d{1,2}\/(?:mlp|n|Q|V|h)\d{1,6})\.webp$/;
 const DRAWN = 4;                      // the card's look or encoding: raise it when either changes, and every card is drawn again
 const DRAW = 7500;                    // ms a picture's request waits to be drawn; past it the site's card goes out, this once
 const TAKES = 3000;                   // ms a drawing usually takes, for judging whether a busy browser's turn comes in time
@@ -121,7 +122,7 @@ export default {
       const wired = embedded && words.embed.circuit && /discord/i.test(agent) && (await has(true));
       // A picture not kept yet is named at an address of its own: whoever asks may get the site's card in its place
       // (below) and keep that under the address, which the unit's own card then never has to get past.
-      const named = (circuit, there) => `${url.origin}/card${circuit ? "/circuit" : ""}${pathOf(unit)}.webp?v=${versionOf(unit)}${there ? "" : "-new"}`;
+      const named = (circuit, there) => `${url.origin}/card${circuit ? "/circuit" : ""}${addressOf(unit)}.webp?v=${versionOf(unit)}${there ? "" : "-new"}`;
       // Discord's embed carries the words itself, so its picture is the unit's connections, where it has any to draw.
       // Anyone but a link preview is named the page's own picture (PREVIEWS).
       const pictured = previews && draws(env) && drawable(unit);
@@ -141,29 +142,32 @@ function partsOf(pathname) {
   }
 }
 
-/** The explorer's names for its units and levels before they were renamed (2026-12-18): an MLP neuron's n<k>, an OV
- *  neuron's a<k> and a QK neuron's q<k>, and the levels attn and query; each as it is now. */
-const RENAMED_UNITS = { n: "mlp", a: "ov", q: "qk" }, RENAMED_LEVELS = { attn: "ov", query: "qk" };
+/** The explorer's names for its units, blocks and levels before they were renamed (2026-12-18): an MLP neuron's n<k>,
+ *  an OV neuron's a<k> and a QK neuron's q<k>, an expert's e<k> and a head's h<k>, and the levels attn and query; each
+ *  as it is now (a head's letter by its layer's kind: lettersOf). */
+const RENAMED_UNITS = { n: "mlp", a: "ov", q: "qk", e: "MLP" }, RENAMED_LEVELS = { attn: "ov", query: "qk" };
 /** An address under a model in a form since renamed, as it is now (its query aside), where that names a view; else
  *  null (an old address that names nothing is missing as it is). */
 function renamed(pathname) {
   const parts = partsOf(pathname);
   if (!parts || !parts[0] || !Object.hasOwn(SITE.models, parts[0]) || parts.length > 3) return null;
   const layered = parts.length === 3 && /^L\d+$/.test(parts[1]);
-  const unit = layered ? parts[2].match(/^([naq])(\d{1,7})$/) : null;
+  const unit = layered ? parts[2].match(/^([naqeh])(\d{1,7})$/) : null;
   const last = parts.length - 1, level = (parts.length === 2 || layered) && Object.hasOwn(RENAMED_LEVELS, parts[last]) ? RENAMED_LEVELS[parts[last]] : null;
   if (!unit && !level) return null;
-  const now = [...parts.slice(0, last), unit ? `${RENAMED_UNITS[unit[1]]}${unit[2]}` : level];
+  const letters = !unit ? null : unit[1] === "h" ? lettersOf({ model: SITE.models[parts[0]], layer: Number(parts[1].slice(1)), kind: "h" }) : RENAMED_UNITS[unit[1]];
+  const now = [...parts.slice(0, last), unit ? `${letters}${unit[2]}` : level];
   const path = `/${now.map(encodeURIComponent).join("/")}`;
   return viewAt(path)?.page === "missing" ? null : path;
 }
 
 /** The view an address under a model names, as the explorer's router reads it (parse in src/lib/router.svelte.ts):
  *  the model (its MLP neurons or its heads), a layer (its MLP neurons or its heads), or a unit (an MLP neuron, a head,
- *  an OV neuron or a QK neuron, by its kind's letters in its address: mlp, h, ov, qk); `level` for the levels this has
- *  no words for (a model's or layer's OV neurons, QK neurons or experts, an expert, the tokens or one token); `missing`
- *  where the router shows the missing page (and for a renamed form, which `renamed` moves first); null for an address
- *  that isn't a model's at all (the router's business). */
+ *  an OV neuron or a QK neuron, by its letters in its address, case and all: mlp, Q or V, ov, qk); `level` for the
+ *  levels this has no words for (a model's or layer's OV neurons, QK neurons or experts, an expert (MLP<k>), a QK head
+ *  (QK<k>), the tokens or one token); `missing` where the router shows the missing page (and for a renamed form, which
+ *  `renamed` moves first); null for an address that isn't a model's at all (the router's business). A unit's kind is
+ *  kept as `mlp`, `h` (a head, whichever its letter), `ov` or `qk`. */
 function viewAt(pathname) {
   const parts = partsOf(pathname);
   if (!parts) return null;
@@ -182,31 +186,53 @@ function viewAt(pathname) {
   const layer = Number(digits);
   if (third === undefined || third === "heads") return { page: "layer", id, model, layer, heads: third === "heads" };
   if ((third === "ov" && model.attn) || (third === "qk" && model.query) || (third === "experts" && model.experts)) return level;
-  const unit = third.match(/^(mlp|ov|qk|[he])(\d{1,7})$/);
+  // Blocks in upper case, named by the weights they own (Q, V, QK, MLP); units in lower case (mlp, ov, qk).
+  const unit = third.match(/^(mlp|ov|qk|QK|MLP|Q|V)(\d{1,7})$/);
   if (!unit) return missing;
-  // An OV neuron's, a QK neuron's or an expert's index is within its layer's count, of at most 6, 6 or 4 digits.
-  if (unit[1] === "ov" || unit[1] === "qk" || unit[1] === "e") {
-    const [count, most] = unit[1] === "ov" ? [model.attnLayers?.[layer] ?? model.attn, 6] : unit[1] === "qk" ? [model.queryLayers?.[layer] ?? 0, 6] : [model.experts, 4];
-    if (!count || Number(unit[2]) >= count || unit[2].length > most) return missing;
-    return unit[1] === "e" ? level : { page: "unit", id, model, layer, kind: unit[1], index: Number(unit[2]) };
+  const [, letters, digits2] = unit, index = Number(digits2);
+  // An OV neuron's, a QK neuron's, a QK head's or an expert's index is within its layer's count, of at most 6, 6, 4 or
+  // 4 digits; a QK head (a DeltaNet layer's key head) and an expert are levels this has no words for.
+  if (letters === "ov" || letters === "qk" || letters === "QK" || letters === "MLP") {
+    const [count, most] = letters === "ov" ? [model.attnLayers?.[layer] ?? model.attn, 6] : letters === "qk" ? [model.queryLayers?.[layer] ?? 0, 6]
+      : letters === "QK" ? [keyHeadsAt(model, layer), 4] : [model.experts, 4];
+    if (!count || index >= count || digits2.length > most) return missing;
+    return letters === "QK" || letters === "MLP" ? level : { page: "unit", id, model, layer, kind: letters, index };
   }
-  if (Number(unit[2]) >= (unit[1] === "h" ? model.heads : model.mlp) || unit[2].length > 6) return missing;
-  return { page: "unit", id, model, layer, kind: unit[1], index: Number(unit[2]) };
+  // A head's letter is its layer's kind (V at a DeltaNet layer, Q at a softmax one): the other names nothing.
+  if (letters !== "mlp" && (letters === "V") !== deltaNetAt(model, layer)) return missing;
+  if (index >= (letters === "mlp" ? model.mlp : model.heads) || digits2.length > 6) return missing;
+  return { page: "unit", id, model, layer, kind: letters === "mlp" ? "mlp" : "h", index };
 }
+
+/** Whether a layer is a Gated DeltaNet's (it has a memory, and so QK neurons): its heads are V heads (value heads), its
+ *  key heads QK heads; a softmax attention layer's heads are Q heads (query heads). As deltaNetAt in src/lib/models.ts. */
+const deltaNetAt = (model, layer) => (model.queryLayers?.[layer] ?? 0) > 0;
+/** A DeltaNet layer's key heads (QK heads), each holding `queryWidth` QK neurons; none elsewhere (keyHeadsAt). */
+const keyHeadsAt = (model, layer) => (model.queryWidth ? Math.floor((model.queryLayers?.[layer] ?? 0) / model.queryWidth) : 0);
+/** A unit's letters in its address and ID: a head's by its layer's kind, Q or V (a9's call, 2026-12-18: a block in upper
+ *  case, named by the weights it owns; a unit in lower case). Within this worker a head's kind stays `h`, as the keys
+ *  of the cards kept before then have it. */
+const lettersOf = ({ model, layer, kind }) => (kind === "h" ? (deltaNetAt(model, layer) ? "V" : "Q") : kind);
+/** What a unit is, in words: a head a Q head or a V head by its layer's kind. */
+const nounOf = (unit) => (unit.kind === "h" ? `${lettersOf(unit)} head` : NOUNS[unit.kind]);
+/** A unit's address, as the explorer's router writes it. */
+const addressOf = (unit) => `/${unit.id}/L${unit.layer}/${lettersOf(unit)}${unit.index}`;
 
 /** The page as it was, with another status (and every header it had). */
 const withStatus = (page, status) => new Response(page.body, { status, headers: page.headers });
 const notFound = () => new Response("Not found.\n", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff" } });
 
 /** The MLP neuron or head a card's address names, as the explorer's router reads it (src/lib/router.svelte.ts), or null.
- *  An MLP neuron's address as it was first written (n<k>) is read as it is now (mlp<k>). */
+ *  An MLP neuron's and a head's addresses as they were first written (n<k>, h<k>) are read as they are now (mlp<k>, and
+ *  Q<k> or V<k> by the layer's kind), so a picture already named in a preview is still found. */
 function unitAt(pathname) {
   const match = pathname.match(UNIT);
   // (Its own models only: /constructor/L0/mlp0 would find Object's.)
   const model = match && Object.hasOwn(SITE.models, match[1]) ? SITE.models[match[1]] : null;
   if (!model) return null;
-  const layer = Number(match[2]), index = Number(match[4]), kind = match[3] === "n" ? "mlp" : match[3];
+  const layer = Number(match[2]), index = Number(match[4]), kind = match[3] === "n" || match[3] === "mlp" ? "mlp" : "h";
   if (layer >= model.layers || index >= (kind === "h" ? model.heads : model.mlp)) return null;
+  if ((match[3] === "Q" || match[3] === "V") && (match[3] === "V") !== deltaNetAt(model, layer)) return null;
   return { id: match[1], model, layer, kind, index };
 }
 
@@ -378,8 +404,8 @@ async function readChannel(id, model, layer, kind, index, signal) {
 /** The side the explorer opens an OV neuron on (the one that fires harder) or a QK neuron (its clearer), as
  *  lens.svelte.ts picks it. */
 const channelSide = (kind, poles) => (poles?.length === 2 && !poles[1].silent && (poles[0].silent || (kind === "qk" ? poles[1].score > poles[0].score : poles[1].act.top > poles[0].act.top)) ? 1 : 0);
-/** Each kind of unit by its letters in its address and ID. */
-const NOUNS = { mlp: "MLP neuron", h: "attention head", ov: "OV neuron", qk: "QK neuron" };
+/** Each kind of unit by its kind (a head's words, Q head or V head, by its layer: nounOf). */
+const NOUNS = { mlp: "MLP neuron", h: "head", ov: "OV neuron", qk: "QK neuron" };
 /** A unit's level within its layer, after the layer's address. */
 const LEVELS = { mlp: "", h: "/heads", ov: "/ov", qk: "/qk" };
 
@@ -389,7 +415,7 @@ async function describe({ id, model, layer, kind, index }, signal) {
   const sure = model.labels === id && kind === "mlp" ? easiestOf(id, signal).then((set) => set.has(`${layer}:${index}`), () => false) : null;
   // A borrower is shown with its labelled sibling's labels (labelsFrom, src/lib/models.ts), not its own.
   const source = model.labels ?? id, lent = source !== id;
-  const name = `L${layer}${kind}${index}`;
+  const unit = { id, model, layer, kind, index }, noun = nounOf(unit), name = `L${layer}${lettersOf(unit)}${index}`;
   const band = model.bands.find((b) => layer <= b.last) ?? model.bands[model.bands.length - 1];
   const where = `${model.name} · layer ${layer} of ${model.layers - 1} · ${band.name.toLowerCase()} layers`;
   let credit = !model.labels ? "Not labelled yet" : lent ? `Labels by Claude Haiku 5.5, written for ${SITE.models[source].name}` : "Labels by Claude Haiku 5.5";
@@ -406,11 +432,11 @@ async function describe({ id, model, layer, kind, index }, signal) {
     // Its title as the explorer gives it (headTitle in src/explorer/search/engine.ts): the surer of the two labels its card shows.
     const card = Object.fromEntries([["fires", label.fc], ["attends", label.ac], ["writes", label.wc]].map(([key, sure]) => [key, [label[key], sure ?? 0]]));
     const [a, b] = (model.headCard ?? ["attends", "writes"]).map((key) => card[key]);
-    what = ((b[1] > a[1] ? b : a)[0]) || record(got.bytes).title || "attention head";
+    what = ((b[1] > a[1] ? b : a)[0]) || record(got.bytes).title || noun;
     indexed = model.labels === id && percent(Math.max(label.fc ?? 0, label.ac ?? 0, label.wc ?? 0)) >= SURE;
     if (label.fires) doc.facts.push(["Fires on", label.fires, label.fc]);
-    side = "attention head";
-    lines.push([`${where} · attention head`]);
+    side = noun;
+    lines.push([`${where} · ${noun}`]);
     if (label.attends) lines.push([`Attends to: ${lower(label.attends)}`]), body.push([`**Attends to** ${md(lower(label.attends))}`]), doc.facts.push(["Attends to", label.attends, label.ac]);
     const context = lent ? null : detail?.contexts?.[0], example = firing(context);
     if (example) lines.push([`e.g. ${example}`, true]), body.push([`> ${firing(context, MARKS)}`, true]), doc.example = example;
@@ -420,7 +446,7 @@ async function describe({ id, model, layer, kind, index }, signal) {
     // are its query side (what it fires on, read at its own token), its key side (what it attends to: what the read
     // picks up from the positions that wrote the slot) and what reading the slot writes; its firings are its query
     // side's, the read's top writer marked ⟪ ⟫. Its title is key → query (lens.svelte.ts), as is an unlabelled one's record.
-    const query = kind === "qk", noun = NOUNS[kind];
+    const query = kind === "qk";
     const { poles, detail } = await readChannel(id, model, layer, kind, index, signal);
     const at = channelSide(kind, detail?.poles), pole = detail?.poles[at], label = pole?.label ?? {}, shown = poles[at], other = poles[1 - at];
     const [fires, fc, attends, ac] = query ? [label.query, label.qc, label.key, label.kc] : [label.fires, label.fc, label.attends, label.ac];
@@ -501,9 +527,9 @@ async function describe({ id, model, layer, kind, index }, signal) {
     // (A unit with no card of its own shows the site's, described as it is.)
     alt: !drawable({ kind }) ? SITE.pictureAlt : `${SITE.name}: ${name} of ${model.name}, ${what}, with the tokens ${kind === "h" ? "it writes" : what === SILENT ? "its weights read" : "it fires on and those it makes the model say"}, and its layer lit in the model's atlas.`,
     // For Discord's embed: where it is, what it is, its lines, its connections, the small print, and where its buttons go.
-    embed: { where, what, name: `**${name}** · ${side}`, body, wiring, foot: `${foot}${credit}`, path: `/${id}/L${layer}`, at: `${kind}${index}`, layer, kind, circuit },
+    embed: { where, what, name: `**${name}** · ${side}`, body, wiring, foot: `${foot}${credit}`, path: `/${id}/L${layer}`, at: `${lettersOf(unit)}${index}`, layer, kind, noun, circuit },
     page: pageOf({ id, model, layer, kind, index, name, what, band, side, credit, doc, channel }),
-    canonical: `${SITE.origin}/${id}/L${layer}/${kind}${index}`,
+    canonical: `${SITE.origin}${addressOf(unit)}`,
     indexed,
   };
 }
@@ -542,7 +568,7 @@ function component({ accent, alt, embed }, picture, origin) {
       text(embed.body.filter(([, spared]) => spare || !spared).map(([line]) => line).join("\n")),
       ...(wiring && embed.wiring ? [{ type: 14, spacing: 1 }, text(embed.wiring)] : []),
       text(`-# ${embed.foot}`),
-      { type: 1, components: [button(`Open ${NOUNS[embed.kind].replace("attention head", "head")}`, `${here}/${embed.at}`), button("Its graph", `${here}/${embed.at}?graph`), button(`Layer ${embed.layer}`, `${here}${LEVELS[embed.kind]}`)] },
+      { type: 1, components: [button(`Open ${embed.noun}`, `${here}/${embed.at}`), button("Its graph", `${here}/${embed.at}?graph`), button(`Layer ${embed.layer}`, `${here}${LEVELS[embed.kind]}`)] },
     ] } }).replace(/</g, "\\u003c");
     if (bytes(json) <= COMPONENT) return json;
   }
@@ -618,11 +644,14 @@ function pageOf({ id, model, layer, kind, index, name, what, band, side, credit,
   // (A link that pushes against is said so; the explorer draws it grey and dashed.)
   const rows = (list) => list.map((row) => `<li>${where(row.path, row.name)}${row.title ? ` ${esc(row.title)}` : ""}${row.against ? " (pushes against)" : ""}</li>`).join("");
   const of = `${index} of layer ${layer} (of ${model.layers}) in ${esc(model.name)}, among its ${esc(band.full.toLowerCase())}`, read = ` Read here on its ${side.includes("−") ? "−" : "+"} side.`;
+  // A head's letter, and an OV neuron's head's, is its layer's kind: a Gated DeltaNet's V heads (value heads), a softmax
+  // attention's Q heads (query heads); a QK neuron's key head is a QK head.
+  const head = deltaNetAt(model, layer) ? "V" : "Q";
   const intro = {
-    h: `Attention head ${of}.`,
+    h: `${head} head ${of}: a ${head === "V" ? "value head of the layer's Gated DeltaNet" : "query head of the layer's softmax attention"}.`,
     mlp: `MLP neuron ${of}: ${esc(lower(band.summary))}${model.poles === 1 ? "" : read}`,
-    ov: `OV neuron ${of}${channel ? `: channel ${channel[1]} of head ${where(`/${id}/L${layer}/h${channel[0]}`, `L${layer}h${channel[0]}`)}'s gated output` : ""}.${read}`,
-    qk: `QK neuron ${of}${channel ? `: channel ${channel[1]} of key head ${channel[0]}, a slot of the layer's memory that its key side writes and its query side reads` : ""}.${read}`,
+    ov: `OV neuron ${of}${channel ? `: channel ${channel[1]} of ${head} head ${where(`/${id}/L${layer}/${head}${channel[0]}`, `L${layer}${head}${channel[0]}`)}'s gated output` : ""}.${read}`,
+    qk: `QK neuron ${of}${channel ? `: channel ${channel[1]} of QK head ${where(`/${id}/L${layer}/QK${channel[0]}`, `L${layer}QK${channel[0]}`)}, a slot of the layer's memory that its key side writes and its query side reads` : ""}.${read}`,
   }[kind];
   return [
     crumbs(id, model, layer, LEVELS[kind]),
@@ -634,7 +663,7 @@ function pageOf({ id, model, layer, kind, index, name, what, band, side, credit,
     doc.other ? `<p>Its ${doc.other[0]} side: ${esc(doc.other[1])}</p>` : "",
     doc.driven.length ? `<h2>Driven by</h2><ul>${rows(doc.driven)}</ul>` : "",
     doc.drives.length ? `<h2>Drives</h2><ul>${rows(doc.drives)}</ul>` : "",
-    `<p>${esc(credit)}. The explorer shows this ${NOUNS[kind].replace("attention head", "head")}'s weight reads, firings and connections beside the labels.</p>`,
+    `<p>${esc(credit)}. The explorer shows this ${nounOf({ model, layer, kind })}'s weight reads, firings and connections beside the labels.</p>`,
     footer(model),
   ].filter(Boolean).join("\n");
 }
@@ -642,14 +671,16 @@ function pageOf({ id, model, layer, kind, index, name, what, band, side, credit,
 /** A layer's page: its band, and its easiest MLP neurons or its heads, each with its labels, linked. */
 async function layerWords({ id, model, layer, heads }, signal) {
   const band = model.bands.find((b) => layer <= b.last) ?? model.bands[model.bands.length - 1];
-  const source = model.labels ?? id, items = [];
+  const source = model.labels ?? id, items = [], letter = deltaNetAt(model, layer) ? "V" : "Q";
+  let headCount = model.heads;
   if (heads) {
     const own = (await json(id, "heads/index.json", signal)).heads.filter((row) => row[0] === layer);
+    headCount = own.length || headCount;
     const lent = source === id ? null : new Map((await json(source, "heads/index.json", signal)).heads.filter((row) => row[0] === layer).map((row) => [row[1], row]));
     for (const row of own.sort((a, b) => a[1] - b[1])) {
       const [, , , fires, attends, writes] = lent?.get(row[1]) ?? row;
       const said = [["fires on", fires], ["attends to", attends], ["writes", writes]].filter(([, text]) => text).map(([verb, text]) => `${verb} ${esc(lower(text))}`).join("; ");
-      items.push(`<li>${where(`/${id}/L${layer}/h${row[1]}`, `L${layer}h${row[1]}`)}${said ? `: ${said}` : ""}</li>`);
+      items.push(`<li>${where(`/${id}/L${layer}/${letter}${row[1]}`, `L${layer}${letter}${row[1]}`)}${said ? `: ${said}` : ""}</li>`);
     }
   } else if (model.labels) {
     const rows = (await json(source, "index.json", signal)).neurons.filter((row) => row[0] === layer).sort((a, b) => a[1] - b[1]);
@@ -657,7 +688,7 @@ async function layerWords({ id, model, layer, heads }, signal) {
   }
   const what = heads ? "attention heads" : "MLP neurons";
   const lead = heads
-    ? `The ${model.heads} attention heads of layer ${layer} (of ${model.layers}) in ${model.name}, among its ${band.full.toLowerCase()}.`
+    ? `The ${headCount} attention heads of layer ${layer} (of ${model.layers}) in ${model.name}, among its ${band.full.toLowerCase()}: ${letter === "V" ? "V heads, the value heads of its Gated DeltaNet" : "Q heads, the query heads of its softmax attention"}.`
     : `The ${count(model.mlp)} MLP neurons of layer ${layer} (of ${model.layers}) in ${model.name}, among its ${band.full.toLowerCase()}: ${lower(band.summary)}`;
   const near = [
     layer > 0 && where(`/${id}/L${layer - 1}${heads ? "/heads" : ""}`, `Layer ${layer - 1}`),
@@ -697,7 +728,8 @@ async function modelWords({ id, model, heads, home }, signal) {
     const sure = (row) => Math.max(row[6], row[7], row[8]);
     for (const [layer, head, , fires, attends, writes, fc, ac, wc] of (await json(id, "heads/index.json", signal)).heads.filter((row) => sure(row) >= SURE).sort((a, b) => sure(b) - sure(a)).slice(0, 20)) {
       const [text] = [[fires, fc], [attends, ac], [writes, wc]].sort((a, b) => b[1] - a[1])[0];
-      best.push(`<li>${where(`/${id}/L${layer}/h${head}`, `L${layer}h${head}`)}: ${esc(text)}</li>`);
+      const letter = deltaNetAt(model, layer) ? "V" : "Q";
+      best.push(`<li>${where(`/${id}/L${layer}/${letter}${head}`, `L${layer}${letter}${head}`)}: ${esc(text)}</li>`);
     }
   } else if (own) {
     for (const [layer, n, plus, minus] of [...(await json(id, "index.json", signal)).neurons].sort((a, b) => b[4] - a[4]).slice(0, 20)) best.push(`<li>${where(`/${id}/L${layer}/mlp${n}`, `L${layer}mlp${n}`)}: ${plusMinus(plus, minus)}</li>`);
@@ -755,6 +787,8 @@ const draws = (env) => Boolean(env.CARDS && env.BROWSER_ACCOUNT && env.BROWSER_T
 /** Whether a unit has a card of its own to draw (LinkCard.svelte draws an MLP neuron's and a head's); any other unit's
  *  preview shows the site's. */
 const drawable = (unit) => unit.kind === "mlp" || unit.kind === "h";
+/** A unit's place as its kept picture's key has it: a head's kind `h` whatever its letter, so the cards kept before heads
+ *  took Q and V (2026-12-18) are still found. Its picture's address and the page drawn are its address (addressOf). */
 const pathOf = ({ id, layer, kind, index }) => `/${id}/L${layer}/${kind}${index}`;
 /** What a unit's card was drawn from: the card's look and the builds it reads (its own and, for a base model, the
  *  one its labels come from). Another of either is another picture, at another address and under another key. */
@@ -807,7 +841,7 @@ async function picture(request, env, context, url) {
     if (request.method === "HEAD" || !PREVIEWS.test(request.headers.get("user-agent") ?? "") || Date.now() - (failed.get(key) ?? 0) < FAILED) return await instead();
     let drawing = drawings.get(key);
     if (!drawing) {
-      drawing = draw(env, `${url.origin}${pathOf(unit)}?${circuit ? "card=circuit" : "card"}`);
+      drawing = draw(env, `${url.origin}${addressOf(unit)}?${circuit ? "card=circuit" : "card"}`);
       drawings.set(key, drawing);
       // Kept whether or not any request waits for it (it goes out as soon as it is drawn, and is put away after).
       context.waitUntil(drawing.bytes

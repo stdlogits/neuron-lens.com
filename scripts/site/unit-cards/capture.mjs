@@ -12,6 +12,9 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 
 const here = resolve(fileURLToPath(import.meta.url), "..");
+/** A head's letter in its address is its layer's kind: V at a Gated DeltaNet layer (one with QK neurons), Q elsewhere. */
+const ladder = JSON.parse(await readFile(join(here, "../../../src/lib/ladder.json"), "utf8"));
+const headLetter = (model, layer) => ((ladder[model]?.queryLayers?.[layer] ?? 0) > 0 ? "V" : "Q");
 const [folder, origin = "https://neuron-lens.com"] = process.argv.slice(2);
 if (!folder) { console.error("capture: name a folder to write into"); process.exit(2); }
 await mkdir(folder, { recursive: true });
@@ -39,7 +42,7 @@ try {
     const tag = unit.key.replace(/-(unlabelled|silent)$/, "");      // a sample with its labels withheld is the same unit
     if (seen.has(tag)) continue;
     seen.add(tag);
-    const neuron = unit.kind === "neuron", path = `/${unit.model}/L${unit.layer}/${neuron ? "mlp" : "h"}${unit.index}`, out = {};
+    const neuron = unit.kind === "neuron", path = `/${unit.model}/L${unit.layer}/${neuron ? "mlp" : headLetter(unit.model, unit.layer)}${unit.index}`, out = {};
 
     // the atlas and the lists, as a wide window shows them; a neuron among all of its layer's, where each has a place
     const wide = await browser.newPage({ viewport: { width: 1440, height: 1100 }, deviceScaleFactor: 3, colorScheme: "dark" });

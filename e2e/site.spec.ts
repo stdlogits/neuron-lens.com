@@ -42,7 +42,9 @@ for (const [path, heading, way, to] of [
   ["/qwen3-8b/L99", "There is no layer 99", "Open layer 35", "/qwen3-8b/L35"],
   ["/qwen3-8b/L52/mlp344", "There is no layer 52", "Open L35mlp344", "/qwen3-8b/L35/mlp344"],
   ["/gemma-4-12b/L8/mlp99999", "There is no MLP neuron 99,999", "Open L8mlp15359", "/gemma-4-12b/L8/mlp15359"],
-  ["/qwen3-8b/L20/h40", "There is no head 40", "Open L20h31", "/qwen3-8b/L20/h31"],
+  ["/qwen3-8b/L20/Q40", "There is no Q head 40", "Open L20Q31", "/qwen3-8b/L20/Q31"],
+  ["/qwen3-8b/L20/h40", "There is no Q head 40", "Open L20Q31", "/qwen3-8b/L20/Q31"],
+  ["/qwen3-8b/L20/q17", "Nothing fires here", "Did you mean L20Q17?", "/qwen3-8b/L20/Q17"],
 ] as const) {
   test(`the missing page says what is wrong with ${path}`, async ({ page }) => {
     await page.goto(path);
@@ -58,7 +60,7 @@ test("a missing page's way back opens the place", async ({ page }) => {
   await expect(explorerTitle(page)).toBeVisible();
 });
 
-for (const [path, canonical] of [["/", "/"], ["/qwen3.5-9b", "/"], ["/qwen3-8b", "/qwen3-8b"], ["/gemma-4-12b/L14/mlp8313?graph", "/gemma-4-12b/L14/mlp8313"], ["/neurons?layer=20&head=17", "/qwen3-8b/L20/h17"], ["/about", "/about"], ["/guide", "/guide"]]) {
+for (const [path, canonical] of [["/", "/"], ["/qwen3.5-9b", "/"], ["/qwen3-8b", "/qwen3-8b"], ["/gemma-4-12b/L14/mlp8313?graph", "/gemma-4-12b/L14/mlp8313"], ["/neurons?layer=20&head=17", "/qwen3-8b/L20/Q17"], ["/about", "/about"], ["/guide", "/guide"]]) {
   test(`${path} names its canonical address`, async ({ page }) => {
     await page.goto(path);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://neuron-lens.com${canonical}`);
@@ -181,7 +183,7 @@ test("with ?card=circuit a unit's address draws the card of its connections", as
 });
 
 // The missing page once for each thing an address can get wrong: a page, a model, a layer, a neuron, a head.
-const TOUR = ["/","/gemma-4-12b", "/qwen3-8b/L8/mlp344", "/qwen3-8b/L20/h17", "/gemma-4-12b/L33/mlp12225", "/gemma-4-12b/L28/heads", "/gemma-4-12b/L14/mlp8313?all", "/about", "/guide", "/credits", "/no-such-page", "/qwen-8b/L8/mlp344", "/qwen3-8b/L99/mlp344", "/gemma-4-12b/L8/mlp99999", "/qwen3-8b/L20/h40"];
+const TOUR = ["/","/gemma-4-12b", "/qwen3-8b/L8/mlp344", "/qwen3-8b/L20/Q17", "/gemma-4-12b/L33/mlp12225", "/gemma-4-12b/L28/heads", "/gemma-4-12b/L14/mlp8313?all", "/about", "/guide", "/credits", "/no-such-page", "/qwen-8b/L8/mlp344", "/qwen3-8b/L99/mlp344", "/gemma-4-12b/L8/mlp99999", "/qwen3-8b/L20/Q40"];
 
 test("no console errors anywhere on the tour", async ({ page }) => {
   const errors: string[] = [];

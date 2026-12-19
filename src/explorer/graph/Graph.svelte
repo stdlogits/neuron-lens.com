@@ -148,7 +148,7 @@
     return { edges, nodes };
   });
 
-  const nameOf = unitName;
+  const nameOf = (n: Parameters<typeof unitName>[1]) => unitName(model, n);
   /** How it stands to the unit, under its title in the tip. */
   function standing(n: Seated): string | undefined {
     if (n.side === "focus") return undefined;

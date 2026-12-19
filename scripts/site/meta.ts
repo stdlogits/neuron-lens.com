@@ -14,7 +14,7 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createServer, type HtmlTagDescriptor, type Plugin, type ResolvedConfig } from "vite";
 import catalog from "../../src/lib/catalog.json" with { type: "json" };
-import { COVERAGE, COVERED, DEFAULT_MODEL, MODELS, MODEL_ORDER, bandRange, hubHomes, type ModelId } from "../../src/lib/models.ts";
+import { COVERAGE, COVERED, DEFAULT_MODEL, MODELS, MODEL_ORDER, bandRange, headLetter, hubHomes, type ModelId } from "../../src/lib/models.ts";
 import { HOME_TITLE, ORIGIN, SITE_NAME, WEBMCP_ORIGIN_TRIAL } from "../../src/lib/site.ts";
 import units from "./sitemap.json" with { type: "json" };
 import { AGENT_INSTRUCTIONS, AGENT_TOOLS } from "../../src/lib/agent-tools.ts";
@@ -170,7 +170,7 @@ function summary() {
   return `<div class="summary">
         <h1>${SITE_NAME}</h1>
         <p>${DESCRIPTION}</p>
-        <p>Every address names a view: /qwen3-8b/L8/mlp344 is MLP neuron 344 of layer 8 in Qwen3-8B, and /gemma-4-12b/L35/h14 head 14 of layer 35 in Gemma 4 12B. The explorer draws them in the browser, with JavaScript.</p>
+        <p>Every address names a view: /qwen3-8b/L8/mlp344 is MLP neuron 344 of layer 8 in Qwen3-8B, and /gemma-4-12b/L35/Q14 Q head 14 of layer 35 in Gemma 4 12B. The explorer draws them in the browser, with JavaScript.</p>
         <ul>
           <li><a class="prose-link" href="/llms.txt">Neuron Lens for language models</a>: the method and the findings</li>
           <li>The catalog on Hugging Face, every unit's data: ${HOMES.map(({ family, catalog }) => `<a class="prose-link" href="${catalog}">${family}</a>`).join(" · ")}</li>
@@ -243,7 +243,7 @@ function modelSitemap(id: ModelId) {
   return urlset([
     ...Array.from({ length: layers }, (_, layer) => [`/${id}/L${layer}`, `/${id}/L${layer}/heads`]).flat(),
     ...Object.entries(neurons).flatMap(([layer, list]) => list.map((n) => `/${id}/L${layer}/mlp${n}`)),
-    ...Object.entries(heads).flatMap(([layer, list]) => list.map((h) => `/${id}/L${layer}/h${h}`)),
+    ...Object.entries(heads).flatMap(([layer, list]) => list.map((h) => `/${id}/L${layer}/${headLetter(MODELS[id], Number(layer))}${h}`)),
   ], UNITS.generated);
 }
 
@@ -275,7 +275,7 @@ function unfurlWorker(card: string[]): string {
   const models = Object.fromEntries(MODEL_ORDER.map((id) => {
     const model = MODELS[id];
     return [id, {
-      name: model.name, hub: model.hub, catalog: hubHomes(model.family).catalog, layers: model.layers, mlp: model.mlp, heads: model.heads, totalHeads: model.totalHeads, attn: model.attn ?? 0, ...(model.attnLayers ? { attnLayers: model.attnLayers } : {}), ...(model.queryLayers ? { query: model.query, queryLayers: model.queryLayers } : {}), experts: model.experts ?? 0,
+      name: model.name, hub: model.hub, catalog: hubHomes(model.family).catalog, layers: model.layers, mlp: model.mlp, heads: model.heads, totalHeads: model.totalHeads, attn: model.attn ?? 0, ...(model.attnLayers ? { attnLayers: model.attnLayers } : {}), ...(model.queryLayers ? { query: model.query, queryLayers: model.queryLayers, queryWidth: model.queryWidth } : {}), experts: model.experts ?? 0,
       poles: model.poles, headCard: model.headCard,
       bands: model.bands.map((band) => ({ name: band.short, full: band.name, summary: band.summary, first: band.first, last: band.last })),
       labels: model.labelled ? model.labelsFrom ?? id : null,
@@ -299,7 +299,7 @@ function unfurlWorker(card: string[]): string {
 /** The MCP server's name in reverse-DNS form (its Server Card's, and the MCP Registry's namespace for the domain), and
  *  its version: raise it when its tools change. */
 const MCP_NAME = "com.neuron-lens/neuron-lens";
-const MCP_VERSION = "2.0.0";
+const MCP_VERSION = "2.1.0";
 
 /** Which addresses reach unfurl.js: every one but the build's files (its assets and what sits at its root, About,
  *  the Guide and Credits among them), which are served as files and count as none of the account's Function requests.

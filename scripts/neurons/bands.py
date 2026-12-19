@@ -147,6 +147,17 @@ def query_counts(model: str, layers: int) -> list[int]:
     return [pq.read_metadata(shards[L]).num_rows // 2 if L in shards else 0 for L in range(layers)]
 
 
+def query_width(model: str) -> int | None:
+    """QK neurons to a key head (a DeltaNet key head's channels), from the fetched ``qk_neurons/reads``' ``channel``
+    column, if they are here: the explorer counts a layer's key heads (QK heads) with it."""
+    shards = sorted((ROOT / ".neuron-lens/hub" / model / "qk_neurons/reads").glob("L*.parquet"))
+    if not shards:
+        return None
+    import pyarrow.parquet as pq
+    channels = pq.read_table(shards[0], columns=["channel"]).column("channel").to_pylist()
+    return max(channels) + 1
+
+
 def ladder(summary: Path, model: str, plan: dict, unlabelled: bool = False, old: dict | None = None) -> dict:
     """The model's profile, for ``src/lib/ladder.json`` (``old``: the profile it replaces)."""
     facts = json.loads((summary / f"release_{model}.json").read_text())
@@ -192,6 +203,9 @@ def ladder(summary: Path, model: str, plan: dict, unlabelled: bool = False, old:
     if q_counts := query_counts(model, layers) or (old or {}).get("queryLayers") or []:
         out["query"] = max(q_counts)
         out["queryLayers"] = q_counts
+        # A key head's width (QK neurons to a QK head), which the explorer counts each layer's QK heads by.
+        if width := query_width(model) or (old or {}).get("queryWidth"):
+            out["queryWidth"] = width
     if family == "Gemma 4":
         out["global"] = list(range(5, layers, 6))
         if (summary / f"media_tables_{model}.json").exists() or f"{model}-mlp-neurons-image" in configs:

@@ -47,7 +47,7 @@ python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cud
       <p>Every neuron and head of {COVERAGE} has an address. Open one, and its labels come first, then the evidence they were written from.</p>
     {/snippet}
     <ol class="steps">
-      <li>Open the unit. <a class="prose-link" href="/qwen3-8b/L8/mlp344">/qwen3-8b/L8/mlp344</a> is MLP neuron 344 of layer 8 in Qwen3-8B, and <a class="prose-link" href="/qwen3-8b/L20/h17">/qwen3-8b/L20/h17</a> head 17 of layer 20. An ID typed into the explorer's search, such as L8 mlp344, opens it too.</li>
+      <li>Open the unit. <a class="prose-link" href="/qwen3-8b/L8/mlp344">/qwen3-8b/L8/mlp344</a> is MLP neuron 344 of layer 8 in Qwen3-8B, and <a class="prose-link" href="/qwen3-8b/L20/Q17">/qwen3-8b/L20/Q17</a> Q head 17 of layer 20. An ID typed into the explorer's search, such as L8 mlp344, opens it too.</li>
       <li>Read its labels: what it fires on and what it makes the model say, and for a head what it attends to and what it writes. Each says how sure the labeller, Claude Haiku 5.5, was.</li>
       <li>Check them against the evidence beneath: <b>Weights</b>, what the R-lens and the S-lens read from the unit's weights alone; <b>Stream</b>, what the model holds where it fires; <b>Firings</b>, the text it fires on hardest, the exact tokens that drive it, and what the model says next there.</li>
       <li>Note its depth band, beside its number. It says which read to trust at that depth; <a class="prose-link" href="/about">About</a> explains each.</li>

@@ -38,11 +38,11 @@
   const cells = $derived(group && loaded?.rows ? loaded.rows.slice(group.first, group.first + group.count) : null);
   // A shared expert has no row of its own in the experts tables, so no page to go up to.
   const shared = $derived(group?.kind === "expert" && group.index >= (lens.model.experts ?? 0));
-  const groupId = $derived(!group ? "" : shared ? `L${group.layer}'s shared expert` : (group.kind === "key" ? keyHeadId : group.kind === "head" ? headId : expertId)(group.layer, group.index));
+  const groupId = $derived(!group ? "" : shared ? `L${group.layer}'s shared expert` : group.kind === "key" ? keyHeadId(group.layer, group.index) : group.kind === "head" ? headId(lens.model, group.layer, group.index) : expertId(group.layer, group.index));
   const idOf = (n: number) => (memberUnit === "attn" ? attnId : memberUnit === "query" ? queryId : neuronId)(group!.layer, n);
   const noun = $derived(group?.kind === "head" ? (group.count === 1 ? "OV neuron" : "OV neurons")
     : group?.kind === "key" ? (group.count === 1 ? "QK neuron" : "QK neurons") : group?.count === 1 ? "MLP neuron" : "MLP neurons");
-  // The heads reading a key head: one in Olmicro, two in Qwen3.5 (its value heads outnumber its key heads).
+  // The V heads reading a QK head: one in Olmicro and Olmo Hybrid, two in Qwen3.5 (its value heads outnumber its key heads).
   const readers = $derived(group?.kind === "key" && group.readers ? group.readers : []);
   // Square cells of one size whatever the head or expert holds, so more units only make the field taller: as many to a
   // row as fit at 10 px or more, a power of two up to 64 (a head's 128 channels in two rows of 64 on a wide screen).
@@ -68,14 +68,14 @@
   <section class="members" aria-label={`${groupId}'s ${noun}`} bind:clientWidth={width} transition:expand>
     <p class="meta line">
       <!-- Its name beside the mark of the units it holds, as close as a name sits to its mark in the rail's lists; a
-           head or an expert whose member is shown links back up to it (a key head has no page of its own). -->
+           head or an expert whose member is shown links back up to it (a QK head has no page of its own). -->
       <span class="name">
         <Mark kind={memberUnit === "neurons" ? "neuron" : memberUnit} color={depthColor(lens.model, group.layer)} />
         {#if group.member === null || shared || group.kind === "key"}<b>{groupId}</b>{:else}<a href={lens.unitHref(group.kind === "head" ? "heads" : "experts", group.layer, group.index)}>{groupId}</a>{/if}
       </span>
       <span>{group.member === null ? `holds ${formatCount(group.count)} ${noun}` : `channel ${formatCount(group.member - group.first)} of ${formatCount(group.count)}`}</span>
       {#if readers.length}
-        <span class="quiet">· read by {#each readers as h, i (h)}{i ? ", " : ""}{#if group.member === null && h === group.head}{headId(group.layer, h)}{:else}<a href={lens.unitHref("heads", group.layer, h)}>{i ? `h${h}` : headId(group.layer, h)}</a>{/if}{/each}</span>
+        <span class="quiet">· read by {#each readers as h, i (h)}{i ? ", " : ""}{#if group.member === null && h === group.head}{headId(lens.model, group.layer, h)}{:else}<a href={lens.unitHref("heads", group.layer, h)}>{headId(lens.model, group.layer, h)}</a>{/if}{/each}</span>
       {/if}
       {#if loaded && !loaded.rows}<span>· not in this build</span>{/if}
     </p>

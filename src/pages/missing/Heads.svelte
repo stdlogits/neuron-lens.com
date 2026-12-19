@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { reducedMotion } from "@stdlogits/ledger";
-  import { MODELS, depthColor, type ModelId } from "../../lib/models";
+  import { MODELS, depthColor, headLetter, type ModelId } from "../../lib/models";
   import { loadHeadIndex, type HeadRow } from "../../lib/data";
   import { headTitle } from "../../explorer/search/engine";
   import { STILL, ride } from "./motion";
@@ -19,6 +19,8 @@
   type Spot = { head: number } | { gap: true };
   const model = $derived(MODELS[id]);
   const real = $derived(model.heads);
+  // A head's letter is its layer's: Q in a softmax layer, V in a DeltaNet layer.
+  const letter = $derived(headLetter(model, layer));
   const spots: Spot[] = $derived.by(() => {
     const out: Spot[] = Array.from({ length: real }, (_, head) => ({ head }));
     if (asked - real + 1 <= EMPTIES) for (let head = real; head <= asked; head += 1) out.push({ head });
@@ -112,16 +114,16 @@
     </div>
   </div>
   {#if row}
-    <Readout id="L{layer}h{named}" label={headTitle(row, model)} href="/{id}/L{layer}/h{named}" lent={!!model.labelsFrom} {quiet} />
+    <Readout id="L{layer}{letter}{named}" label={headTitle(row, model)} href="/{id}/L{layer}/{letter}{named}" lent={!!model.labelsFrom} {quiet} />
   {:else}
-    <Readout id="L{layer}h{named}" label="" href="/{id}/L{layer}/h{named}" {quiet} />
+    <Readout id="L{layer}{letter}{named}" label="" href="/{id}/L{layer}/{letter}{named}" {quiet} />
   {/if}
   <div class="ms-text">
     <!-- Named for the head asked, whatever the slot counts through on its way there or is pointed at. -->
-    <h1 aria-label="There is no head {asked}">There is no head <span class="ms-slot" class:none={head >= real} aria-hidden="true"><span use:roll={{ text: String(head), mode }}></span></span></h1>
+    <h1 aria-label="There is no {letter} head {asked}">There is no {letter} head <span class="ms-slot" class:none={head >= real} aria-hidden="true"><span use:roll={{ text: String(head), mode }}></span></span></h1>
     <p class="ms-say">Layer {layer} of {model.name} has {real}, numbered 0 to {real - 1}.</p>
     <nav class="ms-ways" aria-label="Ways back">
-      <a class="pg-go" href="/{id}/L{layer}/h{real - 1}">Open L{layer}h{real - 1}</a>
+      <a class="pg-go" href="/{id}/L{layer}/{letter}{real - 1}">Open L{layer}{letter}{real - 1}</a>
       <a class="prose-link" href="/">Open the explorer</a>
     </nav>
   </div>

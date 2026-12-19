@@ -64,9 +64,9 @@ test("switching model keeps the place, clipped to the new model's shape", async 
   await page.getByRole("group", { name: "Model family" }).getByRole("button", { name: "Qwen3", exact: true }).click();
   await expect(page).toHaveURL(/\/qwen3-8b\/L35\/mlp12287$/);
 
-  await page.goto("/qwen3-8b/L8/h31");
+  await page.goto("/qwen3-8b/L8/Q31");
   await page.getByRole("group", { name: "Model family" }).getByRole("button", { name: "Gemma 4" }).click();
-  await expect(page).toHaveURL(/\/gemma-4-12b-it\/L8\/h15$/);
+  await expect(page).toHaveURL(/\/gemma-4-12b-it\/L8\/Q15$/);
 
   await page.goto("/gemma-4-12b/L33");
   await page.getByRole("group", { name: "Model family" }).getByRole("button", { name: "Qwen3", exact: true }).click();
@@ -162,11 +162,11 @@ test("full screen, Find narrows the graph to what an ID names, and Escape clears
 
 test("a deep link loads that head", async ({ page }) => {
   const layer = page.waitForRequest((request) => request.url().endsWith("/data/qwen3-8b/heads/L20.json"));
-  await page.goto("/qwen3-8b/L20/h17");
+  await page.goto("/qwen3-8b/L20/Q17");
   await layer;
-  await expect(page).toHaveTitle(/^L20h17 · .+ · Qwen3-8B · Neuron Lens$/);
+  await expect(page).toHaveTitle(/^L20Q17 · .+ · Qwen3-8B · Neuron Lens$/);
   await expect(page.getByRole("group", { name: "Units" }).getByRole("button", { name: "Attention" })).toHaveAttribute("aria-pressed", "true");
-  expect(path(page)).toBe("/qwen3-8b/L20/h17");
+  expect(path(page)).toBe("/qwen3-8b/L20/Q17");
 });
 
 test("a neuron outside the layer's easiest opens at its own address", async ({ page }) => {
@@ -184,7 +184,7 @@ test.describe("drowse.ai's old links become paths", () => {
   for (const [from, to] of [
     ["/?model=gemma-4-12b&layer=14&neuron=8313", /\/gemma-4-12b\/L14\/mlp8313$/],
     ["/neuron-lens?layer=8&neuron=344", /\/qwen3-8b\/L8\/mlp344$/],
-    ["/neurons?layer=20&head=17", /\/qwen3-8b\/L20\/h17$/],
+    ["/neurons?layer=20&head=17", /\/qwen3-8b\/L20\/Q17$/],
     ["/neuron-lens?model=gemma-4-12b&unit=heads", /\/gemma-4-12b\/heads$/],
     ["/neuron-lens?model=gemma-4-12b&layer=33&all=1", /\/gemma-4-12b\/L33$/],
     ["/neuron-lens", /127\.0\.0\.1:\d+\/$/],
@@ -197,9 +197,16 @@ test.describe("drowse.ai's old links become paths", () => {
   }
 });
 
-// 3.x named the kinds n, a and q (and the levels /attn and /query); a shared link to one opens at its new address.
-test.describe("3.x's addresses become the new ones", () => {
+// 3.x named the kinds n, a and q (and the levels /attn and /query), and 3.x and 4.0 a head h and an expert e; a shared
+// link to one opens at its new address (a head's Q or V by its layer: qwen3.5-9b's L6 is a Gated DeltaNet's, L7 softmax
+// attention's).
+test.describe("3.x's and 4.0's addresses become the new ones", () => {
   for (const [from, to] of [
+    ["/qwen3-8b/L20/h17", /\/qwen3-8b\/L20\/Q17$/],
+    ["/qwen3-8b/L20/h17?graph", /\/qwen3-8b\/L20\/Q17\?graph$/],
+    ["/qwen3.5-9b/L6/h3", /\/qwen3\.5-9b\/L6\/V3$/],
+    ["/qwen3.5-9b/L7/h3", /\/qwen3\.5-9b\/L7\/Q3$/],
+    ["/qwen3-30b-a3b/L24/e17", /\/qwen3-30b-a3b\/L24\/MLP17$/],
     ["/qwen3-8b/L8/n344", /\/qwen3-8b\/L8\/mlp344$/],
     ["/gemma-4-12b/L14/n8313?graph", /\/gemma-4-12b\/L14\/mlp8313\?graph$/],
     ["/qwen3.5-9b/attn", /\/qwen3\.5-9b\/ov$/],
@@ -212,6 +219,29 @@ test.describe("3.x's addresses become the new ones", () => {
     test(from, async ({ page }) => {
       await page.goto(from);
       await expect(page).toHaveURL(to);
+    });
+  }
+});
+
+// A unit's letters are in lower case and a block's in capitals, so case tells them apart: a QK head's address (which
+// opens its QK neurons in it) keeps its own, and a head's letter must be its layer's.
+test.describe("blocks are written in capitals", () => {
+  for (const [path, to] of [
+    ["/qwen3.5-9b/L6/QK3", /\/qwen3\.5-9b\/L6\/QK3$/],
+    ["/qwen3.5-9b/L6/V3", /\/qwen3\.5-9b\/L6\/V3$/],
+    ["/qwen3-30b-a3b/L24/MLP17", /\/qwen3-30b-a3b\/L24\/MLP17$/],
+    ["/qwen3-30b-a3b/L24/mlp17", /\/qwen3-30b-a3b\/L24\/mlp17$/],
+  ] as const) {
+    test(path, async ({ page }) => {
+      await page.goto(path);
+      await expect(page).toHaveURL(to);
+      await expect(page.getByText("Nothing fires here")).toHaveCount(0);
+    });
+  }
+  for (const path of ["/qwen3.5-9b/L6/Q3", "/qwen3.5-9b/L7/V3", "/qwen3.5-9b/L7/QK3", "/qwen3.5-9b/L6/QK16", "/qwen3-8b/L20/MLP17", "/qwen3-8b/L20/V17"]) {
+    test(`${path} is missing`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page.locator("main h1")).toHaveText("Nothing fires here");
     });
   }
 });
@@ -302,10 +332,41 @@ test("search finds a word and opens one of its units", async ({ page }) => {
   await search.fill("zzyzx");
   await expect(page.getByText("No match. Try another word")).toBeVisible();
   await search.fill("she");
-  await matches.getByRole("option", { name: /^L20h17/ }).click();
-  await expect(page).toHaveURL(/\/qwen3-8b\/L20\/h17$/);
+  await matches.getByRole("option", { name: /^L20Q17/ }).click();
+  await expect(page).toHaveURL(/\/qwen3-8b\/L20\/Q17$/);
   await expect(page.getByRole("group", { name: "Units" }).getByRole("button", { name: "Attention" })).toHaveAttribute("aria-pressed", "true");
   await expect(atlas(page)).toHaveAttribute("aria-valuenow", "20");
+});
+
+test("search reads an ID in any case, and both readings where only case tells them apart", async ({ page }) => {
+  const search = page.getByRole("combobox", { name: "Search" });
+  const matches = page.getByRole("listbox", { name: "Matches" });
+
+  // A head's ID in another case, or as 4.0 wrote it, opens it at its own address.
+  await page.goto("/qwen3-8b");
+  await search.fill("l20 q17");
+  await expect(matches.getByRole("option", { name: /^L20Q17/ })).toBeVisible();
+  await search.fill("L20h17");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/\/qwen3-8b\/L20\/Q17$/);
+
+  // In a Gated DeltaNet layer qk3 is QK neuron 3 and QK head 3: both, the case typed first. (The mock has qwen3.5-9b's
+  // L7, a softmax attention layer; L6 is a DeltaNet's.)
+  await page.goto("/qwen3.5-9b/L7");
+  await search.fill("L6 qk3");
+  await expect(matches.getByRole("option")).toHaveCount(2);
+  await expect(matches.getByRole("option").first()).toHaveAccessibleName(/^L6qk3/);
+  await expect(matches.getByRole("option", { name: /^L6QK3 QK head/ })).toBeVisible();
+  await search.fill("L6 QK3");
+  await expect(matches.getByRole("option").first()).toHaveAccessibleName(/^L6QK3/);
+  // Its head is a V head there, and the old QK neuron's q still reads as one.
+  await search.fill("l6 v3");
+  await expect(matches.getByRole("option", { name: /^L6V3/ })).toBeVisible();
+  await search.fill("L6 q3");
+  await expect(matches.getByRole("option", { name: /^L6qk3/ })).toBeVisible();
+  await search.fill("L6 QK3");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/\/qwen3\.5-9b\/L6\/QK3$/);
 });
 
 test("search forgives a typo, names a layer, and remembers what was chosen", async ({ page }) => {
@@ -373,7 +434,7 @@ test("the rail draws a unit's connections, in three views", async ({ page }) => 
 });
 
 test("a head's rail splits what drives it over its three inputs", async ({ page }) => {
-  await page.goto("/qwen3-8b/L20/h17");
+  await page.goto("/qwen3-8b/L20/Q17");
   const rail = page.getByRole("complementary", { name: "Connections" });
   const views = rail.getByRole("group", { name: "Which connections" });
   const inputs = rail.getByRole("group", { name: "Which input" });
@@ -400,12 +461,12 @@ test("a head with head weight edges supports In the weights across Value, Query 
   const index = await fixture<CatalogIndex>("qwen3-8b/index.json");
   const headGraph = await fixture<{ wire: number; records: Record<string, string> }>("qwen3-8b/heads/graph.json");
   const headId20 = 20 * index.headsPerLayer + 17;
-  // Upgrade L20h17's 1004-byte record to 1772 bytes with synthetic Value/Key head weight edges & an out neuron edge.
+  // Upgrade L20Q17's 1004-byte record to 1772 bytes with synthetic Value/Key head weight edges & an out neuron edge.
   const base = Buffer.from(headGraph.records[headId20], "base64");
   const ext = Buffer.alloc(1772);
   base.copy(ext, 0, 0, 1004);
   for (let at = 1004; at + 6 <= 1772; at += 6) ext.writeUInt32LE(0xffffffff, at);
-  // Half-float 1.0 = 0x3c00; in (offset 1004): L8mlp344 +; k_in_heads (offset 1004 + 5*96 = 1484): L19h20; out (offset 1004 + 6*96 = 1580): L21mlp0 +
+  // Half-float 1.0 = 0x3c00; in (offset 1004): L8mlp344 +; k_in_heads (offset 1004 + 5*96 = 1484): L19Q20; out (offset 1004 + 6*96 = 1580): L21mlp0 +
   const pole8 = 8 * 2 * index.neuronsPerLayer + 344;
   const pole21 = 21 * 2 * index.neuronsPerLayer + 0;
   const head19 = 19 * index.headsPerLayer + 20;
@@ -432,7 +493,7 @@ test("a head with head weight edges supports In the weights across Value, Query 
     return route.fulfill({ status: 206, contentType: "application/octet-stream", headers: { "content-range": `bytes ${start}-${end}/*`, "accept-ranges": "bytes" }, body });
   });
 
-  await page.goto("/qwen3-8b/L20/h17");
+  await page.goto("/qwen3-8b/L20/Q17");
   const rail = page.getByRole("complementary", { name: "Connections" });
   const views = rail.getByRole("group", { name: "Which connections" });
   const inputs = rail.getByRole("group", { name: "Which input" });
@@ -443,7 +504,7 @@ test("a head with head weight edges supports In the weights across Value, Query 
   await expect(wiredFrom).toContainText("L8mlp344");
 
   await inputs.getByRole("button", { name: "Key" }).click();
-  await expect(wiredFrom).toContainText("L19h20");
+  await expect(wiredFrom).toContainText("L19Q20");
 });
 
 test("the baskets sort a neuron's evidence and take you to each", async ({ page }) => {
@@ -460,7 +521,7 @@ test("the baskets sort a neuron's evidence and take you to each", async ({ page 
 });
 
 test("the baskets sort a head's evidence the same way", async ({ page }) => {
-  await page.goto("/qwen3-8b/L20/h17");
+  await page.goto("/qwen3-8b/L20/Q17");
   const baskets = page.getByRole("navigation", { name: "Baskets" });
   await expect(baskets.getByRole("button")).toHaveText(["Weights", "Stream", "Firings"]);
   await expect(baskets.getByRole("button", { name: "Weights" })).toHaveAttribute("aria-pressed", "true");

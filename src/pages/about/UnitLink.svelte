@@ -8,7 +8,7 @@
   let { model, layer, neuron, head, attn, query }: { model: ModelId; layer: number; neuron?: number; head?: number; attn?: number; query?: number } = $props();
 
   const info = $derived(MODELS[model]);
-  const id = $derived(head !== undefined ? headId(layer, head) : attn !== undefined ? attnId(layer, attn) : query !== undefined ? queryId(layer, query) : neuronId(layer, neuron ?? 0));
+  const id = $derived(head !== undefined ? headId(info, layer, head) : attn !== undefined ? attnId(layer, attn) : query !== undefined ? queryId(layer, query) : neuronId(layer, neuron ?? 0));
   const href = $derived(`/${model}/${id.replace(/^L(\d+)/, "L$1/")}`);
 </script>
 

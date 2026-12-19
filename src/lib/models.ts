@@ -71,6 +71,9 @@ export interface ModelInfo {
    * layer. Set only once the model's build has them. */
   query?: number;
   queryLayers?: number[];
+  /** QK neurons to a key head (a QK head's channels: 128 in Qwen3.5 and Olmicro, 96 in Olmo Hybrid), which counts a
+   * DeltaNet layer's QK heads. */
+  queryWidth?: number;
   /** Poles per neuron: two for a gated MLP (SwiGLU, GEGLU), one for an ungated MLP (Pythia's GELU). */
   poles: 1 | 2;
   bands: BandInfo[];
@@ -163,7 +166,7 @@ export const MODELS: Record<ModelId, ModelInfo> = {
     bands: bandsOf("qwen3-8b"),
     globalLayers: [],
     media: [],
-    examples: ["owl", "Bible", "she", "money", "圣经", "L20h17"],
+    examples: ["owl", "Bible", "she", "money", "圣经", "L20Q17"],
     start: { neurons: 8, heads: 20, attn: 20, query: 20, experts: 8, tokens: 0 },
     headCard: ["attends", "writes"],
   },
@@ -178,14 +181,14 @@ export const MODELS: Record<ModelId, ModelInfo> = {
     bands: bandsOf("gemma-4-12b"),
     globalLayers: [5, 11, 17, 23, 29, 35, 41, 47],
     media: ["image", "audio"],
-    examples: ["panda", "mosque", "Arabic", "rain", "熊猫", "L28h6"],
+    examples: ["panda", "mosque", "Arabic", "rain", "熊猫", "L28Q6"],
     start: { neurons: 23, heads: 28, attn: 28, query: 28, experts: 23, tokens: 0 },
     headCard: ["fires", "attends"],
   },
 };
 
 /** A model's profile in ladder.json (bands.py). */
-interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size: string; base: boolean; stage?: string; labelled: boolean; layers: number; mlp: number; heads: number; totalHeads?: number; attn?: number; attnLayers?: number[]; query?: number; queryLayers?: number[]; experts?: number; expertWidth?: number; self: number; poles?: 1 | 2; global?: number[]; media?: Modality[] }
+interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size: string; base: boolean; stage?: string; labelled: boolean; layers: number; mlp: number; heads: number; totalHeads?: number; attn?: number; attnLayers?: number[]; query?: number; queryLayers?: number[]; queryWidth?: number; experts?: number; expertWidth?: number; self: number; poles?: 1 | 2; global?: number[]; media?: Modality[] }
 
 function fromLadder(id: ModelId, m: Ladder): ModelInfo {
   const at = (share: number) => Math.round(share * (m.layers - 1));
@@ -197,7 +200,7 @@ function fromLadder(id: ModelId, m: Ladder): ModelInfo {
   return {
     id, name: m.name, family: m.family, size: m.size, base: m.base, ...(m.stage ? { stage: m.stage } : {}), hub: m.hub, labelled: m.labelled,
     layers: m.layers, mlp: m.mlp, heads: m.heads, ...(m.totalHeads ? { totalHeads: m.totalHeads } : {}), ...(m.attn ? { attn: m.attn } : {}), ...(m.attnLayers ? { attnLayers: m.attnLayers } : {}),
-    ...(m.query && m.queryLayers ? { query: m.query, queryLayers: m.queryLayers } : {}),
+    ...(m.query && m.queryLayers ? { query: m.query, queryLayers: m.queryLayers, ...(m.queryWidth ? { queryWidth: m.queryWidth } : {}) } : {}),
     ...(m.experts && m.expertWidth ? { experts: m.experts, expertWidth: m.expertWidth } : {}), poles: m.poles ?? 2, bands: bandsOf(id),
     globalLayers: m.global ?? [], media: m.media ?? [], examples: [],
     start: { neurons: at(8 / 35), heads: at(20 / 35), attn: at(20 / 35), query: memory(at(20 / 35)), experts: at(8 / 35), tokens: 0 },
@@ -292,6 +295,14 @@ export const attnTotal = (model: ModelInfo) => model.attnLayers?.reduce((sum, n)
 /** A layer's QK neurons (none at a full attention layer, or in a model without them), and the model's in all. */
 export const queryAt = (model: ModelInfo, layer: number) => model.queryLayers?.[layer] ?? 0;
 export const queryTotal = (model: ModelInfo) => model.queryLayers?.reduce((sum, n) => sum + n, 0) ?? 0;
+/** Whether a layer is a Gated DeltaNet's (it has a memory, and so QK neurons), not softmax attention. Its heads are V
+ * heads (value heads: each owns its v, β, decay, gate and o) and its key heads QK heads; a softmax layer's heads are
+ * Q heads (query heads). */
+export const deltaNetAt = (model: ModelInfo, layer: number) => queryAt(model, layer) > 0;
+/** A head's letter in its ID and address: V in a DeltaNet layer, Q in a softmax layer. */
+export const headLetter = (model: ModelInfo, layer: number) => (deltaNetAt(model, layer) ? "V" : "Q");
+/** A DeltaNet layer's key heads (QK heads), each holding `queryWidth` QK neurons; none elsewhere. */
+export const keyHeadsAt = (model: ModelInfo, layer: number) => (model.queryWidth ? Math.floor(queryAt(model, layer) / model.queryWidth) : 0);
 
 export const isModelId = (value: string | null): value is ModelId => value !== null && MODEL_ORDER.includes(value);
 

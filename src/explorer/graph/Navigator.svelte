@@ -78,7 +78,7 @@
     set.set(slant + text, found);
     return found;
   }
-  const nameOf = (n: GraphNode) => unitName(n);
+  const nameOf = (n: GraphNode) => unitName(model, n);
   const titleOf = (n: GraphNode) => n.wire?.title || nameOf(n);
   /** The zoom it opens at: the marks larger than in the rail, the titles at their own size. */
   const HOME = 1.5;

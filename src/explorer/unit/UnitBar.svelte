@@ -6,7 +6,7 @@
   import { reading, setDistinctive } from "../../lib/reading.svelte";
   import { setTranslate, translation } from "../../lib/translate.svelte";
   import { keys } from "../../lib/keys.svelte";
-  import { bandRange } from "../../lib/models";
+  import { bandRange, deltaNetAt, headLetter } from "../../lib/models";
   import { flagsOf, neuronTags } from "./evidence";
 
   // The top of the unit: its ID over its depth and tags, then the tools: English, where it sits in
@@ -14,7 +14,7 @@
   // the ID morphs from one to the next.
   const lens = useLens();
 
-  const noun = $derived(lens.unit === "heads" ? "head" : lens.unit === "attn" ? "OV neuron" : lens.unit === "query" ? "QK neuron" : lens.unit === "experts" ? "expert" : "MLP neuron");
+  const noun = $derived(lens.unit === "heads" ? `${headLetter(lens.model, lens.layer)} head` : lens.unit === "attn" ? "OV neuron" : lens.unit === "query" ? "QK neuron" : lens.unit === "experts" ? "expert" : "MLP neuron");
   /** A tag: its words and tip, and where it goes when it names a unit above this one (its head, its expert). */
   interface Tag { label: string; tip: string; href?: string }
   const tags = $derived.by<Tag[]>(() => {
@@ -29,7 +29,7 @@
     if (lens.unit === "attn") {
       const place = lens.attnPlace;
       return [
-        ...(place ? [{ label: `Head ${place.head}, channel ${place.channel}`, tip: `Channel ${place.channel} of ${place.width}`,
+        ...(place ? [{ label: `${headLetter(lens.model, lens.layer)} head ${place.head}, channel ${place.channel}`, tip: `Channel ${place.channel} of ${place.width}`,
           href: lens.unitHref("heads", lens.layer, place.head) }] : []),
         ...(lens.attnHeadDelta === null ? [] : [lens.attnHeadDelta
           ? { label: "DeltaNet", tip: "Linear attention with memory" }
@@ -37,12 +37,12 @@
       ];
     }
     if (lens.unit === "query") {
-      // Its key head (which has no page of its own: the head reading it does) and channel; that it is a DeltaNet's; and
-      // where its convolution reads each side, on the pole shown.
+      // Its key head, a QK head (whose own address opens its QK neurons; the first V head reading it shows it whole) and
+      // channel; that it is a DeltaNet's; and where its convolution reads each side, on the pole shown.
       const place = lens.queryPlace, pole = lens.queryDetail?.poles[lens.side];
-      const readers = place ? place.readers.map((h) => headId(lens.layer, h)).join(", ") : "";
+      const readers = place ? place.readers.map((h) => headId(lens.model, lens.layer, h)).join(", ") : "";
       return [
-        ...(place ? [{ label: `Key head ${place.key}, channel ${place.channel}`, tip: `Channel ${place.channel} of ${place.width}, read by ${readers}`,
+        ...(place ? [{ label: `QK head ${place.key}, channel ${place.channel}`, tip: `Channel ${place.channel} of ${place.width}, read by ${readers}`,
           href: lens.unitHref("heads", lens.layer, place.readers[0]) }] : []),
         { label: "DeltaNet", tip: "Linear attention with memory" },
         ...(pole ? [{ label: `Key ${pole.k.lag === 0 ? "at its token" : `${pole.k.lag} back`}, query ${pole.q.lag === 0 ? "at its token" : `${pole.q.lag} back`}`, tip: "Its convolution's largest tap, each side" }] : []),
@@ -56,8 +56,9 @@
         const others = lens.kvPeers.filter((h) => h !== lens.selected);
         const shared = others.length === lens.headRows.length - 1
           ? `all ${others.length} other heads in this layer`
-          : others.map((h) => `h${h}`).join(", ");
-        return [{ label: `KV head ${lens.selectedKv}`, tip: `Shared with ${shared}` }];
+          : others.map((h) => headId(lens.model, lens.layer, h)).join(", ");
+        // A V head's keys and queries are its QK head's; a Q head's keys and values its KV head's.
+        return [{ label: `${deltaNetAt(lens.model, lens.layer) ? "QK" : "KV"} head ${lens.selectedKv}`, tip: `Shared with ${shared}` }];
       })();
       const headTags = [
         ...(lens.globalLayer ? [{ label: "Global attention", tip: "Sees the whole text" }] : []),
@@ -92,7 +93,7 @@
     const [child, parent] = place.role === "parent" ? [lens.model.name, place.model.name] : [place.model.name, lens.model.name];
     const pruned = `${child} was pruned from ${parent}.`;
     if (place.unit === "heads" && place.head !== null) {
-      const id = headId(lens.layer, place.head);
+      const id = headId(lens.model, lens.layer, place.head);
       const tip = pruned;
       return place.role === "parent"
         ? { text: `From ${place.model.name} `, id, href: place.href, go: null, tip }
