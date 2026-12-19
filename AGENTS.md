@@ -466,6 +466,17 @@ moves up when it is. The graph comes out the same; All settles in about a third 
 ahead for (`dropAhead`). A long visit stays light: `data.ts` keeps only the most recent records, details, layers and
 media documents it read (`recent`), and the atlas the rows of its 8 most recent layers.
 
+The explorer reads ahead of the next choice too (`warm`, `warmUnit` and `warmBuild` in `lens.svelte.ts`; the loaders
+keep what they read, so what was asked for is in hand, or on its way, when it is shown): a model's index, heads index,
+vocabulary and atlas shades, this layer's rows and this place's unit there, once its pill is pointed at (the pointer
+resting 100 ms), focused or pressed (`ModelPicker.svelte`); the manifests of the builds a press away (each family's
+first model, this family's sizes and kinds) once the page is idle, and of a menu's options as it opens on a phone; the
+units `j` and `k` step to, once the unit shown is in; and a connection the pointer rests on, in the graph or the lists.
+A viewer whose browser asks to save data (`navigator.connection.saveData`) gets only what a press asks for. A
+family's models share a vocabulary (six objects for the 46 models): `loadShared` reads and parses one once for all of
+them, by the address its manifest gives. The page's head opens the connection to the catalog's host (`preconnect`, in
+`scripts/site/meta.ts`), as the worker's preloads do where it runs.
+
 The search reads the word index (`search/`, `write_search` in the builder): `words.json` lists every word a unit is found
 by, as `stem()` keys it, sorted and front-coded, with how many units each has and how it shows; it loads whole on the
 search's first hover or focus (0.6–1.2 MB gzipped). `p<NN>.bin` packs (4 MiB) hold each word's postings, a uint32 each
