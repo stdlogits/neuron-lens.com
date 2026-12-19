@@ -23,7 +23,7 @@ const KINDS: Record<string, Kind[]> = {
 };
 const UNIT_KIND: Record<string, Kind> = { neurons: "neuron", heads: "head", attn: "attn", experts: "expert", query: "query", kn: "kn", qn: "qn" };
 function idsOf(text: string, model: ModelInfo): Id[] | null {
-  const refs = parseRefs(text, model).filter((ref) => !ref.keyHead);
+  const refs = parseRefs(text, model).filter((ref) => !ref.keyHead && !ref.kvHead);
   if (refs.length) return refs.map((ref) => ({ layer: ref.layer, kind: UNIT_KIND[ref.unit], index: ref.index }));
   const bare = text.toLowerCase().replace(/[\s·.:,_/+\-−]/g, "");
   const parts = bare.match(/^(?:l(\d{1,2}))?(?:(mlp|ov|qk|[nhaeqvk])(\d{1,6}))?$/);

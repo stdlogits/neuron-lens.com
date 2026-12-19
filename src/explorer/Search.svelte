@@ -6,10 +6,10 @@
   import { go } from "../lib/router.svelte";
   import { TOKEN_LAYER, findId, findLayer, findTokens, findWords, type Found, type Result } from "./search/engine";
   import {
-    attnId, attnPoleId, expertId, expertKey, headId, keyHeadId, loadAttn, loadAttnWire, loadExpertWire, loadHeadLayer, loadLayerIndex, loadNeuron, loadPoleWire,
+    attnId, attnPoleId, expertId, expertKey, headId, keyHeadId, kqId, kvHeadId, loadAttn, loadAttnWire, loadExpertWire, loadHeadLayer, loadKQ, loadKQPoleWire, loadLayerIndex, loadNeuron, loadPoleWire,
     loadQuery, loadQueryWire, loadTokenIndex, loadVocabulary, loadWords, neuronId, parseRefs, poleId, queryId, queryPoleId, type TokenIndex, type Unit, type UnitRef, type Words,
   } from "../lib/data";
-  import { MODELS, bandOf, depthColor } from "../lib/models";
+  import { MODELS, bandOf, depthColor, depthColor2 } from "../lib/models";
   import UnitMark from "./UnitMark.svelte";
   import type { Kind } from "./graph/trace";
   import { ensureTerms, termFor, translation } from "../lib/translate.svelte";
@@ -147,9 +147,9 @@
   const titleKey = (r: Result) => `${lens.modelId}:${r.unit}:${r.layer}:${r.index}:${r.side}`;
   const titleOf = (r: Result) => r.title || titles[titleKey(r)] || "";
   /** The kinds the results hold, with how many of each, in the order the tabs have them. */
-  const KINDS: [Unit, string][] = [["neurons", "MLP neurons"], ["attn", "OV neurons"], ["query", "QK neurons"], ["heads", "Heads"], ["experts", "Experts"], ["tokens", "Tokens"]];
-  /** A result's kind among the chips: a QK head is a head. */
-  const kindOf = (r: Result): Unit => (r.keyHead ? "heads" : r.unit);
+  const KINDS: [Unit, string][] = [["neurons", "MLP neurons"], ["attn", "OV neurons"], ["query", "QK neurons"], ["kn", "K neurons"], ["qn", "Q neurons"], ["heads", "Heads"], ["experts", "Experts"], ["tokens", "Tokens"]];
+  /** A result's kind among the chips: a QK head is a head, and so is a key-value head. */
+  const kindOf = (r: Result): Unit => (r.keyHead || r.kvHead ? "heads" : r.unit);
   const kinds = $derived(KINDS.map(([unit, label]) => [unit, label, results.filter((r) => kindOf(r) === unit).length] as const).filter(([, , n]) => n > 0));
   const kept = $derived(kind === "all" ? results : results.filter((r) => kindOf(r) === kind));
   const settled = $derived((answer !== null && answer.text === asked.trim()) || lost);
@@ -172,10 +172,12 @@
     const model = lens.modelId, info = lens.model;
     const perLayer = lens.index?.id === model ? lens.index.ov?.perLayer ?? info.attn ?? 1 : info.attn ?? 1;
     const perQuery = lens.index?.id === model ? lens.index.qk?.perLayer ?? info.query ?? 1 : info.query ?? 1;
+    const perKQ = (kind: "kn" | "qn") => (lens.index?.id === model ? lens.index[kind === "kn" ? "k" : "q"]?.perLayer : undefined) ?? info[kind] ?? 1;
     for (const row of rows) {
-      if (row.kind !== "unit" || row.r.title || row.r.keyHead || titleKey(row.r) in titles) continue;
+      if (row.kind !== "unit" || row.r.title || row.r.keyHead || row.r.kvHead || titleKey(row.r) in titles) continue;
       const r = row.r, sign = r.side === 1 ? -1 : 1;
-      const wire = r.unit === "neurons" ? loadPoleWire(model, poleId(info.mlp, r.layer, r.index, sign))
+      const wire = r.unit === "kn" || r.unit === "qn" ? loadKQPoleWire(model, r.unit, poleId(perKQ(r.unit), r.layer, r.index, sign))
+        : r.unit === "neurons" ? loadPoleWire(model, poleId(info.mlp, r.layer, r.index, sign))
         : r.unit === "attn" ? loadAttnWire(model, attnPoleId(perLayer, r.layer, r.index, sign))
         : r.unit === "query" ? loadQueryWire(model, queryPoleId(perQuery, r.layer, r.index, sign))
         : r.unit === "experts" ? loadExpertWire(model, expertKey(info.experts ?? 1, r.layer, r.index)) : null;
@@ -205,7 +207,7 @@
   // The result looked at, picked out on the atlas; nothing once the panel closes.
   $effect(() => {
     const row = panel && active >= 0 ? rows[active] : undefined;
-    const next = row?.kind === "unit" ? { unit: row.r.unit, layer: row.r.layer, index: row.r.keyHead ? row.r.index * (lens.model.queryWidth ?? 0) : row.r.index } : row?.kind === "layer" ? { unit: lens.unit, layer: row.layer, index: -1 } : null;
+    const next = row?.kind === "unit" ? { unit: row.r.unit, layer: row.r.layer, index: row.r.keyHead ? row.r.index * (lens.model.queryWidth ?? 0) : row.r.kvHead ? row.r.index * (lens.model.kqWidth ?? 0) : row.r.index } : row?.kind === "layer" ? { unit: lens.unit, layer: row.layer, index: -1 } : null;
     untrack(() => {
       const was = lens.peek;
       if (was?.unit === next?.unit && was?.layer === next?.layer && was?.index === next?.index) return;
@@ -217,13 +219,14 @@
   $effect(() => {
     const row = panel && active >= 0 ? rows[active] : undefined;
     if (row?.kind !== "unit") return;
-    const { unit, layer, index } = row.r;
+    const { unit, layer, index, kvHead } = row.r;
     const model = lens.modelId;
     const wait = setTimeout(() => {
       const quiet = () => {};
       if (unit === "heads") loadHeadLayer(model, layer).catch(quiet);
       else if (unit === "attn") loadAttn(model, layer, index).catch(quiet);
       else if (unit === "query") loadQuery(model, layer, index).catch(quiet);
+      else if ((unit === "kn" || unit === "qn") && !kvHead) loadKQ(model, unit, layer, index).catch(quiet);
       else if (unit === "neurons") { loadNeuron(model, layer, index).catch(quiet); loadLayerIndex(model, layer).catch(quiet); }
     }, 180);
     return () => clearTimeout(wait);
@@ -264,16 +267,20 @@
   }
 
   function idOf(r: Result) {
-    return r.unit === "tokens" ? `t${r.index}` : r.keyHead ? keyHeadId(r.layer, r.index) : r.unit === "heads" ? headId(lens.model, r.layer, r.index)
+    return r.unit === "tokens" ? `t${r.index}` : r.keyHead ? keyHeadId(r.layer, r.index) : r.kvHead ? kvHeadId(r.layer, r.index) : r.unit === "heads" ? headId(lens.model, r.layer, r.index)
+      : r.unit === "kn" || r.unit === "qn" ? kqId(r.unit, r.layer, r.index)
       : (r.unit === "attn" ? attnId : r.unit === "query" ? queryId : r.unit === "experts" ? expertId : neuronId)(r.layer, r.index);
   }
-  // (A QK head has no page of its own: its address opens its QK neurons in it.)
-  const hrefOf = (r: Result) => (r.keyHead ? lens.keyHeadHref(r.layer, r.index) : lens.unitHref(r.unit, r.layer, r.index));
+  /** A key-value head's own address, in a model (this one's by default): its K neurons in it. */
+  const kvHeadHref = (layer: number, head: number, model = lens.modelId) => lens.hrefFor({ model, unit: "kn", layer, index: head * (MODELS[model].kqWidth ?? 0), group: true, kvHead: true });
+  // (A QK head has no page of its own: its address opens its QK neurons in it. A key-value head's opens its K neurons.)
+  const hrefOf = (r: Result) => (r.keyHead ? lens.keyHeadHref(r.layer, r.index) : r.kvHead ? kvHeadHref(r.layer, r.index) : lens.unitHref(r.unit, r.layer, r.index));
   /** What an ID names, as a result to open. */
-  const refResult = (ref: UnitRef): Result => ({ unit: ref.unit, layer: ref.layer, index: ref.index, side: ref.unit === "heads" || ref.keyHead ? 2 : 0, title: "", matched: "", score: 1, ...(ref.keyHead ? { keyHead: true } : {}) });
+  const refResult = (ref: UnitRef): Result => ({ unit: ref.unit, layer: ref.layer, index: ref.index, side: ref.unit === "heads" || ref.keyHead || ref.kvHead ? 2 : 0, title: "", matched: "", score: 1, ...(ref.keyHead ? { keyHead: true } : {}), ...(ref.kvHead ? { kvHead: true } : {}) });
   /** The address of what an ID names in another model, pasted whole (a QK head's in that model's key head width). */
   const refHref = (ref: UnitRef) => ref.keyHead
     ? lens.hrefFor({ model: ref.model, unit: "query", layer: ref.layer, index: ref.index * (MODELS[ref.model ?? lens.modelId].queryWidth ?? 0), group: true, keyHead: true })
+    : ref.kvHead ? kvHeadHref(ref.layer, ref.index, ref.model ?? lens.modelId)
     : lens.hrefFor({ model: ref.model, unit: ref.unit, layer: ref.layer, index: ref.index, group: false });
 
   // ---------- recent searches: kept in this browser only, and gone without complaint where storage is off
@@ -315,7 +322,7 @@
   /** Open a unit, then bring its layer's panes into view. */
   function choose(r: Result) {
     remember(query);
-    if (r.keyHead) go(lens.keyHeadHref(r.layer, r.index));
+    if (r.keyHead || r.kvHead) go(hrefOf(r));
     else lens.open(r.unit, r.layer, r.index);
     reveal();
   }
@@ -572,7 +579,7 @@
             <p class="none">Loading the search…</p>
           {:else if rows.length}
             <div class="list" role="listbox" id={listId} aria-label={recentShown ? "Recent searches" : "Matches"} bind:this={list} use:glide>
-              {#each rows as row, i (row.kind === "unit" ? `${row.r.keyHead ? "key" : row.r.unit}:${row.r.layer}:${row.r.index}` : row.kind === "layer" ? `layer:${row.layer}` : `recent:${row.text}`)}
+              {#each rows as row, i (row.kind === "unit" ? `${row.r.keyHead ? "key" : row.r.kvHead ? "kv" : row.r.unit}:${row.r.layer}:${row.r.index}` : row.kind === "layer" ? `layer:${row.layer}` : `recent:${row.text}`)}
                 <!-- Keys reach an option through the field (aria-activedescendant), never by focusing it. -->
                 <!-- svelte-ignore a11y_click_events_have_key_events -->
                 <div
@@ -585,7 +592,7 @@
                   aria-selected={i === active}
                   tabindex="-1"
                   style:--i={i % SHOWN}
-                  style:--c={row.kind === "unit" ? (row.r.unit === "tokens" ? "var(--tint)" : depthColor(lens.model, row.r.layer)) : row.kind === "layer" ? depthColor(lens.model, row.layer) : undefined}
+                  style:--c={row.kind === "unit" ? (row.r.unit === "tokens" ? "var(--tint)" : (row.r.unit === "kn" || row.r.unit === "qn" ? depthColor2 : depthColor)(lens.model, row.r.layer)) : row.kind === "layer" ? depthColor(lens.model, row.layer) : undefined}
                   onmousedown={(event) => event.preventDefault()}
                   onpointermove={() => (active = i)}
                   onclick={(event) => pick(row, event)}
@@ -609,7 +616,7 @@
                       <span class="match"></span>
                       <span class="depth none" aria-hidden="true"></span>
                     {:else}
-                      <span class="title" class:dim={!title}>{#if title}<LabelText text={title} lent={!!lens.model.labelsFrom && (r.unit === "neurons" || r.unit === "heads")} />{:else if r.keyHead}QK head{:else if r.unit === "heads" || titleKey(r) in titles}Open{:else}&nbsp;{/if}</span>
+                      <span class="title" class:dim={!title}>{#if title}<LabelText text={title} lent={!!lens.model.labelsFrom && (r.unit === "neurons" || r.unit === "heads")} />{:else if r.keyHead}QK head{:else if r.kvHead}KV head{:else if r.unit === "heads" || titleKey(r) in titles}Open{:else}&nbsp;{/if}</span>
                       <span class="match" class:fuzzy={r.fuzzy} lang={matchLang(r.matched)}>{#if r.matched}{r.fuzzy ? "≈ " : ""}{r.matched}{/if}</span>
                       <span class="depth" aria-hidden="true" style:--at={r.layer / Math.max(1, last)}><i></i></span>
                     {/if}

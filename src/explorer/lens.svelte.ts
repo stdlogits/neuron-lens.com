@@ -36,7 +36,7 @@ function clip(text: string, most: number) {
 /** Search matches, as "layer:index" keys (a token's by its id), lit up on the atlas and the tokens' field. */
 export interface Matches { neurons: Set<string>; heads: Set<string>; attn: Set<string>; query: Set<string>; kn: Set<string>; qn: Set<string>; experts: Set<string>; tokens: Set<number>; /** The best match's layer, where the atlas's light spreads from. */ from?: number }
 export const noMatches = (): Matches => ({ neurons: new Set(), heads: new Set(), attn: new Set(), query: new Set(), kn: new Set(), qn: new Set(), experts: new Set(), tokens: new Set() });
-export const anyMatch = (m: Matches) => m.neurons.size + m.heads.size + m.attn.size + m.query.size + m.experts.size + m.tokens.size > 0;
+export const anyMatch = (m: Matches) => m.neurons.size + m.heads.size + m.attn.size + m.query.size + m.kn.size + m.qn.size + m.experts.size + m.tokens.size > 0;
 export const matchKey = (layer: number, index: number) => `${layer}:${index}`;
 /** The tab a unit's kind sits under: experts with the neurons they hold, OV neurons and QK neurons with their
  * heads. */

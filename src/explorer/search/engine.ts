@@ -9,7 +9,7 @@
 // typo or two of one, marked ≈, and a query that finds nothing offers the nearest word it could mean.
 import { FOREIGN, stem } from "@stdlogits/ledger";
 import { matchKey, noMatches, type Matches } from "../lens.svelte";
-import { POSTING, attnPoleOf, loadPostings, parseRefs, poleOf, queryPoleOf, type CatalogIndex, type HeadRow, type Terms, type TokenIndex, type Unit, type Words } from "../../lib/data";
+import { POSTING, attnPoleOf, idShaped, loadPostings, parseRefs, poleOf, queryPoleOf, type CatalogIndex, type HeadRow, type Terms, type TokenIndex, type Unit, type Words } from "../../lib/data";
 import type { ModelInfo } from "../../lib/models";
 
 export interface Result {
@@ -30,6 +30,8 @@ export interface Result {
   titled?: boolean;
   /** A QK head (a DeltaNet key head, `index` its number), found by its ID: it has no page or label of its own. */
   keyHead?: boolean;
+  /** A key-value head (`index` its number), found by its ID: as a QK head, it opens its K neurons. */
+  kvHead?: boolean;
 }
 
 export interface Found {
@@ -60,7 +62,7 @@ export function headTitle(row: HeadRow, model: ModelInfo): string {
 export function matchesOf(list: Result[]): Matches {
   const keys = noMatches();
   for (const r of list) {
-    if (r.keyHead) continue; // (a QK head isn't a unit the atlas draws)
+    if (r.keyHead || r.kvHead) continue; // (a QK head or a key-value head isn't a unit the atlas draws)
     if (r.unit === "tokens") keys.tokens.add(r.index);
     else keys[r.unit].add(matchKey(r.layer, r.index));
   }
@@ -98,7 +100,8 @@ export function findId(query: string, model: ModelInfo, index: CatalogIndex, hea
   if (!refs.length || refs[0].model) return null;
   const results = refs.map((ref): Result => {
     if (ref.keyHead) return { unit: "query", layer: ref.layer, index: ref.index, side: 2, title: "", matched: "", score: 1, keyHead: true };
-    if (ref.unit === "attn" || ref.unit === "query" || ref.unit === "experts") return { unit: ref.unit, layer: ref.layer, index: ref.index, side: 0, title: "", matched: "", score: 1 };
+    if (ref.kvHead) return { unit: "kn", layer: ref.layer, index: ref.index, side: 2, title: "", matched: "", score: 1, kvHead: true };
+    if (ref.unit === "attn" || ref.unit === "query" || ref.unit === "experts" || ref.unit === "kn" || ref.unit === "qn") return { unit: ref.unit, layer: ref.layer, index: ref.index, side: 0, title: "", matched: "", score: 1 };
     if (ref.unit === "heads") {
       const row = heads?.find((r) => r[0] === ref.layer && r[1] === ref.index);
       return { unit: "heads", layer: ref.layer, index: ref.index, side: 2, title: row ? headTitle(row, model) : "", matched: "", score: 1 };
@@ -320,7 +323,7 @@ export async function findWords(query: string, model: ModelInfo, index: CatalogI
   for (const r of results.slice(0, 60)) if (r.fuzzy) for (const m of r.matched.split(" · ")) if (m.length >= 3) marks.add(m.toLowerCase());
   const exact = results.some((r) => !r.fuzzy);
   const fixes = plans.map((plan, i) => (plan.nearest && fold(plan.nearest) !== fold(asked[i]) ? plan.nearest : undefined));
-  const suggestion = !exact && fixes.some(Boolean) ? asked.map((word, i) => fixes[i] ?? word).join(" ") : undefined;
+  const suggestion = !exact && !idShaped(text) && fixes.some(Boolean) ? asked.map((word, i) => fixes[i] ?? word).join(" ") : undefined;
   const partial = asked.length > 1 && all.length > 0 && all[0].count < asked.length;
   return { results, matches: matchesOf(results), byId: false, terms: [...marks].sort((a, b) => b.length - a.length), suggestion, partial, more };
 }
