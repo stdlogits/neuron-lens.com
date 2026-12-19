@@ -18,7 +18,7 @@
   // The links are drawn on a canvas (ink.ts): its own, behind the marks, or the navigator's, which sits
   // outside its zoom and draws them under its view, so they stay sharp at any zoom. A touch, with no
   // hover to show a unit's tip, opens its card (onpick) where a mouse's click would go straight there.
-  let { graph, model, mode, channel = 0, href, hovered, point, height = 780, open, labels = null, labelScale = 1, axis = true, onlaid, onpick, found = null, wave = null, round = 0, surface }: {
+  let { graph, model, mode, channel = 0, href, hovered, point, height = 780, open, labels = null, labelScale = 1, axis = true, onlaid, onpick, found = null, wave = null, round = 0, surface, titles = null, ask }: {
     graph: Graph;
     model: ModelInfo;
     mode: Mode;
@@ -48,6 +48,9 @@
     round?: number;
     /** A canvas of the navigator's own to draw the links on, its size on screen, and its view of the graph. */
     surface?: { canvas: HTMLCanvasElement; width: number; height: number; view: View } | null;
+    /** Labels read for units the walk hasn't reached yet, by node key, and how to ask for one (a node pointed at). */
+    titles?: Map<string, { title: string }> | null;
+    ask?: (key: string) => void;
   } = $props();
 
   let width = $state(0);
@@ -177,6 +180,30 @@
   // A tap shows the unit's card rather than its tip, which Ledger shows on a touch's pointerover (on the page's
   // root, which a delegated handler would reach too late) and its pointerdown (on the document). A touch that
   // turned into a scroll of the page is cancelled, and no tap: a key's Enter after it still goes there.
+  // A node's tip is its name over its label, and the label is its record's, which the walk reads after it has drawn the
+  // node: a tip opened in between had only the name, and filled in a moment later. So a node has no tip until its
+  // label is in (or the walk is over, and the name is all there is), and opens it whole; one the pointer rests on is
+  // asked for at once, ahead of the walk's turn. Ledger's tips look at a target as the pointer comes to it, so a node
+  // that gets its tip under a pointer already at rest says so (`late`).
+  const labelOf = (node: Seated) => node.wire?.title ?? titles?.get(node.key)?.title;
+  const told = (node: Seated) => !!node.wire || !!titles?.has(node.key) || graph.settled;
+  const REST = 40;
+  let resting = 0;
+  function rest(node: Seated | null) {
+    clearTimeout(resting);
+    if (node && ask && !told(node)) resting = window.setTimeout(() => ask(node.key), REST);
+  }
+  onDestroy(() => clearTimeout(resting));
+  function late(el: HTMLElement, has: boolean) {
+    let frame = 0;
+    return {
+      update(now: boolean) {
+        if (now && !has) frame = requestAnimationFrame(() => { if (el.matches(":hover")) el.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); });
+        has = now;
+      },
+      destroy: () => cancelAnimationFrame(frame),
+    };
+  }
   let touched = false;
   function hush(el: HTMLElement) {
     const over = (event: PointerEvent) => { if (event.pointerType !== "mouse" && onpick) event.stopPropagation(); };
@@ -196,7 +223,7 @@
     if (!touch || !onpick || event.defaultPrevented) return;
     event.preventDefault();
     hideTip();
-    onpick({ key: node.key, kind: node.kind, name: nameOf(node), title: node.wire?.title ?? "", lent: !!model.labelsFrom, sub: standing(node), href: href(node.kind, node.layer, node.index), color: depthColor(model, node.layer) });
+    onpick({ key: node.key, kind: node.kind, name: nameOf(node), title: labelOf(node) ?? "", lent: !!model.labelsFrom, sub: standing(node), href: href(node.kind, node.layer, node.index), color: depthColor(model, node.layer) });
   }
   const depth = $derived(rows(graph, HEIGHT, model, crop ?? undefined));
   /** The layer numbers down the left, every fifth; with the rail cropped, those it shows, and at its top a ^ for
@@ -307,13 +334,14 @@
         use:hush
         href={href(node.kind, node.layer, node.index)}
         tabindex={open ? undefined : -1}
-        data-tip={node.wire?.title || nameOf(node)}
-        data-tip-lent={node.wire?.title && model.labelsFrom ? "body" : undefined}
-        data-tip-title={nameOf(node)}
-        data-tip-sub={standing(node)}
+        use:late={told(node)}
+        data-tip={told(node) ? labelOf(node) || nameOf(node) : undefined}
+        data-tip-lent={labelOf(node) && model.labelsFrom ? "body" : undefined}
+        data-tip-title={told(node) ? nameOf(node) : undefined}
+        data-tip-sub={told(node) ? standing(node) : undefined}
         aria-label={`${nameOf(node)}${node.wire?.title ? `: ${node.wire.title}` : ""}`}
-        onpointerenter={() => point(node.key)}
-        onpointerleave={() => point(null)}
+        onpointerenter={() => { point(node.key); rest(node); }}
+        onpointerleave={() => { point(null); rest(null); }}
         onfocus={() => point(node.key)}
         onblur={() => point(null)}
         onpointerdown={pressed}

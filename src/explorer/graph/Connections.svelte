@@ -494,12 +494,12 @@
     {#if navGraph}
       {#await navigator() then { default: Navigator }}
       <Navigator graph={navGraph} model={lens.model} mode={shownMode} modes={modes} onmode={(value: Mode) => (mode = value)} channel={shownChannel} {channels} onchannel={setChannel} {reach} {reaches} onreach={(value: Reach) => (reach = value)}
-        {hovered} {point} href={graphHref} name={focusName} title={navFocus?.wire?.title ?? ""} close={() => lens.setGraph(false)} />
+        {hovered} {point} {titles} ask={titleUnit} href={graphHref} name={focusName} title={navFocus?.wire?.title ?? ""} close={() => lens.setGraph(false)} />
       {/await}
     {/if}
     {#if graph && !lens.graphOpen}
       <div class="held" class:faint inert={stale}>
-      <Graph {graph} model={publishedModel} mode={shownMode} channel={shownChannel} href={hrefFor} hovered={lit} {point} onpick={pick} />
+      <Graph {graph} model={publishedModel} mode={shownMode} channel={shownChannel} href={hrefFor} hovered={lit} {point} onpick={pick} {titles} ask={titleUnit} />
       </div>
       {#if picked}<Card {picked} close={() => (picked = null)} fixed />{/if}
       <ul class="key meta" class:faint aria-label="Key">
