@@ -115,11 +115,11 @@ What the site draws for itself, in Ledger:
   (their controls need it), graph above lists, and the unit on the right with all it has, its own two columns from
   600 px of its width; from 1028 px the gap widens to a desktop's. Side by side, both columns are part of the page
   and scroll with it, the shorter one leaving blank space under it; nothing in them scrolls on its own.
-  While the next unit loads, the unit and its connections keep the height they had (`src/explorer/hold.svelte.ts`), so
-  the page never shortens under a reader below them and pulls them up; the rail keeps it until the new graph has
-  settled. The rail never stands empty between two units or two models: the last unit's graph, key, mix and lists stay
-  up while the next one's are walked, as that unit's own model has them, inert (they are the last unit's), and faint
-  past 150 ms. The new graph then takes over from where the old one stood, and its box is never shorter than what was
+  While the next unit loads, the last one stays where it is, and so do its connections: inert (they are the last
+  unit's), and faint past 150 ms, so neither pane stands empty between two units or two models and the page never
+  shortens under a reader below them and pulls them up. Only a first load, with nothing to keep, shows still washes.
+  The rail keeps its height (`src/explorer/hold.svelte.ts`) until the new graph has settled, and draws the last
+  unit's graph, key, mix and lists as that unit's own model has them. The new graph then takes over from where the old one stood, and its box is never shorter than what was
   there before until its walk settles, when it glides to its own height, once. A unit is shown as soon as its record
   is in: its labels, figures and firings at once, and each token a blank chip where it will stand until the model's
   vocabulary arrives (a megabyte, shared by a family's models), when the chips fill in place. A unit followed from its connections (a row, a

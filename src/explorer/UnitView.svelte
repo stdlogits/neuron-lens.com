@@ -8,14 +8,15 @@
   import ExpertUnit from "./unit/ExpertUnit.svelte";
   import QueryUnit from "./unit/QueryUnit.svelte";
   import Pending from "./unit/Pending.svelte";
-  import { holdHeight } from "./hold.svelte";
   import { useLens } from "./lens.svelte";
 
   // The chosen neuron or head. Its header stays put (the ID morphs); below it one unit gives way to
   // the next: stepping down the list it rises into place, stepping up it falls. While the next one
-  // loads the last stays where it is, so stepping never flashes empty; a slow load shows still washes
-  // after 150 ms, and a failed one offers to try again. A unit arrives as soon as its record is in, its token chips
-  // blank until the model's vocabulary is (`early`, lib/data.ts), and they fill where they stand.
+  // loads the last stays where it is, so stepping never flashes empty and the pane never changes height twice: it
+  // is the last unit's, though, so nothing in it can be pointed at or followed (inert), and past 150 ms it goes faint,
+  // as the rail's graph does. Only a first load, with nothing to keep, shows still washes; a failed one offers to try
+  // again. A unit arrives as soon as its record is in, its token chips blank until the model's vocabulary is (`early`,
+  // lib/data.ts), and they fill where they stand.
   const lens = useLens();
 
   const detail = $derived(lens.unit === "heads" ? lens.headDetail : lens.unit === "attn" ? lens.attnDetail : lens.unit === "query" ? lens.queryDetail : lens.unit === "experts" ? lens.expertDetail : lens.neuronDetail);
@@ -36,16 +37,16 @@
     const timer = setTimeout(() => (slow = true), 150);
     return () => clearTimeout(timer);
   });
-  const showing = $derived(phase === "failed" ? "failed" : phase === "ready" || (held && !slow) ? "unit" : "pending");
+  const showing = $derived(phase === "failed" ? "failed" : phase === "ready" || held ? "unit" : "pending");
   const key = $derived(showing === "unit" ? held!.key : showing);
+  /** What is shown is the last unit, while this one's record is on its way. */
+  const stale = $derived(phase === "pending" && !!held);
   /** What is shown was read before its vocabulary: its tokens are blank chips until it is in. */
   const early = $derived(!!(held && (held.neuron?.early || held.head?.early || held.attn?.early || held.query?.early || held.expert?.early)));
 
   // A unit chosen from below this one's top (its connections, under it on a phone): the page goes up to the new
   // unit's start, rather than leaving the reader among the last one's connections.
   let view = $state<HTMLElement>();
-  // While the next unit loads, the waiting state keeps the last one's height, so the page doesn't shorten under a reader below it.
-  const hold = holdHeight(() => view, () => showing === "pending" && !!held);
   let stopReveal = () => {};
   function reveal(node: HTMLElement) {
     stopReveal();
@@ -99,7 +100,7 @@
   });
 </script>
 
-<article class="view" id="unit" aria-labelledby="unit-title" aria-busy={early} bind:this={view} style:min-height={hold.minHeight}>
+<article class="view" id="unit" aria-labelledby="unit-title" aria-busy={stale || early} bind:this={view}>
   <UnitBar />
   <Swap {key} {direction}>
     {#if showing === "failed"}
@@ -108,7 +109,7 @@
         <button type="button" class="retry" onclick={() => lens.retry()}>Try again</button>
       </div>
     {:else if showing === "unit" && held}
-      <div class="shown" class:early>
+      <div class="shown" class:faint={stale && slow} class:early inert={stale}>
         {#if held.head}
           <HeadUnit head={held.head} model={held.model} labelled={held.labelled} groupSize={held.groupSize} layer={held.layer} />
         {:else if held.attn}
@@ -122,7 +123,7 @@
         {/if}
       </div>
     {:else}
-      <Pending columns={lens.unit === "heads" || lens.unit === "query" ? 3 : 2} wait={!held} />
+      <Pending columns={lens.unit === "heads" || lens.unit === "query" ? 3 : 2} />
     {/if}
   </Swap>
 </article>
@@ -136,7 +137,9 @@
     min-width: 0;
     scroll-margin-top: var(--s5);
   }
-  .shown { min-width: 0; }
+  /* The last unit, while the next one's record is on its way. */
+  .shown { min-width: 0; transition: opacity var(--fast) var(--ease); }
+  .faint { opacity: 0.4; }
   /* A unit shown before its vocabulary is in: each token a blank chip, about as wide as a token, where it will stand. */
   .early :global(.tok) { min-width: 5ch; background: var(--wash); color: transparent; pointer-events: none; }
   .early :global(.tok > *) { visibility: hidden; }
