@@ -3,7 +3,7 @@
      dot, an OV neuron a tile of the dot's area, a QK neuron that tile turned a quarter (a rounded diamond, its
      corner easing from 12% at 5 px to the tile's quarter from 10 px up, so its points survive small), a head a slab, an
      expert a pill. A softmax layer's synthetic units split that diamond in two, on the second ramp: a Q neuron its top half
-     (▲) and a K neuron its bottom half (▼), each of the dot's area. A token, which the graph doesn't
+     (▲) and a K neuron its bottom half (▼), rounded as the diamond is. A token, which the graph doesn't
      draw, is a cross (×, since a + beside a neuron's name is its pole). Each sits centred in a slot as wide as the
      oblongs, so names beside marks of different kinds still line up. --mark-scale sizes it (1: an 8 px dot). -->
 <script lang="ts">
@@ -32,11 +32,23 @@
     border-radius: calc(100% * (0.12 + 0.13 * clamp(0, (var(--d) - 5) / 5, 1)));
     rotate: 45deg;
   }
-  /* Half a diamond of the dot's area: a triangle 10.8 wide and 5.4 tall, its base on the slot's midline shifted so it
-     sits centred. */
-  .qn, .kn { width: calc(10.8px * var(--k)); height: calc(5.8px * var(--k)); margin-inline: calc(0.6px * var(--k)); border-radius: 0; }
-  .qn { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-  .kn { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+  /* Half a diamond: the QK neuron's, its points 13 apart (its rounding takes about a px off each, so the half reads
+     about as large as the dot), cut along the line through its side points by a box that shows only the half. */
+  .qn, .kn { position: relative; overflow: hidden; width: calc(13px * var(--k)); height: calc(6.5px * var(--k)); margin-inline: calc(-0.5px * var(--k)); border-radius: 0; background: none; }
+  .qn::before, .kn::before {
+    --d: calc(8 * var(--k));
+    content: "";
+    position: absolute;
+    left: 50%;
+    width: calc(9.19px * var(--k));
+    height: calc(9.19px * var(--k));
+    border-radius: calc(100% * (0.12 + 0.13 * clamp(0, (var(--d) - 5) / 5, 1)));
+    background: var(--mark);
+    translate: -50% -50%;
+    rotate: 45deg;
+  }
+  .qn::before { top: 100%; }
+  .kn::before { top: 0; }
   .head, .expert { width: calc(12px * var(--k)); height: calc(6px * var(--k)); margin-inline: 0; }
   .head { border-radius: calc(1.5px * var(--k)); }
   .expert { border-radius: calc(3px * var(--k)); }

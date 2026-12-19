@@ -597,9 +597,9 @@ export class Stage {
     if (!a || !b) return;
     const { stroke } = strand;
     stroke.x1 = a.ax;
-    stroke.y1 = a.ay + a.ah / 2 - tip(a.node, a.aw, a.ah);
+    stroke.y1 = a.ay + a.ah / 2 - tip(a.node, a.aw, a.ah, "bottom");
     stroke.x2 = b.ax;
-    stroke.y2 = b.ay - b.ah / 2 + tip(b.node, b.aw, b.ah);
+    stroke.y2 = b.ay - b.ah / 2 + tip(b.node, b.aw, b.ah, "top");
     stroke.bend = Math.max(10, (stroke.y2 - stroke.y1) * 0.5);
     stroke.width = Math.max(0, strand.width.at(now));
     stroke.alpha = unit(strand.shown.at(now)) * unit(strand.alpha.at(now));

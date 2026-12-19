@@ -326,7 +326,7 @@
         onpointerdown={pressed}
         onpointercancel={() => (touched = false)}
         onclick={(event) => clicked(event, node)}
-      ><i style:background={colorOf(node)}></i>{#if labels?.has(node.key)}<span class="label {labels.get(node.key)}" class:lent={!!(node.wire?.title && model.labelsFrom)} use:titled={[node.key, labels.get(node.key)!]} in:fadeIn out:fadeOut>{node.wire?.title || nameOf(node)}</span>{/if}</a>
+      ><i style:background={node.kind === "kn" || node.kind === "qn" ? undefined : colorOf(node)}></i>{#if labels?.has(node.key)}<span class="label {labels.get(node.key)}" class:lent={!!(node.wire?.title && model.labelsFrom)} use:titled={[node.key, labels.get(node.key)!]} in:fadeIn out:fadeOut>{node.wire?.title || nameOf(node)}</span>{/if}</a>
     {/each}
   {/if}
 </div>
@@ -365,9 +365,23 @@
   /* A QK neuron's diamond: a square turned 45° inside its box, which is the diamond's (layout.ts). */
   .turned i { width: 70.71%; height: 70.71%; margin: 14.64%; rotate: 45deg; }
   .turned.found::before { inset: calc(14.64% - 3px); rotate: 45deg; }
-  /* A K or Q neuron's half diamond (UnitMark.svelte): a Q neuron the top half, a K neuron the bottom. */
-  .qn i { border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-  .kn i { border-radius: 0; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+  /* A K or Q neuron's half diamond (UnitMark.svelte): the diamond its box's width across, rounded by --r as a QK
+     neuron's is, shown only above its side points (a Q neuron) or below them (a K neuron). */
+  .qn i, .kn i { position: relative; overflow: hidden; border-radius: 0; }
+  .qn i::before, .kn i::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    width: 70.71%;
+    aspect-ratio: 1;
+    border-radius: var(--r);
+    background: var(--c);
+    translate: -50% -50%;
+    rotate: 45deg;
+    transition: background-color var(--glide) var(--ease);
+  }
+  .qn i::before { top: 100%; }
+  .kn i::before { top: 0; }
   /* A search: what it didn't find falls away and what it found rings once, both spreading out from the middle
      of the screen (--wave); each new search rings again (--ring alternates between two names for one ring). */
   .node i { transition-delay: var(--wave, 0ms), 0ms, 0ms; }
@@ -398,6 +412,10 @@
     background: var(--ink);
     animation: appear var(--glide) var(--ease) backwards;
   }
+  /* A half diamond's core is a smaller half on its cut side, which the box clips as it clips the mark. */
+  .focus.qn i::after, .focus.kn i::after { inset: auto; left: 50%; width: 30%; aspect-ratio: 1; translate: -50% -50%; rotate: 45deg; }
+  .focus.qn i::after { top: 100%; }
+  .focus.kn i::after { top: 0; }
   .dim i { opacity: 0.25; }
   /* A title by its mark, where the navigator found room for it, one size on screen at any zoom, wrapped at
      LABEL (Navigator.svelte). Its frosted glass, the tip's, is painted on the links' canvas behind it (ink.ts),

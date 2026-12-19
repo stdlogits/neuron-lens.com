@@ -96,18 +96,25 @@ export function spanOf(graph: Graph, model: ModelInfo): [number, number] | null 
 /** A QK neuron's mark is the attention's tile turned 45°, its side this share of the dot it stands for. Its box is the
  * turned square's (the side times √2), so links reach its points and titles clear them; the square is drawn inside it. */
 const DIAMOND = 0.84;
-/** Whether a node's mark is drawn turned 45°. */
+/** Whether a node's mark is drawn turned 45°: a QK neuron's diamond, and a K or Q neuron's half of one (its box the
+ * half's, twice as wide as tall, the diamond's points its width apart). */
 export const turned = (n: GraphNode) => n.kind === "query";
+const halved = (n: GraphNode) => n.kind === "kn" || n.kind === "qn";
+/** A half diamond's width, by the dot it stands for. */
+const HALF = 1.44;
 /** A mark's corner radius in its box: the MLP's marks are round, the attention's square-cornered, rounded at a quarter of
  * the side as Ledger's tile is; a QK neuron's diamond rounder the larger it is (UnitMark.svelte's ease, by the dot it
  * stands for), so a small one still reads as a point and a large one stays soft. */
 export function radius(n: GraphNode, w: number, h: number): number {
+  if (halved(n)) { const side = w / Math.SQRT2; return side * (0.12 + 0.13 * Math.min(1, Math.max(0, (w / HALF - 5) / 5))); }
   if (!turned(n)) return Math.min(w, h) * (attention(n) ? 0.25 : 0.5);
   const side = Math.min(w, h) / Math.SQRT2;
   return side * (0.12 + 0.13 * Math.min(1, Math.max(0, (side / DIAMOND - 5) / 5)));
 }
-/** How far a turned mark's rounded point stands inside its box, above and below: where its links end. */
-export const tip = (n: GraphNode, w: number, h: number) => (turned(n) ? radius(n, w, h) * (Math.SQRT2 - 1) : 0);
+/** How far a mark's rounded point stands inside its box at its top or bottom, where its links end: a diamond's at both,
+ * a Q neuron's half (▲) at its top and a K neuron's (▼) at its bottom; their cut sides are flat. */
+export const tip = (n: GraphNode, w: number, h: number, end: "top" | "bottom") =>
+  turned(n) || (n.kind === "qn" && end === "top") || (n.kind === "kn" && end === "bottom") ? radius(n, w, h) * (Math.SQRT2 - 1) : 0;
 
 /** A node's mark: neurons are dots, OV neurons tiles and QK neurons diamonds, because there are so many of
  * them; heads and experts, which hold them, are oblong. A tile has the area of a dot of the same weight (a square looks
@@ -116,10 +123,10 @@ function mark(n: GraphNode, top: number) {
   const weight = n.side === "focus" ? 1 : Math.sqrt(n.flow / top);
   const oblong = n.kind === "head" || n.kind === "expert";
   const dot = n.side === "focus" ? 18 : 5 + 8 * weight;
-  // A K or Q neuron's half diamond (UnitMark.svelte), its triangle's box: twice as wide as tall, of the dot's area.
-  const half = n.kind === "kn" || n.kind === "qn";
-  const w = oblong ? (n.side === "focus" ? 40 : 10 + 22 * weight) : half ? 1.35 * dot : n.kind === "attn" ? 0.91 * dot : n.kind === "query" ? DIAMOND * Math.SQRT2 * dot : dot;
-  const h = oblong ? (n.side === "focus" ? 12 : 6) : half ? 0.72 * dot : w;
+  // A K or Q neuron's half diamond (UnitMark.svelte): its box twice as wide as tall.
+  const half = halved(n);
+  const w = oblong ? (n.side === "focus" ? 40 : 10 + 22 * weight) : half ? HALF * dot : n.kind === "attn" ? 0.91 * dot : n.kind === "query" ? DIAMOND * Math.SQRT2 * dot : dot;
+  const h = oblong ? (n.side === "focus" ? 12 : 6) : half ? w / 2 : w;
   return { w, h };
 }
 
