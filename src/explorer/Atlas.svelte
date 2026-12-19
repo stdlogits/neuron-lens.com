@@ -439,7 +439,8 @@
     return () => cancelAnimationFrame(frame);
   });
   // One plot gives way to the next over the time and curve the stacks and the layer numbers move in (--glide), the one
-  // going as fast as the one coming, so the two add up to one plot throughout and it never pales between them. Where
+  // going as fast as the one coming and their inks added (.sheets), so the two add up to one plot throughout and it
+  // never pales between them. Where
   // the next model has another count of layers, both are scaled across so that a layer's column is one column in both:
   // the old field's columns glide to where the new one's stand, as its numbers do, rather than two fields of different
   // columns showing through each other.
@@ -665,6 +666,7 @@
     {#each layers as L (L)}
       <span class="col" class:hot={hover === L || peeked?.layer === L} aria-current={L === view.layer ? "true" : undefined}></span>
     {/each}
+    <div class="sheets">
     {#key plotKey}
       <div class="bars" class:arrive={arriving} class:settled={settled === plotKey} in:plotIn={arriving} out:plotOut>
         {#if isField(view.mode)}
@@ -682,6 +684,7 @@
         {/if}
       </div>
     {/key}
+    </div>
     {#if pin}<span class="spot on" style:transform="translate({pin.x}px, {pin.y}px)"></span>{/if}
     {#if spotted && isField(view.mode)}<span class="spot" style:transform="translate({spotted.x}px, {spotted.y}px)"></span>{/if}
     {#if peeked?.spot && !spotted}<span class="spot" style:transform="translate({peeked.spot.x}px, {peeked.spot.y}px)"></span>{/if}
@@ -719,10 +722,20 @@
   .col { border-radius: var(--r-col); transition: background-color var(--fast) var(--ease); }
   .col.hot:not([aria-current]) { background: var(--wash); }
 
+  /* One plot over the next while one gives way to the other: their inks are added (plus-lighter, within the sheets
+     alone, so the columns' washes under them are left as they are), and as the one going fades as fast as the one
+     coming, what both hold stays at its strength throughout. Laid one over the other as usual, two half-faded plots
+     let the page through and the field paled between them. */
+  .sheets {
+    position: absolute;
+    inset: 0;
+    isolation: isolate;
+    pointer-events: none;
+  }
   .bars {
     position: absolute;
     inset: 0;
-    pointer-events: none;
+    mix-blend-mode: plus-lighter;
   }
   /* Each stack sits at its layer's share of the width, so another model's count of layers moves the stacks
      rather than reflowing them. */
