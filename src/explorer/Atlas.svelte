@@ -3,7 +3,7 @@
   import Scale from "./atlas/Scale.svelte";
   import { anyMatch, matchKey, useLens } from "./lens.svelte";
   import { ALL_ROWS, FAINT, byteStrengths, field, queryStrengths, strength } from "./atlas/levels";
-  import { GLIDE, IN, ease, fadeOut, glide, hideTip, showTip, type TipContent } from "@stdlogits/ledger";
+  import { FAST, GLIDE, IN, ease, fadeOut, glide, hideTip, reducedMotion, showTip, type TipContent } from "@stdlogits/ledger";
   import { EXPERT_ROW, attnId, expertId, formatCount, headId, keyHeadId, loadAttnRows, loadLayerIndex, loadQueryRows, neuronId, queryId, type ExpertRow, type HeadRow, type IndexRow, type Unit } from "../lib/data";
   import { attnAt, depthColor, queryAt, type ModelId, type ModelInfo } from "../lib/models";
   import { theme } from "../lib/theme";
@@ -422,8 +422,29 @@
     const frame = requestAnimationFrame(() => (settled = key));
     return () => cancelAnimationFrame(frame);
   });
+  // One plot gives way to the next over the time and curve the stacks and the layer numbers move in (--glide), the one
+  // going as fast as the one coming, so the two add up to one plot throughout and it never pales between them. Where
+  // the next model has another count of layers, both are scaled across so that a layer's column is one column in both:
+  // the old field's columns glide to where the new one's stand, as its numbers do, rather than two fields of different
+  // columns showing through each other.
+  /** The last plot's count of layers over this one's. */
+  let ratio = 1;
+  let drawnCount = untrack(() => count);
+  $effect.pre(() => {
+    void plotKey;
+    const now = count;
+    untrack(() => { ratio = drawnCount / now; drawnCount = now; });
+  });
   function plotIn(_node: Element, arrive: boolean) {
-    return arrive ? { duration: 0 } : { duration: IN, easing: ease, css: (t: number) => `opacity: ${t}` };
+    if (arrive) return { duration: 0 };
+    if (reducedMotion()) return { duration: FAST, css: (t: number) => `opacity: ${t}` };
+    const start = 1 / ratio;
+    return { duration: GLIDE, easing: ease, css: (t: number) => `opacity: ${t}; transform-origin: 0 0; transform: scaleX(${start + (1 - start) * t})` };
+  }
+  function plotOut(_node: Element) {
+    if (reducedMotion()) return { duration: 0 };
+    const end = ratio;
+    return { duration: GLIDE, easing: ease, css: (t: number) => `opacity: ${t}; transform-origin: 0 0; transform: scaleX(${1 + (end - 1) * (1 - t)})` };
   }
 
   // ---------- pointing
@@ -629,7 +650,7 @@
       <span class="col" class:hot={hover === L || peeked?.layer === L} aria-current={L === view.layer ? "true" : undefined}></span>
     {/each}
     {#key plotKey}
-      <div class="bars" class:arrive={arriving} class:settled={settled === plotKey} in:plotIn={arriving} out:fadeOut>
+      <div class="bars" class:arrive={arriving} class:settled={settled === plotKey} in:plotIn={arriving} out:plotOut>
         {#if isField(view.mode)}
           <canvas class="field" bind:this={canvas} style:width="{width}px" style:height="{height}px" aria-hidden="true"></canvas>
         {/if}

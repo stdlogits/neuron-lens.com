@@ -73,7 +73,11 @@ What the site draws for itself, in Ledger:
   the bars move into theirs (240 ms): each layer's stack glides to its share of the width, a model with more layers
   bringing the new ones in from the right edge and one with fewer letting the rest slide off it and fade, while every
   bar takes its new strength and depth colour, new bars fade in and spare ones fade out. The layer numbers and band
-  names glide with the columns, and the column wash with them. The All field, a canvas, crossfades instead.
+  names glide with the columns, and the column wash with them. A field, a canvas, gives way to the next over the same
+  240 ms and curve, the one going as fast as the one coming, so the plot never pales between them; where the models
+  differ in their count of layers both fields are scaled across meanwhile, so each layer's column glides to its new
+  place as its number does, rather than two fields of different columns showing through each other. With nothing to
+  draw yet the plot stands at the height it will have.
 - The search (`src/explorer/Search.svelte`, matching in `search/engine.ts`), as wide as the atlas under it. A word finds
   every pole whose labels hold it (an MLP, OV or QK neuron's), and the easiest MLP neurons' poles and the heads by all their words; an ID (or a unit's pasted address) opens its unit, and
   "L8" or "layer 8" its layer. Each word counts: units matching every word come first, and a title holding the whole
