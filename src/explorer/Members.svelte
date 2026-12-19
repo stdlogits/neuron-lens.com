@@ -98,7 +98,7 @@
            head or an expert whose member is shown links back up to it (a QK head has no page of its own). -->
       <span class="name">
         <Mark kind={memberUnit === "neurons" ? "neuron" : memberUnit} {color} />
-        {#if (group.member === null && group.kind !== "qhead") || shared || group.kind === "key" || group.kind === "kv"}<b>{groupId}</b>{:else}<a href={lens.unitHref(group.kind === "head" || group.kind === "qhead" ? "heads" : "experts", group.layer, group.index)}>{groupId}</a>{/if}
+        {#if group.member === null || shared || group.kind === "key" || group.kind === "kv"}<b>{groupId}</b>{:else}<a href={lens.unitHref(group.kind === "head" || group.kind === "qhead" ? "heads" : "experts", group.layer, group.index)}>{groupId}</a>{/if}
       </span>
       <span>{group.member === null ? `holds ${formatCount(group.count)} ${noun}` : `channel ${formatCount(group.member - group.first)} of ${formatCount(group.count)}`}</span>
       {#if readers.length}
