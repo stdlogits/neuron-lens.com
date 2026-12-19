@@ -7,7 +7,7 @@
 
   // A K or Q neuron's partners on the other side of the logit, as the rail lists a unit's connections: through M (its
   // pairs, a value each, signed: the partner's pole that raises the logit with this one), or in context (the other
-  // side's neurons its matches ran through, a share each). Titles come from the layer's rows of the other kind.
+  // side's poles its matches ran through, a share each). Titles come from the layer's rows of the other kind.
   let { kind, layer, items }: { kind: KQUnit; layer: number; items: { n: number; pole: number; value: number; share?: boolean }[] } = $props();
   const lens = useLens();
   const rows = $derived(lens.kqRowsOf(kind, layer));
@@ -20,7 +20,7 @@
 </script>
 
 <div class="rows">
-  {#each items as item (`${item.n}${item.pole}`)}
+  {#each items as item (`${item.n}:${item.pole}`)}
     <a class="row" href={lens.unitHref(kind, layer, item.n)}>
       <span class="id"><UnitMark kind={kind} color={depthColor2(lens.model, layer)} />{kqId(kind, layer, item.n)}{item.pole ? ` ${item.pole > 0 ? "+" : "−"}` : ""}</span>
       <span class="value"><Meter value={Math.abs(item.value) / top} label="" />{shown(item)}</span>

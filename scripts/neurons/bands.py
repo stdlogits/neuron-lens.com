@@ -158,6 +158,27 @@ def query_width(model: str) -> int | None:
     return max(channels) + 1
 
 
+def kq_counts(model: str, kind: str, layers: int) -> list[int]:
+    """Each layer's K (``kind`` "k") or Q ("q") neurons (findings §35), from the fetched ``<kind>_neurons/acts``, if
+    they are here: 0 at a layer without them."""
+    shards = {int(s.stem[1:]): s for s in (ROOT / ".neuron-lens/hub" / model / f"{kind}_neurons/acts").glob("L*.parquet")}
+    if not shards:
+        return []
+    import pyarrow.parquet as pq
+    return [pq.read_metadata(shards[L]).num_rows // 2 if L in shards else 0 for L in range(layers)]
+
+
+def kq_width(model: str) -> int | None:
+    """Channels per head of a model's K and Q neurons, from the fetched ``k_neurons/reads`` or ``q_neurons/reads``."""
+    for kind in ("k", "q"):
+        shards = sorted((ROOT / ".neuron-lens/hub" / model / f"{kind}_neurons/reads").glob("L*.parquet"))
+        if shards:
+            import pyarrow.parquet as pq
+            channels = pq.read_table(shards[0], columns=["channel"]).column("channel").to_pylist()
+            return max(channels) + 1
+    return None
+
+
 def ladder(summary: Path, model: str, plan: dict, unlabelled: bool = False, old: dict | None = None) -> dict:
     """The model's profile, for ``src/lib/ladder.json`` (``old``: the profile it replaces)."""
     facts = json.loads((summary / f"release_{model}.json").read_text())
@@ -206,6 +227,18 @@ def ladder(summary: Path, model: str, plan: dict, unlabelled: bool = False, old:
         # A key head's width (QK neurons to a QK head), which the explorer counts each layer's QK heads by.
         if width := query_width(model) or (old or {}).get("queryWidth"):
             out["queryWidth"] = width
+    # K and Q neurons (findings §35), in softmax layers without RoPE: each kind's widest layer's count, each layer's
+    # own (0 where absent), and channels per head (`kqWidth`), read off the fetched tables or kept from `old`.
+    kn_counts = kq_counts(model, "k", layers) or (old or {}).get("knLayers") or []
+    qn_counts = kq_counts(model, "q", layers) or (old or {}).get("qnLayers") or []
+    if kn_counts:
+        out["kn"] = max(kn_counts)
+        out["knLayers"] = kn_counts
+    if qn_counts:
+        out["qn"] = max(qn_counts)
+        out["qnLayers"] = qn_counts
+    if (kn_counts or qn_counts) and (width := kq_width(model) or (old or {}).get("kqWidth")):
+        out["kqWidth"] = width
     if family == "Gemma 4":
         out["global"] = list(range(5, layers, 6))
         if (summary / f"media_tables_{model}.json").exists() or f"{model}-mlp-neurons-image" in configs:

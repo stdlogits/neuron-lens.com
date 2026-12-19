@@ -198,12 +198,16 @@ export interface KQPole {
   act: Pole["act"];
   peaks: [string, number][];
   next: [string, number][];
+  /** Exact token drivers (`k_neurons/drivers`, `q_neurons/drivers`), when built. */
+  drivers?: [string, number][];
   contexts: Pole["contexts"];
-  match: ([number, number] | null)[];
+  /** Per shown firing: [distance, share] for a Q neuron, or [distance, share, queryHead] for a K neuron. */
+  match: ([number, number] | [number, number, number] | null)[];
   matchTokens: [string, number][];
   self: number | null;
   partners: [number, number, number][];
-  via: [number, number][];
+  /** The other kind's poles its top firings' matches ran through: [neuron, pole, share]. */
+  via: [number, number, number][];
   silent: boolean;
   score: number;
   detector: "token" | "next" | null;
@@ -1105,7 +1109,7 @@ export async function loadKQPoleWire(model: ModelId, kind: KQUnit, id: number): 
   links.kqMatched = wire.matched;
   return { title: wire.title, conf: 0, writes: false, silent: wire.silent, mix: [0, 0, 0], links, detail: wire.detail, hasWeightEdges: true };
 }
-type RawKQPole = Omit<KQPole, "reads" | "stream" | "peaks" | "next" | "matchTokens"> & { reads: RawRead[]; stream?: RawRead[]; peaks: [string, number][]; next: [string, number][]; matchTokens: [string, number][] };
+type RawKQPole = Omit<KQPole, "reads" | "stream" | "drivers" | "via"> & { reads: RawRead[]; stream?: RawRead[]; drivers?: RawPairs; via?: ([number, number, number] | [number, number])[] };
 /** A K or Q neuron's detail, from where its record says it is. */
 export const loadKQ = (model: ModelId, kind: KQUnit, layer: number, neuron: number): Promise<KQDetail | null> => details(`${model}/${kind}:${layer}:${neuron}`, async () => {
   const index = await ownIndex(model);
@@ -1117,7 +1121,13 @@ export const loadKQ = (model: ModelId, kind: KQUnit, layer: number, neuron: numb
   const { reads = [], stream } = meta.layerMeta[layer] ?? {};
   return {
     ...raw,
-    poles: raw.poles.map((pole) => ({ ...pole, reads: readsOf(reads, pole.reads, vocab), stream: stream && pole.stream ? readsOf(stream, pole.stream, vocab) : undefined })) as [KQPole, KQPole],
+    poles: raw.poles.map((pole) => ({
+      ...pole,
+      reads: readsOf(reads, pole.reads, vocab),
+      stream: stream && pole.stream ? readsOf(stream, pole.stream, vocab) : undefined,
+      drivers: pole.drivers ? pairsOf(pole.drivers, vocab) : undefined,
+      via: (pole.via ?? []).map((v): [number, number, number] => (v.length === 3 ? v : [v[0], 0, v[1]])),
+    })) as [KQPole, KQPole],
   };
 });
 /** A K or Q neuron's ID: lower case, its kind's letter (`L9k513`, `L9q1154`). */

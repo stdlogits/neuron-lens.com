@@ -57,7 +57,7 @@ Output, JSON unless named otherwise:
   records end with their links to them (``RELATIONS_QUERY``, ``HEAD_QUERY_RELATIONS``, ``ATTN_QUERY_RELATIONS``);
 - ``k/L<layer>/`` and ``q/L<layer>/`` (``index.json``, ``graph.bin``, ``units-<pack>.bin``): a softmax attention's K and Q
   neurons (its key-value heads' and query heads' channels in a fitted basis, neuron-lens findings §35; ``k_neurons/`` and
-  ``q_neurons/``' ``acts``, ``reads``, ``firings``, ``sources``) as a layer's QK neurons are written, one side each
+  ``q_neurons/``' ``acts``, ``drivers``, ``reads``, ``firings``, ``sources``) as a layer's QK neurons are written, one side each
   (``KN_WIRE``, ``QN_WIRE`` records: the other kind's poles each pairs with through ``M``, then those its top firings'
   matches ran through), ``k/scores.json`` and ``q/scores.json`` as ``qk/scores.json`` (unlabelled: all zero), and
   ``index.json``'s ``kn`` and ``qn`` their shape and each layer's reads; nothing else links to them yet;
@@ -205,7 +205,7 @@ ATTN_WEIGHT_READ_OF = {"before_R": "value_R", "before_S": "value_S", "attn_R": "
 # ``q/L<layer>/graph.bin``, ``QN_WIRE``; findings §35): an id is a pole's over its kind's widest softmax layer (layer ×
 # 2·N + neuron, + N for a − pole). A record's ``pairs`` are the other kind's poles that raise the logit with it through
 # ``M``, by |M| (the partner's pole carries ``M``'s sign: pole · sign M); its ``matched`` the other kind's poles its top
-# firings' matches ran through (``match_partner``), each its share of the matches. Nothing else links to them yet.
+# firings' matches ran through (``match_partner_neuron``, ``match_partner_pole``), each its share of the matches. Nothing else links to them yet.
 ENTRY = np.dtype([("id", "<u4"), ("v", "<f2")])
 RELATIONS = ("in", "out", "driven", "drives", "heads", "with", "drives_heads", "in_heads", "out_heads")
 RELATIONS_ATTN = ("in_attn", "out_attn", "driven_attn", "drives_attn")
@@ -1541,11 +1541,12 @@ def kq_layer(kind, L):
                                                    *[f"{c}_{x}" for c in QUERY_READS for x in ("ids", "val")]])
     act_cols = ["act_top", "act_max", "rate", "rate_dclm", "rate_zh", "rate_code", "rate_chat", "pos_share", "peak_tokens", "next_tokens", "contexts"]
     acts = pq.read_table(path("acts"), columns=[*keyed, *act_cols, "cur_mode", "next_mode", "top_pos"])
+    drivers = table_or_none(path("drivers"), [*keyed, "drivers_ids", "drivers_val"])
     firings, sources = table_or_none(path("firings")), table_or_none(path("sources"))
     n = reads.num_rows
     per = n // 2
     neuron, pole = col(reads, "neuron").astype(int), col(reads, "pole").astype(int)
-    for t in (acts, firings, sources):
+    for t in (acts, drivers, firings, sources):
         assert t is None or ((col(t, "neuron") == neuron).all() and (col(t, "pole") == pole).all()), f"{kind} L{L}: tables out of order"
     assert (neuron[:per] == np.arange(per)).all() and (pole[:per] == 1).all(), f"{kind} L{L}: + poles first, by neuron"
     head, channel = col(reads, "head").astype(int), col(reads, "channel").astype(int)
@@ -1553,6 +1554,7 @@ def kq_layer(kind, L):
     stability, kurtosis = col(reads, "stability").astype(float), col(reads, "kurtosis").astype(float)
     beta = col(reads, "beta").astype(float) if kind == "k" else None
     rep = KQ_SHAPE["q"][L][0] // KQ_SHAPE["k"][L][0] if L in KQ_SHAPE["q"] and L in KQ_SHAPE["k"] else 1  # query heads a key-value head
+    d_ids, d_val = (mat(drivers, "drivers_ids", np.int32), mat(drivers, "drivers_val")) if drivers is not None else (None, None)
 
     ids, vals = {}, {}
     for c in QUERY_READS:
@@ -1579,45 +1581,32 @@ def kq_layer(kind, L):
     p_layer, p_neuron, p_pole = (mat(reads, f"pairs_{other}_{x}", np.int32) for x in ("layer", "neuron", "pole"))
     p_val = mat(reads, f"pairs_{other}_val")
     pair_ids = kq_ids(other, p_layer, p_neuron, p_pole)
-    # sign M between each of this kind's neurons and the other kind's, where either side's + poles list the pair, so a
-    # match's partner can be given its pole (this pole · sign M: the matched term is positive); + where neither lists it.
-    n_other = int(np.prod(KQ_SHAPE[other][L])) if L in KQ_SHAPE[other] else int(p_neuron.max(initial=-1)) + 1
-    sign = np.zeros((per, max(n_other, 1)), np.int8)
-    got = p_neuron[:per] >= 0
-    sign[np.nonzero(got)[0], p_neuron[:per][got]] = p_pole[:per][got]
-    back = table_or_none(path("reads", other), [f"pairs_{kind}_neuron", f"pairs_{kind}_pole"])
-    if back is not None:
-        b_neuron, b_pole = mat(back, f"pairs_{kind}_neuron", np.int32)[:n_other], mat(back, f"pairs_{kind}_pole", np.int32)[:n_other]
-        got = b_neuron >= 0
-        rows_, these = np.nonzero(got)[0], b_neuron[got]
-        unset = sign[these, rows_] == 0
-        sign[these[unset], rows_[unset]] = b_pole[got][unset]
 
-    # Each top firing's match (``sources``): where, its share of the query's work, its partner (and a K neuron's query head).
+    # Each top firing's match (``sources``): where, its share of the query's work, its partner pole (and a K neuron's
+    # query head). Grouped by (partner neuron, partner pole) so both graph links and ``via`` carry the active pole.
     if sources is not None:
         m_pos, m_share = mat(sources, "match_pos", np.int32), mat(sources, "match_share")
-        m_partner = mat(sources, "match_partner", np.int32)
+        m_partner = mat(sources, "match_partner_neuron", np.int32)
+        m_partner_pole = mat(sources, "match_partner_pole", np.int32)
         m_head = mat(sources, "match_head", np.int32) if kind == "k" else None
         m_contexts, m_tokens = sources.column("match_contexts").to_pylist(), sources.column("match_tokens").to_pylist()
         self_share = col(sources, "self_share").astype(float)
     matched_ids, matched_vals = np.full((n, K), NONE, "<u4"), np.zeros((n, K), np.float32)
     via = [[] for _ in range(n)]
-    found = [0, 0]  # matches through a partner whose pole sign M gives, and all
     for i in range(n) if sources is not None else ():
-        ok = (m_pos[i] >= 0) & (m_partner[i] >= 0)
+        ok = (m_pos[i] >= 0) & (m_partner[i] >= 0) & (m_partner_pole[i] != 0)
         total = int((m_pos[i] >= 0).sum())
         if not ok.any():
             continue
-        partners, counts = np.unique(m_partner[i][ok], return_counts=True)
+        keys = m_partner[i][ok].astype(np.int64) * 2 + (m_partner_pole[i][ok] < 0)
+        uniq, counts = np.unique(keys, return_counts=True)
         order = np.argsort(-counts, kind="stable")[:K]
-        partners, counts = partners[order], counts[order]
-        s = sign[neuron[i], partners] if n_other else np.zeros(len(partners), np.int8)
-        found[0] += int(counts[s != 0].sum())
-        found[1] += int(counts.sum())
-        poles = np.where(s != 0, pole[i] * s, 1)
+        uniq, counts = uniq[order], counts[order]
+        partners = (uniq // 2).astype(np.int32)
+        poles = np.where(uniq % 2 == 0, 1, -1).astype(np.int32)
         matched_ids[i, :len(partners)] = kq_ids(other, np.full(len(partners), L), partners, poles)
         matched_vals[i, :len(partners)] = counts / total
-        via[i] = [[int(x), round(float(c) / total, 3)] for x, c in zip(partners[:8], counts[:8])]
+        via[i] = [[int(x), int(s), round(float(c) / total, 3)] for x, s, c in zip(partners[:8], poles[:8], counts[:8])]
 
     def title(i):
         """Query → key: a Q neuron's peak tokens → its matches', a K neuron's matches' → its peak tokens (three each)."""
@@ -1630,6 +1619,8 @@ def kq_layer(kind, L):
         a = act_rows[i]
         peaks = parse_counts(a["peak_tokens"], 6)
         meas = {stem(t) for t, _ in peaks}
+        if d_ids is not None:
+            meas |= {STEM[t] for t in d_ids[i][:20] if t >= 0 and not JUNK[t]}
         meas.discard("")
         rd, fam_keys = [], collections.defaultdict(set)
         for h in header:
@@ -1647,8 +1638,11 @@ def kq_layer(kind, L):
                      "slices": [num(a[k]) for k in ("rate_dclm", "rate_zh", "rate_code", "rate_chat")], "pos": num(a["pos_share"])},
              "peaks": peaks, "next": parse_counts(a["next_tokens"], 6), "contexts": contexts,
              "partners": [[int(x), int(s), num(v)] for x, s, v in zip(p_neuron[i][:K], p_pole[i][:K], p_val[i][:K]) if x >= 0],
+             "match": [], "matchTokens": [], "self": None, "via": [],
              "silent": bool(silent[i]), "score": float(pole_score[i]),
              "detector": "token" if cur_mode[i] >= 1 / 3 else "next" if next_mode[i] >= 1 / 3 else None}
+        if d_ids is not None:
+            p["drivers"] = drivers_of(d_ids[i], d_val[i])
         if sources is not None:
             # Each shown firing's match: how far away (a Q neuron's key back, a K neuron's query ahead) and its share of the
             # query's work; a K neuron's adds the query head that drew on it.
@@ -1697,8 +1691,7 @@ def kq_layer(kind, L):
     heads_n, width = KQ_SHAPE[kind][L]
     meta = {"layer": L, "band": band(L), "heads": heads_n, "width": width, "reads": header, "stream": stream_header if firings is not None else None,
             "stats": {"silent": round(float(silent.mean()), 4), "live": round(float(live.mean()), 4), "conf": 0.0}}
-    print(f"{kind} L{L:02d}: {per} {kind.upper()} neurons ({heads_n} heads × {width}), silent {meta['stats']['silent']:.2f}, "
-          f"matches' partners signed {found[0] / max(found[1], 1):.3f}", flush=True)
+    print(f"{kind} L{L:02d}: {per} {kind.upper()} neurons ({heads_n} heads × {width}), silent {meta['stats']['silent']:.2f}", flush=True)
     return {"meta": meta, "scores": neuron_score.astype(np.float32)}
 
 
@@ -2376,6 +2369,7 @@ def main():
         scores.append(base64.b64encode(values.tobytes()).decode())
     json.dump({"layers": scores}, open(f"{out}/scores.json", "w"), separators=(",", ":"), allow_nan=False)
     if HAS_ATTN:
+        os.makedirs(f"{out}/ov", exist_ok=True)
         attn_top = max((float(res["scores"].max()) for res in attn_layers.values() if res), default=0.0)
         attn_scores = ["" if not (res := attn_layers.get(L)) else base64.b64encode(
             (np.zeros(len(res["scores"]), np.uint8) if attn_top <= 0 else np.clip(np.round(255 * (np.maximum(res["scores"], 0) / attn_top) ** 0.8), 0, 255).astype(np.uint8)).tobytes()).decode()
@@ -2383,6 +2377,7 @@ def main():
         json.dump({"top": round(attn_top, 4), "layers": attn_scores}, open(f"{out}/ov/scores.json", "w"), separators=(",", ":"), allow_nan=False)
     query_labelled = any(res["labelled"] for res in query_layers.values() if res)
     if HAS_QUERY:
+        os.makedirs(f"{out}/qk", exist_ok=True)
         query_top = max((float(res["scores"].max()) for res in query_layers.values() if res), default=0.0)
         query_scores = ["" if not (res := query_layers.get(L)) else base64.b64encode(
             (np.zeros(len(res["scores"]), np.uint8) if query_top <= 0 else np.clip(np.round(255 * (np.maximum(res["scores"], 0) / query_top) ** 0.8), 0, 255).astype(np.uint8)).tobytes()).decode()
@@ -2392,6 +2387,7 @@ def main():
     # K and Q neurons are unlabelled, and a shade is the labeller's confidence: their scores are all zero.
     for kind, has in (("k", HAS_KN), ("q", HAS_QN)):
         if has:
+            os.makedirs(f"{out}/{kind}", exist_ok=True)
             json.dump({"top": 0.0, "by": "labels", "layers": ["" if not (res := kq_layers.get((kind, L))) else base64.b64encode(
                 np.zeros(len(res["scores"]), np.uint8).tobytes()).decode() for L in range(LAYERS)]},
                 open(f"{out}/{kind}/scores.json", "w"), separators=(",", ":"), allow_nan=False)

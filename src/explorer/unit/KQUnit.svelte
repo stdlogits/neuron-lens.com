@@ -10,7 +10,7 @@
   import Reads from "./Reads.svelte";
   import PartnerList from "./PartnerList.svelte";
   import { useLens } from "../lens.svelte";
-  import { percent, type KQDetail, type KQPole, type KQUnit, type LensRead } from "../../lib/data";
+  import { headId, percent, type KQDetail, type KQPole, type KQUnit, type LensRead } from "../../lib/data";
   import { reading } from "../../lib/reading.svelte";
   import { WEIGHTS_BASKET, agreement, family, oftenFacts, oneOfEach, signed, tokenCell, type Fact } from "./evidence";
 
@@ -45,13 +45,13 @@
   const stream = $derived({ at: of(pole.stream, "before_R", "before_S"), says: of(pole.stream, "pred") });
   const agree = $derived(agreement([
     ...[...new Set(pole.reads.filter((read) => read.trust !== "weak").map((read) => family(read.col)))].map((f) => pole.reads.filter((read) => family(read.col) === f).flatMap((read) => read.tokens.map(([token]) => token))),
-    pole.peaks.map(([token]) => token),
+    [...(pole.drivers ?? []), ...pole.peaks].map(([token]) => token),
   ]));
-  const items = (list: [string, number][], set: Set<string>) => list.map(([token, n]) => ({ token, times: n, flags: set.has(stem(token)) ? 1 : 0 }));
+  const items = (list: [string, number][], set: Set<string>, value = false) => list.map(([token, n]) => ({ token, ...(value ? { value: n } : { times: n }), flags: set.has(stem(token)) ? 1 : 0 }));
 
   // Through M: its partners as stored (the other kind's poles by |M|, signed by which pole raises the logit with this one).
   const pairs = $derived(pole.partners.slice(0, 8).map(([n, p, value]) => ({ n, pole: p, value })));
-  const via = $derived(pole.via.map(([n, share]) => ({ n, pole: 0, value: share, share: true })));
+  const via = $derived(pole.via.map(([n, p, share]) => ({ n, pole: p, value: share, share: true })));
   const share = (value: number) => `${Math.round(value * 100)}%`;
   const facts = $derived<Fact[]>([
     { k: "Stability", v: detail.stability.toFixed(2), tip: "How closely its direction recurs in fits on two halves of the corpus (1 is the same)" },
@@ -126,10 +126,11 @@
                 {#each pole.contexts as context, i (i)}
                   <div class="read">
                     <Context {context} {i} />
-                    {#if pole.match[i]}{@const [d, part] = pole.match[i]!}<span class="meta src-of" data-tip={isQ ? "How far back its key was, and its share of this query's work through the pair" : "How far ahead the query was, and this key's share of its work through the pair"}>{away(d)} · {share(part)}</span>{/if}
+                    {#if pole.match[i]}{@const [d, part, h] = pole.match[i]!}<span class="meta src-of" data-tip={isQ ? "How far back its key was, and its share of this query's work through the pair" : "How far ahead the query was, its share of its work through the pair, and which query head drew on it"}>{away(d)} · {share(part)}{h !== undefined ? ` · ${headId(model, layer, h)}` : ""}</span>{/if}
                   </div>
                 {:else}<p class="meta none">No firings recorded</p>{/each}
               </div>
+              {#if pole.drivers?.length}<Group title="In real text" tip="Its strongest drivers" items={items(pole.drivers, agree, true)} />{/if}
               {#if pole.peaks.length}<Group title="Peaks on" tip="Its top firings" items={items(pole.peaks, agree)} />{/if}
               {#if pole.next.length}<Group title="Comes next" tip="Right after its top firings" items={items(pole.next, agree)} />{/if}
               <div class="figures">

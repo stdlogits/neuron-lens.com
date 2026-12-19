@@ -211,7 +211,8 @@ class Source:
         return [t.column(c).to_pylist() for c in columns]
 
 
-UNITS = {"mlp": "mlp_neurons", "heads": "heads", "experts": "experts", "ov": "ov_neurons", "qk": "qk_neurons"}  # --units: each kind's folder
+UNITS = {"mlp": "mlp_neurons", "heads": "heads", "experts": "experts", "ov": "ov_neurons", "qk": "qk_neurons",
+         "k": "k_neurons", "q": "q_neurons"}  # --units: each kind's folder
 LABEL_TABLES = {"mlp": "mlp_neurons/labels/L*.parquet", "heads": "heads/labels.parquet", "experts": "experts/labels.parquet",
                 "ov": "ov_neurons/labels/L*.parquet", "qk": "qk_neurons/labels/L*.parquet"}
 
@@ -230,6 +231,10 @@ def context_files(src: Source, units: set[str]) -> list[tuple[str, str]]:
         alt = f.replace("/acts/", "/sources/")
         out.append((f, "k_contexts"))
         out.append((alt, "q_src_contexts") if "q_src_contexts" in src.columns(alt) else (f, "q_contexts"))
+    for kind in ("k", "q"):
+        for f in src.glob(f"{kind}_neurons/acts/L*.parquet") if kind in units else ():
+            alt = f.replace("/acts/", "/sources/")
+            out.append((alt, "match_contexts") if "match_contexts" in src.columns(alt) else (f, "contexts"))
     return out
 
 
