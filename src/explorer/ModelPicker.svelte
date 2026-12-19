@@ -2,7 +2,7 @@
   import { Segmented } from "@stdlogits/ledger";
   import Picker from "./Picker.svelte";
   import { useLens } from "./lens.svelte";
-  import { FAMILY_HOME, MODELS, MODEL_ORDER, kindOf, kindRank, parseSize, type ModelInfo } from "../lib/models";
+  import { FAMILY_HOME, MODELS, MODEL_ORDER, kindOf, kindRank, parseSize, type ModelId, type ModelInfo } from "../lib/models";
   import { formatCount } from "../lib/data";
 
   // The model, in three rows, the same for every model: its family, its size, and how far it was trained (post-trained
@@ -30,21 +30,83 @@
   /** How far this family's model of this size was trained: every kind it comes in, one where there is one. */
   const kinds = $derived([...new Set(listed.filter((model) => model.family === lens.model.family && model.size === lens.model.size).sort(byKind).map(kindOf))].map(kindOption));
 
-  function setFamily(family: string) {
+  /** The model a family opens at. */
+  function homeOf(family: string): ModelId | undefined {
     const group = listed.filter((model) => model.family === family);
     const home = FAMILY_HOME[family as ModelInfo["family"]];
-    const chosen = (group.find((model) => model.id === home) ?? group.find((model) => model.labelled) ?? (family === "Pythia" ? group[group.length - 1] : group[0]))?.id;
-    if (chosen) lens.setModel(chosen);
+    return (group.find((model) => model.id === home) ?? group.find((model) => model.labelled) ?? (family === "Pythia" ? group[group.length - 1] : group[0]))?.id;
   }
   /** The other kind at the same size, or else at the nearest size there is. */
-  function setKind(next: string) {
+  function kindModel(next: string): ModelId | undefined {
     const exact = listed.find((model) => model.family === lens.model.family && model.size === lens.model.size && kindOf(model) === next);
-    if (exact) { lens.setModel(exact.id); return; }
+    if (exact) return exact.id;
     const size = Math.log(parseSize(lens.model.size));
-    const near = listed.filter((model) => model.family === lens.model.family && kindOf(model) === next)
-      .sort((a, b) => Math.abs(Math.log(parseSize(a.size)) - size) - Math.abs(Math.log(parseSize(b.size)) - size))[0];
-    if (near) lens.setModel(near.id);
+    return listed.filter((model) => model.family === lens.model.family && kindOf(model) === next)
+      .sort((a, b) => Math.abs(Math.log(parseSize(a.size)) - size) - Math.abs(Math.log(parseSize(b.size)) - size))[0]?.id;
   }
+  function setFamily(family: string) {
+    const chosen = homeOf(family);
+    if (chosen) lens.setModel(chosen);
+  }
+  function setKind(next: string) {
+    const chosen = kindModel(next);
+    if (chosen) lens.setModel(chosen);
+  }
+
+  // ---------- reading ahead: a model's files are asked for once its pill is pointed at (the pointer resting there),
+  // focused or pressed, so they are in hand or on their way when it is chosen; a menu's options (a phone) have only
+  // their builds' manifests asked for as it opens, since which one will be chosen isn't known. A viewer who has asked
+  // their browser to save data gets only what a press asks for.
+  const saving = !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+
+  /** The model a pill would choose, by its row and its place in it. */
+  function modelAt(target: EventTarget | null): ModelId | undefined {
+    const button = (target as Element | null)?.closest?.("button");
+    const group = button?.closest("[role=group]");
+    if (!button || !group) return undefined;
+    const at = [...group.querySelectorAll("button")].indexOf(button as HTMLButtonElement);
+    const row = group.getAttribute("aria-label");
+    return row === "Model family" ? homeOf(families[at]?.value ?? "") : row === "Size" ? sizes[at]?.value : row === "Training" ? kindModel(kinds[at]?.value ?? "") : undefined;
+  }
+  // The models a press away (each family's first, this family's sizes and kinds): their builds' manifests, a few kB
+  // each, are asked for once the page is idle, so a model chosen later starts at its files and not at its build. Not
+  // where the viewer has asked their browser to save data.
+  $effect(() => {
+    const near = [...families.map((option) => homeOf(option.value)), ...sizes.map((option) => option.value), ...kinds.map((option) => kindModel(option.value))];
+    if (saving) return;
+    const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 2000));
+    const handle = idle(() => { for (const id of near) if (id) lens.warmBuild(id); }, { timeout: 5000 });
+    return () => (window.cancelIdleCallback ?? window.clearTimeout)(handle);
+  });
+  let picker = $state<HTMLElement>();
+  $effect(() => {
+    if (!picker) return;
+    let rest = 0;
+    const over = (event: PointerEvent) => {
+      clearTimeout(rest);
+      const model = event.pointerType === "mouse" && !saving ? modelAt(event.target) : undefined;
+      if (model) rest = window.setTimeout(() => lens.warm(model), 100);
+    };
+    const out = () => clearTimeout(rest);
+    const press = (event: Event) => {
+      const model = modelAt(event.target);
+      if (model) lens.warm(model);
+      if (!(event.target instanceof HTMLSelectElement)) return;
+      const family = event.target.getAttribute("aria-label") === "Model family";
+      for (const option of family ? families : sizes) { const id = family ? homeOf(option.value) : (option.value as ModelId); if (id) lens.warmBuild(id); }
+    };
+    picker.addEventListener("pointerover", over);
+    picker.addEventListener("pointerout", out);
+    picker.addEventListener("pointerdown", press);
+    picker.addEventListener("focusin", press);
+    return () => {
+      clearTimeout(rest);
+      picker?.removeEventListener("pointerover", over);
+      picker?.removeEventListener("pointerout", out);
+      picker?.removeEventListener("pointerdown", press);
+      picker?.removeEventListener("focusin", press);
+    };
+  });
 
   // ---------- whether the pills fit: each family's sizes and kinds at their widest, measured unseen
 
@@ -65,7 +127,7 @@
   const compact = $derived(measured && (familiesNeed > room || widest.some((_, i) => sizesNeed[i] + GAP + kindsNeed[i] > room)));
 </script>
 
-<div class="models" class:compact>
+<div class="models" class:compact bind:this={picker}>
   <!-- The width there is, read off a line of no height, so the rows changing shape (and height) never measure again. -->
   <div class="room" aria-hidden="true" bind:clientWidth={room}></div>
   <div class="ruler" aria-hidden="true" inert>

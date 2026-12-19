@@ -243,7 +243,7 @@
   const focusNode = $derived(graph?.nodes.find((node) => node.side === "focus") ?? null);
   const focusWire = $derived(focusNode && focusNode.kind === focusKind ? focusNode.wire ?? null : null);
 
-  interface Row { key: string; kind: Kind; name: string; layer: number; href: string; value: number; title: string; low: boolean; mirrored: boolean; through: Through[]; shares?: [number, number] }
+  interface Row { key: string; kind: Kind; name: string; layer: number; index: number; href: string; value: number; title: string; low: boolean; mirrored: boolean; through: Through[]; shares?: [number, number] }
 
   function row(kind: Kind, [id, value]: Link, mirrored = false): Row {
     const key = nodeKey(kind, id);
@@ -251,22 +251,22 @@
     const told = { key, kind, value, title: wire?.title ?? "", low: (wire?.conf ?? 100) < 25, mirrored, through: [] as Through[] };
     if (kind === "attn") {
       const { layer, neuron, pole } = poleOf(attnPer || 1, id);
-      return { ...told, name: `${attnId(layer, neuron)} ${pole > 0 ? "+" : "−"}`, layer, href: lens.unitHref("attn", layer, neuron) };
+      return { ...told, name: `${attnId(layer, neuron)} ${pole > 0 ? "+" : "−"}`, layer, index: neuron, href: lens.unitHref("attn", layer, neuron) };
     }
     if (kind === "query") {
       const { layer, neuron, pole } = poleOf(queryPer || 1, id);
-      return { ...told, name: `${queryId(layer, neuron)} ${pole > 0 ? "+" : "−"}`, layer, href: lens.unitHref("query", layer, neuron) };
+      return { ...told, name: `${queryId(layer, neuron)} ${pole > 0 ? "+" : "−"}`, layer, index: neuron, href: lens.unitHref("query", layer, neuron) };
     }
     if (kind === "expert") {
       const { layer, expert } = expertOfKey(expertPer || 1, id);
-      return { ...told, name: expertId(layer, expert), layer, href: lens.unitHref("experts", layer, expert) };
+      return { ...told, name: expertId(layer, expert), layer, index: expert, href: lens.unitHref("experts", layer, expert) };
     }
     if (kind === "head") {
       const { layer, head } = headOf(lens.model.heads, id);
-      return { ...told, name: headId(lens.model, layer, head), layer, href: lens.unitHref("heads", layer, head) };
+      return { ...told, name: headId(lens.model, layer, head), layer, index: head, href: lens.unitHref("heads", layer, head) };
     }
     const { layer, neuron, pole } = poleOf(lens.model.mlp, id);
-    return { ...told, name: `${neuronId(layer, neuron)} ${pole > 0 ? "+" : "−"}`, layer, href: lens.unitHref("neurons", layer, neuron) };
+    return { ...told, name: `${neuronId(layer, neuron)} ${pole > 0 ? "+" : "−"}`, layer, index: neuron, href: lens.unitHref("neurons", layer, neuron) };
   }
 
   /** A list's rows, each neuron once: its two sides are the same weight with the sign flipped. */
@@ -379,6 +379,16 @@
   $effect(() => {
     const wanted = sides.flatMap((side) => side.rows).filter((item) => !item.title && !nodeOf.has(item.key));
     untrack(() => { for (const item of wanted) titleUnit(item.key); });
+  });
+  // A unit pointed at, in the graph or the lists, may be the next one opened: once the pointer has rested on it (as its
+  // light waits for), its detail is read ahead.
+  $effect(() => {
+    const key = hovered;
+    if (!key) return;
+    untrack(() => {
+      const at = nodeOf.get(key) ?? sides.flatMap((side) => side.rows).find((item) => item.key === key);
+      if (at) lens.warmUnit(UNITS[at.kind], at.layer, at.index);
+    });
   });
   /** One list giving way to the next: a new unit, or a new view of it. */
   const listKey = $derived(`${graph?.nodes.find((node) => node.side === "focus")?.key ?? ""}/${shownMode}/${shownChannel}`);
