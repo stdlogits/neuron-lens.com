@@ -163,9 +163,11 @@
     const unit = lens.group && UNIT_OF[mode] !== lens.unit ? lens.group.head ?? lens.group.index : lens.selected;
     const barred = !isField(mode) || (mode === "attn" && lens.unit === "heads");
     const slot = unit === null || !barred ? -1 : columns[lens.layer]?.findIndex((item) => item.unit === unit) ?? -1;
-    // An unlabelled model has no easiest bars to show while its field loads: the plot stands at the field's height
-    // meanwhile, rather than growing under the reader when it arrives.
-    const rows = isField(mode) || (want === "all" && !lens.model.labelled) ? ALL_ROWS : usual(columns);
+    // With nothing to draw yet (a first load, before the index or the heads are in; an unlabelled model, which has no
+    // easiest bars to show while its field loads) the plot stands at the height it will have, rather than growing
+    // under the reader when they arrive: All's is the field's, which its easiest bars share, and the heads' is a
+    // layer's heads.
+    const rows = isField(mode) || want === "all" ? ALL_ROWS : columns.some((column) => column.length) ? usual(columns) : lens.model.heads;
     return { modelId: lens.modelId, model: lens.model, mode, ready, columns, rows, layer: lens.layer, kind: lens.unit, unit, slot };
   });
 
