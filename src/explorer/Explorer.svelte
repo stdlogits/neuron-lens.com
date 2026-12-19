@@ -60,7 +60,7 @@
   /** Which view, and a new one each time it changes: a view on its way out is never taken up again (as a key that came
    * back would have it), since by then it has been laid aside. */
   const view = $derived({ tokens: onTokens });
-  const unitIn = $derived(lens.unit === "heads" ? lens.headDetail : lens.unit === "attn" ? lens.attnDetail : lens.unit === "query" ? lens.queryDetail : lens.unit === "experts" ? lens.expertDetail : lens.neuronDetail);
+  const unitIn = $derived(lens.unit === "heads" ? lens.headDetail : lens.unit === "attn" ? lens.attnDetail : lens.unit === "query" ? lens.queryDetail : lens.unit === "kn" || lens.unit === "qn" ? lens.kqDetail : lens.unit === "experts" ? lens.expertDetail : lens.neuronDetail);
   const ready = $derived(lens.failed || lens.detailFailed || (onTokens ? lens.tokenIndex?.model === lens.modelId && lens.tokenDetail !== null : unitIn !== null));
   let mapCell = $state<HTMLElement>(), paneCell = $state<HTMLElement>();
   let mapStage = $state<HTMLElement>(), paneStage = $state<HTMLElement>();
