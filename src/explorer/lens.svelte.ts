@@ -112,10 +112,10 @@ export class Lens {
   queryRows = $state.raw<{ model: ModelId; layer: number; rows: IndexRow[] } | null>(null);
   queryUnit = $state<{ model: ModelId; layer: number; n: number; detail: QueryDetail } | null>(null);
   /** A softmax layer's K or Q neurons (each kind's, as a page names the other's), and the selected one's detail. */
-  kqRows = $state<Record<KQUnit, { model: ModelId; layer: number; rows: IndexRow[] } | null>>({ kn: null, qn: null });
+  kqRows = $state.raw<Record<KQUnit, { model: ModelId; layer: number; rows: IndexRow[] } | null>>({ kn: null, qn: null });
   kqUnit = $state<{ model: ModelId; layer: number; kind: KQUnit; n: number; detail: KQDetail } | null>(null);
   /** Every K and Q neuron's shade (the Attention tab's All, at its softmax layers). */
-  kqScores = $state<{ model: ModelId; kn: QueryScores; qn: QueryScores } | null>(null);
+  kqScores = $state.raw<{ model: ModelId; kn: QueryScores; qn: QueryScores } | null>(null);
   /** The kept tokens by how often they're seen, and the selected one. */
   tokenIndex = $state.raw<{ model: ModelId; index: TokenIndex } | null>(null);
   token = $state<{ model: ModelId; id: number; detail: TokenDetail | null } | null>(null);
