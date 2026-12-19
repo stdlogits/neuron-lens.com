@@ -138,7 +138,9 @@ phone), all three stand as rows of one width and height, family and size as the 
 a segmented pill across the row (`Picker.svelte`). About's depth figure picks among the labelled ones as the pills do. Another model keeps the place (a9's call): the same layer and neuron or
 head number, clipped to its shape and never matched to a similar unit, in the scope it was in where the other model has
 it, and the side being read. Where the other model has only heads, an OV or QK neuron goes to its own (the head it is
-a channel of, or the first head that reads its key head), and a QK head's own address stays one. The one exception is a pruning
+a channel of, or the first head that reads its key head), and a QK head's own address stays one. A head chosen on an
+ungated model keeps its number in a gated one's Heads scope; with none chosen, the Attention tab's All there is its OV
+neurons. The one exception is a pruning
 (neuron-lens findings §20): Qwen3-4B and Qwen3-0.6B were pruned from Qwen3-8B and Qwen3-1.7B, and Qwen3.5-4B and
 Qwen3.5-0.8B from Qwen3.5-9B and Qwen3.5-2B, so between a pruned model and
 its parent, post-trained or base, an MLP neuron goes to its traced counterpart, provisional or not, and to the same number only

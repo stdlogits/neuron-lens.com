@@ -778,9 +778,11 @@ export class Lens {
     const gated = attnAt(to, layer ?? to.start.attn) > 0;
     // QK neurons give way, where the other model has none at that layer, to its OV neurons (or heads).
     const memory = queryAt(to, layer ?? to.start.query) > 0;
+    // (A head chosen there keeps its number, in the gated model's Heads scope: only the Attention tab's All with no
+    // head chosen gives way to the OV neurons.)
     const unit: Unit = this.unit === "query" && !memory ? (gated ? "attn" : "heads")
       : this.unit === "attn" && !gated ? "heads" : this.unit === "experts" && !to.experts ? "neurons"
-      : this.unit === "heads" && this.scope === "all" && gated ? "attn" : this.unit;
+      : this.unit === "heads" && this.scope === "all" && gated && this.route.index === null ? "attn" : this.unit;
     // An OV or QK neuron that gives way to the heads goes to its own: the head it is a channel of, or the first head
     // that reads its key head.
     const own = unit !== "heads" || this.route.index === null ? null : this.unit === "attn" ? this.attnPlace?.head ?? null
