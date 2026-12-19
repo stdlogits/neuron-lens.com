@@ -107,7 +107,7 @@
 </script>
 
 <article class="view" id="unit" aria-labelledby="unit-title" aria-busy={stale || early} bind:this={view}>
-  <UnitBar />
+  <UnitBar known={phase !== "pending"} />
   <Swap {key} {direction}>
     {#if showing === "failed"}
       <div class="failed" role="alert">

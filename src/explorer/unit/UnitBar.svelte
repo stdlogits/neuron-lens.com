@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { IconButton, MorphText, Switch, fadeIn } from "@stdlogits/ledger";
   import { useLens } from "../lens.svelte";
   import { attnId, formatCount, headId, neuronId, percent, queryId, rolesOf } from "../../lib/data";
@@ -13,6 +13,8 @@
   // the list, previous and next, and a link to it. It stays in place while the unit below changes;
   // the ID morphs from one to the next.
   const lens = useLens();
+  /** Whether the unit under the bar is this place's (or failed to load), and no longer the last one's. */
+  let { known }: { known: boolean } = $props();
 
   const noun = $derived(lens.unit === "heads" ? `${headLetter(lens.model, lens.layer)} head` : lens.unit === "attn" ? "OV neuron" : lens.unit === "query" ? "QK neuron" : lens.unit === "experts" ? "expert" : "MLP neuron");
   /** A tag: its words and tip, and where it goes when it names a unit above this one (its head, its expert). */
@@ -118,10 +120,13 @@
   // The tags, a pruned pair's counterpart and the place in the list stay the last unit's, faint (as the unit under them
   // is), until this one's are known, and change once: they come from its record, its row, its layer's heads, its
   // lineage and its layer's list, which arrive one after another, and each would leave and come back by itself.
-  const detail = $derived(lens.unit === "heads" ? lens.headDetail : lens.unit === "attn" ? lens.attnDetail : lens.unit === "query" ? lens.queryDetail : lens.unit === "experts" ? lens.expertDetail : lens.neuronDetail);
-  const tagsKnown = $derived(detail !== null || lens.detailFailed);
+  const tagsKnown = $derived(known);
   let lastTags: Tag[] = [];
   const shownTags = $derived.by(() => (tagsKnown ? (lastTags = tags) : lastTags));
+  // The depth band's name leads the tags and changes with them: a shorter or longer one by itself moves the tools
+  // between the bar's rows, under a unit that is still the last one.
+  let lastBand = untrack(() => lens.band);
+  const shownBand = $derived.by(() => (tagsKnown ? (lastBand = lens.band) : lastBand));
   const lineageKnown = $derived(tagsKnown && (lens.selected === null || !["neurons", "attn", "query"].includes(lens.unit) || !(lens.model.prunedFrom ?? lens.model.prunedInto) || lens.lineage?.key === lens.neuronKey));
   let lastLineage: typeof lineage = null;
   const shownLineage = $derived.by(() => (lineageKnown ? (lastLineage = lineage) : lastLineage));
@@ -148,7 +153,7 @@
   <div class="name">
     <h2 id="unit-title"><MorphText text={lens.selectedId ?? ""} /></h2>
     <p class="meta tags">
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class="band" tabindex="0" data-tip={lens.band.summary} data-tip-title={bandRange(lens.band)}><MorphText text={lens.band.name} numbers={false} /></span>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class="band" class:last={shownBand !== lens.band} tabindex="0" data-tip={shownBand.summary} data-tip-title={bandRange(shownBand)}><MorphText text={shownBand.name} numbers={false} /></span>
       {#each shownTags as tag (tag.label)}
         {#if tag.href}<span class="tag up" class:last={!tagsKnown} inert={!tagsKnown} in:fadeIn><span class="dot" aria-hidden="true">·</span><a href={tag.href} data-tip={tag.tip}>{tag.label}</a></span>
         {:else}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class="tag" class:last={!tagsKnown} inert={!tagsKnown} tabindex="0" data-tip={tag.tip} in:fadeIn><span class="dot" aria-hidden="true">·</span>{tag.label}</span>{/if}
@@ -180,6 +185,7 @@
   .last { opacity: 0.4; }
   .tag > .dot { position: absolute; left: -10px; }
   .band, .where[data-tip] { cursor: help; }
+  .band { transition: opacity var(--fast) var(--ease); }
   .dot { color: var(--ink3); }
   .tag.up { cursor: pointer; }
   .lineage a, .up a { text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; transition: color var(--fast) var(--ease), text-decoration-color var(--fast) var(--ease); }
