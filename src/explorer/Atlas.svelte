@@ -304,48 +304,64 @@
     const queryHits = view.mode === "attn" ? byLayer(lens.matches.query) : null;
     const image = new ImageData(W, H);
     const px = image.data;
-    /** n cells from (x0, y0), g a row, each cw × ch, the i-th as strong as `strengthOf(i)` (a cell taking its brightest). */
-    const paint = (n: number, strengthOf: (i: number) => number, lit: Set<number> | undefined, x0: number, y0: number, g: number, cw: number, ch: number, [r, gr, b]: [number, number, number]) => {
-      for (let i = 0; i < n; i += 1) {
-        const a = Math.round(255 * opacity(strengthOf(i), lit?.has(i) ?? false));
-        const cx = i % g;
-        const cy = (i - cx) / g;
-        const xa = Math.floor((x0 + cx * cw) * scale);
-        const xb = Math.max(xa + 1, Math.floor((x0 + (cx + 1) * cw) * scale));
+    // A sparse model's field is five million cells: everything a cell needs is read here, once, and nothing in the
+    // loops below reads the page's state (a read a cell held the page for half a second).
+    /** A table of strengths as pixel alphas, for cells no search lights. */
+    const alphas = (strengths: ArrayLike<number>) => Uint8Array.from(strengths, (s) => Math.round(255 * opacity(s, false)));
+    const found = searching;
+    /** Each cell's alpha: its byte's, or full where a search lights it. */
+    const shade = (bytes: Uint8Array, table: Uint8Array, lit: Set<number> | undefined) => {
+      const out = new Uint8Array(bytes.length);
+      for (let i = 0; i < out.length; i += 1) out[i] = table[bytes[i]];
+      if (found && lit) for (const i of lit) if (i < out.length) out[i] = 255;
+      return out;
+    };
+    /** Cells from (x0, y0), g a row, each cw × ch, the i-th at alpha `cells[i]` (a pixel taking its brightest cell). */
+    const paint = (cells: Uint8Array, x0: number, y0: number, g: number, cw: number, ch: number, [r, gr, b]: [number, number, number]) => {
+      // Each column's span of pixels is the same down the field.
+      const xs = new Int32Array(g + 1);
+      for (let cx = 0; cx <= g; cx += 1) xs[cx] = Math.floor((x0 + cx * cw) * scale);
+      for (let cy = 0, i = 0; i < cells.length; cy += 1) {
         const ya = Math.floor((y0 + cy * ch) * scale);
-        const yb = Math.max(ya + 1, Math.floor((y0 + (cy + 1) * ch) * scale));
-        for (let y = ya; y < yb && y < H; y += 1) {
-          for (let x = xa; x < xb && x < W; x += 1) {
-            const at = (y * W + x) * 4;
-            if (px[at + 3] >= a) continue;
-            px[at] = r;
-            px[at + 1] = gr;
-            px[at + 2] = b;
-            px[at + 3] = a;
+        const yb = Math.min(H, Math.max(ya + 1, Math.floor((y0 + (cy + 1) * ch) * scale)));
+        for (let cx = 0; cx < g && i < cells.length; cx += 1, i += 1) {
+          const a = cells[i];
+          const xa = xs[cx];
+          const xb = Math.min(W, Math.max(xa + 1, xs[cx + 1]));
+          for (let y = ya; y < yb; y += 1) {
+            for (let x = xa; x < xb; x += 1) {
+              const at = (y * W + x) * 4;
+              if (px[at + 3] >= a) continue;
+              px[at] = r;
+              px[at + 1] = gr;
+              px[at + 2] = b;
+              px[at + 3] = a;
+            }
           }
         }
       }
     };
+    const { mode, model } = view;
+    const none = new Uint8Array();
+    const byteAlpha = mode === "all" ? alphas(byteStrength!) : null;
+    const attnAlpha = mode === "attn" ? alphas(attnStrength!) : null;
+    const queryAlpha = mode === "attn" && memory ? alphas(queryStrength!) : null;
+    const scores = mode === "all" ? lens.scores! : null;
+    const { g, cw, ch } = mode === "attn" ? bands : grid;
+    const under = mode === "attn" ? attnTop : 0;
     for (const L of layers) {
       // Every unit's opacity is its legibility's, faint before labels. A full attention layer has no QK neurons (no
       // bytes).
-      const color = rgb(depthColor(view.model, L));
+      const color = rgb(depthColor(model, L));
       const x0 = left(L);
-      if (view.mode === "attn") {
-        const { g, cw, ch } = bands;
-        const query = memory ? queryScores!.layers[L] ?? new Uint8Array() : new Uint8Array();
-        paint(query.length, (i) => queryStrength![query[i]], queryHits!.get(L), x0, PAD, g, cw, ch, color);
-        const attn = attnScores!.layers[L] ?? new Uint8Array();
-        paint(attn.length, (i) => attnStrength![attn[i]], hits.get(L), x0, PAD + attnTop, g, cw, ch, color);
-        continue;
-      }
-      const { g, cw, ch } = grid;
-      if (view.mode === "all") {
-        const bytes = lens.scores![L];
-        paint(bytes.length, (i) => byteStrength![bytes[i]], hits.get(L), x0, PAD, g, cw, ch, color);
+      if (mode === "attn") {
+        if (queryAlpha) paint(shade(queryScores!.layers[L] ?? none, queryAlpha, queryHits!.get(L)), x0, PAD, g, cw, ch, color);
+        paint(shade(attnScores!.layers[L] ?? none, attnAlpha!, hits.get(L)), x0, PAD + under, g, cw, ch, color);
+      } else if (mode === "all") {
+        paint(shade(scores![L], byteAlpha!, hits.get(L)), x0, PAD, g, cw, ch, color);
       } else {
-        const experts = expertColumns[L] ?? [];
-        paint(experts.length, (i) => expertStrength(experts[i]), hits.get(L), x0, PAD, g, cw, ch, color);
+        const lit = hits.get(L);
+        paint(Uint8Array.from(expertColumns[L] ?? [], (row, i) => Math.round(255 * opacity(expertStrength(row), lit?.has(i) ?? false))), x0, PAD, g, cw, ch, color);
       }
     }
     canvas.getContext("2d")?.putImageData(image, 0, 0);
