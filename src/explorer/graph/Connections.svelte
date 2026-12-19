@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from "svelte";
-  import { IconButton, LabelText, Meter, MorphText, Segmented, Swap, Tabs, expand, fadeIn } from "@stdlogits/ledger";
+  import { FAST, GLIDE, IconButton, LabelText, Meter, MorphText, Segmented, Swap, Tabs, ease, expand, fadeIn, reducedMotion } from "@stdlogits/ledger";
   import Card, { type Picked } from "./Card.svelte";
   import Graph from "./Graph.svelte";
   import { holdHeight, waiting } from "../hold.svelte";
@@ -160,6 +160,11 @@
     query.addEventListener("change", look);
     return () => query.removeEventListener("change", look);
   });
+  /** The inputs' row opening or closing: by a share of its height, with the gap above it. */
+  function unfold(_node: Element) {
+    if (reducedMotion()) return { duration: FAST, css: (t: number) => `opacity: ${t}` };
+    return { duration: GLIDE, easing: ease, css: (t: number) => `overflow: hidden; grid-template-rows: ${t}fr; opacity: ${t}` };
+  }
   const FIRES_WITH = { value: "with" as const, label: "Fires with", hint: "Active with it" };
   const hasHeadWeights = $derived((lens.index?.headWire ?? 0) > 1004);
   const modes = $derived<{ value: Mode; label: string; hint: string }[]>([
@@ -455,8 +460,14 @@
 <aside class="rail" id="connections" aria-label="Connections" aria-busy={stale} bind:this={rail} style:min-height={hold.minHeight}>
   <div class="figure" bind:this={figure}>
     <div class="tools">
-      {#if modes.length > 1}<Segmented options={modes} value={shownMode} onchange={(value: Mode) => (mode = value)} label="Which connections" />{/if}
-      {#if channels.length > 1 && (shownMode !== "with" || isQuery)}<Segmented options={channels} value={CHANNEL_KEYS[shownChannel]} onchange={setChannel} label="Which input" />{/if}
+      <!-- Only some units have inputs to choose between (and Fires with has none): their row opens and closes, folded
+           with the gap above it, so the graph under the tools glides to its place rather than jumping a row. -->
+      <div class="segs">
+        {#if modes.length > 1}<Segmented options={modes} value={shownMode} onchange={(value: Mode) => (mode = value)} label="Which connections" />{/if}
+        {#if channels.length > 1 && (shownMode !== "with" || isQuery)}
+          <div class="fold" transition:unfold><div class="folded"><Segmented options={channels} value={CHANNEL_KEYS[shownChannel]} onchange={setChannel} label="Which input" /></div></div>
+        {/if}
+      </div>
       <div class="reach" class:off={shownMode === "with"} inert={shownMode === "with"}><Tabs options={reaches} value={reach} onchange={(value: string) => (reach = value as Reach)} label="How far" /></div>
       <span class="opener" bind:this={expander}><IconButton icon="expand" label="Full screen, with every title" onclick={() => lens.setGraph(true)} /></span>
     </div>
@@ -532,8 +543,12 @@
   .tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-group) var(--s4); }
   /* Its switches span the rail in equal parts, as the model picker's do on a phone; How far and full screen share the
      last row. */
-  .tools > :global(.seg) { flex: 1 1 100%; display: flex; }
-  .tools > :global(.seg > button) { flex: 1 1 0; min-width: 0; padding: 0 var(--s2); }
+  .segs { flex: 1 1 100%; display: grid; min-width: 0; }
+  .segs :global(.seg) { display: flex; }
+  .segs :global(.seg > button) { flex: 1 1 0; min-width: 0; padding: 0 var(--s2); }
+  .fold { display: grid; grid-template-rows: 1fr; min-width: 0; }
+  .folded { display: grid; min-width: 0; min-height: 0; }
+  .folded::before { content: ""; height: var(--space-group); }
   .reach { transition: opacity var(--fast) var(--ease); }
   .reach.off { opacity: 0; }
   .mix { display: grid; gap: var(--s1); cursor: help; }
