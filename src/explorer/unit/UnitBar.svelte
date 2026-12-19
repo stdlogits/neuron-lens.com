@@ -122,7 +122,7 @@
   const tagsKnown = $derived(detail !== null || lens.detailFailed);
   let lastTags: Tag[] = [];
   const shownTags = $derived.by(() => (tagsKnown ? (lastTags = tags) : lastTags));
-  const lineageKnown = $derived(lens.selected === null || !["neurons", "attn", "query"].includes(lens.unit) || !(lens.model.prunedFrom ?? lens.model.prunedInto) || lens.lineage?.key === lens.neuronKey);
+  const lineageKnown = $derived(tagsKnown && (lens.selected === null || !["neurons", "attn", "query"].includes(lens.unit) || !(lens.model.prunedFrom ?? lens.model.prunedInto) || lens.lineage?.key === lens.neuronKey));
   let lastLineage: typeof lineage = null;
   const shownLineage = $derived.by(() => (lineageKnown ? (lastLineage = lineage) : lastLineage));
 
