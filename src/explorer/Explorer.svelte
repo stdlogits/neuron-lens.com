@@ -52,7 +52,8 @@
   // was (Svelte pauses what is leaving, which `linger` keeps in the page), over the next one's place until the next
   // has its first screen (the tokens' index and the token shown; the unit shown) or HOLD ms have gone; then the two
   // crossfade, their inks added so that neither pales the other (as the atlas's plots are), while each part's height
-  // glides from the last view's to the next one's. Under reduced motion one view replaces the other at once.
+  // glides from the last view's to the next one's. Pointing at a tab reads ahead what it opens (lens.warmTab), so the
+  // wait is seldom seen. Under reduced motion one view replaces the other at once.
   const HOLD = 600;
   const EASE = "cubic-bezier(0.2, 0, 0, 1)";
   const onTokens = $derived(lens.unit === "tokens");
@@ -126,6 +127,36 @@
     const timer = setTimeout(reveal, Math.max(0, HOLD - (performance.now() - untrack(() => swap?.began ?? 0))));
     return () => clearTimeout(timer);
   });
+  // A tab pointed at (a mouse resting on it) or pressed: what it opens is read ahead.
+  let tabs = $state<HTMLElement>();
+  $effect(() => {
+    if (!tabs) return;
+    let rest = 0;
+    const tabAt = (target: EventTarget | null) => {
+      const button = target instanceof Element ? target.closest("button") : null;
+      const group = button?.closest("[aria-label='Units']");
+      return button && group ? units[[...group.querySelectorAll("button")].indexOf(button)]?.value : undefined;
+    };
+    const over = (event: PointerEvent) => {
+      clearTimeout(rest);
+      const tab = event.pointerType === "mouse" ? tabAt(event.target) : undefined;
+      if (tab) rest = window.setTimeout(() => lens.warmTab(tab), 100);
+    };
+    const out = () => clearTimeout(rest);
+    const press = (event: Event) => { const tab = tabAt(event.target); if (tab) lens.warmTab(tab); };
+    tabs.addEventListener("pointerover", over);
+    tabs.addEventListener("pointerout", out);
+    tabs.addEventListener("pointerdown", press);
+    tabs.addEventListener("focusin", press);
+    return () => {
+      clearTimeout(rest);
+      tabs!.removeEventListener("pointerover", over);
+      tabs!.removeEventListener("pointerout", out);
+      tabs!.removeEventListener("pointerdown", press);
+      tabs!.removeEventListener("focusin", press);
+    };
+  });
+
   // j and k step through the layer; / finds the search. Not while the connections are full screen, which stepping would close.
   function keys(event: KeyboardEvent) {
     const target = event.target as HTMLElement | null;
@@ -147,7 +178,7 @@
 
   <section class="map" aria-label="Every layer">
     <div class="toolbar">
-      <div class="left">
+      <div class="left" bind:this={tabs}>
         <Segmented options={units} value={lens.tab} onchange={lens.setTab} label="Units" />
         <Tabs options={scopes} value={scopeValue} onchange={pickScope} label="Which units" />
       </div>

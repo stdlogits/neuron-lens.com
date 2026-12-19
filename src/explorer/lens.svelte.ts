@@ -828,11 +828,17 @@ export class Lens {
     let { index } = this.placeIn(model);
     const at = layer ?? to.start[unit];
     for (const read of [loadIndex, loadHeadIndex, loadVocabulary]) this.ahead(read(model));
+    this.warmPlace(model, unit, at, !!group);
+    // A pruned pair's counterpart, where this neuron's is already known; else the unit waits for the choice.
+    if (unit === "neurons" && this.route.index !== null && traced(this.modelId, model)) index = this.lineage?.key === this.neuronKey ? this.lineage.link?.neuron ?? index : null;
+    if (index !== null || unit === "experts") this.warmUnit(unit, at, index ?? 0, model);
+  };
+  /** What a place's atlas and list read first: its shades and its layer's rows. */
+  private warmPlace = (model: ModelId, unit: Unit, at: number, group: boolean) => {
+    const to = MODELS[model];
     if (unit === "neurons") {
       if (!group) this.ahead(loadScores(model));
       this.ahead(loadLayerIndex(model, at));
-      // A pruned pair's counterpart, where this neuron's is already known; else the unit waits for the choice.
-      if (this.route.index !== null && traced(this.modelId, model)) index = this.lineage?.key === this.neuronKey ? this.lineage.link?.neuron ?? index : null;
     } else if (unit === "experts") this.ahead(loadExpertIndex(model));
     else if (unit === "tokens") this.ahead(loadTokenIndex(model));
     else {
@@ -841,7 +847,24 @@ export class Lens {
       if (queryAt(to, at)) this.ahead(loadQueryRows(model, at));
       if (to.attn && !group && unit !== "heads") { this.ahead(loadAttnScores(model)); if (to.query) this.ahead(loadQueryScores(model)); }
     }
-    if (index !== null || unit === "experts") this.warmUnit(unit, at, index ?? 0, model);
+  };
+  /** A tab the viewer points at or presses: what it opens reads first, asked for before it is chosen, so the tab's
+   * view is in hand when the last one gives way to it. The tokens' index and the token it shows (its lowest kept id,
+   * or the one the tab was left at); another tab's shades, its layer's rows and the unit it was left at. */
+  warmTab = (tab: Tab) => {
+    if (tab === this.tab) return;
+    const model = this.modelId;
+    const was = this.left.get(`${model}/${tab}`);
+    const back = was && (tab === "tokens" || this.unit === "tokens" || was.at === this.layer) ? was.place : null;
+    if (tab === "tokens") {
+      this.ahead(loadVocabulary(model));
+      this.ahead(loadTokenIndex(model).then((index) => loadToken(model, back?.index ?? index.ids.reduce((least, id) => Math.min(least, id), Infinity))));
+      return;
+    }
+    const unit: Unit = back?.unit ?? (tab === "heads" && this.model.attn ? "attn" : tab);
+    const at = back?.layer ?? (this.unit === "tokens" ? this.model.start[unit] : this.layer);
+    this.warmPlace(model, unit, at, !!back?.group);
+    if (back?.index !== null && back?.index !== undefined) this.warmUnit(unit, at, back.index);
   };
   /** Only a model's manifest (a few kB): for a menu of models as it opens, where which will be chosen isn't known. */
   warmBuild = (model: ModelId) => { if (model !== this.modelId) this.ahead(loadBuild(model)); };
