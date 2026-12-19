@@ -34,8 +34,8 @@ export function byteStrengths(top: number): Float32Array {
   return out;
 }
 
-/** Each query neuron confidence byte's strength (findings §34). The builder writes its score as All's are written
- *  (`query/scores.json`). Labelled, a pole's score is a head's (its surest label and a ninth of all three) and a query
+/** Each QK neuron confidence byte's strength (findings §34). The builder writes its score as All's are written
+ *  (`query/scores.json`). Labelled, a pole's score is a head's (its surest label and a ninth of all three) and a QK
  *  neuron's its surer pole and a quarter of the other, so it reads as a head's, the quarter taken off. Before labels
  *  (`rate`, how often both its sides fire) every byte is faint, as an unlabelled model's other units are: a shade
  *  means how sure the labeller was, and nothing else. */

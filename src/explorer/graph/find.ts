@@ -1,6 +1,6 @@
-// What a search in the full-screen graph finds among the units it shows: a unit by its ID (L8n344, n344,
-// L8 for a whole layer, h3, L8h3, a40, e17, q440, L7q440), or by its words: in its title, or among what the search finds for them
-// (search/engine.ts: every pole's label words, and every word of the easiest neurons and the heads), so a word
+// What a search in the full-screen graph finds among the units it shows: a unit by its ID (L8mlp344, mlp344,
+// L8 for a whole layer, h3, L8h3, ov40, e17, qk440, L7qk440, and 3.x's n344, a40, q440), or by its words: in its title, or among what the search finds for them
+// (search/engine.ts: every pole's label words, and every word of the easiest MLP neurons and the heads), so a word
 // finds a unit whose shown title doesn't say it. A word in another script also looks for its English.
 import { stem } from "@stdlogits/ledger";
 import { matchKey, type Matches } from "../lens.svelte";
@@ -14,12 +14,12 @@ export interface Sources { model: ModelInfo; found: Matches | null }
 const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** An ID, or part of one: a layer, a kind and an index, any of which may be left open. */
-const KINDS: Record<string, Kind> = { n: "neuron", h: "head", a: "attn", e: "expert", q: "query", neurons: "neuron", heads: "head", attn: "attn", experts: "expert", query: "query" };
+const KINDS: Record<string, Kind> = { mlp: "neuron", ov: "attn", qk: "query", n: "neuron", h: "head", a: "attn", e: "expert", q: "query", neurons: "neuron", heads: "head", attn: "attn", experts: "expert", query: "query" };
 function idOf(text: string, model: ModelInfo): { layer?: number; kind?: Kind; index?: number } | null {
   const ref = parseRef(text, model);
   if (ref) return { layer: ref.layer, kind: KINDS[ref.unit], index: ref.index };
   const bare = text.toLowerCase().replace(/[\s·.:,_/+\-−]/g, "");
-  const parts = bare.match(/^(?:l(\d{1,2}))?(?:([nhaeq])(\d{1,6}))?$/);
+  const parts = bare.match(/^(?:l(\d{1,2}))?(?:(mlp|ov|qk|[nhaeq])(\d{1,6}))?$/);
   if (!parts || (!parts[1] && !parts[2])) return null;
   return {
     layer: parts[1] === undefined ? undefined : Number(parts[1]),

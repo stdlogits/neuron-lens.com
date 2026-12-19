@@ -846,7 +846,7 @@
       </div>
       <div class="tools">
         {#if modes.length > 1}<Segmented options={modes} value={mode} onchange={onmode} label="Which connections" />{/if}
-        <!-- A query neuron fires where it writes and where it reads, so Fires with keeps its switch. -->
+        <!-- A QK neuron fires where it writes and where it reads, so Fires with keeps its switch. -->
         {#if channels.length > 1 && (mode !== "with" || graph.nodes.some((n) => n.side === "focus" && n.kind === "query")) && onchannel}<Segmented options={channels} value={["value", "query", "key", "gate", "router"][channel]} onchange={onchannel} label="Which input" />{/if}
         <div class="reach" class:off={mode === "with"} inert={mode === "with"}><Tabs options={reaches} value={reach} onchange={(value: string) => onreach(value as Reach)} label="How far" /></div>
         <div class="zoom">

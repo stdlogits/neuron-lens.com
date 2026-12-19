@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Picks the missing page's 404 neurons (src/pages/missing/Absent.svelte): 404 of Qwen3-8B's neurons whose own label
+// Picks the missing page's 404 neurons (src/pages/missing/Absent.svelte): 404 of Qwen3-8B's MLP neurons whose own label
 // names an absence (not found, missing, nonexistent, vanished, null, empty, lacking), found as the site's search finds
 // them, through the word index of the build src/lib/catalog.json names, and read from their graph records. The words
 // most about a missing page go first (notfound, http404, nonexistent…), then the broader ones (missing, absent,
 // vanish…) a dozen at a time each, until there are 404; a label that holds such a word without being about absence
 // (C's void, "gone" as grammar, a shape that is hollow) is passed over. Writes src/pages/missing/absent.json, each
-// neuron as [layer, neuron, side (0 the + side, 1 the −), label], by layer. Rerun it when Qwen3-8B's build changes.
+// MLP neuron as [layer, neuron, side (0 the + side, 1 the −), label], by layer. Rerun it when Qwen3-8B's build changes.
 //
 //   node scripts/site/absent.mjs
 
@@ -50,7 +50,7 @@ const titles = new Map();
 async function pole(id) {
   if (!titles.has(id)) {
     const layer = Math.floor(id / (2 * MLP)), slot = id % (2 * MLP);
-    const bytes = await range(`neurons/L${pad(layer)}/graph.bin`, slot * WIRE, WIRE);
+    const bytes = await range(`mlp/L${pad(layer)}/graph.bin`, slot * WIRE, WIRE);
     let end = 18;
     while (end < 128 && bytes[end]) end += 1;
     titles.set(id, { layer, neuron: slot % MLP, side: slot >= MLP ? 1 : 0, title: new TextDecoder().decode(bytes.subarray(18, end)) });
@@ -83,7 +83,7 @@ for (let from = 0; chosen.size < COUNT && from < 700; from += 12) for (const wor
 if (chosen.size < COUNT) throw new Error(`only ${chosen.size} neurons found`);
 
 const rows = [...chosen.values()].sort((a, b) => a.layer - b.layer || a.neuron - b.neuron).map((p) => [p.layer, p.neuron, p.side, p.title]);
-if (!rows.some(([layer, neuron]) => layer === 18 && neuron === 3025)) throw new Error("L18n3025, the not-found neuron the page names first, is not among them");
+if (!rows.some(([layer, neuron]) => layer === 18 && neuron === 3025)) throw new Error("L18mlp3025, the not-found neuron the page names first, is not among them");
 const out = join(root, "src/pages/missing/absent.json");
 // A label can quote U+FFFD (a byte token): written as an escape it reads the same and the file stays clean text.
 await writeFile(out, `[\n${rows.map((row) => JSON.stringify(row).replaceAll("\ufffd", "\\ufffd")).join(",\n")}\n]\n`);

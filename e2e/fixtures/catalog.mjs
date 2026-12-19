@@ -71,8 +71,8 @@ function keptRecords(path) {
   return pending;
 }
 
-/** How many records a model's heads/graph.bin or a layer's neurons graph.bin holds in the real catalog (a head per
- * layer and slot, as wide as its widest layer; a neuron's two poles, or one where the layer is split by sign), from
+/** How many records a model's heads/graph.bin or a layer's MLP neurons' mlp/L<l>/graph.bin holds in the real catalog (a
+ * head per layer and slot, as wide as its widest layer; an MLP neuron's two poles, or one where the layer is split by sign), from
  * its index: -1 for a layer the model hasn't, whose file doesn't exist; null for a file the mock doesn't size.
  * @param {string} path */
 async function recordsIn(path) {
@@ -80,7 +80,7 @@ async function recordsIn(path) {
   const index = await fixture(`${model}/index.json`).catch(() => null);
   if (!index) return null;
   if (kind === "heads") return index.layers * index.headsPerLayer;
-  if (kind === "neurons") return Number(layer.slice(1)) >= index.layers ? -1 : index.neuronsPerLayer * (index.graphParts === 2 ? 1 : 2);
+  if (kind === "mlp") return Number(layer.slice(1)) >= index.layers ? -1 : index.neuronsPerLayer * (index.graphParts === 2 ? 1 : 2);
   return null;
 }
 

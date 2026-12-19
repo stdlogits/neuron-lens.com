@@ -37,17 +37,17 @@ export interface Matches { neurons: Set<string>; heads: Set<string>; attn: Set<s
 export const noMatches = (): Matches => ({ neurons: new Set(), heads: new Set(), attn: new Set(), query: new Set(), experts: new Set(), tokens: new Set() });
 export const anyMatch = (m: Matches) => m.neurons.size + m.heads.size + m.attn.size + m.query.size + m.experts.size + m.tokens.size > 0;
 export const matchKey = (layer: number, index: number) => `${layer}:${index}`;
-/** The tab a unit's kind sits under: experts with the neurons they hold, attention neurons and query neurons with their
+/** The tab a unit's kind sits under: experts with the neurons they hold, OV neurons and QK neurons with their
  * heads. */
 export type Tab = "neurons" | "heads" | "tokens";
 export const tabOf = (unit: Unit): Tab => (unit === "experts" ? "neurons" : unit === "attn" || unit === "query" ? "heads" : unit);
-/** A tab's scope: All (its every unit; on a gated model's Attention tab, each layer's finest: its query neurons and
- * attention neurons, or its heads where it has neither), or its experts or heads (`group`), each opening its units under
+/** A tab's scope: All (its every unit; on a gated model's Attention tab, each layer's finest: its QK neurons and
+ * OV neurons, or its heads where it has neither), or its experts or heads (`group`), each opening its units under
  * the atlas. */
 export type Scope = "all" | "group";
 /** A head or expert as the level above its units: its members are units `first` to `first + count − 1` of the layer, and
  * `member` the one of them shown (null when the head or expert itself is). A key head (`key`) holds a DeltaNet layer's
- * query neurons, which every head reading it shares: `head` is the head the atlas picks out for it. */
+ * QK neurons, which every head reading it shares: `head` is the head the atlas picks out for it. */
 export interface Group { kind: "head" | "expert" | "key"; layer: number; index: number; first: number; count: number; member: number | null; head?: number; readers?: number[] }
 
 export class Lens {
@@ -69,7 +69,7 @@ export class Lens {
   private inAll = $state(false);
   /** The tab's second scope, beside All: a sparse model's experts (Neurons) or a gated model's heads (Heads), each
    * opening its units under the atlas. An ungated model's heads are its Attention tab's All, and so are a gated model's
-   * at a layer with no attention neurons (Olmo Hybrid's softmax layers), which both scopes draw: there the scope is the
+   * at a layer with no OV neurons (Olmo Hybrid's softmax layers), which both scopes draw: there the scope is the
    * one the viewer was in (`inAll`), as the side being read is kept outside the address. */
   readonly grouped = $derived<boolean>(
     this.unit === "experts" || (this.unit === "heads" && !!this.model.attn && !(this.inAll && !attnAt(this.model, this.layer)))
@@ -87,7 +87,7 @@ export class Lens {
   heads = $state<HeadRow[] | null>(null);
   /** Per layer, one byte per neuron, its legibility 0–255 (the MLP tab's All). */
   scores = $state<Uint8Array[] | null>(null);
-  /** The same for attention neurons (the Attention tab's All on a gated model). */
+  /** The same for OV neurons (the Attention tab's All on a gated model). */
   attnScores = $state<{ model: ModelId; scores: AttnScores } | null>(null);
   /** Every neuron of the current layer. */
   layerRows = $state<{ model: ModelId; layer: number; rows: IndexRow[] } | null>(null);
@@ -98,10 +98,10 @@ export class Lens {
   /** A sparse model's experts, every layer's, and the current layer's details. */
   experts = $state<{ model: ModelId; rows: ExpertRow[] } | null>(null);
   expertLayer = $state<{ model: ModelId; layer: number; experts: ExpertDetail[] } | null>(null);
-  /** Every attention neuron of the current layer, and the selected one's detail. */
+  /** Every OV neuron of the current layer, and the selected one's detail. */
   attnRows = $state<{ model: ModelId; layer: number; rows: IndexRow[] } | null>(null);
   attnUnit = $state<{ model: ModelId; layer: number; n: number; detail: AttnDetail } | null>(null);
-  /** A DeltaNet model's query neurons: every one's shade (the Query scope's field), the current layer's, and the
+  /** A DeltaNet model's QK neurons: every one's shade (the Query scope's field), the current layer's, and the
    * selected one's detail. */
   queryScores = $state<{ model: ModelId; scores: QueryScores } | null>(null);
   queryRows = $state<{ model: ModelId; layer: number; rows: IndexRow[] } | null>(null);
@@ -111,7 +111,7 @@ export class Lens {
   token = $state<{ model: ModelId; id: number; detail: TokenDetail | null } | null>(null);
   /** The catalog itself failed to load. */
   failed = $state(false);
-  /** Loads that failed, each by what it asked for (`model/L8/n344`, `model/L8/heads`, …). A failure
+  /** Loads that failed, each by what it asked for (`model/L8/mlp344`, `model/L8/heads`, …). A failure
    * shows only while the viewer is still where it was asked for, so a late one can't mark another. */
   failures = $state<string[]>([]);
 
@@ -128,7 +128,7 @@ export class Lens {
   /** Every neuron of the layer, most legible first: the order j and k step through. */
   readonly neuronRows = $derived<IndexRow[]>(this.layerRows?.model === this.modelId && this.layerRows.layer === this.layer ? [...this.layerRows.rows].sort((a, b) => b[4] - a[4]) : []);
   attnWidthAt = (layer: number) => (this.index?.id === this.modelId ? this.index.attn?.layerMeta[layer]?.width ?? 0 : 0);
-  /** A DeltaNet layer's key heads and their width (query neurons a key head), from the index; 0s elsewhere. */
+  /** A DeltaNet layer's key heads and their width (QK neurons a key head), from the index; 0s elsewhere. */
   queryShapeAt = (layer: number) => {
     const meta = this.index?.id === this.modelId ? this.index.query?.layerMeta[layer] : undefined;
     return { heads: meta?.heads ?? 0, width: meta?.width ?? 0 };
@@ -152,9 +152,9 @@ export class Lens {
   });
   /** The layer's attention heads, in index order. */
   readonly headRows = $derived.by<HeadRow[]>(() => (this.heads ?? []).filter((row) => row[0] === this.layer).sort((a, b) => a[1] - b[1]));
-  /** The layer's attention neurons, most legible first. */
+  /** The layer's OV neurons, most legible first. */
   readonly attnList = $derived<IndexRow[]>(this.attnRows?.model === this.modelId && this.attnRows.layer === this.layer ? [...this.attnRows.rows].sort((a, b) => b[4] - a[4]) : []);
-  /** The layer's query neurons, most legible first (unlabelled: the ones whose sides fire most often). */
+  /** The layer's QK neurons, most legible first (unlabelled: the ones whose sides fire most often). */
   readonly queryList = $derived<IndexRow[]>(this.queryRows?.model === this.modelId && this.queryRows.layer === this.layer ? [...this.queryRows.rows].sort((a, b) => b[4] - a[4]) : []);
   /** The kept tokens by id, as their field draws them. */
   readonly tokenOrder = $derived<number[]>(this.tokenIndex?.model === this.modelId ? Array.from(this.tokenIndex.index.ids).sort((a, b) => a - b) : []);
@@ -191,7 +191,7 @@ export class Lens {
   readonly queryDetail = $derived<QueryDetail | null>(
     this.unit === "query" && this.queryUnit && this.queryUnit.model === this.modelId && this.queryUnit.layer === this.layer && this.queryUnit.n === this.selected ? this.queryUnit.detail : null,
   );
-  /** The selected query neuron's key head and channel, and the heads that read that key head, known from its number. */
+  /** The selected QK neuron's key head and channel, and the heads that read that key head, known from its number. */
   readonly queryPlace = $derived.by(() => {
     if (this.unit !== "query" || this.selected === null) return null;
     const { heads, width } = this.queryShapeAt(this.layer);
@@ -207,14 +207,14 @@ export class Lens {
     const ratio = this.keyRatio(this.layer);
     return Array.from({ length: ratio }, (_, i) => key * ratio + i);
   };
-  /** The selected attention neuron's head and channel, known from its number before its detail loads. */
+  /** The selected OV neuron's head and channel, known from its number before its detail loads. */
   readonly attnPlace = $derived.by(() => {
     if (this.unit !== "attn" || this.selected === null) return null;
     const meta = this.index?.id === this.modelId ? this.index.attn?.layerMeta[this.layer] : undefined;
     if (!meta?.width || !meta.heads) return null;
     return { head: Math.floor(this.selected / meta.width), channel: this.selected % meta.width, heads: meta.heads, width: meta.width };
   });
-  /** Whether the selected attention neuron's head is a DeltaNet head (null until its layer's heads are in). */
+  /** Whether the selected OV neuron's head is a DeltaNet head (null until its layer's heads are in). */
   readonly attnHeadDelta = $derived.by<boolean | null>(() => {
     const place = this.attnPlace;
     if (!place || this.headLayer?.model !== this.modelId || this.headLayer.layer !== this.layer) return null;
@@ -242,7 +242,7 @@ export class Lens {
     }
     return null;
   });
-  /** In the Heads scope, a DeltaNet head's key head: a second strip under its attention neurons, of the query neurons its
+  /** In the Heads scope, a DeltaNet head's key head: a second strip under its OV neurons, of the QK neurons its
    * reads of its memory go through. */
   readonly keyGroup = $derived.by<Group | null>(() => {
     if (this.unit !== "heads" || !this.grouped || this.selected === null) return null;
@@ -283,7 +283,7 @@ export class Lens {
     this.unit === "heads" && !!this.headDetail?.reads.some((r) => r.col.startsWith("beta_") || r.col.startsWith("decay_")),
   );
   /** The side of the selected neuron being read: the viewer's choice for this neuron, or else its clearer side (an
-   * attention neuron's, with no labels to rate them yet, the one that fires harder). */
+   * OV neuron's, with no labels to rate them yet, the one that fires harder). */
   private chosenSide = $state<{ key: string | null; side: 0 | 1 } | null>(null);
   readonly side = $derived.by<0 | 1>(() => {
     if (this.chosenSide && this.chosenSide.key === this.neuronKey) return this.chosenSide.side;
@@ -302,7 +302,7 @@ export class Lens {
   setSide = (side: 0 | 1) => { this.chosenSide = { key: this.neuronKey, side }; };
   /** The selected unit across its model's pruning (neuron-lens findings §20): in a pruned model its parent, in a
    * parent its child, with how it is known; heads stayed one-for-one in the same layers and indices, and with them their
-   * attention and query neurons (their lineage records say how sure each is). */
+   * OV and QK neurons (their lineage records say how sure each is). */
   readonly lineagePlace = $derived.by(() => {
     const other = this.model.prunedFrom ?? this.model.prunedInto;
     if (!other || !MODEL_ORDER.includes(other) || this.selected === null) return null;
@@ -325,7 +325,7 @@ export class Lens {
   });
   /** Going to another model's neuron from this one, read from the same side. */
   carrySide = (model: ModelId, layer: number, index: number) => {
-    if (this.unit === "neurons" && (this.neuronDetail || this.chosenSide?.key === this.neuronKey)) this.chosenSide = { key: `${model}/L${layer}/n${index}`, side: this.side };
+    if (this.unit === "neurons" && (this.neuronDetail || this.chosenSide?.key === this.neuronKey)) this.chosenSide = { key: `${model}/L${layer}/mlp${index}`, side: this.side };
   };
   /** Key-value head read by the selected head, and every query head in this layer that shares it. */
   readonly selectedKv = $derived(this.unit === "heads" ? (this.selectedHeadRow?.[2] ?? this.headDetail?.kv ?? null) : null);
@@ -367,7 +367,7 @@ export class Lens {
     neurons: this.model.layers * this.model.mlp, heads: this.model.totalHeads ?? this.model.layers * this.model.heads,
     attn: attnTotal(this.model),
     query: queryTotal(this.model),
-    /** The Attention tab's All on a gated model: its attention neurons and query neurons, and the heads of each layer
+    /** The Attention tab's All on a gated model: its OV neurons and QK neurons, and the heads of each layer
      * with neither (counted from the heads index once it's in). */
     attnAll: attnTotal(this.model) + queryTotal(this.model) + (this.heads ?? []).filter((row) => !attnAt(this.model, row[0])).length,
     experts: this.model.layers * (this.model.experts ?? 0),
@@ -389,11 +389,11 @@ export class Lens {
     if (this.unit === "query") {
       const pole = this.queryDetail?.poles[this.side];
       if (!pole) return null;
-      if (pole.silent) return "near-silent query neuron";
+      if (pole.silent) return "near-silent QK neuron";
       return pole.label.key || pole.label.query ? `${pole.label.key || "…"} → ${pole.label.query || "…"}` : null;
     }
     const pole = (this.unit === "attn" ? this.attnDetail : this.neuronDetail)?.poles[this.side];
-    return pole ? (pole.silent ? `near-silent ${this.unit === "attn" ? "attention neuron" : "neuron"}` : pole.label.fires || null) : null;
+    return pole ? (pole.silent ? `near-silent ${this.unit === "attn" ? "OV neuron" : "MLP neuron"}` : pole.label.fires || null) : null;
   });
   /** The page's title, as scripts/site/unfurl.js writes it for readers that run no script. Until a unit's label has
    * loaded, the title its page arrived with stands if it is this unit's (unfurl.js wrote it, label and all), so a
@@ -401,11 +401,11 @@ export class Lens {
   readonly title = $derived.by(() => {
     const name = this.model.name, heads = this.unit === "heads";
     if (this.route.index !== null && this.selectedId) {
-      if (this.unitLabel) return `${this.selectedId} · ${clip(this.unitLabel, Math.max(20, 70 - `${this.selectedId} ·  · ${name} · ${SITE_NAME}`.length))} · ${name} · ${SITE_NAME}`;
+      if (this.unitLabel) return `${this.selectedId} · ${clip(this.unitLabel, Math.max(10, 70 - `${this.selectedId} ·  · ${name} · ${SITE_NAME}`.length))} · ${name} · ${SITE_NAME}`;
       return ARRIVED.startsWith(`${this.selectedId} · `) && ARRIVED.endsWith(` · ${name} · ${SITE_NAME}`) ? ARRIVED : `${this.selectedId} · ${name} · ${SITE_NAME}`;
     }
     if (this.unit === "tokens") return `${name} tokens · ${SITE_NAME}`;
-    const units = heads ? "attention heads" : this.unit === "attn" ? "attention neurons" : this.unit === "query" ? "query neurons" : this.unit === "experts" ? "experts" : "neurons";
+    const units = heads ? "attention heads" : this.unit === "attn" ? "OV neurons" : this.unit === "query" ? "QK neurons" : this.unit === "experts" ? "experts" : "MLP neurons";
     if (this.route.layer !== null) return `${name} layer ${this.route.layer} ${units} · ${SITE_NAME}`;
     if (this.unit === "attn" || this.unit === "query" || this.unit === "experts") return `${name} ${units} · ${SITE_NAME}`;
     if (this.modelId === DEFAULT_MODEL && !heads) return HOME_TITLE;
@@ -438,7 +438,7 @@ export class Lens {
         this.loadRows(model, layer);
       });
     });
-    // A gated model's Attention tab at All: every attention neuron's score and every query neuron's, for the field.
+    // A gated model's Attention tab at All: every OV neuron's score and every QK neuron's, for the field.
     $effect(() => {
       if (!this.attnAll) return;
       const [model, query] = [this.modelId, !!this.model.query];
@@ -447,7 +447,7 @@ export class Lens {
         if (query && this.queryScores?.model !== model) this.loadQueryScores(model);
       });
     });
-    // Which of the Attention tab's scopes the viewer is in, where the address says (a head at a layer without attention
+    // Which of the Attention tab's scopes the viewer is in, where the address says (a head at a layer without OV
     // neurons doesn't: it keeps the last).
     $effect(() => {
       if (this.tab !== "heads" || !this.model.attn) return;
@@ -473,7 +473,7 @@ export class Lens {
       const n = this.selected;
       untrack(() => this.loadNeuron(model, layer, n));
     });
-    // Attention neurons: the layer's rows (as a head's page lists its own), then the selected one's detail.
+    // OV neurons: the layer's rows (as a head's page lists its own), then the selected one's detail.
     $effect(() => {
       if (this.unit !== "attn" && !(this.unit === "heads" && this.model.attn)) return;
       const [model, layer] = [this.modelId, this.layer];
@@ -484,7 +484,7 @@ export class Lens {
       const [model, layer, n] = [this.modelId, this.layer, this.selected];
       untrack(() => this.loadAttn(model, layer, n));
     });
-    // Query neurons: the layer's rows (as a DeltaNet head's page shows its key head's), then the selected one's detail.
+    // QK neurons: the layer's rows (as a DeltaNet head's page shows its key head's), then the selected one's detail.
     $effect(() => {
       if (this.unit !== "query" && !(this.unit === "heads" && this.model.query)) return;
       const [model, layer] = [this.modelId, this.layer];
@@ -507,14 +507,14 @@ export class Lens {
       const [model, id] = [this.modelId, this.selected];
       untrack(() => this.loadToken(model, id));
     });
-    // The layer's heads, all in one file (the attention neurons' and query neurons' pages name their heads from them too).
+    // The layer's heads, all in one file (the OV neurons' and QK neurons' pages name their heads from them too).
     $effect(() => {
       if (this.unit !== "heads" && this.unit !== "attn" && this.unit !== "query") return;
       const model = this.modelId;
       const layer = this.layer;
       untrack(() => this.loadHeads(model, layer));
     });
-    // A neuron, attention neuron or query neuron of a pruned pair: its counterpart in the other model.
+    // A neuron, OV neuron or QK neuron of a pruned pair: its counterpart in the other model.
     $effect(() => {
       const kind = this.unit;
       if ((kind !== "neurons" && kind !== "attn" && kind !== "query") || this.selected === null || !(this.model.prunedFrom || this.model.prunedInto)) return;
@@ -554,7 +554,7 @@ export class Lens {
 
   loadNeuron(model: ModelId, layer: number, n: number) {
     if (this.neuron?.model === model && this.neuron.layer === layer && this.neuron.n === n) return;
-    const key = `${model}/L${layer}/n${n}`;
+    const key = `${model}/L${layer}/mlp${n}`;
     this.settle(key);
     loadNeuron(model, layer, n).then((detail) => {
       if (!detail) return this.fail(key);
@@ -610,7 +610,7 @@ export class Lens {
 
   loadAttn(model: ModelId, layer: number, n: number) {
     if (this.attnUnit?.model === model && this.attnUnit.layer === layer && this.attnUnit.n === n) return;
-    const key = `${model}/L${layer}/a${n}`;
+    const key = `${model}/L${layer}/ov${n}`;
     this.settle(key);
     loadAttn(model, layer, n).then((detail) => {
       if (!detail) return this.fail(key);
@@ -636,7 +636,7 @@ export class Lens {
 
   loadQuery(model: ModelId, layer: number, n: number) {
     if (this.queryUnit?.model === model && this.queryUnit.layer === layer && this.queryUnit.n === n) return;
-    const key = `${model}/L${layer}/q${n}`;
+    const key = `${model}/L${layer}/qk${n}`;
     this.settle(key);
     loadQuery(model, layer, n).then((detail) => {
       if (!detail) return this.fail(key);
@@ -727,11 +727,11 @@ export class Lens {
     const to = MODELS[model];
     const clip = (value: number | null, size: number) => (value === null ? null : Math.min(value, size - 1));
     const layer = clip(this.route.layer, to.layers);
-    // A level the other model lacks (attention neurons, experts) gives way to the one above or beside it, and an ungated
-    // model's heads (its Attention tab's All) to a gated one's attention neurons; a layer's, since a gated model may
+    // A level the other model lacks (OV neurons, experts) gives way to the one above or beside it, and an ungated
+    // model's heads (its Attention tab's All) to a gated one's OV neurons; a layer's, since a gated model may
     // have ungated layers (Olmo Hybrid's softmax attention). A token's id means nothing in another tokenizer.
     const gated = attnAt(to, layer ?? to.start.attn) > 0;
-    // Query neurons give way, where the other model has none at that layer, to its attention neurons (or heads).
+    // QK neurons give way, where the other model has none at that layer, to its OV neurons (or heads).
     const memory = queryAt(to, layer ?? to.start.query) > 0;
     const unit = this.unit === "query" && !memory ? (gated ? "attn" : "heads")
       : this.unit === "attn" && !gated ? "heads" : this.unit === "experts" && !to.experts ? "neurons"
@@ -748,7 +748,7 @@ export class Lens {
     const group = this.route.group && (unit === "neurons" ? !!to.experts : unit === "attn" || unit === "query");
     go(this.hrefFor({ model, unit, layer, index, group }));
   };
-  /** Another tab, at its All: a gated model's Attention tab opens on its attention neurons. Tokens have no layer, so from
+  /** Another tab, at its All: a gated model's Attention tab opens on its OV neurons. Tokens have no layer, so from
    * them a tab opens at its starting layer. */
   setTab = (tab: Tab) => {
     if (tab === this.tab) return;
@@ -770,9 +770,9 @@ export class Lens {
     this.graphEntry = open ? to : null;
     go(to, { replace: !open });
   };
-  /** All or the tab's experts or heads: a neuron, attention neuron or query neuron open stays open, shown in its expert
-   * or head (a query neuron in its key head) or among All; an expert or head open gives way to the layer's units, but
-   * for a head both scopes draw (at a layer without attention neurons), which stays open and only the atlas changes. */
+  /** All or the tab's experts or heads: a neuron, OV neuron or QK neuron open stays open, shown in its expert
+   * or head (a QK neuron in its key head) or among All; an expert or head open gives way to the layer's units, but
+   * for a head both scopes draw (at a layer without OV neurons), which stays open and only the atlas changes. */
   setScope = (scope: Scope) => {
     if (scope === this.scope || this.tab === "tokens") return;
     if (this.tab === "neurons" ? !this.model.experts : !this.model.attn) return;
@@ -789,14 +789,14 @@ export class Lens {
     go(this.hrefFor(member && index !== null ? { unit: member, index, group: grouped } : { unit: grouped ? "heads" : "attn", index: null, group: false }));
   };
   /** In the Attention tab's All, the kind a layer is shown by: the kind being browsed where the layer has it, else its
-   * attention neurons, else its heads (a layer with neither). Elsewhere the kind open. */
+   * OV neurons, else its heads (a layer with neither). Elsewhere the kind open. */
   private kindAt = (layer: number, kind: Unit): Unit => {
     if (!this.attnAll) return this.unit;
     if (kind === "query" && queryAt(this.model, layer)) return "query";
     return attnAt(this.model, layer) ? "attn" : "heads";
   };
-  /** The kind a run of layer changes set out browsing, and the address it last went to: query neurons scrubbed across a
-   * full attention layer (its attention neurons standing in) come back on the next DeltaNet layer. */
+  /** The kind a run of layer changes set out browsing, and the address it last went to: QK neurons scrubbed across a
+   * full attention layer (its OV neurons standing in) come back on the next DeltaNet layer. */
   private browsing: { kind: Unit; at: string } | null = null;
   /** Choosing a layer adds a history entry; scrubbing across the atlas replaces it. */
   setLayer = (layer: number, commit = true) => {

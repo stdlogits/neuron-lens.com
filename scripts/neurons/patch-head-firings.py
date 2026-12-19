@@ -1,4 +1,4 @@
-"""Patch ``heads/firings.parquet`` onto an already-published R2 catalog build without rebuilding neurons.
+"""Patch ``heads/firings.parquet`` onto an already-published R2 catalog build without rebuilding its MLP neurons.
 
     python scripts/neurons/patch-head-firings.py <model_stem> <firings.parquet> [--r2-builds <r2_builds.json>] [--dry-run]
 

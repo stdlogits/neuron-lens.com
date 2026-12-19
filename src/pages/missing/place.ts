@@ -13,9 +13,10 @@ export function clip(model: ModelInfo, rest: string[]): Place {
   if (!L) return { path: `/${model.id}`, label: model.name };
   const layer = Math.min(Number(L[1]), model.layers - 1);
   if (rest[1] === "heads") return { path: `/${model.id}/L${layer}/heads`, label: `the heads of L${layer}` };
-  const unit = rest[1]?.match(/^([nh])(\d+)$/i);
+  // An MLP neuron (3.x's n too) or a head.
+  const unit = rest[1]?.match(/^(mlp|n|h)(\d+)$/i);
   if (!unit) return { path: `/${model.id}/L${layer}`, label: `layer ${layer}` };
-  const kind = unit[1].toLowerCase();
+  const kind = unit[1].toLowerCase() === "h" ? "h" : "mlp";
   const index = Math.min(Number(unit[2]), (kind === "h" ? model.heads : model.mlp) - 1);
   return { path: `/${model.id}/L${layer}/${kind}${index}`, label: `L${layer}${kind}${index}` };
 }
@@ -56,7 +57,7 @@ export function repair(parts: string[]): Place | null {
     const model = isModelId(lower) ? lower : MODEL_ORDER.find((id) => edits(lower, id) <= 1);
     const out = [page && !model ? page : model ?? first];
     if (second !== undefined) out.push(second.replace(/^l0*(\d)/i, "L$1"));
-    if (third !== undefined) out.push(third.replace(/^([nh])0*(\d)/i, (_, k: string, d: string) => k.toLowerCase() + d));
+    if (third !== undefined) out.push(third.replace(/^(mlp|ov|qk|[nhaeq])0*(\d)/i, (_, k: string, d: string) => k.toLowerCase() + d));
     return out;
   };
   const found = [fix(parts), fix(parts.slice(0, 3)), fix(parts.slice(0, 2)), fix(parts.slice(0, 1))].find((p) => has(p) && p.join("/") !== parts.join("/"));

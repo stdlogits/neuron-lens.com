@@ -47,8 +47,8 @@
     {#if qkInputs.length}<Group title="From its weights" tip={WEIGHTS}><Reads reads={qkInputs} {agree} scope="all heads" /></Group>{/if}
     {#if measured && gateInputs.length}<Group title="Memory gates" tip="Memory writes and forgetting"><Reads reads={gateInputs} {agree} scope="all heads" /></Group>{/if}
     {#if !measured}<Group title="How it attends" tip={ATTENDING}><Facts facts={headAttending(head, groupSize)} /></Group>{/if}
-    <!-- A DeltaNet head: the query neurons (its key head's channels) its reads of its memory go through most. -->
-    {#if !measured && head.memory?.length && layer !== undefined}<Group title="Reads its memory through" tip="Its channels' firings split over its key head's query neurons, exactly: each one's mean share"><MemoryList {head} {layer} /></Group>{/if}
+    <!-- A DeltaNet head: the QK neurons (its key head's channels) its reads of its memory go through most. -->
+    {#if !measured && head.memory?.length && layer !== undefined}<Group title="Reads its memory through" tip="Its channels' firings split over its key head's QK neurons, exactly: each one's mean share"><MemoryList {head} {layer} /></Group>{/if}
   </div>
   <div class="col">
     <h3 class="col-head head">Writes</h3>

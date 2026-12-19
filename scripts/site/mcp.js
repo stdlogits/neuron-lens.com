@@ -12,7 +12,7 @@
 // answered, and that client's later requests are served the same, without a session (those revisions make one
 // optional). Each answer is one JSON object; there is no stream to open (GET is 405). Every result is public and the
 // same for everyone. Within the Free plan's 10 ms of CPU a request: search reads the labels of each model's easiest
-// neurons and of its heads (the explorer's own search covers every unit), and a unit's reads, which need the model's
+// MLP neurons and of its heads (the explorer's own search covers every unit), and a unit's reads, which need the model's
 // vocabulary, are left to the explorer.
 
 const MCP_MODERN = ["2026-07-28"];
@@ -36,7 +36,7 @@ function wordIn(lower, word) {
   }
   return best;
 }
-const STOP_WORDS = new Set(["a", "an", "the", "of", "and", "or", "in", "on", "to", "for", "with", "that", "is", "are", "neuron", "neurons", "head", "heads", "unit", "units", "about", "fires", "fire"]);
+const STOP_WORDS = new Set(["a", "an", "the", "of", "and", "or", "in", "on", "to", "for", "with", "that", "is", "are", "neuron", "neurons", "mlp", "head", "heads", "unit", "units", "about", "fires", "fire"]);
 
 const mcpReply = (body, status = 200, headers = {}) => new Response(body === null ? null : JSON.stringify(body), {
   status, headers: { ...(body === null ? {} : { "content-type": "application/json" }), "cache-control": "no-store", "x-content-type-options": "nosniff", ...MCP_CORS, ...headers },
@@ -136,11 +136,14 @@ async function mcpCall(id, params, done) {
 // ---------- the tools
 
 const toolAddress = (path) => `${SITE.origin}${path}`;
-/** Each kind of unit's letter in its id and address. */
-const TOOL_LETTERS = { neuron: "n", head: "h", attention_neuron: "a", query_neuron: "q" };
+/** Each kind of unit's letters in its id and address; and the letters an older id named it by (n, a, q), read still. */
+const TOOL_LETTERS = { mlp_neuron: "mlp", head: "h", ov_neuron: "ov", qk_neuron: "qk" };
+const TOOL_OLD_LETTERS = { n: "mlp_neuron", a: "ov_neuron", q: "qk_neuron" };
+/** A kind as a reader says it: "MLP neuron", "attention head", "OV neuron", "QK neuron". */
+const TOOL_NOUNS = { mlp_neuron: "MLP neuron", head: "attention head", ov_neuron: "OV neuron", qk_neuron: "QK neuron" };
 const toolUnitPath = (id, layer, kind, index) => `/${id}/L${layer}/${TOOL_LETTERS[kind]}${index}`;
-/** How many units of a kind a layer has (an attention neuron's and a query neuron's layers differ: models.ts's attnAt). */
-const toolCount = (model, layer, kind) => (kind === "head" ? model.heads : kind === "attention_neuron" ? model.attnLayers?.[layer] ?? model.attn : kind === "query_neuron" ? model.queryLayers?.[layer] ?? 0 : model.mlp);
+/** How many units of a kind a layer has (an OV neuron's and a QK neuron's layers differ: models.ts's attnAt). */
+const toolCount = (model, layer, kind) => (kind === "head" ? model.heads : kind === "ov_neuron" ? model.attnLayers?.[layer] ?? model.attn : kind === "qk_neuron" ? model.queryLayers?.[layer] ?? 0 : model.mlp);
 const toolTotal = (model, kind) => Array.from({ length: model.layers }, (_, layer) => toolCount(model, layer, kind)).reduce((sum, n) => sum + n, 0);
 function toolModel(input) {
   const id = input.model ?? SITE.defaultModel;
@@ -152,8 +155,14 @@ function toolLayerOf(input, model) {
   if (!Number.isInteger(layer) || layer < 0 || layer >= model.layers) throw new ToolRefusal(`${model.name} has layers 0 to ${model.layers - 1}.`);
   return layer;
 }
-const toolKind = (input) => (input.kind === "head" ? "head" : "neuron");
-const toolUnitKind = (input) => (Object.hasOwn(TOOL_LETTERS, input.kind ?? "") ? input.kind : "neuron");
+/** The kind a tool is asked for, of those it takes (default the first); any other is refused, naming them. */
+function toolKindOf(input, kinds) {
+  if (input.kind === undefined) return kinds[0];
+  if (typeof input.kind === "string" && kinds.includes(input.kind)) return input.kind;
+  throw new ToolRefusal(`No kind "${String(input.kind)}": kind is one of ${kinds.map((kind) => `"${kind}"`).join(", ")}.`);
+}
+const toolKind = (input) => toolKindOf(input, ["mlp_neuron", "head"]);
+const toolUnitKind = (input) => toolKindOf(input, Object.keys(TOOL_LETTERS));
 const toolBand = (model, layer) => model.bands.find((b) => layer <= b.last) ?? model.bands[model.bands.length - 1];
 const toolLabels = (id, model) => (!model.labels ? "none" : model.labels === id ? "own" : "lent");
 /** A firing: its text with the token it fires on marked ⟦ ⟧ (and a head's attended token ⟪ ⟫), and its English. */
@@ -173,9 +182,9 @@ async function toolModels() {
       const model = SITE.models[id];
       return {
         id, name: model.name, huggingFace: `https://huggingface.co/${model.hub}`,
-        layers: model.layers, neuronsPerLayer: model.mlp, headsPerLayer: model.heads,
-        neurons: model.layers * model.mlp, heads: model.totalHeads ?? model.layers * model.heads,
-        ...(model.attn ? { attentionNeurons: toolTotal(model, "attention_neuron") } : {}), ...(model.queryLayers ? { queryNeurons: toolTotal(model, "query_neuron") } : {}),
+        layers: model.layers, mlpNeuronsPerLayer: model.mlp, headsPerLayer: model.heads,
+        mlpNeurons: model.layers * model.mlp, heads: model.totalHeads ?? model.layers * model.heads,
+        ...(model.attn ? { ovNeurons: toolTotal(model, "ov_neuron") } : {}), ...(model.queryLayers ? { qkNeurons: toolTotal(model, "qk_neuron") } : {}),
         labels: toolLabels(id, model), ...(model.labels && model.labels !== id ? { labelsFrom: model.labels } : {}),
         bands: model.bands.map((band) => ({ name: band.full, layers: [band.first, band.last], summary: band.summary })),
         address: toolAddress(id === SITE.defaultModel ? "/" : `/${id}`),
@@ -186,21 +195,22 @@ async function toolModels() {
 
 async function toolSearch(input, signal) {
   const query = typeof input.query === "string" ? input.query.trim().slice(0, 200) : "";
-  const kind = input.kind === "neuron" || input.kind === "head" ? input.kind : "any";
+  const kind = toolKindOf(input, ["any", "mlp_neuron", "head"]);
   const limit = Math.min(50, Math.max(1, Number.isInteger(input.limit) ? input.limit : 10));
   const { id, model } = toolModel(input);
   const out = (results, note) => ({ model: id, query, results, ...(note ? { note } : {}) });
   if (!query) return out([], "Give some words to find, or a unit's id.");
-  // An id ("L8 n344", "L8n344", "8n344", "L20h17") or a unit's address, as the explorer's search reads one.
-  const ref = query.match(/^(?:https?:\/\/[^/]+)?\/?(?:([a-z0-9.-]+)\/)?(?:L(\d{1,2})\s*[·./ ]?\s*|(\d{1,2})(?=[nhaq]))([nhaq])\s*(\d{1,6})$/i);
+  // An id ("L8 mlp344", "L8mlp344", "8mlp344", "L20h17", "L10ov371", "L7qk440", or as ids were first written, "L8n344",
+  // "L10a371", "L7q440") or a unit's address, as the explorer's search reads one.
+  const ref = query.match(/^(?:https?:\/\/[^/]+)?\/?(?:([a-z0-9.-]+)\/)?(?:L(\d{1,2})\s*[·./ ]?\s*|(\d{1,2})(?=mlp|ov|qk|[nhaq]))(mlp|ov|qk|[nhaq])\s*(\d{1,6})$/i);
   if (ref) {
     const there = ref[1] && Object.hasOwn(SITE.models, ref[1].toLowerCase()) ? ref[1].toLowerCase() : id, at = SITE.models[there];
-    const layer = Number(ref[2] ?? ref[3]), letter = ref[4].toLowerCase(), index = Number(ref[5]);
-    const unitKind = Object.keys(TOOL_LETTERS).find((kind) => TOOL_LETTERS[kind] === letter);
-    if (layer >= at.layers || index >= toolCount(at, layer, unitKind)) return { model: there, query, results: [], note: `${at.name} has no ${unitKind.replace("_", " ")} ${index} in layer ${layer}.` };
+    const layer = Number(ref[2] ?? ref[3]), letters = ref[4].toLowerCase(), index = Number(ref[5]);
+    const unitKind = TOOL_OLD_LETTERS[letters] ?? Object.keys(TOOL_LETTERS).find((kind) => TOOL_LETTERS[kind] === letters);
+    if (layer >= at.layers || index >= toolCount(at, layer, unitKind)) return { model: there, query, results: [], note: `${at.name} has no ${TOOL_NOUNS[unitKind]} ${index} in layer ${layer}.` };
     return {
       model: there, query,
-      results: [{ id: `L${layer}${letter}${index}`, model: there, kind: unitKind, layer, index, label: "", address: toolAddress(toolUnitPath(there, layer, unitKind, index)) }],
+      results: [{ id: `L${layer}${TOOL_LETTERS[unitKind]}${index}`, model: there, kind: unitKind, layer, index, label: "", address: toolAddress(toolUnitPath(there, layer, unitKind, index)) }],
       note: "Matched by its id: read it with get_unit.",
     };
   }
@@ -224,11 +234,11 @@ async function toolSearch(input, signal) {
     for (const [layer, n, plus, minus, , , plusSure, minusSure] of (await json(model.labels, "index.json", signal)).neurons) {
       for (const [side, label, certainty] of [["+", plus, plusSure], ["−", minus, minusSure]]) {
         const matched = label ? score(label) : 0;
-        if (matched) hits.push({ matched, certainty, result: { id: `L${layer}n${n}`, model: id, kind: "neuron", layer, index: n, side, label, address: toolAddress(toolUnitPath(id, layer, "neuron", n)) } });
+        if (matched) hits.push({ matched, certainty, result: { id: `L${layer}mlp${n}`, model: id, kind: "mlp_neuron", layer, index: n, side, label, address: toolAddress(toolUnitPath(id, layer, "mlp_neuron", n)) } });
       }
     }
   }
-  if (kind !== "neuron") {
+  if (kind !== "mlp_neuron") {
     for (const [layer, h, , fires, attends, writes, fc, ac, wc] of await toolHeadRows(id, model, signal)) {
       const label = [fires, attends, writes].filter(Boolean).join(" · "), matched = label ? score(label) : 0;
       if (matched) hits.push({ matched, certainty: Math.max(fc, ac, wc), result: { id: `L${layer}h${h}`, model: id, kind: "head", layer, index: h, label, address: toolAddress(toolUnitPath(id, layer, "head", h)) } });
@@ -236,21 +246,21 @@ async function toolSearch(input, signal) {
   }
   const all = hits.filter((hit) => Math.floor(hit.matched) === asked.length), best = all.length ? all : hits;
   best.sort((a, b) => b.matched - a.matched || b.certainty - a.certainty);
-  const scope = model.labels ? `Searched the labels of ${model.name}'s easiest neurons (the ones the labeller was surest of) and of its heads; the explorer's search at ${toolAddress(id === SITE.defaultModel ? "/" : `/${id}`)} covers every unit.` : `${model.name} isn't labelled yet, so only an id finds its units.`;
+  const scope = model.labels ? `Searched the labels of ${model.name}'s easiest MLP neurons (the ones the labeller was surest of) and of its heads; the explorer's search at ${toolAddress(id === SITE.defaultModel ? "/" : `/${id}`)} covers every unit.` : `${model.name} isn't labelled yet, so only an id finds its units.`;
   return out(best.slice(0, limit).map((hit) => hit.result), `${!all.length && hits.length ? "No unit matches every word; these match some. " : ""}${scope}`);
 }
 
-/** A neuron's two records and its detail, from a build: the model's own, or the one whose labels it shows. */
+/** An MLP neuron's two records and its detail, from a build: the model's own, or the one whose labels it shows. */
 async function toolNeuron(source, model, layer, index, signal) {
   const records = await Promise.all(Array.from({ length: model.poles ?? 2 }, (_, side) => readPole(source, model, layer, index + side * model.mlp, signal)));
   const { pack, offset, length } = record(records[0].bytes);
-  const detail = length ? JSON.parse(await inflate((await range(await objectUrl(source, `neurons/L${pad(layer)}/units-${pad(pack)}.bin`, signal), offset, length, signal)).bytes)) : null;
+  const detail = length ? JSON.parse(await inflate((await range(await objectUrl(source, `mlp/L${pad(layer)}/units-${pad(pack)}.bin`, signal), offset, length, signal)).bytes)) : null;
   return { records, detail };
 }
 
 async function toolUnit(input, signal) {
   const { id, model } = toolModel(input), layer = toolLayerOf(input, model), kind = toolUnitKind(input), index = input.index;
-  const most = toolCount(model, layer, kind), noun = kind.replace("_", " ");
+  const most = toolCount(model, layer, kind), noun = TOOL_NOUNS[kind];
   if (!most) throw new ToolRefusal(`Layer ${layer} of ${model.name} has no ${noun}s.`);
   if (!Number.isInteger(index) || index < 0 || index >= most) throw new ToolRefusal(`Layer ${layer} of ${model.name} has ${noun}s 0 to ${most - 1}.`);
   const source = model.labels ?? id, band = toolBand(model, layer);
@@ -275,9 +285,9 @@ async function toolUnit(input, signal) {
       note: `The explorer shows its weight reads, drivers and connections: ${base.address}`,
     };
   }
-  if (kind === "attention_neuron" || kind === "query_neuron") return toolChannel(base, id, model, layer, kind, index, signal);
+  if (kind === "ov_neuron" || kind === "qk_neuron") return toolChannel(base, id, model, layer, kind, index, signal);
   const [own, lent] = await Promise.all([toolNeuron(id, model, layer, index, signal), source === id ? null : toolNeuron(source, model, layer, index, signal)]);
-  if (!own.detail) return { ...base, sides: [], note: "A near-silent neuron: it almost never fires, so the catalog keeps no detail for it." };
+  if (!own.detail) return { ...base, sides: [], note: "A near-silent MLP neuron: it almost never fires, so the catalog keeps no detail for it." };
   const soon = AbortSignal.any([signal, AbortSignal.timeout(3000)]);
   const sides = await Promise.all(own.detail.poles.map(async (pole, i) => {
     const label = (lent?.detail ?? own.detail).poles[i]?.label ?? {};
@@ -299,12 +309,12 @@ async function toolUnit(input, signal) {
   return { ...base, sides, note: `The explorer shows each side's weight reads and exact drivers too: ${base.address}` };
 }
 
-/** An attention neuron or a query neuron, from its model's own build (unfurl.js's readChannel): each side with its
- *  labels and its firings. A query neuron's faces are its query's (fires on), its key's (attends to) and its write's,
- *  and each side has its key's evidence and its query's. Its connections are left to the explorer. */
+/** An OV neuron or a QK neuron, from its model's own build (unfurl.js's readChannel): each side with its labels and its
+ *  firings. A QK neuron's faces are its query side's (fires on), its key side's (attends to) and its write's, and each
+ *  sign has its key side's evidence and its query side's. Its connections are left to the explorer. */
 async function toolChannel(base, id, model, layer, kind, index, signal) {
-  const query = kind === "query_neuron", { detail } = await readChannel(id, model, layer, query ? "q" : "a", index, signal);
-  if (!detail) return { ...base, sides: [], note: `A near-silent ${base.kind.replace("_", " ")}: it almost never fires, so the catalog keeps no detail for it.` };
+  const query = kind === "qk_neuron", { detail } = await readChannel(id, model, layer, query ? "qk" : "ov", index, signal);
+  if (!detail) return { ...base, sides: [], note: `A near-silent ${TOOL_NOUNS[kind]}: it almost never fires, so the catalog keeps no detail for it.` };
   const named = detail.poles.some((pole) => Object.values(pole.label ?? {}).some((value) => typeof value === "string" && value));
   const evidence = (side) => side.silent ? { nearSilent: true } : {
     firesOnShareOfTokens: side.act?.rate ?? null,
@@ -339,11 +349,11 @@ async function toolGetLayer(input, signal) {
       heads: rows.map(([, h, kv, fires, attends, writes, fc, ac, wc]) => ({ id: `L${layer}h${h}`, index: h, kvHead: kv, firesOn: fires, firesOnSure: fc, attendsTo: attends, attendsToSure: ac, writes, writesSure: wc, address: toolAddress(toolUnitPath(id, layer, "head", h)) })),
     };
   }
-  if (!model.labels) return { ...facts, neurons: [], note: `${model.name} isn't labelled yet: the explorer lists every neuron of the layer with its evidence at ${facts.address}.` };
+  if (!model.labels) return { ...facts, mlpNeurons: [], note: `${model.name} isn't labelled yet: the explorer lists every MLP neuron of the layer with its evidence at ${facts.address}.` };
   const rows = (await json(model.labels, "index.json", signal)).neurons.filter((row) => row[0] === layer).sort((a, b) => a[1] - b[1]);
   return {
-    ...facts, listed: "the neurons the labeller was surest of",
-    neurons: rows.map(([, n, plus, minus, , , plusSure, minusSure]) => ({ id: `L${layer}n${n}`, index: n, plus, plusSure, minus, minusSure, address: toolAddress(toolUnitPath(id, layer, "neuron", n)) })),
+    ...facts, listed: "the MLP neurons the labeller was surest of",
+    mlpNeurons: rows.map(([, n, plus, minus, , , plusSure, minusSure]) => ({ id: `L${layer}mlp${n}`, index: n, plus, plusSure, minus, minusSure, address: toolAddress(toolUnitPath(id, layer, "mlp_neuron", n)) })),
   };
 }
 
@@ -356,7 +366,7 @@ function serverCard() {
     name: SITE.mcpName,
     version: MCP_SERVER.version,
     title: SITE.name,
-    description: "Search and read the labelled neurons, attention heads, attention neurons and query neurons of open language models.",
+    description: "Search and read the labelled MLP neurons, attention heads, OV neurons and QK neurons of open language models.",
     websiteUrl: SITE.origin,
     repository: { url: SITE.source, source: "github" },
     icons: [{ src: `${SITE.origin}/icon-192.png`, mimeType: "image/png", sizes: ["192x192"] }, { src: `${SITE.origin}/favicon.svg`, mimeType: "image/svg+xml", sizes: ["any"] }],

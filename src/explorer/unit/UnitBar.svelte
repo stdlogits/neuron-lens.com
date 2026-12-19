@@ -14,7 +14,7 @@
   // the ID morphs from one to the next.
   const lens = useLens();
 
-  const noun = $derived(lens.unit === "heads" ? "head" : lens.unit === "attn" ? "attention neuron" : lens.unit === "query" ? "query neuron" : lens.unit === "experts" ? "expert" : "neuron");
+  const noun = $derived(lens.unit === "heads" ? "head" : lens.unit === "attn" ? "OV neuron" : lens.unit === "query" ? "QK neuron" : lens.unit === "experts" ? "expert" : "MLP neuron");
   /** A tag: its words and tip, and where it goes when it names a unit above this one (its head, its expert). */
   interface Tag { label: string; tip: string; href?: string }
   const tags = $derived.by<Tag[]>(() => {
@@ -85,7 +85,7 @@
       : nTags;
   });
   // Across a pruning (neuron-lens findings §20): a pruned model's unit names its parent, a parent's its child or that it
-  // was cut. Heads stayed one-for-one in the same layers and indices, and so did their attention and query neurons.
+  // was cut. Heads stayed one-for-one in the same layers and indices, and so did their OV and QK neurons.
   const lineage = $derived.by(() => {
     const place = lens.lineagePlace;
     if (!place) return null;
@@ -160,7 +160,7 @@
   /* Each tag's dot hangs in the gap before it, so a tag that wraps to the start of a line leaves its dot clipped off
      at the edge (4 px in, clear of a focus ring) rather than opening the line with it. */
   .tags { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s4); clip-path: inset(-6px -6px -6px -4px); }
-  /* A tag's words and its link share one inline span: a flex item's trailing space would collapse ("asL12n1954"). */
+  /* A tag's words and its link share one inline span: a flex item's trailing space would collapse ("asL12mlp1954"). */
   .tag { position: relative; display: inline-flex; cursor: help; }
   .tag > .dot { position: absolute; left: -10px; }
   .band, .where[data-tip] { cursor: help; }

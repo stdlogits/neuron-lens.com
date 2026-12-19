@@ -48,7 +48,7 @@ CI runs `npm run check`, the build, and the e2e specs. It can't catch these:
   shape changes them too.
 - **What a page says without script.** The words the worker writes at an address never say more than the explorer
   shows there, and say the labels are Claude Haiku's. A page asks to be indexed only where its labels are its model's
-  own and sure: a model's, its layers', its easiest neurons' and the heads labelled at 60% or more. The sitemap lists
+  own and sure: a model's, its layers', its easiest MLP neurons' and the heads labelled at 60% or more. The sitemap lists
   the same pages from `scripts/site/sitemap.json`: rerun `node scripts/site/sitemap.mjs` when a labelled model's build
   changes.
 - **The agent tools.** The tools agents get are described once, in `src/lib/agent-tools.ts`; the page's WebMCP tools

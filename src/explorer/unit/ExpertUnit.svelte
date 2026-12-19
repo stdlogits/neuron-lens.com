@@ -45,7 +45,7 @@
   ]);
   const FIRINGS = "In real text";
   const STREAM = "Where it fires";
-  const MAP = "Its neurons' maps added at their mean strengths where it is chosen, read as a head's OV map is";
+  const MAP = "Its MLP neurons' maps added at their mean strengths where it is chosen, read as a head's OV map is";
   const ROUTER = "Read from the router's row for it, less the experts' mean row: the margin that sets the routing";
   const hasStream = $derived((expert.stream?.length ?? 0) > 0);
   const baskets = $derived([

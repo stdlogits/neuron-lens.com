@@ -118,7 +118,7 @@ const assetRefs = (html) => [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/
 
 const startsWith = (bytes, text, at = 0) => [...text].every((char, i) => bytes[at + i] === char.charCodeAt(0));
 
-const UNIT = "/qwen3-8b/L8/n344";
+const UNIT = "/qwen3-8b/L8/mlp344";
 // A link preview's fetcher, as unfurl.js knows one (PREVIEWS): the only reader named a unit's own picture, and the only
 // one whose fetch of it has it drawn.
 const PREVIEW = { "user-agent": "neuron-lens deploy check (link preview)" };
@@ -154,7 +154,7 @@ export async function checkHtml(origin, rules, buildDir) {
   // Each page's own words, title and one canonical address; and whether it asks to be indexed.
   assert.ok(home.includes(`<title>${HOME_TITLE}</title>`), `/ isn't titled "${HOME_TITLE}"`);
   assert.deepEqual(canonicals(home), [`${SITE_ORIGIN}/`], "/: its canonical link");
-  assert.match(summaryText(home), /The neurons the labeller was surest of .*L\d+n\d+/, "/ lists no neurons in its words: unfurl.js isn't running there, or couldn't read the catalog");
+  assert.match(summaryText(home), /The MLP neurons the labeller was surest of .*L\d+mlp\d+/, "/ lists no MLP neurons in its words: unfurl.js isn't running there, or couldn't read the catalog");
   assert.deepEqual(canonicals(about), [`${SITE_ORIGIN}/about`], "/about: its canonical link");
   assert.ok(about.includes("<title>About · Neuron Lens</title>") && summaryText(about).length > 3000, "/about doesn't carry the About page (the build's about.html)");
   assert.deepEqual(canonicals(layer), [`${SITE_ORIGIN}${LAYER}`], `${LAYER}: its canonical link`);
@@ -166,7 +166,7 @@ export async function checkHtml(origin, rules, buildDir) {
   // preview's heading and lines, its layer's colour, and its labels and links. Its headers were checked above.
   const EMBED = /<script id="discord:component-embed" type="application\/json">([\s\S]*?)<\/script>/;
   assert.deepEqual(canonicals(unit), [`${SITE_ORIGIN}${UNIT}`], `${UNIT}: its canonical link`);
-  assert.match(summaryText(unit), /^Neuron Lens › Qwen3-8B › Layer 8 L8n344: .+Fires on .+Labels by Claude Haiku 5\.5/, `${UNIT}'s body doesn't carry its words`);
+  assert.match(summaryText(unit), /^Neuron Lens › Qwen3-8B › Layer 8 L8mlp344: .+Fires on .+Labels by Claude Haiku 5\.5/, `${UNIT}'s body doesn't carry its words`);
   const easiest = units.models["qwen3-8b"]?.neurons["8"]?.includes(344);
   assert.match(robotsOf(unit) ?? "", easiest ? /^index, follow/ : /^noindex, follow$/, `${UNIT}: robots ${robotsOf(unit)}, where it is ${easiest ? "" : "not "}among the easiest`);
   // Each fits a search result: Bing flags a title past 70 characters and a description past 160 (unfurl.js, meta.ts).
@@ -177,18 +177,32 @@ export async function checkHtml(origin, rules, buildDir) {
   }
   // An address that names no view is the missing page with a 404, and nothing else is served under /.well-known/; the
   // drowse.ai links the router still reads answer 200, and the Guide is the build's own page.
-  for (const path of ["/qwen3-8b/L8/n99999", "/qwen3-8b/L99", "/gemma-4-12b/L3/x", "/airflow", "/Qwen3-8B/L8/n344", "/.well-known/mcp.json",
-    "/qwen3-8b/L8/a0", "/qwen3-8b/experts", "/qwen3-8b/tokens/x"]) {
+  // (An address in a form since renamed that names nothing is missing as it is, not moved first.)
+  for (const path of ["/qwen3-8b/L8/mlp99999", "/qwen3-8b/L8/n99999", "/qwen3-8b/L99", "/gemma-4-12b/L3/x", "/airflow", "/Qwen3-8B/L8/mlp344", "/.well-known/mcp.json",
+    "/qwen3-8b/L8/ov0", "/qwen3-8b/L8/a0", "/qwen3-8b/ov", "/qwen3-8b/attn", "/qwen3-8b/L8/qk0", "/qwen3-8b/experts", "/qwen3-8b/tokens/x"]) {
     const response = await get(origin, path);
     assert.equal(response.status, 404, `${path}: HTTP ${response.status}, not 404`);
     await response.body?.cancel();
   }
-  // So do the levels the router reads that the worker has no words for: tokens, attention neurons and experts.
+  // So do the levels the router reads that the worker has no words for: tokens, OV and QK neurons, and experts.
   for (const path of ["/neurons?model=qwen3-8b&layer=8&neuron=344", "/?model=gemma-4-12b", "/qwen3-8b/tokens", "/qwen3-8b/tokens/9625",
-    "/qwen3.5-2b/attn", "/qwen3.5-2b/L10/a371", "/qwen3-30b-a3b/experts", "/qwen3-30b-a3b/L24/e17", "/qwen3.5-35b-a3b/L20/e200"]) {
+    "/qwen3.5-2b/ov", "/qwen3.5-2b/L10/ov", "/qwen3.5-2b/L10/ov371", "/olmicro-275m-base/qk", "/olmicro-275m-base/L7/qk440",
+    "/qwen3-30b-a3b/experts", "/qwen3-30b-a3b/L24/e17", "/qwen3.5-35b-a3b/L20/e200"]) {
     const response = await get(origin, path);
     assert.equal(response.status, 200, `${path}: HTTP ${response.status}, though the router reads it`);
     await response.body?.cancel();
+  }
+  // An address in a form since renamed (an MLP neuron's n<k>, an OV neuron's a<k>, a QK neuron's q<k>, the levels attn
+  // and query) is moved for good to its name now, its query kept, before the page is read (unfurl.js, renamed); a HEAD too.
+  for (const [path, now] of [["/qwen3-8b/L8/n344", "/qwen3-8b/L8/mlp344"], ["/qwen3-8b/L8/n344?graph", "/qwen3-8b/L8/mlp344?graph"],
+    ["/qwen3.5-2b/attn", "/qwen3.5-2b/ov"], ["/qwen3.5-2b/L10/attn", "/qwen3.5-2b/L10/ov"], ["/qwen3.5-2b/L10/a371?head", "/qwen3.5-2b/L10/ov371?head"],
+    ["/olmicro-275m-base/query", "/olmicro-275m-base/qk"], ["/olmicro-275m-base/L7/q440", "/olmicro-275m-base/L7/qk440"]]) {
+    for (const method of ["GET", "HEAD"]) {
+      const response = await fetch(new URL(path, origin), { method, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(30_000) });
+      assert.equal(response.status, 301, `${method} ${path}: HTTP ${response.status}, not 301 to ${now}`);
+      assert.equal(new URL(response.headers.get("location") ?? "", new URL(path, origin)).href, new URL(now, origin).href, `${method} ${path}: moved to ${response.headers.get("location")}, not ${now}`);
+      await response.body?.cancel();
+    }
   }
   const guide = await get(origin, "/guide");
   assert.equal(guide.status, 200, `/guide: HTTP ${guide.status}`);
@@ -213,14 +227,14 @@ export async function checkHtml(origin, rules, buildDir) {
   assert.equal(embed.component.type, 17, `${UNIT}'s Discord embed isn't a Container`);
   hold(embed.component);
   assert.ok(components <= 40, `${UNIT}'s Discord embed has ${components} components: over Discord's 40`);
-  assert.ok(embed.component.components.some((part) => part.type === 10 && part.content.includes("**L8n344**")), `${UNIT}'s Discord embed doesn't name its unit`);
+  assert.ok(embed.component.components.some((part) => part.type === 10 && part.content.includes("**L8mlp344**")), `${UNIT}'s Discord embed doesn't name its unit`);
   // The embed's own picture: the card of the unit's connections where the project draws them, else as the page's.
   const pictured = new URL(embed.component.components.find((part) => part.type === 12)?.items[0].media.url ?? "about:blank");
   assert.ok(["/card.webp", `/card${UNIT}.webp`, `/card/circuit${UNIT}.webp`].includes(pictured.pathname), `${UNIT}'s Discord embed pictures ${pictured.href}, which is none of its cards`);
   const circuit = await get(pictured.origin, pictured.pathname + pictured.search), circuitBytes = Buffer.from(await circuit.arrayBuffer());
   assert.ok(circuit.status === 200 && mime(circuit) === "image/webp" && startsWith(circuitBytes, "RIFF") && startsWith(circuitBytes, "WEBP", 8), `${pictured.pathname}: HTTP ${circuit.status} ${mime(circuit)}, not a WebP`);
-  assert.match(unit, /<title>L8n344 · [^<]+ · Qwen3-8B · Neuron Lens<\/title>/, `${UNIT} isn't titled with its unit: scripts/site/unfurl.js isn't running there, or couldn't read the catalog`);
-  assert.match(unit, /<meta property="og:title" content="L8n344 · [^"]+"/, `${UNIT}: its link preview isn't headed with its unit`);
+  assert.match(unit, /<title>L8mlp344 · [^<]+ · Qwen3-8B · Neuron Lens<\/title>/, `${UNIT} isn't titled with its unit: scripts/site/unfurl.js isn't running there, or couldn't read the catalog`);
+  assert.match(unit, /<meta property="og:title" content="L8mlp344 · [^"]+"/, `${UNIT}: its link preview isn't headed with its unit`);
   assert.match(unit, /<meta property="og:description" content="Qwen3-8B · layer 8 of 35 · association layers · [^"]+Labels by Claude Haiku 5\.5"/, `${UNIT}: its link preview doesn't describe its unit`);
   assert.notEqual(unit.match(/<meta name="theme-color" content="([^"]+)">/)?.[1], html.match(/<meta name="theme-color" content="([^"]+)">/)?.[1], `${UNIT}: its link preview has the site's colour, not its layer's`);
   // Its picture, for a link preview, is its own card where the project draws them (unfurl.js, "the picture": a hosted
@@ -414,8 +428,9 @@ export async function checkData(site, rules) {
     assert.equal(response.status, 200, `${catalog.origin}${path}: HTTP ${response.status}`);
     assertDataHeaders(response, site, path);
     const { record, models } = await response.json();
-    // Each model's neurons, and its attention and query neurons where the build holds them.
-    const files = Object.entries(models).flatMap(([model, entry]) => [`${model}.bin`, ...["attn", "query"].filter((kind) => kind in entry).map((kind) => `${model}.${kind}.bin`)]);
+    // Each model's MLP neurons, and its OV and QK neurons where the build holds them (under the index's keys attn and
+    // query, in <model>.ov.bin and <model>.qk.bin).
+    const files = Object.entries(models).flatMap(([model, entry]) => [`${model}.bin`, ...[["attn", "ov"], ["query", "qk"]].filter(([key]) => key in entry).map(([, kind]) => `${model}.${kind}.bin`)]);
     for (const name of files) {
       const file = await dataPath(site, "lineage", name);
       const part = await getData(site, file, { Range: `bytes=0-${record - 1}` });
@@ -483,7 +498,7 @@ export async function checkMediaRanges(site) {
   }
 }
 
-/** A neuron as the explorer reads it: its record from graph.bin, then its detail from the units pack that record names; and a head's record. */
+/** An MLP neuron as the explorer reads it: its record from graph.bin, then its detail from the units pack that record names; and a head's record. */
 export async function checkGraphRanges(site) {
   const read = async (path, offset, length) => {
     const response = await getData(site, path, { Range: `bytes=${offset}-${offset + length - 1}` });
@@ -496,12 +511,12 @@ export async function checkGraphRanges(site) {
   };
   for (const [model, layer, neuron, head] of [["qwen3-8b", 8, 344, 8 * 32 + 3], ["gemma-4-12b", 33, 12225, 33 * 16 + 5]]) {
     const { wire, headWire } = await (await getData(site, await dataPath(site, model, "index.json"))).json();
-    const folder = `neurons/L${String(layer).padStart(2, "0")}`;
+    const folder = `mlp/L${String(layer).padStart(2, "0")}`;
     const record = await read(await dataPath(site, model, `${folder}/graph.bin`), neuron * wire, wire);
     const [pack, offset, length] = [record[2], record.readUInt32LE(4), record.readUInt32LE(8)];
-    assert.ok(length > 0, `${model} L${layer} n${neuron}: its record names no detail`);
+    assert.ok(length > 0, `${model} L${layer}mlp${neuron}: its record names no detail`);
     const detail = JSON.parse(inflateSync(await read(await dataPath(site, model, `${folder}/units-${String(pack).padStart(2, "0")}.bin`), offset, length)).toString("utf8"));
-    assert.equal(detail.n, neuron, `${model} L${layer} n${neuron}: its record leads to neuron ${detail.n}`);
+    assert.equal(detail.n, neuron, `${model} L${layer}mlp${neuron}: its record leads to MLP neuron ${detail.n}`);
     const firstSource = (await read(await dataPath(site, model, "heads/graph.bin"), head * headWire, headWire)).readUInt32LE(128);
     assert.notEqual(firstSource, 0xffffffff, `${model} head ${head}: its record names no source`);
   }
@@ -509,10 +524,10 @@ export async function checkGraphRanges(site) {
 
 // ---------- Browser smoke
 
-// A Gemma 4 neuron whose top images and sounds include ones this site hosts, while the site shows Gemma 4's media
+// A Gemma 4 MLP neuron whose top images and sounds include ones this site hosts, while the site shows Gemma 4's media
 // (models.ts); without them, the smoke checks the card and the CSP alone.
 const MEDIA = (MODELS["gemma-4-12b"]?.media.length ?? 0) > 0;
-const SMOKE_PATH = "/gemma-4-12b/L33/n12225";
+const SMOKE_PATH = "/gemma-4-12b/L33/mlp12225";
 const IMAGE = 'img[src^="blob:"]';
 const AUDIO = 'audio[src^="blob:"]';
 // A clip from a media pack, not the optimised sound (made in the page as a WAV).

@@ -21,8 +21,8 @@ What the site draws for itself, in Ledger:
   single pill. Where every family's rows fit, they are Ledger's segmented pills; where any would run off the row (a
   phone), all three stand as rows of one width and height: family and size as the system's menu in the pill's wash,
   with a chevron and 16 px type (a phone's browser zooms to anything smaller), and the training row as the segmented
-  pill stretched across the row in equal parts. A row that changes shape fades in. On a phone Neurons or Heads takes
-  the row in equal parts too, and the explorer's three figures stand in one line across it.
+  pill stretched across the row in equal parts. A row that changes shape fades in. On a phone MLP, Attention and Tokens
+  take the row in equal parts too, and the explorer's three figures stand in one line across it.
 - Pointing at the atlas (`src/explorer/Atlas.svelte`): a column's whole width is its bars' or cells', so a press beside
   the All field's cells takes the nearest in its row. A press is a tap until it moves 10 px (a touch; 6 for a pen, 3 for
   a mouse), so a fingertip's wobble across a phone's 10 px columns opens the unit under where it landed rather than
@@ -36,8 +36,8 @@ What the site draws for itself, in Ledger:
   Standard Logits talk, every one of Qwen3.5-2B's neurons as a light on the dark paper, placed along a river and
   coloured by its layer, with the name over it in Wix Madefor Text and nothing else. The depth ramp is still its only
   colour.
-- A unit's link card (`src/explorer/LinkCard.svelte`, the unit's address with `?card`): the picture a shared link to a
-  neuron or a head carries where the project draws them. Flat paper in the dark tokens, like the social card: the
+- A unit's link card (`src/explorer/LinkCard.svelte`, the unit's address with `?card`): the picture a shared link to an
+  MLP neuron or a head carries where the project draws them. Flat paper in the dark tokens, like the social card: the
   unit's pill and the site's name in one row, its label as the main wording (without the examples it ends on, and in
   the text face's italic where it is lent), what it fires on and what it makes the model say as tokens under their
   captions, and at the foot the explorer's own atlas, squashed into a strip, with the unit's layer lit and the unit
@@ -62,9 +62,9 @@ What the site draws for itself, in Ledger:
 - Keys named only where there are keys (`src/lib/keys.svelte.ts`): the explorer's foot (j, k, /, r), the search's "/"
   and tips naming a key show once the viewer has a mouse or trackpad, or presses a key outside a text field; a phone or
   a tablet on its own never shows them.
-- A pruned model's neuron, attention neuron or query neuron, or its parent's, names its counterpart at the end of the
+- A pruned model's MLP neuron, OV neuron or QK neuron, or its parent's, names its counterpart at the end of the
   unit's meta line, after its tags
-  (`src/explorer/unit/UnitBar.svelte`): "From Qwen3-8B L20·n10768", "Likely from" where only the weights say so, "Kept
+  (`src/explorer/unit/UnitBar.svelte`): "From Qwen3-8B L20mlp10768", "Likely from" where only the weights say so, "Kept
   in Qwen3-4B as …", "Cut from Qwen3-4B", and for a near-silent neuron the group it belongs to, unlinked. The neuron's
   ID is a link in the Credits page's underline (2 px, `--wash2`, `--ink3` on hover); the tip says how the match is known.
 - The translations Ledger draws (`src/lib/translate.svelte.ts`, installed with `setTranslator`).
@@ -75,15 +75,15 @@ What the site draws for itself, in Ledger:
   bar takes its new strength and depth colour, new bars fade in and spare ones fade out. The layer numbers and band
   names glide with the columns, and the column wash with them. The All field, a canvas, crossfades instead.
 - The search (`src/explorer/Search.svelte`, matching in `search/engine.ts`), as wide as the atlas under it. A word finds
-  every neuron pole whose labels hold it, and the easiest neurons' poles and the heads by all their words; an ID (or a unit's pasted address) opens its unit, and
+  every pole whose labels hold it (an MLP, OV or QK neuron's), and the easiest MLP neurons' poles and the heads by all their words; an ID (or a unit's pasted address) opens its unit, and
   "L8" or "layer 8" its layer. Each word counts: units matching every word come first, and a title holding the whole
   phrase rises; a quoted phrase must be in the title. A word with nothing close is matched within a typo or two (≈), and
   a query that finds nothing offers what it might mean. Each result shows its layer's depth colour, the query marked in
   its title in the tint's wash (with the browser's highlights, so the title stays a `LabelText`), what it matched, and
-  a track of where it sits in depth; chips narrow it to neurons or heads, and it shows ten at a time. Every match lights
+  a track of where it sits in depth; chips narrow it to a kind (MLP neurons, OV neurons, QK neurons, heads, experts, tokens), and it shows ten at a time. Every match lights
   on the atlas; the one arrowed to or pointed at is picked out there too. An empty field shows the recent searches (this
   browser only). ⌘/ctrl-click or a middle click opens a result in a new tab; a press outside puts the results away.
-  Random (or r) opens a curated neuron or a head at random. The button stands beside the examples only where it fits on
+  Random (or r) opens a curated MLP neuron or a head at random. The button stands beside the examples only where it fits on
   their line; on a line of its own (a phone, or a model with no examples) it is left out, and r still works. Where the
   field's whole prompt would be cut (under 520 px) it says "Search words, IDs or layers".
   As the query changes, results that stay glide to their new places (240 ms), those that go fade (120 ms) and new ones
@@ -91,20 +91,20 @@ What the site draws for itself, in Ledger:
   a change of what is lit (a search) spreads out from the best match's layer, 10 ms a layer, at most 300 ms;
   a bar pointed at or looked at never waits, and moving into another model's units never sweeps. A result looked at for 180 ms starts loading its unit, so it opens ready.
   Reduced motion keeps the fades and drops the glides.
-- Query neurons (findings §34), the slots of a Gated DeltaNet's memory. Their mark (`src/explorer/UnitMark.svelte`) is
-  the attention neuron's tile turned a quarter, a rounded diamond, its corner easing from 12% at 5 px to 25% from 10 px
+- QK neurons (findings §34), the slots of a Gated DeltaNet's memory. Their mark (`src/explorer/UnitMark.svelte`) is
+  the OV neuron's tile turned a quarter, a rounded diamond, its corner easing from 12% at 5 px to 25% from 10 px
   up, so a small one stays crisp and a large one reads as a tile's relative. In the atlas the Attention tab's All draws each
-  layer's finest units: a DeltaNet layer's query neurons as a field above its attention neurons, 4 px apart, every
-  cell one size; a full attention layer leaves the query neurons' band empty (paper, no wash; its tip says why), and a
+  layer's finest units: a DeltaNet layer's QK neurons as a field above its OV neurons, 4 px apart, every
+  cell one size; a full attention layer leaves the QK neurons' band empty (paper, no wash; its tip says why), and a
   layer with neither draws its heads as bars; a
-  DeltaNet head's strip of attention neurons has a second strip under it, its key head's query neurons, named "L13k7
-  holds 128 query neurons · read by …" (`k` a key head, as `h` a head and `e` an expert). Each strip's name sits beside
-  the mark of the units it holds (an expert's neurons a dot, a head's attention neurons a tile, a key head's query
-  neurons a diamond), as close as the rail's lists set a name to its mark. A query neuron's faces are an attention neuron's three columns: Fires on (its
+  DeltaNet head's strip of OV neurons has a second strip under it, its key head's QK neurons, named "L13k7
+  holds 128 QK neurons · read by …" (`k` a key head, as `h` a head and `e` an expert). Each strip's name sits beside
+  the mark of the units it holds (an expert's MLP neurons a dot, a head's OV neurons a tile, a key head's QK
+  neurons a diamond), as close as the rail's lists set a name to its mark. A QK neuron's faces are an OV neuron's three columns: Fires on (its
   query), Attends to (its key) and Writes. Its baskets keep that order, Fires on and Attends to, each column's tip naming
   its side, and Stream adds Writes; the columns stack under 600 px of the unit's width. A read's contexts mark where it read (⟦ ⟧, the hit's tint) and where the slot was written (⟪ ⟫, the
   lighter tint), keyed "read here" and "written there", with how far back and its share in meta type under each. A
-  DeltaNet layer's graph holds its query neurons in a third row, above its attention neurons.
+  DeltaNet layer's graph holds its QK neurons in a third row, above its OV neurons.
 - The unit and its connections by the width the explorer has (`Explorer.svelte`'s panes, container queries on the
   explorer, not the screen). Under 736 px (a phone, a narrow window, a tablet upright) one column: the unit first, its
   number, band and labels in the first screen under the atlas, then its baskets, then its connections, which the
@@ -125,9 +125,9 @@ What the site draws for itself, in Ledger:
   flow, in the depth colour of its source, or grey and dashed where it pushes against: the one hue is depth.
   A head is a node like a neuron, with links both ways. On a head's own page, what feeds it is what feeds the input chosen
   (Value, Query or Key). A path through any other head goes by its value, and a path into a head's query or key stops there,
-  because what those set is where the head looks. In context a Gated DeltaNet's query neurons are on the path (a9's idea):
-  its attention neuron's read is its query × its keys × its values, so a third of what passes through one goes by what it
-  carries and two thirds through the slots it read, input → query neuron → attention neuron → output, and a slot passes
+  because what those set is where the head looks. In context a Gated DeltaNet's QK neurons are on the path (a9's idea):
+  its OV neuron's read is its query × its keys × its values, so a third of what passes through one goes by what it
+  carries and two thirds through the slots it read, input → QK neuron → OV neuron → output, and a slot passes
   half of its part to its key and half to its query. The unit's own row, which no link reaches, holds its siblings, split
   evenly to its left and right, each on the side nearer what it shares: smaller marks, linked only to the parents and
   children they share with it, and lighting those and the unit's own links to them when pointed at. The rail lists them
@@ -148,7 +148,7 @@ What the site draws for itself, in Ledger:
   A title with no room waits for a closer zoom, and its tip still names it; a title is part of its unit's target. Rows
   are spaced for a two-line title under each mark at the opening zoom. The bar over it holds the unit, the views, the
   reach, Back and Find, with close at the top right; on a phone the views and reach take a row under the unit. Find
-  (the search button, "/" or ⌘/ctrl-F) takes a unit's ID (L8·n344, n344, L8, h3) or a word in a unit's title or among
+  (the search button, "/" or ⌘/ctrl-F) takes a unit's ID (L8mlp344, mlp344, ov12, L8, h3; 3.x's L8n344 and n344 too) or a word in a unit's title or among
   its labels (the word index): what it finds stays and rings once, the rest falls away, both spreading out from
   the middle of the screen, the view glides to take in what was found, and Enter steps from one to the next.
   The depth axis down the left names the bands; the credit sits at the foot, so a screenshot carries it.
@@ -171,16 +171,16 @@ What the site draws for itself, in Ledger:
   it moves fastest through what matters least and slows where the answer forms; pointing, a tap or the arrow keys take
   over; reduced motion shows where it lands. Every kind ends on a headline whose slot is marked as the hero marks its
   token (the depth tint at 22%, in the wash where it names something the model doesn't have), one line, and the ways
-  back. A page the router can't read: "404" drawn in 404 dots, each a Qwen3-8B neuron whose label names an absence
+  back. A page the router can't read: "404" drawn in 404 dots, each a Qwen3-8B MLP neuron whose label names an absence
   (`absent.json`, from `scripts/site/absent.mjs`), arriving in their layers and travelling into the figure while the
-  name under it runs through a dozen and lands on L18·n3025, the not-found neuron; a lens follows the pointer, and "In
+  name under it runs through a dozen and lands on L18mlp3025, the not-found neuron; a lens follows the pointer, and "In
   the model" sends the dots back to their layers; the way back offers the nearest real address when a fix is small. A
   model the site doesn't have: the hero's own list, the models ranked by a softmax of minus each one's edit distance
   from what was typed (Qwen3-8B first when nothing was, as a bare address means it), the slot running up it to the nearest, and the way back keeping the place in that model,
-  clipped to its shape. A layer, a neuron or a head past the model's shape: a ride along that axis on one clock
+  clipped to its shape. A layer, an MLP neuron or a head past the model's shape: a ride along that axis on one clock
   (`motion.ts`), easing up to the last the model has, a hold, then on into the part that isn't there, landing on the
-  number asked. Layers are the atlas's columns (each layer's neurons at fourteen ranks, shaded as the atlas shades
-  them); a layer's neurons are a cell each, as the All field draws them, crossed by an ink playhead; a layer's heads are
+  number asked. Layers are the atlas's columns (each layer's MLP neurons at fourteen ranks, shaded as the atlas shades
+  them); a layer's MLP neurons are a cell each, as the All field draws them, crossed by an ink playhead; a layer's heads are
   a column each of where it attends. What the ride passes lights up from dim; what isn't there arrives in the wash. The
   number counts plainly while it rides, holds still a moment, then rolls into place (`roll.ts`): each digit that
   changes slides up out of its line as the new one rises in, 24 ms apart, started in the frame of the change, since

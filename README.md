@@ -4,8 +4,10 @@
 language models (Qwen3 from 0.6B to 14B, post-trained and base, and Qwen3-30B-A3B; Qwen3.5 from 0.8B to 9B, post-trained
 and base, and Qwen3.5-35B-A3B; Gemma 4 12B, post-trained and base; OLMo 3 7B at seven stages of its training; Olmo Hybrid 7B at four; Olmicro from 275M to 2.7B, base; and Pythia from 14M to 6.9B)
 responds to and what it makes the model say: the words and ideas that set it off, the examples where it fired hardest,
-and what pushing it promotes. Where attention is gated (Qwen3.5, Olmicro, Olmo Hybrid's DeltaNet layers), each head's output channels are units too, attention
-neurons. Every unit has an address (`/qwen3-8b/L8/n344`, `/gemma-4-12b/L35/h14`, `/qwen3.5-2b/L10/a371`).
+and what pushing it promotes. Besides the MLP neurons and the heads, where attention is gated (Qwen3.5, Olmicro, Olmo
+Hybrid's DeltaNet layers) each head's output channels are units too, OV neurons, and a Gated DeltaNet's memory slots are
+QK neurons. Every unit has an address (`/qwen3-8b/L8/mlp344`, `/gemma-4-12b/L35/h14`, `/qwen3.5-2b/L10/ov371`,
+`/qwen3.5-2b/L8/qk100`); the 3.x addresses (`n344`, `a371`, `q100`, `/attn`, `/query`) redirect to them.
 
 The readings come from the neuron-lens analysis (weight lenses, top firings, steering checks), with
 labels by Claude Haiku 5.5.

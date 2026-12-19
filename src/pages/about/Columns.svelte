@@ -16,7 +16,7 @@
   let head = $state<HeadDetail | null>(null);
   let failed = $state(false);
   let shown = $state<"neuron" | "head">("neuron");
-  const choices = [{ value: "neuron" as const, label: "A neuron" }, { value: "head" as const, label: "A head" }];
+  const choices = [{ value: "neuron" as const, label: "An MLP neuron" }, { value: "head" as const, label: "A head" }];
 
   function load() {
     loadNeuron(OWL.model, OWL.layer, OWL.n).then((d) => { pole = d?.poles.find((p) => p.pole === 1) ?? null; failed ||= !pole; }, () => (failed = true));

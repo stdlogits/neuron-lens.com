@@ -41,7 +41,8 @@ def numbers(summary: Path, model: str) -> dict:
     write_r = causal[lens]["r_med"]
     raf_path = summary / f"reads_at_firings_{model}.json"
     if raf_path.exists():
-        rows = sorted(json.loads(raf_path.read_text())["neurons"]["layers"], key=lambda row: row["layer"])
+        # The census's MLP part, "neurons" before the MLP/OV/QK rename.
+        rows = sorted(json.loads(raf_path.read_text())["mlp"]["layers"], key=lambda row: row["layer"])
         share = lambda key: [row[key] / max(1e-9, 1 - row["silent"]) for row in rows]  # of the poles that fire
         return {"read_s": share("read_S_net"), "read_r": share("read_R_net"), "next_r": share("write_R_net"), "write_r": write_r}
     zeros = [0.0] * len(write_r)
@@ -127,9 +128,9 @@ def model_identity(hub: str) -> tuple[str, str, str, bool, str | None]:
 
 
 def attn_counts(model: str, layers: int) -> list[int]:
-    """Each layer's attention neurons, from the fetched ``attn_neurons/acts`` (``fetch.py``), if they are here: none
-    in a layer without a table (an ungated layer: Olmo Hybrid's softmax attention)."""
-    shards = {int(s.stem[1:]): s for s in (ROOT / ".neuron-lens/hub" / model / "attn_neurons/acts").glob("L*.parquet")}
+    """Each layer's OV neurons, from the fetched ``ov_neurons/acts`` (``fetch.py``), if they are here: none in a
+    layer without a table (an ungated layer: Olmo Hybrid's softmax attention)."""
+    shards = {int(s.stem[1:]): s for s in (ROOT / ".neuron-lens/hub" / model / "ov_neurons/acts").glob("L*.parquet")}
     if not shards:
         return []
     import pyarrow.parquet as pq  # only for a gated model fetched here
@@ -137,9 +138,9 @@ def attn_counts(model: str, layers: int) -> list[int]:
 
 
 def query_counts(model: str, layers: int) -> list[int]:
-    """Each layer's query neurons (findings §34: a Gated DeltaNet's key heads' channels), from the fetched
-    ``query_neurons/acts``, if they are here: none in a full attention layer."""
-    shards = {int(s.stem[1:]): s for s in (ROOT / ".neuron-lens/hub" / model / "query_neurons/acts").glob("L*.parquet")}
+    """Each layer's QK neurons (findings §34: a Gated DeltaNet's key heads' channels), from the fetched
+    ``qk_neurons/acts``, if they are here: none in a full attention layer."""
+    shards = {int(s.stem[1:]): s for s in (ROOT / ".neuron-lens/hub" / model / "qk_neurons/acts").glob("L*.parquet")}
     if not shards:
         return []
     import pyarrow.parquet as pq
@@ -150,16 +151,20 @@ def ladder(summary: Path, model: str, plan: dict, unlabelled: bool = False, old:
     """The model's profile, for ``src/lib/ladder.json`` (``old``: the profile it replaces)."""
     facts = json.loads((summary / f"release_{model}.json").read_text())
     name, family, size, base, stage = model_identity(facts["model"])
-    layers, mlp, heads = facts["layers"], facts["neurons"], facts["heads"]
+    layers, mlp, heads = facts["layers"], facts["mlp_neurons"], facts["heads"]  # the MLP's width, "neurons" before the rename
     assert layers == plan["layers"], f"{model}: release and plan disagree on its layers"
     configs = {c[0]: c[3] for c in facts.get("configs", [])}
-    acts_rows = configs.get(f"{model}-neurons-acts")
+    # The release's viewer configs are named by its folders (`<model>-mlp-neurons-<table>`, `-ov-neurons-`,
+    # `-qk-neurons-`); a record from before they were renamed would read as a model with none, so it is refused.
+    stale = [c for c in configs if c.startswith((f"{model}-neurons-", f"{model}-attn-neurons-", f"{model}-query-neurons-"))]
+    assert not stale, f"{model}: release_{model}.json predates the MLP/OV/QK folders ({stale[0]}): refresh it (12_release.py --hub-facts)"
+    acts_rows = configs.get(f"{model}-mlp-neurons-acts")
     poles = acts_rows // (layers * mlp) if acts_rows else 2
     assert poles in (1, 2), f"{model}: unexpected poles count {poles}"
     out = {
         "name": name, "hub": facts["model"], "family": family, "size": size,
         "base": base, "layers": layers, "mlp": mlp, "heads": heads,
-        "labelled": not unlabelled and {f"{model}-neurons-labels", f"{model}-heads-labels"} <= set(configs),
+        "labelled": not unlabelled and {f"{model}-mlp-neurons-labels", f"{model}-heads-labels"} <= set(configs),
         "self": round(SELF_8B / (LAYERS_8B - 1) * (layers - 1)),
     }
     if stage:
@@ -171,25 +176,25 @@ def ladder(summary: Path, model: str, plan: dict, unlabelled: bool = False, old:
         out["expertWidth"] = facts["expert_width"]
     if poles != 2:
         out["poles"] = poles
-    # Attention neurons (findings §31): every gated layer of a gated-attention model has them. Where layers differ in
+    # OV neurons (findings §31): every gated layer of a gated-attention model has them. Where layers differ in
     # width (Olmicro's DeltaNet layers have twice its global layers'; Olmo Hybrid's softmax layers, ungated, have none),
     # the profile's count is the widest layer's, the grid the catalog numbers poles on, and `attnLayers` each layer's
     # own: read off the fetched tables (a row per pole), which the release record doesn't list. Where they aren't
     # here (a fetch cache cleared), the counts the profile already has stand.
-    if attn_rows := configs.get(f"{model}-attn-neurons-acts"):
+    if attn_rows := configs.get(f"{model}-ov-neurons-acts"):
         counts = attn_counts(model, layers) or (old or {}).get("attnLayers") or []
         out["attn"] = max(counts) if counts else attn_rows // (2 * layers)
         if counts and len(set(counts)) > 1:
             out["attnLayers"] = counts
-    # Query neurons (findings §34), in a Gated DeltaNet's DeltaNet layers only: `query` the widest layer's (the grid
+    # QK neurons (findings §34), in a Gated DeltaNet's DeltaNet layers only: `query` the widest layer's (the grid
     # their poles are numbered on) and `queryLayers` each layer's, 0 at a full attention layer. Read off the fetched
-    # tables as attention neurons' are; where those aren't here, the counts the profile already has stand.
+    # tables as OV neurons' are; where those aren't here, the counts the profile already has stand.
     if q_counts := query_counts(model, layers) or (old or {}).get("queryLayers") or []:
         out["query"] = max(q_counts)
         out["queryLayers"] = q_counts
     if family == "Gemma 4":
         out["global"] = list(range(5, layers, 6))
-        if (summary / f"media_tables_{model}.json").exists() or f"{model}-neurons-image" in configs:
+        if (summary / f"media_tables_{model}.json").exists() or f"{model}-mlp-neurons-image" in configs:
             out["media"] = ["image", "audio"]
     return out
 

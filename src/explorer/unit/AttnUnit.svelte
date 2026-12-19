@@ -16,12 +16,12 @@
   import { reading } from "../../lib/reading.svelte";
   import { WEIGHTS, WEIGHTS_BASKET, neuronStrength, oftenFacts, oneOfEach, primaryTokens, signed, tokenCell, type Fact } from "./evidence";
 
-  // An attention neuron (findings §31): one output channel of a gated head, its gate applied, read as a neuron is.
+  // An OV neuron (findings §31): one output channel of a gated head, its gate applied, read as a neuron is.
   // Its two signs are the faces table's rows, and its three columns its three rows of weights, as a gated head's are
   // (a9's call): under Fires on, what opens its gate (read at its own token); under Attends to, what its value carries
   // (read at the tokens its head looks at: where it looks is its head's choice, what it picks up there its own); under
   // Writes, what it pushes the model to say. Its head and the head's other channels are the strip under the atlas. Its
-  // labels once it has them (attn_neurons/labels/: fires, attends and writes since their relabel), else its peak tokens
+  // labels once it has them (ov_neurons/labels/: fires, attends and writes since their relabel), else its peak tokens
   // and its write's read stand in. A model labelled before the relabel has no attends label: the tokens its value looked
   // at most stand in for it (or its value read's), its own and never lent.
   let { detail, model }: { detail: AttnDetail; model: ModelInfo } = $props();

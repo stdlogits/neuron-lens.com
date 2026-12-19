@@ -45,10 +45,10 @@
 <Part id="depth" title="Depth" onnear={() => (wanted = true)}>
   {#snippet caption()}
     <p>No one kind of evidence works everywhere. Each model's layers fall into bands by which read its labels rest on: at each depth, the read two raters found most coherent, blind to the lens.</p>
-    <p>In sensory layers, the stream is mostly the input token, so the S-lens reads what drives a neuron: the literal token.</p>
+    <p>In sensory layers, the stream is mostly the input token, so the S-lens reads what drives an MLP neuron: the literal token.</p>
     <p>In association layers, the R-lens reads what drives it, but often as a concept associated with what it fires on, a style or a script, rather than those tokens: read it beside the firings.</p>
-    <p>In workspace layers, the R-lens reads both sides as concepts. Many neurons there respond to wider context, and no single token says much about them: read the lenses alongside the firings.</p>
-    <p>In motor layers, what a neuron writes often reads as the next word. At every depth the R-lens reads its write: what pushing the neuron makes the model say.</p>
+    <p>In workspace layers, the R-lens reads both sides as concepts. Many MLP neurons there respond to wider context, and no single token says much about them: read the lenses alongside the firings.</p>
+    <p>In motor layers, what an MLP neuron writes often reads as the next word. At every depth the R-lens reads its write: what pushing the neuron makes the model say.</p>
   {/snippet}
   <div class="spec">
     <div class="pick" class:compact>

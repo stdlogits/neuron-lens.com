@@ -13,9 +13,9 @@
   const lens = useLens();
 
   const listed = MODEL_ORDER.map((id) => MODELS[id]);
-  // Its units a layer: neurons and attention neurons (or heads, where its attention has no gate).
+  // Its units a layer: neurons and OV neurons (or heads, where its attention has no gate).
   const shape = ({ layers, mlp, heads, attn, media }: ModelInfo) =>
-    `${layers} layers of ${formatCount(mlp)} neurons and ${attn ? `${formatCount(attn)} attention neurons` : `${heads} heads`}${media.length ? ", with images and sound" : ""}`;
+    `${layers} layers of ${formatCount(mlp)} MLP neurons and ${attn ? `${formatCount(attn)} OV neurons` : `${heads} heads`}${media.length ? ", with images and sound" : ""}`;
   const KIND_HINTS: Record<string, string> = {
     "Post-trained": "Trained to chat",
     Base: "Pretrained only",

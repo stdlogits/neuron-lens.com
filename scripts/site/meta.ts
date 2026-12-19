@@ -98,7 +98,7 @@ function jsonLd() {
         name: "neuron-lens",
         alternateName: "The Neuron Lens catalog",
         // The labelled models (one shown with a sibling's labels among them).
-        description: `Every MLP neuron and attention head of ${models.filter((m) => m.labelled).map((m) => `${m.name} (${count(neurons(m.id))} neurons, ${count(heads(m.id))} heads)`).join(" and ")}, read three ways: from the weights through the R-lens and S-lens, from activations over 15M tokens of web, Chinese, Python and chat text, and from the exact tokens that drive each unit.${MEDIA ? " Gemma 4 12B's neurons are also read through 49,694 images and 49,703 sounds." : ""} Every neuron pole and head has labels in words by Claude Haiku 5.5.`,
+        description: `Every MLP neuron and attention head of ${models.filter((m) => m.labelled).map((m) => `${m.name} (${count(neurons(m.id))} MLP neurons, ${count(heads(m.id))} heads)`).join(" and ")}, read three ways: from the weights through the R-lens and S-lens, from activations over 15M tokens of web, Chinese, Python and chat text, and from the exact tokens that drive each unit; and where a model's attention is gated, every OV neuron (a channel of a head's gated output), and where it has Gated DeltaNet layers, every QK neuron (a slot of the layer's memory).${MEDIA ? " Gemma 4 12B's MLP neurons are also read through 49,694 images and 49,703 sounds." : ""} Every neuron pole and head has labels in words by Claude Haiku 5.5.`,
         keywords: ["mechanistic interpretability", "neurons", "attention heads", "language models", "logit lens", "Jacobian lens", "R-lens", "S-lens", ...models.map((m) => m.name)],
         license: "https://creativecommons.org/licenses/by/4.0/",
         isAccessibleForFree: true,
@@ -170,7 +170,7 @@ function summary() {
   return `<div class="summary">
         <h1>${SITE_NAME}</h1>
         <p>${DESCRIPTION}</p>
-        <p>Every address names a view: /qwen3-8b/L8/n344 is neuron 344 of layer 8 in Qwen3-8B, and /gemma-4-12b/L35/h14 head 14 of layer 35 in Gemma 4 12B. The explorer draws them in the browser, with JavaScript.</p>
+        <p>Every address names a view: /qwen3-8b/L8/mlp344 is MLP neuron 344 of layer 8 in Qwen3-8B, and /gemma-4-12b/L35/h14 head 14 of layer 35 in Gemma 4 12B. The explorer draws them in the browser, with JavaScript.</p>
         <ul>
           <li><a class="prose-link" href="/llms.txt">Neuron Lens for language models</a>: the method and the findings</li>
           <li>The catalog on Hugging Face, every unit's data: ${HOMES.map(({ family, catalog }) => `<a class="prose-link" href="${catalog}">${family}</a>`).join(" · ")}</li>
@@ -189,7 +189,7 @@ function llms() {
   const fill: Record<string, string> = {
     description: DESCRIPTION,
     models: [
-      "| model | layers | neurons a layer | heads a layer | neurons | heads |",
+      "| model | layers | MLP neurons a layer | heads a layer | MLP neurons | heads |",
       "| --- | --- | --- | --- | --- | --- |",
       ...models.map((m) => `| [${m.name}](https://huggingface.co/${m.hub}) | ${m.layers} | ${count(m.mlp)} | ${m.heads} | ${count(neurons(m.id))} | ${count(heads(m.id))} |`),
     ].join("\n"),
@@ -221,7 +221,7 @@ function llms() {
 
 // /sitemap.xml is an index: the site's pages (every model's), then for each model labelled with its own labels the pages
 // that ask to be indexed (scripts/site/unfurl.js): its layers' and the units scripts/site/sitemap.mjs chose (its easiest
-// neurons, and the heads whose labels the labeller was sure of). The rest of a model's units are reachable from these,
+// MLP neurons, and the heads whose labels the labeller was sure of). The rest of a model's units are reachable from these,
 // and ask not to be indexed.
 
 const urlset = (paths: string[], lastmod?: string) =>
@@ -237,12 +237,12 @@ function sitemap() {
 /** Every model's page and heads page, and About and Credits. (The default model's page is /.) */
 const pages = () => urlset(["/", "/guide", "/about", "/credits", ...MODEL_ORDER.flatMap((id) => [...(id === DEFAULT_MODEL ? [] : [`/${id}`]), `/${id}/heads`])]);
 
-/** A labelled model's layers (their neurons and their heads) and its chosen units. */
+/** A labelled model's layers (their MLP neurons and their heads) and its chosen units. */
 function modelSitemap(id: ModelId) {
   const { neurons, heads } = UNITS.models[id], layers = MODELS[id].layers;
   return urlset([
     ...Array.from({ length: layers }, (_, layer) => [`/${id}/L${layer}`, `/${id}/L${layer}/heads`]).flat(),
-    ...Object.entries(neurons).flatMap(([layer, list]) => list.map((n) => `/${id}/L${layer}/n${n}`)),
+    ...Object.entries(neurons).flatMap(([layer, list]) => list.map((n) => `/${id}/L${layer}/mlp${n}`)),
     ...Object.entries(heads).flatMap(([layer, list]) => list.map((h) => `/${id}/L${layer}/h${h}`)),
   ], UNITS.generated);
 }
@@ -299,7 +299,7 @@ function unfurlWorker(card: string[]): string {
 /** The MCP server's name in reverse-DNS form (its Server Card's, and the MCP Registry's namespace for the domain), and
  *  its version: raise it when its tools change. */
 const MCP_NAME = "com.neuron-lens/neuron-lens";
-const MCP_VERSION = "1.1.0";
+const MCP_VERSION = "2.0.0";
 
 /** Which addresses reach unfurl.js: every one but the build's files (its assets and what sits at its root, About,
  *  the Guide and Credits among them), which are served as files and count as none of the account's Function requests.

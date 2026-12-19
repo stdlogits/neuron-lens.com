@@ -19,8 +19,8 @@
   provideLens(lens);
 
   // The tabs: the MLPs, attention and tokens. Beside them the tab's scopes: All, its every unit (the MLPs' neurons; on a
-  // gated model each layer's finest attention units, its query neurons (the slots of a Gated DeltaNet's memory, findings
-  // §34) above its attention neurons, or its heads where it has neither; an ungated model's heads), and where a model has
+  // gated model each layer's finest attention units, its QK neurons (the slots of a Gated DeltaNet's memory, findings
+  // §34) above its OV neurons, or its heads where it has neither; an ungated model's heads), and where a model has
   // them its experts or heads, each opening its units under the atlas (Members.svelte; a DeltaNet head's key head too).
   // Tokens, read end to end, stand outside the layers.
   const units = $derived<{ value: Tab; label: string }[]>([
@@ -36,7 +36,7 @@
   const scopes = $derived(
     lens.tab === "tokens" ? [{ value: "all", label: "All", count: lens.totals.tokens === null ? WAITING : formatCount(lens.totals.tokens) }]
     : lens.tab === "heads" ? (lens.model.attn
-      ? [{ value: "all", label: "All", count: formatCount(lens.totals.attnAll), hint: lens.model.query ? "Attention neurons, and query neurons above them" : undefined },
+      ? [{ value: "all", label: "All", count: formatCount(lens.totals.attnAll), hint: lens.model.query ? "OV neurons, and QK neurons above them" : undefined },
         { value: "group", label: "Heads", count: formatCount(lens.totals.heads) }]
       : [{ value: "all", label: "All", count: formatCount(lens.totals.heads) }])
     : lens.model.experts
@@ -109,7 +109,7 @@
   .map { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-item); min-width: 0; }
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-group) var(--s4); min-width: 0; }
   .left { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-group) var(--s5); }
-  /* A phone: Neurons or Heads across the row in equal parts, as the model picker over it. */
+  /* A phone: the tabs (MLP, Attention, Tokens) across the row in equal parts, as the model picker over it. */
   @container explorer (max-width: 479.98px) {
     .left { flex: 1 1 100%; }
     .left > :global(.seg) { flex: 1 1 100%; display: flex; }

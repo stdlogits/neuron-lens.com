@@ -26,11 +26,11 @@ const MIN_STEP = 12;
 // How much further the unit at the centre, with its ring, reaches toward the next row than a row's own marks do.
 const ROOM = 9;
 
-// A layer is two rows: its attention (heads and attention neurons), which writes into its stream, then its MLP (neurons
-// and experts). A Gated DeltaNet layer has a third above them: its query neurons, the slots of its memory, which its
+// A layer is two rows: its attention (heads and OV neurons), which writes into its stream, then its MLP (neurons
+// and experts). A Gated DeltaNet layer has a third above them: its QK neurons, the slots of its memory, which its
 // attention reads (a full attention layer has none).
 const attention = (n: GraphNode) => n.kind === "head" || n.kind === "attn";
-/** A node's row within its layer: 0 its query neurons, 1 its attention, 2 its MLP. */
+/** A node's row within its layer: 0 its QK neurons, 1 its attention, 2 its MLP. */
 const slotOf = (n: GraphNode) => (n.kind === "query" ? 0 : attention(n) ? 1 : 2);
 
 /** A model's rows down the page: how many, and where each layer's first is. */
@@ -50,7 +50,7 @@ export function gridOf(model: ModelInfo): Grid {
   grids.set(model, (grid = { count, first, query }));
   return grid;
 }
-/** A layer's row of a kind of unit (a query neuron's falls to its attention's where the layer keeps none). */
+/** A layer's row of a kind of unit (a QK neuron's falls to its attention's where the layer keeps none). */
 const rowIn = (grid: Grid, layer: number, slot: number) => (grid.first[layer] ?? 2 * layer) + Math.max(0, slot - (grid.query[layer] ? 0 : 1));
 const rowOf = (grid: Grid, n: GraphNode) => rowIn(grid, n.layer, slotOf(n));
 
@@ -68,7 +68,7 @@ export function rows(graph: Graph, height: number, model: ModelInfo, crop?: Crop
     neurons: (layer: number) => at(layer, 2),
     heads: (layer: number) => at(layer, 1),
     query: (layer: number) => at(layer, 0),
-    /** Its layer's first row: its query neurons', or else its attention's. */
+    /** Its layer's first row: its QK neurons', or else its attention's. */
     top: (layer: number) => down(grid.first[layer] ?? 0) - shift,
     row: (row: number) => down(row) - shift,
     /** A node's row. */
@@ -90,13 +90,13 @@ export function spanOf(graph: Graph, model: ModelInfo): [number, number] | null 
   return [first, last];
 }
 
-/** A query neuron's mark is the attention's tile turned 45°, its side this share of the dot it stands for. Its box is the
+/** A QK neuron's mark is the attention's tile turned 45°, its side this share of the dot it stands for. Its box is the
  * turned square's (the side times √2), so links reach its points and titles clear them; the square is drawn inside it. */
 const DIAMOND = 0.84;
 /** Whether a node's mark is drawn turned 45°. */
 export const turned = (n: GraphNode) => n.kind === "query";
 /** A mark's corner radius in its box: the MLP's marks are round, the attention's square-cornered, rounded at a quarter of
- * the side as Ledger's tile is; a query neuron's diamond rounder the larger it is (UnitMark.svelte's ease, by the dot it
+ * the side as Ledger's tile is; a QK neuron's diamond rounder the larger it is (UnitMark.svelte's ease, by the dot it
  * stands for), so a small one still reads as a point and a large one stays soft. */
 export function radius(n: GraphNode, w: number, h: number): number {
   if (!turned(n)) return Math.min(w, h) * (attention(n) ? 0.25 : 0.5);
@@ -106,7 +106,7 @@ export function radius(n: GraphNode, w: number, h: number): number {
 /** How far a turned mark's rounded point stands inside its box, above and below: where its links end. */
 export const tip = (n: GraphNode, w: number, h: number) => (turned(n) ? radius(n, w, h) * (Math.SQRT2 - 1) : 0);
 
-/** A node's mark: neurons are dots, attention neurons tiles and query neurons diamonds, because there are so many of
+/** A node's mark: neurons are dots, OV neurons tiles and QK neurons diamonds, because there are so many of
  * them; heads and experts, which hold them, are oblong. A tile has the area of a dot of the same weight (a square looks
  * larger than the circle it holds). The unit itself is the largest of its kind. */
 function mark(n: GraphNode, top: number) {

@@ -14,13 +14,13 @@
   import { WEIGHTS_BASKET, agreement, family, nth, oftenFacts, oneOfEach, primaryTokens, readTip, signed, tokenCell, type Fact } from "./evidence";
   import { fit } from "./fit";
 
-  // A query neuron (findings §34): one channel of a Gated DeltaNet's key head, a slot of its memory. Its key writes the
-  // slot and its query reads it, so each sign has two sides. Its faces read as an attention neuron's and a gated head's
+  // A QK neuron (findings §34): one channel of a Gated DeltaNet's key head, a slot of its memory. Its key writes the
+  // slot and its query reads it, so each sign has two sides. Its faces read as an OV neuron's and a gated head's
   // do (a9's call): Fires on, its query (read at its own token, as a gate is); Attends to, its key (what the read picks up
   // from the positions before, as a value is); Writes, what reading the slot writes. Its baskets stand in the same order,
   // Fires on and Attends to, and Stream adds Writes. A query's top firings mark the position that wrote most of what it
   // read (⟪ ⟫), how far back and its exact share; a key that reads a token or two back (its convolution) shows the token
-  // it holds. Its labels once it has them (query_neurons/labels/), else its tokens stand in: where its query reads, what
+  // it holds. Its labels once it has them (qk_neurons/labels/), else its tokens stand in: where its query reads, what
   // its key holds, and what reading it writes.
   let { detail, model }: { detail: QueryDetail; model: ModelInfo } = $props();
   const lens = useLens();

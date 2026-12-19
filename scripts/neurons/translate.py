@@ -12,14 +12,14 @@ Three kinds of item, collected from one or more neuron-lens catalogs (``--catalo
 - ``term``: every kept vocabulary token that is (or may be) a word from another language, and every
   non-Latin-script run quoted in a Haiku label (every kind of unit's). Translated to a short English
   meaning, a romanization and a language code.
-- ``context``: every top-firing snippet the explorer shows (``CONTEXTS``: neurons', heads', experts',
-  attention neurons' and query neurons') with non-ASCII letters or several non-English function words.
+- ``context``: every top-firing snippet the explorer shows (``CONTEXTS``: MLP neurons', heads', experts',
+  OV neurons' and QK neurons') with non-ASCII letters or several non-English function words.
   Translated whole, keeping the ``⟦ ⟧`` and ``⟪ ⟫`` markers on the matching English words.
 - ``caption``: Gemma 4's image and sound captions and transcripts in other languages (FLEURS, MLS).
 
 ``--parts`` picks what ``collect`` gathers (``vocab,contexts,captions,labels``, and ``again``: every context an
 earlier run answered unusably), so a model's labels can be translated in their own run once they exist, and
-``--units`` which kinds of unit it reads (``neurons,heads,experts,attn,query``); ``--known`` names other runs' ``items.jsonl``,
+``--units`` which kinds of unit it reads (``mlp,heads,experts,ov,qk``); ``--known`` names other runs' ``items.jsonl``,
 whose items are skipped but for those every answer to was unusable (the source echoed back, or a
 context's markers lost: ``usable``, as the builder judges), which are asked again; an item a run's
 translations hold usably is skipped whichever run collected it. Each run keeps its state in its own
@@ -211,22 +211,22 @@ class Source:
         return [t.column(c).to_pylist() for c in columns]
 
 
-UNITS = {"neurons": "neurons", "heads": "heads", "experts": "experts", "attn": "attn_neurons", "query": "query_neurons"}
-LABEL_TABLES = {"neurons": "neurons/labels/L*.parquet", "heads": "heads/labels.parquet", "experts": "experts/labels.parquet",
-                "attn": "attn_neurons/labels/L*.parquet", "query": "query_neurons/labels/L*.parquet"}
+UNITS = {"mlp": "mlp_neurons", "heads": "heads", "experts": "experts", "ov": "ov_neurons", "qk": "qk_neurons"}  # --units: each kind's folder
+LABEL_TABLES = {"mlp": "mlp_neurons/labels/L*.parquet", "heads": "heads/labels.parquet", "experts": "experts/labels.parquet",
+                "ov": "ov_neurons/labels/L*.parquet", "qk": "qk_neurons/labels/L*.parquet"}
 
 
 def context_files(src: Source, units: set[str]) -> list[tuple[str, str]]:
     """(file, column) for every list of top contexts the explorer shows of these kinds of unit (``--units``), as the
-    builder picks them: a neuron's, a head's and an expert's own; an attention neuron's as its head looked at them
-    (``sources``' ``src_contexts``) where its sources ran with it; a query neuron's key's own, and its read's with its
+    builder picks them: an MLP neuron's, a head's and an expert's own; an OV neuron's as its head looked at them
+    (``sources``' ``src_contexts``) where its sources ran with it; a QK neuron's key's own, and its read's with its
     top writer marked (``q_src_contexts``) where they ran."""
-    out = [(f, "contexts") for kind, name in (("neurons", "neurons/acts/L*.parquet"), ("heads", "heads/acts.parquet"),
+    out = [(f, "contexts") for kind, name in (("mlp", "mlp_neurons/acts/L*.parquet"), ("heads", "heads/acts.parquet"),
                                               ("experts", "experts/acts.parquet")) if kind in units for f in src.glob(name)]
-    for f in src.glob("attn_neurons/acts/L*.parquet") if "attn" in units else ():
+    for f in src.glob("ov_neurons/acts/L*.parquet") if "ov" in units else ():
         alt = f.replace("/acts/", "/sources/")
         out.append((alt, "src_contexts") if "src_contexts" in src.columns(alt) else (f, "contexts"))
-    for f in src.glob("query_neurons/acts/L*.parquet") if "query" in units else ():
+    for f in src.glob("qk_neurons/acts/L*.parquet") if "qk" in units else ():
         alt = f.replace("/acts/", "/sources/")
         out.append((f, "k_contexts"))
         out.append((alt, "q_src_contexts") if "q_src_contexts" in src.columns(alt) else (f, "q_contexts"))
@@ -287,6 +287,8 @@ def collect(args) -> None:
 
     specs = args.catalog.split(",")
     parts, units = set(args.parts.split(",")), set(args.units.split(","))
+    if units - set(UNITS):
+        raise SystemExit(f"--units takes {','.join(UNITS)}, not {','.join(sorted(units - set(UNITS)))}")
     # Known items are skipped, but for those every answer to was unusable (other than English after all), asked again.
     known, good, settled, answered = set(), set(), set(), set()
     for path in filter(None, args.known.split(",")):
@@ -623,7 +625,7 @@ def main() -> None:
     ap.add_argument("--work", help="default: .neuron-lens/<model> in the repository")
     ap.add_argument("--parts", default="vocab,contexts,captions,labels",
                     help="what collect gathers; with again, also every context earlier runs (--known) answered unusably")
-    ap.add_argument("--units", default="neurons,heads,experts,attn,query", help="the kinds of unit whose contexts and labels collect reads")
+    ap.add_argument("--units", default=",".join(UNITS), help="the kinds of unit whose contexts and labels collect reads (mlp,heads,experts,ov,qk)")
     ap.add_argument("--known", default="", help="comma-separated items.jsonl of earlier runs, whose items are skipped but for those every answer to was unusable")
     ap.add_argument("--n", type=int, default=12, help="pilot requests per kind")
     ap.add_argument("--jobs", type=int, default=8, help="files collect reads at once, each in a process of its own")

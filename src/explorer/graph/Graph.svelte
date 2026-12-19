@@ -11,7 +11,7 @@
 
   // The unit's directed graph, drawn at true depth: a band per layer down the page, so what feeds it
   // sits above it and what it feeds below. A dot is a neuron's side and a bar a head, in the depth
-  // colour of its layer and as large as the flow through it (a query neuron a diamond, in a row above its layer's
+  // colour of its layer and as large as the flow through it (a QK neuron a diamond, in a row above its layer's
   // attention); a link is as heavy as its flow, grey and
   // dashed where it pushes against. Pointing at a unit lights what connects it to the centre. The
   // stage (stage.ts) owns where everything is and how it moves; this owns what each thing looks like.
@@ -52,7 +52,7 @@
 
   let width = $state(0);
   // The rail keeps every row as far from the next as a model of two rows a layer has them, so a Gated DeltaNet's third
-  // row (its query neurons) makes it taller rather than packing its rows closer; the navigator sets its own height.
+  // row (its QK neurons) makes it taller rather than packing its rows closer; the navigator sets its own height.
   const HEIGHT = $derived(open ? height : height * gridOf(model).count / (2 * model.layers));
   // The rail shows only the layers its graph reaches, as far apart as ever, with the same room above the first
   // row and below the last (a graph of a row or two gets a little more, evenly); the axis marks what it leaves
@@ -158,13 +158,13 @@
       const shareOf = (part: number) => percent(Math.min(1, part), part < 0.1 ? 1 : 0);
       if (n.side === "up") return `${shareOf(n.flow)} of ${sharedInput(focus?.kind ?? "neuron", channel)}`;
       // A head reached through its value and its query or key has both in its flow; what it writes is the value's share
-      // alone (an attention neuron's: what it carries, apart from what opens its gate).
+      // alone (an OV neuron's: what it carries, apart from what opens its gate).
       if (n.kind === "head") return n.onward > 0 ? `${shareOf(n.onward)} of what this head writes` : `${shareOf(n.flow)} of where this head looks`;
-      if (n.kind === "attn") return n.onward > 0 ? `${shareOf(n.onward)} of what this attention neuron carries` : `${shareOf(n.flow)} of what opens this attention neuron's gate`;
-      // A path into a query neuron's key or query goes on through it into the attention neurons that read it; its flow
+      if (n.kind === "attn") return n.onward > 0 ? `${shareOf(n.onward)} of what this OV neuron carries` : `${shareOf(n.flow)} of what opens this OV neuron's gate`;
+      // A path into a QK neuron's key or query goes on through it into the OV neurons that read it; its flow
       // holds what reaches either side.
-      if (n.kind === "query") return `${shareOf(n.flow)} of this query neuron's key and query`;
-      return `${shareOf(n.flow)} of this neuron's activation`;
+      if (n.kind === "query") return `${shareOf(n.flow)} of this QK neuron's key and query`;
+      return `${shareOf(n.flow)} of this MLP neuron's activation`;
     }
     return `${n.hop === 1 ? "1 link" : `${n.hop} links`} ${n.side === "up" ? "up" : "down"}, by weight`;
   }
@@ -349,7 +349,7 @@
     border-radius: var(--r, 50%);
     transition: opacity var(--in) var(--ease), scale var(--fast) var(--ease), background-color var(--glide) var(--ease);
   }
-  /* A query neuron's diamond: a square turned 45° inside its box, which is the diamond's (layout.ts). */
+  /* A QK neuron's diamond: a square turned 45° inside its box, which is the diamond's (layout.ts). */
   .turned i { width: 70.71%; height: 70.71%; margin: 14.64%; rotate: 45deg; }
   .turned.found::before { inset: calc(14.64% - 3px); rotate: 45deg; }
   /* A search: what it didn't find falls away and what it found rings once, both spreading out from the middle

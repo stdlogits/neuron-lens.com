@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Neuron Lens social card</title>
   <!-- The social card before the river (AGENTS.md), which scripts/site/render.mjs drew from this page; kept, unused. It reads from the top down:
-       the name and the model; six of the model's neurons, each a small figure of what it fires on, drawn as dots in its
+       the name and the model; six of the model's MLP neurons, each a small figure of what it fires on, drawn as dots in its
        layer's colour (scripts/site/card/figures/, from figures.py), with the tokens it fires on and its ID beneath; and a
        thread from each down to its layer in the model's atlas as the explorer draws it (scripts/site/card/atlas.png, taken
        from the site by atlas.mjs), the neuron pinned where the explorer pins it. The type is Ledger's card.css; the rest
@@ -94,7 +94,7 @@
     const LEFT = 64, WIDTH = 1072;
 
     window.draw = async ({ name, neurons, layers, bands, atlas, units }) => {
-      document.getElementById("term").innerHTML = `<span class="alpha">${name}</span><b><strong>${neurons}</strong> neurons</b>`;
+      document.getElementById("term").innerHTML = `<span class="alpha">${name}</span><b><strong>${neurons}</strong> MLP neurons</b>`;
       const load = async (src) => { const image = new Image(); image.src = src; await image.decode(); return image; };
       const strip = document.getElementById("strip");
       strip.style.top = `${ROW.atlas}px`; strip.style.height = `${ROW.height}px`;
@@ -137,7 +137,7 @@
         const cap = document.createElement("div");
         cap.className = "cap";
         cap.style.cssText = `left:${x}px;top:${ROW.caption}px;--c:rgb(${c})`;
-        cap.innerHTML = `<b>${unit.word}${unit.also ? `<small>${unit.also}</small>` : ""}</b><span>L${unit.layer}n${unit.neuron}</span>`;
+        cap.innerHTML = `<b>${unit.word}${unit.also ? `<small>${unit.also}</small>` : ""}</b><span>L${unit.layer}mlp${unit.neuron}</span>`;
         caps.append(cap);
 
         // its layer lit in the atlas, and the neuron pinned where the explorer pins it

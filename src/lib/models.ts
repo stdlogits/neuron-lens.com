@@ -60,13 +60,13 @@ export interface ModelInfo {
   /** For sparse MoE layers: routed expert count and neurons per routed expert (any neurons past experts * expertWidth belong to the shared expert). */
   experts?: number;
   expertWidth?: number;
-  /** Attention neurons to a layer, where attention is gated (Qwen3.5, Olmicro, Olmo Hybrid's DeltaNet layers; findings
+  /** OV neurons to a layer, where attention is gated (Qwen3.5, Olmicro, Olmo Hybrid's DeltaNet layers; findings
    * §31): its heads' output channels as units. Where layers differ in width, the widest layer's (the grid poles are
    * numbered on), and `attnLayers` each layer's own (Olmicro's global layers have half its DeltaNet layers'; Olmo
    * Hybrid's softmax layers, ungated, have none). */
   attn?: number;
   attnLayers?: number[];
-  /** Query neurons (findings §34): a Gated DeltaNet's key heads' channels, each a slot of its memory, in its DeltaNet
+  /** QK neurons (findings §34): a Gated DeltaNet's key heads' channels, each a slot of its memory, in its DeltaNet
    * layers only. The widest layer's count (the grid poles are numbered on), and each layer's own, 0 at a full attention
    * layer. Set only once the model's build has them. */
   query?: number;
@@ -96,54 +96,54 @@ const share = ([a, b]: number[]) => `${Math.max(0, Math.round(a * 100))}–${Mat
 const corr = ([a, b]: number[]) => `${a.toFixed(2)}–${b.toFixed(2)}`;
 /** What each band's label cards read, in words, with its numbers: in·S names the firing token, in·R an exact driver,
  * out·R the next token, each for a share of the poles that fire, net of chance; and how closely out·R predicts what
- * pushing a neuron does (median r). */
+ * pushing an MLP neuron does (median r). */
 const BAND_WORDS: Record<BandInfo["key"], (b: DepthBand) => Omit<BandInfo, "key" | "first" | "last">> = {
   sensory: (b) => ({
     name: "Sensory layers", short: "Sensory",
-    summary: "Neurons respond to the literal input token.",
-    reading: `in·S names the firing token for ${share(b.read_s)} of the poles that fire, and out·R predicts what pushing a neuron does (median r ${corr(b.write_r)}).`,
+    summary: "MLP neurons respond to the literal input token.",
+    reading: `in·S names the firing token for ${share(b.read_s)} of the poles that fire, and out·R predicts what pushing an MLP neuron does (median r ${corr(b.write_r)}).`,
     drives: ["S-lens", "the literal token"], writes: ["R-lens", "what steering does"],
   }),
   association: (b) => ({
     name: "Association layers", short: "Association",
-    summary: "What drives a neuron reads as a concept near the tokens it fires on, more than as those tokens.",
-    reading: `in·R often names an associated concept, a style or a script rather than what a neuron fires on: it names an exact driver for ${share(b.read_r)} of the poles that fire, where in·S names the firing token for ${share(b.read_s)}. out·R predicts what pushing a neuron does (median r ${corr(b.write_r)}).`,
+    summary: "What drives an MLP neuron reads as a concept near the tokens it fires on, more than as those tokens.",
+    reading: `in·R often names an associated concept, a style or a script rather than what an MLP neuron fires on: it names an exact driver for ${share(b.read_r)} of the poles that fire, where in·S names the firing token for ${share(b.read_s)}. out·R predicts what pushing an MLP neuron does (median r ${corr(b.write_r)}).`,
     drives: ["R-lens", "an associated concept"], writes: ["R-lens", "what steering does"],
   }),
   workspace: (b) => ({
     name: "Workspace layers", short: "Workspace",
-    summary: "What drives a neuron and what it writes both read as concepts.",
-    reading: `The R-lens reads both sides: in·R names an exact driver for ${share(b.read_r)} of the poles that fire, and out·R predicts what pushing a neuron does (median r ${corr(b.write_r)}).`,
+    summary: "What drives an MLP neuron and what it writes both read as concepts.",
+    reading: `The R-lens reads both sides: in·R names an exact driver for ${share(b.read_r)} of the poles that fire, and out·R predicts what pushing an MLP neuron does (median r ${corr(b.write_r)}).`,
     drives: ["R-lens", "and the exact drivers"], writes: ["R-lens", "what steering does"],
   }),
   motor: (b) => ({
     name: "Motor layers", short: "Motor",
-    summary: "What a neuron writes often reads as the next word.",
-    reading: `out·R names the next word for ${share(b.next_r)} of the poles that fire and predicts what pushing a neuron does (median r ${corr(b.write_r)}); in·R names an exact driver for ${share(b.read_r)}.`,
+    summary: "What an MLP neuron writes often reads as the next word.",
+    reading: `out·R names the next word for ${share(b.next_r)} of the poles that fire and predicts what pushing an MLP neuron does (median r ${corr(b.write_r)}); in·R names an exact driver for ${share(b.read_r)}.`,
     drives: ["R-lens", "and the exact drivers"], writes: ["R-lens", "the next word"],
   }),
   q1: (b) => ({
     name: "Early layers", short: "Early",
     summary: "First quarter of layers.",
-    reading: `in·S names the firing token for ${share(b.read_s)} of the poles that fire, in·R an exact driver for ${share(b.read_r)}, and out·R predicts what pushing a neuron does (median r ${corr(b.write_r)}).`,
+    reading: `in·S names the firing token for ${share(b.read_s)} of the poles that fire, in·R an exact driver for ${share(b.read_r)}, and out·R predicts what pushing an MLP neuron does (median r ${corr(b.write_r)}).`,
     drives: ["S-lens", "the literal token"], writes: ["R-lens", "what steering does"],
   }),
   q2: (b) => ({
     name: "Early-mid layers", short: "Early-mid",
     summary: "Second quarter of layers.",
-    reading: `in·S names the firing token for ${share(b.read_s)} of the poles that fire, in·R an exact driver for ${share(b.read_r)}, and out·R predicts what pushing a neuron does (median r ${corr(b.write_r)}).`,
+    reading: `in·S names the firing token for ${share(b.read_s)} of the poles that fire, in·R an exact driver for ${share(b.read_r)}, and out·R predicts what pushing an MLP neuron does (median r ${corr(b.write_r)}).`,
     drives: ["R-lens", "and the exact drivers"], writes: ["R-lens", "what steering does"],
   }),
   q3: (b) => ({
     name: "Late-mid layers", short: "Late-mid",
     summary: "Third quarter of layers.",
-    reading: `in·R names an exact driver for ${share(b.read_r)} of the poles that fire, in·S the firing token for ${share(b.read_s)}, and out·R predicts what pushing a neuron does (median r ${corr(b.write_r)}).`,
+    reading: `in·R names an exact driver for ${share(b.read_r)} of the poles that fire, in·S the firing token for ${share(b.read_s)}, and out·R predicts what pushing an MLP neuron does (median r ${corr(b.write_r)}).`,
     drives: ["R-lens", "and the exact drivers"], writes: ["R-lens", "what steering does"],
   }),
   q4: (b) => ({
     name: "Late layers", short: "Late",
     summary: "Final quarter of layers.",
-    reading: `out·R names the next word for ${share(b.next_r)} of the poles that fire and predicts what pushing a neuron does (median r ${corr(b.write_r)}); in·R names an exact driver for ${share(b.read_r)}.`,
+    reading: `out·R names the next word for ${share(b.next_r)} of the poles that fire and predicts what pushing an MLP neuron does (median r ${corr(b.write_r)}); in·R names an exact driver for ${share(b.read_r)}.`,
     drives: ["R-lens", "and the exact drivers"], writes: ["R-lens", "the next word"],
   }),
 };
@@ -189,7 +189,7 @@ interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size:
 
 function fromLadder(id: ModelId, m: Ladder): ModelInfo {
   const at = (share: number) => Math.round(share * (m.layers - 1));
-  // Query neurons open at the DeltaNet layer nearest the heads' start (a full attention layer has none).
+  // QK neurons open at the DeltaNet layer nearest the heads' start (a full attention layer has none).
   const memory = (layer: number) => {
     for (let d = 0; m.queryLayers && d < m.layers; d += 1) for (const l of [layer - d, layer + d]) if (m.queryLayers[l]) return l;
     return layer;
@@ -286,10 +286,10 @@ export const hubHomes = (family: ModelInfo["family"]) => ({
   lenses: `https://huggingface.co/stdlogits/rs-lenses-${HUB_NAME[family]}`,
 });
 
-/** A layer's attention neurons, and the model's in all. */
+/** A layer's OV neurons, and the model's in all. */
 export const attnAt = (model: ModelInfo, layer: number) => model.attnLayers?.[layer] ?? model.attn ?? 0;
 export const attnTotal = (model: ModelInfo) => model.attnLayers?.reduce((sum, n) => sum + n, 0) ?? model.layers * (model.attn ?? 0);
-/** A layer's query neurons (none at a full attention layer, or in a model without them), and the model's in all. */
+/** A layer's QK neurons (none at a full attention layer, or in a model without them), and the model's in all. */
 export const queryAt = (model: ModelInfo, layer: number) => model.queryLayers?.[layer] ?? 0;
 export const queryTotal = (model: ModelInfo) => model.queryLayers?.reduce((sum, n) => sum + n, 0) ?? 0;
 

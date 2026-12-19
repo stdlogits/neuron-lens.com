@@ -5,9 +5,9 @@
   import { queryId, type HeadDetail } from "../../lib/data";
   import { depthColor } from "../../lib/models";
 
-  // A DeltaNet head's reads of its memory, split exactly over its key head's channels (findings §34): the query neurons
-  // its attention neurons' firings go through most, each with its mean share, as the rail lists a unit's connections.
-  // Their titles come from the layer's query neurons, which the lens reads for a DeltaNet head's page.
+  // A DeltaNet head's reads of its memory, split exactly over its key head's channels (findings §34): the QK neurons
+  // its OV neurons' firings go through most, each with its mean share, as the rail lists a unit's connections.
+  // Their titles come from the layer's QK neurons, which the lens reads for a DeltaNet head's page.
   let { head, layer }: { head: HeadDetail; layer: number } = $props();
   const lens = useLens();
   const rows = $derived(lens?.queryRows?.model === lens?.modelId && lens?.queryRows?.layer === layer ? lens.queryRows.rows : null);

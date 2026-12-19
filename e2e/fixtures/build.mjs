@@ -97,7 +97,7 @@ async function cut(model) {
   // Each such layer's All list: its kept neurons and its top few.
   const layerRows = new Map();
   for (const layer of detailed.keys()) {
-    const all = (await read(model, `neurons/L${pad(layer)}/index.json`)).neurons;
+    const all = (await read(model, `mlp/L${pad(layer)}/index.json`)).neurons;
     for (const row of [...all].sort((a, b) => b[3] - a[3]).slice(0, keep.allTop)) want(layer, row[0]);
     layerRows.set(layer, all.filter((row) => detailed.get(layer).has(row[0])));
   }
@@ -109,14 +109,14 @@ async function cut(model) {
   const readLists = (pole) => [pole.reads, pole.orth, pole.stream ?? []];
   const units = new Map(); // layer -> [{ neuron, plus record, minus record }]
   for (const [layer, wanted] of detailed) {
-    const graph = await bytes(model, `neurons/L${pad(layer)}/graph.bin`);
+    const graph = await bytes(model, `mlp/L${pad(layer)}/graph.bin`);
     const packs = new Map();
     const kept = [];
     for (const n of [...wanted].sort((a, b) => a - b)) {
       const plus = Buffer.from(graph.subarray(n * wire, (n + 1) * wire));
       const minus = Buffer.from(graph.subarray((n + mlp) * wire, (n + mlp + 1) * wire));
       const [pack, offset, length] = [plus[2], plus.readUInt32LE(4), plus.readUInt32LE(8)];
-      if (!packs.has(pack)) packs.set(pack, await bytes(model, `neurons/L${pad(layer)}/units-${pad(pack)}.bin`));
+      if (!packs.has(pack)) packs.set(pack, await bytes(model, `mlp/L${pad(layer)}/units-${pad(pack)}.bin`));
       const neuron = JSON.parse(inflateSync(packs.get(pack).subarray(offset, offset + length)).toString("utf8"));
       for (const pole of neuron.poles) {
         for (const list of readLists(pole)) for (const [, tokens] of list) tokens.forEach(token);
@@ -210,8 +210,8 @@ async function cut(model) {
       pack.push(packed);
       at += packed.length;
     }
-    await write(model, `neurons/L${pad(layer)}/units-00.bin`, Buffer.concat(pack));
-    await write(model, `neurons/L${pad(layer)}/graph.json`, records(wire, list));
+    await write(model, `mlp/L${pad(layer)}/units-00.bin`, Buffer.concat(pack));
+    await write(model, `mlp/L${pad(layer)}/graph.json`, records(wire, list));
   }
   await write(model, "heads/graph.json", records(headWire, [...keptHeads].sort((a, b) => a - b).map((id) => [id, Buffer.from(headGraph.subarray(id * headWire, (id + 1) * headWire))])));
   for (const [path, file] of headFiles) {
@@ -223,7 +223,7 @@ async function cut(model) {
     }
     await write(model, path, file);
   }
-  for (const [layer, rows] of layerRows) await write(model, `neurons/L${pad(layer)}/index.json`, { layer, neurons: rows });
+  for (const [layer, rows] of layerRows) await write(model, `mlp/L${pad(layer)}/index.json`, { layer, neurons: rows });
   await write(model, "index.json", { ...index, neurons: positions.map((i) => easiest.get(i)) });
   await write(model, "heads/index.json", { heads: headRows.filter((row) => keptHeads.has(row[0] * heads + row[1])) });
   const smallVocab = order.map((old) => vocab[old]);

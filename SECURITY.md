@@ -14,7 +14,7 @@ Please report security issues privately through a
 not in a public issue.
 
 Please include the address where it happens (every view has one, such as
-`https://neuron-lens.com/qwen3-8b/L8/n344`), what you did and what you saw, and your browser. If you
+`https://neuron-lens.com/qwen3-8b/L8/mlp344`), what you did and what you saw, and your browser. If you
 tested a local build rather than the deployed site, say so: the dev server sends none of the
 production headers.
 

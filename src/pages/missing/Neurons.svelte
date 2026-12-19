@@ -10,7 +10,7 @@
   import { palette, surface } from "./paint";
   import Readout from "./Readout.svelte";
 
-  // Neuron: a neuron at or past the layer's width. The layer's every neuron as a cell, in neuron order down each
+  // Neuron: an MLP neuron at or past the layer's width. The layer's every neuron as a cell, in neuron order down each
   // column, shaded as the explorer's All view shades it (how sure the labeller was, scores.json); then the width the
   // layer doesn't have, in the wash, out to the number asked. On one clock an ink playhead crosses the layer, lighting
   // every neuron it passes while the number counts with it and the easiest neurons are named as it reaches them; it
@@ -209,24 +209,24 @@
   <div>
     <div class="strip" role="slider" tabindex="0" aria-label="Neuron of layer {layer}" aria-valuemin={0} aria-valuemax={asked} aria-valuenow={at} aria-valuetext={at < width ? `Neuron ${at}` : `Neuron ${at}, which layer ${layer} doesn’t have`} onpointermove={pointed} onpointerdown={pointed} onpointerleave={(event) => { if (event.pointerType !== "touch") { hit.hidden = true; at = asked; paint(); } }} onkeydown={key}>
       <canvas bind:this={canvas}></canvas>
-      <a class="hit" bind:this={hit} href={label ? `/${id}/L${layer}/n${label[1]}` : `/${id}/L${layer}`} tabindex="-1" aria-hidden="true" hidden></a>
+      <a class="hit" bind:this={hit} href={label ? `/${id}/L${layer}/mlp${label[1]}` : `/${id}/L${layer}`} tabindex="-1" aria-hidden="true" hidden></a>
     </div>
     <p class="ticks" aria-hidden="true">
-      <span style:left="{PAD}px">n0</span>
-      {#if ticks.middle}<span class="end" style:left="{ticks.end}px">n{width - 1}</span>{/if}
-      <span class="end" style:left="{ticks.last}px">n{asked}</span>
+      <span style:left="{PAD}px">mlp0</span>
+      {#if ticks.middle}<span class="end" style:left="{ticks.end}px">mlp{width - 1}</span>{/if}
+      <span class="end" style:left="{ticks.last}px">mlp{asked}</span>
     </p>
   </div>
   {#if label}
-    <Readout id="L{layer}n{label[1]} {side ? '−' : '+'}" label={side ? label[3] : label[2]} href="/{id}/L{layer}/n{label[1]}" lent={!!model.labelsFrom} {quiet} />
+    <Readout id="L{layer}mlp{label[1]} {side ? '−' : '+'}" label={side ? label[3] : label[2]} href="/{id}/L{layer}/mlp{label[1]}" lent={!!model.labelsFrom} {quiet} />
   {/if}
   <div class="ms-text">
     <!-- Named for the neuron asked, whatever the slot counts through on its way there or is pointed at. -->
-    <h1 aria-label="There is no neuron {count(asked)}">There is no neuron <span class="ms-slot" class:none={at >= width} aria-hidden="true"><span use:roll={{ text: count(at), mode }}></span></span></h1>
+    <h1 aria-label="There is no MLP neuron {count(asked)}">There is no MLP neuron <span class="ms-slot" class:none={at >= width} aria-hidden="true"><span use:roll={{ text: count(at), mode }}></span></span></h1>
     <p class="ms-say">Layer {layer} of {model.name} has {count(width)}, numbered 0 to {count(width - 1)}.</p>
     <nav class="ms-ways" aria-label="Ways back">
-      <a class="pg-go" href="/{id}/L{layer}/n{width - 1}">Open L{layer}n{width - 1}</a>
-      {#if typo !== null && typo !== width - 1}<a class="prose-link" href="/{id}/L{layer}/n{typo}">Or L{layer}n{typo}</a>{:else}<a class="prose-link" href="/">Open the explorer</a>{/if}
+      <a class="pg-go" href="/{id}/L{layer}/mlp{width - 1}">Open L{layer}mlp{width - 1}</a>
+      {#if typo !== null && typo !== width - 1}<a class="prose-link" href="/{id}/L{layer}/mlp{typo}">Or L{layer}mlp{typo}</a>{:else}<a class="prose-link" href="/">Open the explorer</a>{/if}
     </nav>
   </div>
 </section>

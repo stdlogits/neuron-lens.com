@@ -15,7 +15,7 @@
   import { ensureTerms, termFor, translation } from "../lib/translate.svelte";
   import { keys } from "../lib/keys.svelte";
 
-  // The search under the intro, as wide as the atlas under it: a word finds the neurons, attention neurons, query
+  // The search under the intro, as wide as the atlas under it: a word finds the neurons, OV neurons, QK
   // neurons, heads and experts whose labels hold it and the kept tokens whose text does, an ID (or a unit's pasted
   // address) opens its unit, and "L8" its layer.
   // The results open below the field as part of the same wash box, and every match lights up on the atlas
@@ -140,7 +140,7 @@
   const titleKey = (r: Result) => `${lens.modelId}:${r.layer}:${r.index}:${r.side}`;
   const titleOf = (r: Result) => r.title || titles[titleKey(r)] || "";
   /** The kinds the results hold, with how many of each, in the order the tabs have them. */
-  const KINDS: [Unit, string][] = [["neurons", "Neurons"], ["attn", "Attention neurons"], ["query", "Query neurons"], ["heads", "Heads"], ["experts", "Experts"], ["tokens", "Tokens"]];
+  const KINDS: [Unit, string][] = [["neurons", "MLP neurons"], ["attn", "OV neurons"], ["query", "QK neurons"], ["heads", "Heads"], ["experts", "Experts"], ["tokens", "Tokens"]];
   const kinds = $derived(KINDS.map(([unit, label]) => [unit, label, results.filter((r) => r.unit === unit).length] as const).filter(([, , n]) => n > 0));
   const kept = $derived(kind === "all" ? results : results.filter((r) => r.unit === kind));
   const settled = $derived((answer !== null && answer.text === asked.trim()) || lost);
@@ -157,7 +157,7 @@
     return out;
   });
 
-  // A title the results don't carry (a neuron outside the easiest, an attention neuron, a query neuron, an expert): from
+  // A title the results don't carry (a neuron outside the easiest, an OV neuron, a QK neuron, an expert): from
   // its record.
   $effect(() => {
     const model = lens.modelId, info = lens.model;

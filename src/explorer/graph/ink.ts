@@ -28,7 +28,7 @@ export interface View { k: number; tx: number; ty: number }
 /** A title's glass: its box and corner radius in graph coordinates, and how visible the title is (0–1). */
 export interface Frost { x: number; y: number; w: number; h: number; r: number; alpha: number }
 /** A mark, centred at x, y, with its corner radius, as the glass sees it behind a title. */
-/** A mark as the glass sees it: `turn`, a query neuron's diamond, is a square of side w/√2 turned 45° in its box. */
+/** A mark as the glass sees it: `turn`, a QK neuron's diamond, is a square of side w/√2 turned 45° in its box. */
 export interface Mark { x: number; y: number; w: number; h: number; r: number; alpha: number; color: string; turn?: boolean }
 
 /** The glass: Ledger's tip, `paper` at 72% over what is behind it, blurred 20 px and saturated 1.6. A browser

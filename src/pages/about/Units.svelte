@@ -124,7 +124,7 @@
     },
     {
       kind: "neuron" as const,
-      title: "Neurons rework one token at a time",
+      title: "MLP neurons rework one token at a time",
       tint: neuronTint,
       terms: [
         { focus: "reads" as const, term: "Reads", says: "one direction: how hard it fires", mark: "dot" },
@@ -138,10 +138,10 @@
   {#snippet caption()}
     <p>A language model reads text as tokens (words or pieces of words) and processes them by converting them to a stream of numbers that then go through a stack of layers: {qwen.layers} in {qwen.name} and {gemma.layers} in {gemma.name}. There are two kinds of processing units.</p>
     <p>An <b>attention head</b> moves information between tokens: it looks back at earlier ones and copies data forward.</p>
-    <p>A <b>neuron</b> works on one token at a time: when the token's stream points a certain way, it fires and contributes its own direction.</p>
-    {#if pruned.length}<p>{new Intl.ListFormat("en").format(pruned.map(([child, parent]) => `${child.name} was cut down from ${parent.name}`))}, keeping every head and some of the neurons, the quietest cut first. A neuron's page names the one it came from, or what became of it, and switching between the two models goes there.</p>{/if}
-    <p>This is an illustration of both of them on five tokens. This is just an example: the neuron is from {qwen.name} and the head is from {gemma.name}.</p>
-    {#if finer}<p>{families} have finer units as well. Their heads' output is gated channel by channel, so each channel is a unit, an <b>attention neuron</b>. Most of their layers also trade attention for a memory (a Gated DeltaNet) in which each key head keeps a slot per channel: one token's key writes the slot and a later token's query reads it back. Each slot is a unit too, a <b>query neuron</b>.</p>{/if}
+    <p>An <b>MLP neuron</b> works on one token at a time: when the token's stream points a certain way, it fires and contributes its own direction.</p>
+    {#if pruned.length}<p>{new Intl.ListFormat("en").format(pruned.map(([child, parent]) => `${child.name} was cut down from ${parent.name}`))}, keeping every head and some of the MLP neurons, the quietest cut first. A neuron's page names the one it came from, or what became of it, and switching between the two models goes there.</p>{/if}
+    <p>This is an illustration of both of them on five tokens. This is just an example: the MLP neuron is from {qwen.name} and the head is from {gemma.name}.</p>
+    {#if finer}<p>{families} have finer units as well. Their heads' output is gated channel by channel, so each channel is a unit, an <b>OV neuron</b>. Most of their layers also trade attention for a memory (a Gated DeltaNet) in which each key head keeps a slot per channel: one token's key writes the slot and a later token's query reads it back. Each slot is a unit too, a <b>QK neuron</b>.</p>{/if}
   {/snippet}
   <div class="spec">
     <figure
@@ -152,7 +152,7 @@
       style:--h="{g.height}px"
       style:--head={headTint}
       style:--neuron={neuronTint}
-      aria-label="An illustration with two units from different models. The tokens the, owl, and, hawk, both. Low down a neuron fires on “owl” and writes into its stream; higher, a head at “both” looks back at “owl” and “hawk” and writes from there."
+      aria-label="An illustration with two units from different models. The tokens the, owl, and, hawk, both. Low down an MLP neuron fires on “owl” and writes into its stream; higher, a head at “both” looks back at “owl” and “hawk” and writes from there."
     >
       {#if width}
         <svg class="draw" width={width} height={g.height} aria-hidden="true">
@@ -181,7 +181,7 @@
         <a
           class="node neuron"
           class:quiet={quiet("neuron")}
-          href="/{OWL.model}/L{OWL.layer}/n{OWL.n}"
+          href="/{OWL.model}/L{OWL.layer}/mlp{OWL.n}"
           tabindex="-1"
           aria-hidden="true"
           style:left="{g.neuron.x}px"
@@ -224,7 +224,7 @@
 
     <div class="pair" data-link-scope>
       {#each KINDS as kind (kind.kind)}
-        <div class="kind" style:--tint={kind.tint} role="group" aria-label={kind.kind === "head" ? "Heads" : "Neurons"} onpointerenter={() => (focus = kind.kind)} onpointerleave={() => (focus = null)}>
+        <div class="kind" style:--tint={kind.tint} role="group" aria-label={kind.kind === "head" ? "Heads" : "MLP neurons"} onpointerenter={() => (focus = kind.kind)} onpointerleave={() => (focus = null)}>
           <h3>{kind.title}</h3>
           <dl>
             {#each kind.terms as term (term.term)}
@@ -250,8 +250,8 @@
 
     {#if finer}
       <div class="pair" data-link-scope>
-        <div class="kind" style:--tint={depthColor(gated, MATHS.layer)} role="group" aria-label="Attention neurons">
-          <h3>Attention neurons split a gated head by channel</h3>
+        <div class="kind" style:--tint={depthColor(gated, MATHS.layer)} role="group" aria-label="OV neurons">
+          <h3>OV neurons split a gated head by channel</h3>
           <dl>
             <div class="term"><dt><i class="mark dot" aria-hidden="true"></i>Gate</dt><dd>what opens it, at its own token</dd></div>
             <div class="term"><dt><i class="mark ribbon" aria-hidden="true"></i>Value</dt><dd>what it carries from where its head looks</dd></div>
@@ -261,8 +261,8 @@
           <p class="says"><span class="verb">Attends to</span><span class="label">{gate?.attends ?? ""}</span></p>
           <p class="says"><span class="verb">Writes</span><span class="label">{gate?.writes ?? ""}</span></p>
         </div>
-        <div class="kind" style:--tint={depthColor(gated, ORDINALS.layer)} role="group" aria-label="Query neurons">
-          <h3>Query neurons are the slots of a memory</h3>
+        <div class="kind" style:--tint={depthColor(gated, ORDINALS.layer)} role="group" aria-label="QK neurons">
+          <h3>QK neurons are the slots of a memory</h3>
           <dl>
             <div class="term"><dt><i class="mark stream" aria-hidden="true"></i>Key</dt><dd>writes the slot</dd></div>
             <div class="term"><dt><i class="mark ribbon" aria-hidden="true"></i>Query</dt><dd>reads it back, later in the text</dd></div>

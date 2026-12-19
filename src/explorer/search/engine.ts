@@ -1,5 +1,5 @@
 // The search's matching, kept apart from its view. Words are matched against the word index's forms
-// (lib/data.ts Words: every neuron's, attention neuron's and labelled query neuron's pole's label words, every expert's,
+// (lib/data.ts Words: every neuron's, OV neuron's and labelled QK neuron's pole's label words, every expert's,
 // and every word of the easiest neurons' poles and of every head), and each matched form's units are read best first
 // from its postings, the head of a long list only; kept tokens are matched by their text (findTokens); an ID
 // such as "L33 12225", "L28h6", "L7q440" or a unit's pasted address resolves to its unit directly, and "L8" or
@@ -256,13 +256,13 @@ export async function findWords(query: string, model: ModelInfo, index: CatalogI
     let titled: boolean, said: boolean;
     const ref = id & POSTING.id, head = (id & POSTING.head) !== 0, other = (id & POSTING.unit) !== 0, query = (id & POSTING.query) !== 0;
     if (query) {
-      // A query neuron's pole (a labelled build's): its title, key → query, from its record.
+      // A QK neuron's pole (a labelled build's): its title, key → query, from its record.
       const { layer, neuron, pole } = queryPoleOf(index.query?.perLayer ?? model.query ?? 1, ref);
       r = { unit: "query", layer, index: neuron, side: pole < 0 ? 1 : 0, title: "", matched: "", score: 0 };
       titled = whole.length >= 3 && hit.said === asked.length;
       said = hit.said > 0;
     } else if (other) {
-      // An attention neuron's pole or an expert: its title comes from its record (as a neuron's outside the easiest).
+      // An OV neuron's pole or an expert: its title comes from its record (as a neuron's outside the easiest).
       if (head) {
         const experts = model.experts ?? 1;
         r = { unit: "experts", layer: Math.floor(ref / experts), index: ref % experts, side: 2, title: "", matched: "", score: 0 };

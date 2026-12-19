@@ -9,15 +9,17 @@ From the repository root:
 The catalog dir is a model's released tables, as ``scripts/neurons/fetch.py`` downloads them from its family's
 dataset repo (``.neuron-lens/hub/<model>``; its ``tokenizer/tokenizer.json`` is the tokenizer), laid out as
 neuron-lens's ``data/catalog/<model>``, whose name picks the model's profile below; the files go to ``<out dir>/<model>/``, which the dev
-server serves as ``/data/<model>/`` and ``scripts/catalog/upload.sh`` puts on R2 for the site. It holds ``neurons/<table>/L<layer>.parquet`` (a row per pole,
+server serves as ``/data/<model>/`` and ``scripts/catalog/upload.sh`` puts on R2 for the site. It holds ``mlp_neurons/<table>/L<layer>.parquet`` (a row per pole,
 the + poles first) and ``heads/<table>.parquet`` (a row per head) for its tables, ``acts``,
-``drivers``, ``reads``, ``labels``, ``sources`` and, for neurons, ``firings`` and ``edges``; Gemma 4 adds
-``neurons/{image,audio}/``, ``neurons/{image,audio}_optimised.parquet``, ``heads/{image,audio}.parquet`` and ``media/*_docs.parquet``.
-3.0 adds ``attn_neurons/<table>/L<layer>.parquet`` on gated-attention models (Qwen3.5; findings §31), the tables a
-neuron has, and ``tokens/reads.parquet`` (findings §28); a Gated DeltaNet model adds ``query_neurons/<table>/L<layer>.parquet``
-(findings §34): a row per pole, every column twice, ``k_*`` its key and ``q_*`` its query. A model without labels builds unlabelled (titles from peak
-tokens, no easiest, search by head and ID).
-Every neuron and head is written, with everything the page would otherwise compute baked in: decoded
+``drivers``, ``reads``, ``labels``, ``sources`` and, for MLP neurons, ``firings`` and ``edges``; Gemma 4 adds
+``mlp_neurons/{image,audio}/``, ``mlp_neurons/{image,audio}_optimised.parquet``, ``heads/{image,audio}.parquet`` and ``media/*_docs.parquet``.
+A gated-attention model (Qwen3.5; findings §31) adds ``ov_neurons/<table>/L<layer>.parquet``, OV neurons, the tables an
+MLP neuron has, and ``tokens/reads.parquet`` (findings §28); a Gated DeltaNet model adds ``qk_neurons/<table>/L<layer>.parquet``,
+QK neurons (findings §34): a row per pole, every column twice, ``k_*`` its key side and ``q_*`` its query side. Every list
+of units names its kind (``driven_mlp_*``, ``driven_ov_*``, ``driven_qk_*``, ``q_feeds_ov_*``, ``mlp_share``; heads' and
+experts' lists as before). A model without labels builds unlabelled (titles from peak tokens, no easiest, search by
+head and ID).
+Every unit is written, with everything the page would otherwise compute baked in: decoded
 tokens, the hub filter, merged variants, strength percentiles, which reads to trust at each depth
 (the model's reading plan, from neuron-lens: ``src/lib/depth.json``, ``bands.py``), the tokens two lenses (or a lens and
 a measurement) agree on, the translations from ``translate.py`` (every run's ``translations.jsonl``
@@ -27,36 +29,36 @@ pole's image and sound evidence.
 Output, JSON unless named otherwise:
 
 - ``index.json``: the model, layer metadata (with the reads each layer's units list) and the curated
-  "easiest" neurons, the ones the labeller was surest of;
-- ``neurons/L<layer>/index.json``: every neuron's titles, score and flags;
-- ``neurons/L<layer>/graph.bin``: a fixed-width record per pole (``WIRE``; + poles first, then − poles), read by
+  "easiest" MLP neurons, the ones the labeller was surest of;
+- ``mlp/L<layer>/index.json``: every MLP neuron's titles, score and flags;
+- ``mlp/L<layer>/graph.bin``: a fixed-width record per pole (``WIRE``; + poles first, then − poles), read by
   HTTP range: its title, where its neuron's detail is, and its connections; split by sign into ``graph.bin`` and
   ``graph-1.bin`` where one file would outgrow an R2 object (``GRAPH_CAP``; ``graphParts`` in ``index.json``);
-- ``neurons/L<layer>/units-<pack>.bin``: every neuron's detail as deflated JSON, end to end, read by HTTP range
+- ``mlp/L<layer>/units-<pack>.bin``: every MLP neuron's detail as deflated JSON, end to end, read by HTTP range
   from where its ``graph.bin`` records say;
-- ``scores.json``: how sure the labeller was of every neuron, as a byte, base64 per layer (the All view's texture);
+- ``scores.json``: how sure the labeller was of every MLP neuron, as a byte, base64 per layer (the All view's texture);
 - ``heads/index.json``: every head's labels, roles and pattern; ``heads/L<layer>.json``: details;
   ``heads/graph.bin``: a ``HEAD_WIRE`` record per head, layer-major (its title, what drives it through its value, query
   and key, what fires with it and what it drives);
 - ``search/words.json`` and ``search/p<NN>.bin``: the word index (``write_search``): every word a unit is
   found by, and per word its units, best first, read by HTTP range. A labelled model indexes every pole's
-  label words (a neuron's, an attention neuron's) and every expert's, and its easiest neurons' poles and its heads by
-  all their words (``search_weights``); an unlabelled one indexes its heads only;
+  label words (an MLP neuron's, an OV neuron's, a QK neuron's) and every expert's, and its easiest MLP neurons' poles
+  and its heads by all their words (``search_weights``); an unlabelled one indexes its heads only;
 - ``terms.json``: token -> English; ``vocab.json``: every token decoded, which the details name by id;
-- ``attn/L<layer>/{index.json,graph.bin,units-<pack>.bin}``: attention neurons as a layer's neurons are written
-  (``ATTN_WIRE`` records: each one's value links, then its gate's, then its write's), ``attn/scores.json`` their
-  legibility as ``scores.json`` holds the neurons' (with the top score its bytes are scaled to), and ``index.json``'s
-  ``attn`` their shape and each layer's reads; neuron and head records end with their links to them (``RELATIONS_ATTN``,
-  ``HEAD_ATTN_RELATIONS``);
-- ``query/L<layer>/{index.json,graph.bin,units-<pack>.bin}``: a Gated DeltaNet's query neurons (its key heads' channels,
-  findings §34) as a layer's attention neurons are written (``QUERY_WIRE`` records: each one's key links, then its
-  query's, then what its reads feed), ``query/scores.json`` their legibility (unlabelled: how often both sides fire,
-  ``by: "rate"``), and ``index.json``'s ``query`` their shape and each layer's reads; neuron, head and attention neuron
+- ``ov/L<layer>/{index.json,graph.bin,units-<pack>.bin}``: OV neurons as a layer's MLP neurons are written
+  (``ATTN_WIRE`` records: each one's value links, then its gate's, then its write's), ``ov/scores.json`` their
+  legibility as ``scores.json`` holds the MLP neurons' (with the top score its bytes are scaled to), and
+  ``index.json``'s ``attn`` their shape and each layer's reads; MLP neuron and head records end with their links to
+  them (``RELATIONS_ATTN``, ``HEAD_ATTN_RELATIONS``);
+- ``qk/L<layer>/{index.json,graph.bin,units-<pack>.bin}``: a Gated DeltaNet's QK neurons (its key heads' channels,
+  findings §34) as a layer's OV neurons are written (``QUERY_WIRE`` records: each one's key side's links, then its
+  query side's, then what its reads feed), ``qk/scores.json`` their legibility (unlabelled: how often both sides fire,
+  ``by: "rate"``), and ``index.json``'s ``query`` their shape and each layer's reads; MLP neuron, head and OV neuron
   records end with their links to them (``RELATIONS_QUERY``, ``HEAD_QUERY_RELATIONS``, ``ATTN_QUERY_RELATIONS``);
 - ``experts/{index.json,L<layer>.json,graph.bin}``: a sparse model's experts, units as heads are: a row each in the
   index, each layer's details in one file (its labels, where the router chooses it, its mean map's reads, the stream
   at its firings, its drivers, routing and top firings), and an ``EXPERT_WIRE`` record each (``experts/{acts,
-  drivers,reads,firings,sources,edges,labels}.parquet``); neuron, head and attention neuron records end with their
+  drivers,reads,firings,sources,edges,labels}.parquet``); MLP neuron, head and OV neuron records end with their
   links to them (``RELATIONS_EXPERTS``, ``HEAD_EXPERT_RELATIONS``, ``ATTN_EXPERT_RELATIONS``);
 - ``tokens/index.json``: the kept tokens by how often they're seen; ``tokens/b<block>.json``: each one's embedding
   row read forward (``write_R``) and unembedding row read back (``read_S``), with their distinctive lists;
@@ -130,11 +132,11 @@ HEAD_READS = ["ov_R", "ov_R_z", "ov_R_neg", "ov_R_neg_z", "ov_S", "ov_S_z", "ov_
 DELTA_READS = [f"{g}_{l}{s}" for g in ("beta", "decay") for l in ("S", "R") for s in ("", "_z", "_neg", "_neg_z")]
 SHARED_READS = [f"shared_{l}{s}" for l in ("R", "S") for s in ("", "_z", "_neg", "_neg_z")]
 ORTH_READS = ["write_orth_R", "write_orth_R_z", "write_orth_S", "write_orth_S_z"]
-# An attention neuron (a gated attention's output channel, neuron-lens findings §31): what it carries from where its head
+# An OV neuron (a gated attention's output channel, neuron-lens findings §31): what it carries from where its head
 # looks (its value row), when its own gate opens (its gate row less its head's shared direction), and what it writes.
 ATTN_READS = ["value_S", "value_S_z", "value_R", "value_R_z", "gate_S", "gate_S_z", "gate_R", "gate_R_z",
               "write_R", "write_R_z", "write_S", "write_S_z"]
-# A query neuron's two sides (findings §34): its key row (where the slot is written) and its query row (where it is read).
+# A QK neuron's two sides (findings §34): its key row (where the slot is written) and its query row (where it is read).
 QUERY_READS = ["read_S", "read_S_z", "read_R", "read_R_z"]
 # What the stream holds at a side's firings: entering its mixer, the whole mixer's write, the side's own write (a read's
 # part of the output; a key's term in every later read of its slot), the next word; a read adds the stream at its top writer.
@@ -160,36 +162,36 @@ ATTN_WEIGHT_READ_OF = {"before_R": "value_R", "before_S": "value_S", "attn_R": "
 # Head roles, at the thresholds of neuron-lens's attention patterns (findings §10), and Gemma 4's in
 # images (checks/head_media.py, findings §18).
 (ROLE_INDUCTION, ROLE_DUPLICATE, ROLE_PREVIOUS, ROLE_SELF, ROLE_SINK, ROLE_CARRIES, ROLE_NAMES) = (1 << k for k in range(7))
-# Neuron flags.
+# MLP neuron flags.
 (FLAG_DETECTOR, FLAG_PREDICTS, FLAG_SUPPRESSES, FLAG_PLUS_WRITES, FLAG_MINUS_WRITES,
  FLAG_IMAGE, FLAG_AUDIO, FLAG_CROSSMODAL) = (1 << k for k in range(8))
 # A pole's or head's record in graph.bin: its title's confidence and flags (1: the title is its writes label, 2: silent);
-# which units pack holds its detail, where and how long; the share of its activation from neurons, heads and the
-# embedding; its title; then K (id, value) pairs per relation, unused ones with id NONE. An id is a pole's
+# which units pack holds its detail, where and how long; the share of its activation from MLP neurons, heads and the
+# embedding; its title; then K (id, value) pairs per relation, unused ones with id NONE. An id is an MLP neuron pole's
 # layer × 2·neurons + neuron (+ neurons for a − pole), or under `heads` a head's layer × heads + head. Under `drives_heads` it
 # is a head's id with the input it reaches that head through in its top bits (CHANNEL_SHIFT; 0 value, 1 query, 2 key).
 # Values: `in`, `out` push; `driven`, `heads`, `drives`, `drives_heads` share; `with` the share of the firings where both fire.
 # A head has three inputs where a pole has one read direction, and no weight edges: its `driven`, `heads` and `mix` are its
 # value's, and its query's and key's follow them, with its query's and key's mixes at the record's end.
-# Attention neurons are a third kind of unit (``attn/L<layer>/graph.bin``, ``ATTN_WIRE``): an id is a pole's, over
+# OV neurons are a third kind of unit (``ov/L<layer>/graph.bin``, ``ATTN_WIRE``): an id is a pole's, over
 # the model's widest attention layer (layer × 2·ATTN_N + neuron, + ATTN_N for a − pole). Where a model has them, a pole's
 # and a head's records end with their links to them (``RELATIONS_ATTN``, ``HEAD_ATTN_RELATIONS``), so a record without
-# them reads as before. An attention neuron has two inputs, as a head has three: its value (the top-level relations) and
+# them reads as before. An OV neuron has two inputs, as a head has three: its value (the top-level relations) and
 # its gate (``g_``). A link into one names the input in its top bits as a head's does: 0 value, 3 gate.
 # A sparse model's experts are a fourth (``experts/graph.bin``, ``EXPERT_WIRE``): an id is layer × experts + expert. An
 # expert has two inputs: its output (the top-level relations) and its router (``r_``: the router's margin over the
 # experts' mean row). A link into one names the input in its top bits: 0 its output, 4 its router. Where a model has
-# experts, a pole's, a head's and an attention neuron's records end with their links to them (``RELATIONS_EXPERTS``,
+# experts, a pole's, a head's and an OV neuron's records end with their links to them (``RELATIONS_EXPERTS``,
 # ``HEAD_EXPERT_RELATIONS``, ``ATTN_EXPERT_RELATIONS``). Nothing lists an expert as what drives a unit in context:
 # its neurons are what do, so an expert's record has no ``drives``.
-# A Gated DeltaNet's query neurons are a fifth (``query/L<layer>/graph.bin``, ``QUERY_WIRE``): an id is a pole's over
-# the widest DeltaNet layer (layer × 2·QUERY_N + neuron, + QUERY_N for a − pole). A query neuron has two inputs, as an
-# attention neuron has: its key (the top-level relations) and its query (``q_``); a link into one names it in its top
-# bits as a head's does, 2 its key and 1 its query. Its record ends with the attention neurons its reads feed (each
+# A Gated DeltaNet's QK neurons are a fifth (``qk/L<layer>/graph.bin``, ``QUERY_WIRE``): an id is a pole's over
+# the widest DeltaNet layer (layer × 2·QUERY_N + neuron, + QUERY_N for a − pole). A QK neuron has two inputs, as an
+# OV neuron has: its key side (the top-level relations) and its query side (``q_``); a link into one names it in its top
+# bits as a head's does, 2 its key and 1 its query. Its record ends with the OV neurons its reads feed (each
 # one's share of the read; through their value, since a DeltaNet's value path is the memory's read) and the poles firing
-# with each side. Where a model has them, a pole's, a head's and an attention neuron's records end with their links to
+# with each side. Where a model has them, a pole's, a head's and an OV neuron's records end with their links to
 # them (``RELATIONS_QUERY``, ``HEAD_QUERY_RELATIONS``, ``ATTN_QUERY_RELATIONS``): the weight edges into their rows, what
-# they drive in context, and on an attention neuron the query neurons its firings are read through.
+# they drive in context, and on an OV neuron the QK neurons its firings are read through.
 ENTRY = np.dtype([("id", "<u4"), ("v", "<f2")])
 RELATIONS = ("in", "out", "driven", "drives", "heads", "with", "drives_heads", "in_heads", "out_heads")
 RELATIONS_ATTN = ("in_attn", "out_attn", "driven_attn", "drives_attn")
@@ -212,9 +214,9 @@ EXPERT_RELATIONS = ("driven", "heads", "driven_attn", "in", "in_heads", "in_expe
 HEADER = [("conf", "u1"), ("flags", "u1"), ("pack", "u1"), ("pad", "u1"), ("off", "<u4"), ("len", "<u4"), ("mix", "<f2", (3,)), ("title", "S110")]
 NONE = 0xFFFFFFFF
 CHANNEL_SHIFT = 28
-GATE = 3  # the input a link reaches an attention neuron through, past a head's value, query and key
+GATE = 3  # the input a link reaches an OV neuron through, past a head's value, query and key
 ROUTER = 4  # the input a link reaches an expert through, past its output (0)
-KEY, QUERY = 2, 1  # the inputs a link reaches a query neuron through, as a head's key and query
+KEY, QUERY = 2, 1  # the inputs a link reaches a QK neuron through, as a head's key and query
 STOP = set("""a an the and or of to in on for with by as at from into its it this that these those is are be
 words word tokens token terms term pieces piece fragments fragment related like such mixed e.g eg i.e
 weak clear unclear no not theme themes output input mostly mainly slight slightly some other various
@@ -225,16 +227,19 @@ translation_paths = [x for x in (sys.argv[4] if len(sys.argv) > 4 else "").split
 MODEL = os.path.basename(os.path.normpath(catalog))
 P = PROFILES[MODEL]
 PLAN = DEPTH[MODEL]["plan"]
+# neuron-lens's plan names the OV neurons' S-read edge `ov_s_last` (`attn_s_last` before the MLP/OV/QK rename): a
+# depth.json from before it would light the wrong reads without a word, so it is refused.
+assert "attn_s_last" not in PLAN, f"{MODEL}: src/lib/depth.json predates ov_s_last: rerun bands.py on a current neuron-lens depth.json"
 P |= {"bands": [(b["last"], b["key"]) for b in DEPTH[MODEL]["bands"]],
       "late": PLAN["late"]}  # the layer from which a write's shape is read (§5): the plan's next-word line
 LAYERS, MLP, HEADS, POLES = P["layers"], P["mlp"], P["heads"], P.get("poles", 2)
 out = f"{out_root}/{MODEL}"
 ONLY = sorted({int(x) for x in os.environ.get("NEURON_LAYERS", "").split(",") if x}) or list(range(LAYERS))
 LABELLED = os.path.exists(f"{catalog}/heads/labels.parquet")
-HAS_ATTN = os.path.isdir(f"{catalog}/attn_neurons/reads")
+HAS_ATTN = os.path.isdir(f"{catalog}/ov_neurons/reads")
 HAS_TOKENS = os.path.exists(f"{catalog}/tokens/reads.parquet")
 HAS_EXPERTS = os.path.exists(f"{catalog}/experts/acts.parquet")
-HAS_QUERY = os.path.isdir(f"{catalog}/query_neurons/acts")
+HAS_QUERY = os.path.isdir(f"{catalog}/qk_neurons/acts")
 POLE_LINKS = RELATIONS + (RELATIONS_ATTN if HAS_ATTN else ()) + (RELATIONS_EXPERTS if HAS_EXPERTS else ()) + (RELATIONS_QUERY if HAS_QUERY else ())
 HEAD_LINKS = HEAD_WEIGHT_RELATIONS + (HEAD_ATTN_RELATIONS if HAS_ATTN else ()) + (HEAD_EXPERT_RELATIONS if HAS_EXPERTS else ()) + (HEAD_QUERY_RELATIONS if HAS_QUERY else ())
 ATTN_LINKS = (ATTN_EXPERT_RELATIONS if HAS_EXPERTS else ()) + (ATTN_QUERY_RELATIONS if HAS_QUERY else ())
@@ -257,10 +262,10 @@ assert (WIRE.itemsize, HEAD_WIRE.itemsize, ATTN_WIRE.itemsize, EXPERT_WIRE.items
 
 
 def attn_shape():
-    """Per layer, its attention neurons' heads and channels a head (``attn_neurons/acts``' ``head``, ``channel``), and the widest layer's count."""
+    """Per layer, its OV neurons' heads and channels a head (``ov_neurons/acts``' ``head``, ``channel``), and the widest layer's count."""
     shape = {}
     for L in range(LAYERS):
-        path = f"{catalog}/attn_neurons/acts/L{L:02d}.parquet"
+        path = f"{catalog}/ov_neurons/acts/L{L:02d}.parquet"
         if os.path.exists(path):
             t = pq.read_table(path, columns=["head", "channel"])
             shape[L] = (int(col(t, "head").max()) + 1, int(col(t, "channel").max()) + 1)
@@ -352,7 +357,7 @@ def by_depth(steps, L):
 
 
 def neuron_lit(L):
-    """The reads a neuron at this depth is read through, the plain read of each side first: the reading plan's (the
+    """The reads an MLP neuron at this depth is read through, the plain read of each side first: the reading plan's (the
     S-lens's input read through its ``s_last``, then the R-lens's; the R-lens's write read). The page shows the rest
     quieter."""
     read = "S" if L <= PLAN["s_last"] else "R"
@@ -487,7 +492,7 @@ def contexts_of(s):
     for c in (s or "").split(" ‖ "):
         if not c:
             continue
-        # A context with the looked-at token marked (an attention neuron's) was translated without the mark.
+        # A context with the looked-at token marked (an OV neuron's) was translated without the mark.
         en = CONTEXT_EN.get(c) or CONTEXT_EN.get(c.replace("⟪", "").replace("⟫", ""))
         out.append([c, *en] if en else [c])
     return out
@@ -546,19 +551,19 @@ def head_ids(layer, head):
 
 
 ATTN_SHAPE = attn_shape() if HAS_ATTN else {}
-ATTN_N = max((h * c for h, c in ATTN_SHAPE.values()), default=0)  # the widest attention layer's neurons
+ATTN_N = max((h * c for h, c in ATTN_SHAPE.values()), default=0)  # the widest attention layer's OV neurons
 
 
 def attn_ids(layer, neuron, pole):
-    """A list of attention neuron poles' global ids, NONE where the list is padded."""
+    """A list of OV neuron poles' global ids, NONE where the list is padded."""
     return np.where(layer >= 0, layer.astype(np.int64) * 2 * ATTN_N + neuron.astype(np.int64) + (pole < 0) * ATTN_N, NONE).astype("<u4")
 
 
 def query_shape():
-    """Per DeltaNet layer, its key heads and channels a key head (``query_neurons/acts``' ``head``, ``channel``)."""
+    """Per DeltaNet layer, its key heads and channels a key head (``qk_neurons/acts``' ``head``, ``channel``)."""
     shape = {}
     for L in range(LAYERS):
-        path = f"{catalog}/query_neurons/acts/L{L:02d}.parquet"
+        path = f"{catalog}/qk_neurons/acts/L{L:02d}.parquet"
         if os.path.exists(path):
             t = pq.read_table(path, columns=["head", "channel"])
             shape[L] = (int(col(t, "head").max()) + 1, int(col(t, "channel").max()) + 1)
@@ -566,16 +571,16 @@ def query_shape():
 
 
 QUERY_SHAPE = query_shape() if HAS_QUERY else {}
-QUERY_N = max((h * c for h, c in QUERY_SHAPE.values()), default=0)  # the widest DeltaNet layer's query neurons
+QUERY_N = max((h * c for h, c in QUERY_SHAPE.values()), default=0)  # the widest DeltaNet layer's QK neurons
 
 
 def query_ids(layer, neuron, pole):
-    """A list of query neuron poles' global ids, NONE where the list is padded."""
+    """A list of QK neuron poles' global ids, NONE where the list is padded."""
     return np.where(layer >= 0, layer.astype(np.int64) * 2 * QUERY_N + neuron.astype(np.int64) + (pole < 0) * QUERY_N, NONE).astype("<u4")
 
 
 def query_list(table, prefix, value, channel=None):
-    """A query neuron list's columns (``<prefix>_layer``, ``_neuron``, ``_pole``, ``_<value>``) as (ids, values), tagged
+    """A QK neuron list's columns (``<prefix>_layer``, ``_neuron``, ``_pole``, ``_<value>``) as (ids, values), tagged
     with the input it reaches where ``channel`` is given; None where the table has no such list."""
     if not HAS_QUERY or f"{prefix}_layer" not in table.column_names:
         return None
@@ -584,9 +589,9 @@ def query_list(table, prefix, value, channel=None):
 
 
 def query_targets(table):
-    """``k_out_query`` and ``q_out_query`` (the weight edges into later query neurons' key and query rows) as one top-K
+    """``k_out_qk`` and ``q_out_qk`` (the weight edges into later QK neurons' key and query rows) as one top-K
     list per row, each id tagged with the side it reaches; None where the table has neither."""
-    lists = [x for x in (query_list(table, "k_out_query", "push", KEY), query_list(table, "q_out_query", "push", QUERY)) if x is not None]
+    lists = [x for x in (query_list(table, "k_out_qk", "push", KEY), query_list(table, "q_out_qk", "push", QUERY)) if x is not None]
     return merge_lists(lists) if lists else None
 
 
@@ -616,7 +621,7 @@ def merge_lists(lists):
 
 
 def attn_list(table, prefix, value, channel=None):
-    """An attention neuron list's columns (``<prefix>_layer``, ``_neuron``, ``_pole``, ``_<value>``) as (ids, values),
+    """An OV neuron list's columns (``<prefix>_layer``, ``_neuron``, ``_pole``, ``_<value>``) as (ids, values),
     tagged with the input it reaches where ``channel`` is given; None where the table has no such list."""
     if f"{prefix}_layer" not in table.column_names:
         return None
@@ -714,7 +719,7 @@ def label_weights(texts):
     return weights, display
 
 
-# What a posting's unit is (write_search): a neuron's pole, a head, an attention neuron's pole, an expert or a query
+# What a posting's unit is (write_search): an MLP neuron's pole, a head, an OV neuron's pole, an expert or a QK
 # neuron's pole.
 POLE, HEAD, ATTN, EXPERT, QUERY_KIND = 0, 1, 2, 3, 4
 
@@ -787,7 +792,7 @@ def num(v, digits=3):
 def optimised(modality):
     """(layer, neuron, pole) -> the optimised read (15_media_optimised.py) and its held-out gain:
     an image patch as a PNG data URL, or a 40 ms frame as 640 int16 samples, base64, peak-normalised."""
-    t = table_or_none(f"{catalog}/neurons/{modality}_optimised.parquet")
+    t = table_or_none(f"{catalog}/mlp_neurons/{modality}_optimised.parquet")
     if t is None:
         return {}
     out = {}
@@ -805,7 +810,7 @@ def optimised(modality):
 
 def media_layer(L, modality, opt):
     """Per row of the layer: the pole's media evidence (findings §16, §17), or None."""
-    t = table_or_none(f"{catalog}/neurons/{modality}/L{L:02d}.parquet", ["neuron", "pole", *MEDIA_COLS])
+    t = table_or_none(f"{catalog}/mlp_neurons/{modality}/L{L:02d}.parquet", ["neuron", "pole", *MEDIA_COLS])
     if t is None:
         return None
     rows = t.to_pylist()
@@ -833,7 +838,7 @@ def crossmodal(m):
     return bool(m and m["reliable"] and m["ranks"] and all(x is not None and x >= CROSS for x in m["ranks"]))
 
 
-# ---------- neurons, one layer per process
+# ---------- MLP neurons, one layer per process
 
 OPTIMISED = {m: optimised(m) for m in P["media"]}
 
@@ -841,7 +846,7 @@ OPTIMISED = {m: optimised(m) for m in P["media"]}
 def neuron_layer(L):
     lit = neuron_lit(L)
     trusted = [c for c in lit if c.removesuffix("_z") not in P["broken"]]
-    path = lambda t: f"{catalog}/neurons/{t}/L{L:02d}.parquet"
+    path = lambda t: f"{catalog}/mlp_neurons/{t}/L{L:02d}.parquet"
     if not os.path.exists(path("reads")):
         print(f"L{L:02d}: no reads, skipped", flush=True)
         return None
@@ -977,32 +982,32 @@ def neuron_layer(L):
                       | (FLAG_CROSSMODAL if any(crossmodal(x) for x in got.values()) else 0))
         return flags
 
-    d_out = f"{out}/neurons/L{L:02d}"
+    d_out = f"{out}/mlp/L{L:02d}"
     os.makedirs(d_out, exist_ok=True)
     wires = blank_wires(n, WIRE, POLE_LINKS)
     if edges is not None:
         for r in ("in", "out"):
-            layer, neuron, sign = (mat(edges, f"{r}_{x}", np.int32) for x in ("layer", "neuron", "pole"))
-            put_wires(wires, r, pole_ids(layer, neuron, sign), mat(edges, f"{r}_push"))
+            layer, neuron, sign = (mat(edges, f"{r}_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole"))
+            put_wires(wires, r, pole_ids(layer, neuron, sign), mat(edges, f"{r}_mlp_push"))
         if "in_head_layer" in edges.column_names:
             put_wires(wires, "in_heads", head_ids(mat(edges, "in_head_layer", np.int32), mat(edges, "in_head", np.int32)), mat(edges, "in_head_push"))
         out_h = merge_channel_heads(edges, "out_head")
         if out_h is not None:
             put_wires(wires, "out_heads", *out_h)
     if sources is not None:
-        for r, name, value in (("driven", "driven", "share"), ("with", "with", "co")):
+        for r, name, value in (("driven", "driven_mlp", "share"), ("with", "with_mlp", "co")):
             layer, neuron, sign = (mat(sources, f"{name}_{x}", np.int32) for x in ("layer", "neuron", "pole"))
             put_wires(wires, r, pole_ids(layer, neuron, sign), mat(sources, f"{name}_{value}"))
         put_wires(wires, "heads", head_ids(mat(sources, "driven_head_layer", np.int32), mat(sources, "driven_head", np.int32)), mat(sources, "driven_head_share"))
-        wires["mix"] = np.nan_to_num(np.stack([col(sources, k).astype(float) for k in ("neurons_share", "heads_share", "emb_share")], 1)).astype("<f2")
+        wires["mix"] = np.nan_to_num(np.stack([col(sources, k).astype(float) for k in ("mlp_share", "heads_share", "emb_share")], 1)).astype("<f2")
     if HAS_ATTN:
         if edges is not None:
-            if (got := attn_list(edges, "in_attn", "push")) is not None:
+            if (got := attn_list(edges, "in_ov", "push")) is not None:
                 put_wires(wires, "in_attn", *got)
-            outs = [x for x in (attn_list(edges, "v_out_attn", "push", 0), attn_list(edges, "g_out_attn", "push", GATE)) if x is not None]
+            outs = [x for x in (attn_list(edges, "v_out_ov", "push", 0), attn_list(edges, "g_out_ov", "push", GATE)) if x is not None]
             if outs:
                 put_wires(wires, "out_attn", *merge_lists(outs))
-        if sources is not None and (got := attn_list(sources, "driven_attn", "share")) is not None:
+        if sources is not None and (got := attn_list(sources, "driven_ov", "share")) is not None:
             put_wires(wires, "driven_attn", *got)
     if HAS_EXPERTS and edges is not None:
         if (got := expert_list(edges, "in_expert", "push")) is not None:
@@ -1027,7 +1032,7 @@ def neuron_layer(L):
     for nrn in range(MLP):
         idxs = (nrn, MLP + nrn) if POLES == 2 else (nrn,)
         poles = [pole_detail(i) for i in idxs]
-        # Its words for search: every label word of each pole, and an easiest neuron's poles by all their words.
+        # Its words for search: every label word of each pole, and an easiest MLP neuron's poles by all their words.
         for i, p in zip(idxs, poles) if LABELLED else ():
             texts = [fires[i], writes[i], *[m["label"] for m in (p.get("media") or {}).values() if m["reliable"]]]
             if nrn in easiest:
@@ -1074,25 +1079,25 @@ def neuron_layer(L):
             meta["stats"][m] = round(float(np.mean([x["reliable"] for x in rows_m])), 4)
     if L in P["global"]:
         meta["global"] = True
-    print(f"L{L:02d}: {MLP} neurons, curated {len(chosen)}, silent {meta['stats']['silent']:.2f}", flush=True)
+    print(f"L{L:02d}: {MLP} MLP neurons, curated {len(chosen)}, silent {meta['stats']['silent']:.2f}", flush=True)
     return {"meta": meta, "curated": curated, "scores": neuron_score.astype(np.float32), "postings": postings.packed()}
 
 
-# ---------- attention neurons, one layer per process
+# ---------- OV neurons, one layer per process
 
 def attn_reads(L):
-    """An attention neuron's input reads at this depth, as neuron-lens's ``arch.attn_reads`` gives its label cards
-    (findings §31): the value's S read through the plan's ``attn_s_last`` (its ``s_last`` where the plan sets none;
-    Qwen3.5-4B's attention neurons turn to the R-lens three layers before its neurons) and at L0, its R read after, both
+    """An OV neuron's input reads at this depth, as neuron-lens's ``arch.ov_reads`` gives its label cards
+    (findings §31): the value's S read through the plan's ``ov_s_last`` (its ``s_last`` where the plan sets none;
+    Qwen3.5-4B's OV neurons turn to the R-lens three layers before its neurons) and at L0, its R read after, both
     from ``late`` (a late value often carries a token to copy, which the S read names by its form); the gate's S read
     through the same layer, its R read after."""
-    s = L <= (PLAN["s_last"] if PLAN.get("attn_s_last") is None else PLAN["attn_s_last"]) or L == 0
+    s = L <= (PLAN["s_last"] if PLAN.get("ov_s_last") is None else PLAN["ov_s_last"]) or L == 0
     return {"value": ["value_S"] if s else ["value_R", "value_S"] if L >= PLAN["late"] else ["value_R"],
             "gate": ["gate_S" if s else "gate_R"]}
 
 
 def attn_header(L):
-    """An attention neuron file's reads: the plan's value and gate reads (``attn_reads``) and the R-lens's write, lit;
+    """An OV neuron file's reads: the plan's value and gate reads (``attn_reads``) and the R-lens's write, lit;
     the other lens's version of each beside it, trusted, as the cards weigh its agreement. L0 has no R input read."""
     reads = attn_reads(L)
     lit = [*reads["value"], *reads["gate"], "write_R"]
@@ -1104,12 +1109,12 @@ def attn_header(L):
 
 
 def attn_layer(L):
-    """A layer's attention neurons as ``neuron_layer`` writes its neurons, under ``attn/L<layer>/``: an index row each,
-    a ``ATTN_WIRE`` record per pole and their details in units packs, no media. Labelled (``attn_neurons/labels/``: a
-    neuron's columns and, since its relabel, ``attends``, what it picks up at the positions its head reads, as a gated
-    head's), its titles are its labels, and its legibility and label words go to ``attn/scores.json`` and the word index
-    as a layer's neurons' do."""
-    path = lambda t: f"{catalog}/attn_neurons/{t}/L{L:02d}.parquet"
+    """A layer's OV neurons as ``neuron_layer`` writes its MLP neurons, under ``ov/L<layer>/``: an index row each,
+    a ``ATTN_WIRE`` record per pole and their details in units packs, no media. Labelled (``ov_neurons/labels/``: an
+    MLP neuron's columns and, since its relabel, ``attends``, what it picks up at the positions its head reads, as a gated
+    head's), its titles are its labels, and its legibility and label words go to ``ov/scores.json`` and the word index
+    as a layer's MLP neurons' do."""
+    path = lambda t: f"{catalog}/ov_neurons/{t}/L{L:02d}.parquet"
     if not os.path.exists(path("reads")):
         return None
     header = attn_header(L)
@@ -1150,7 +1155,7 @@ def attn_layer(L):
         if "attends" in labels.column_names:  # labelled before the relabel: two fields, no attends
             attends = [x or "" for x in labels.column("attends").to_pylist()]
             ac = np.nan_to_num(col(labels, "attends_conf").astype(float))
-    # Its legibility, as a neuron's: how sure the labeller was of its surest label, then a third of each other.
+    # Its legibility, as an MLP neuron's: how sure the labeller was of its surest label, then a third of each other.
     best = np.maximum.reduce([fc, ac, wc])
     pole_score = np.where(silent, -1.0, best + (fc + ac + wc - best) / 3)
     neuron_score = np.maximum(pole_score[:per], pole_score[per:]) + 0.25 * np.minimum(pole_score[:per], pole_score[per:])
@@ -1208,30 +1213,30 @@ def attn_layer(L):
                 p["stream"].append([int(pct[c][i]), encoded(toks, every, meas)])
         return p
 
-    d_out = f"{out}/attn/L{L:02d}"
+    d_out = f"{out}/ov/L{L:02d}"
     os.makedirs(d_out, exist_ok=True)
     wires = blank_wires(n, ATTN_WIRE, ATTN_RELATIONS + ATTN_LINKS)
     if sources is not None:
         for c, into, mix in (("v", "", "mix"), ("g", "g_", "mix_g")):
-            put_wires(wires, f"{into}driven", pole_ids(*(mat(sources, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, f"{c}_driven_share"))
+            put_wires(wires, f"{into}driven", pole_ids(*(mat(sources, f"{c}_driven_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, f"{c}_driven_mlp_share"))
             put_wires(wires, f"{into}heads", head_ids(mat(sources, f"{c}_driven_head_layer", np.int32), mat(sources, f"{c}_driven_head", np.int32)), mat(sources, f"{c}_driven_head_share"))
-            if (got := attn_list(sources, f"{c}_driven_attn", "share")) is not None:
+            if (got := attn_list(sources, f"{c}_driven_ov", "share")) is not None:
                 put_wires(wires, f"{into}driven_attn", *got)
-            wires[mix] = np.nan_to_num(np.stack([col(sources, f"{c}_{k}").astype(float) for k in ("neurons_share", "heads_share", "emb_share")], 1)).astype("<f2")
-        put_wires(wires, "with", pole_ids(*(mat(sources, f"with_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, "with_co"))
+            wires[mix] = np.nan_to_num(np.stack([col(sources, f"{c}_{k}").astype(float) for k in ("mlp_share", "heads_share", "emb_share")], 1)).astype("<f2")
+        put_wires(wires, "with", pole_ids(*(mat(sources, f"with_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, "with_mlp_co"))
     if edges is not None:
         for c, into in (("v", ""), ("g", "g_")):
-            put_wires(wires, f"{into}in", pole_ids(*(mat(edges, f"{c}_in_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(edges, f"{c}_in_push"))
-            if (got := attn_list(edges, f"{c}_in_attn", "push")) is not None:
+            put_wires(wires, f"{into}in", pole_ids(*(mat(edges, f"{c}_in_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(edges, f"{c}_in_mlp_push"))
+            if (got := attn_list(edges, f"{c}_in_ov", "push")) is not None:
                 put_wires(wires, f"{into}in_attn", *got)
-        put_wires(wires, "out", pole_ids(*(mat(edges, f"out_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(edges, "out_push"))
-        outs = [x for x in (attn_list(edges, "v_out_attn", "push", 0), attn_list(edges, "g_out_attn", "push", GATE)) if x is not None]
+        put_wires(wires, "out", pole_ids(*(mat(edges, f"out_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(edges, "out_mlp_push"))
+        outs = [x for x in (attn_list(edges, "v_out_ov", "push", 0), attn_list(edges, "g_out_ov", "push", GATE)) if x is not None]
         if outs:
             put_wires(wires, "out_attn", *merge_lists(outs))
         if HAS_QUERY and (got := query_targets(edges)) is not None:
             put_wires(wires, "out_query", *got)
-    # The query neurons its firings are read through: its activation split exactly over its key head's channels.
-    if HAS_QUERY and sources is not None and (got := query_list(sources, "driven_query", "share")) is not None:
+    # The QK neurons its firings are read through: its activation split exactly over its key head's channels.
+    if HAS_QUERY and sources is not None and (got := query_list(sources, "driven_qk", "share")) is not None:
         put_wires(wires, "driven_query", *got)
     for relation, target in (("drives", "pole"), ("drives_heads", "head"), ("drives_attn", "attn"), ("drives_experts", "expert"), ("drives_query", "query")):
         if ("attn", target) in DRIVES:
@@ -1245,8 +1250,8 @@ def attn_layer(L):
     for nrn in range(per):
         idxs = (nrn, per + nrn)
         poles = [pole_detail(i) for i in idxs]
-        # Its words for search, labelled: each pole's label words, as a neuron's outside the easiest. A pole's id is as
-        # the explorer reads it, its layer's + poles then − poles on the widest layer's grid (attn_neurons.width).
+        # Its words for search, labelled: each pole's label words, as an MLP neuron's outside the easiest. A pole's id is as
+        # the explorer reads it, its layer's + poles then − poles on the widest layer's grid (ov_neurons.width).
         for side, i in enumerate(idxs) if labels is not None else ():
             weights, shown = label_weights([fires[i], attends[i], writes[i]])
             said = {stem(w) for w in label_words(writes[i] if wc[i] > fc[i] else fires[i])}
@@ -1278,25 +1283,25 @@ def attn_layer(L):
     meta = {"layer": L, "band": band(L), "heads": heads_n, "width": width, "reads": header, "stream": stream_header,
             "stats": {"silent": round(float(silent.mean()), 4), "detector": round(float((detector & ~silent).mean()), 4),
                       "conf": round(float(best.mean()), 4)}}
-    print(f"attn L{L:02d}: {per} attention neurons ({heads_n} heads × {width}), silent {meta['stats']['silent']:.2f}", flush=True)
+    print(f"ov L{L:02d}: {per} OV neurons ({heads_n} heads × {width}), silent {meta['stats']['silent']:.2f}", flush=True)
     return {"meta": meta, "scores": neuron_score.astype(np.float32), "postings": postings.packed()}
 
 
-# ---------- query neurons, one layer per process
+# ---------- QK neurons, one layer per process
 
 def query_reads(L):
-    """A query neuron side's reads (findings §34: its key or query row, the convolution's taps summed, through the S-lens
+    """A QK neuron side's reads (findings §34: its key or query row, the convolution's taps summed, through the S-lens
     at the mixer's input and the R-lens from the previous layer's output). The two lenses hit rows nearly independently,
-    so a card shows both and both are lit: the S read first through the plan's ``attn_s_last`` (``s_last`` where it sets
+    so a card shows both and both are lit: the S read first through the plan's ``ov_s_last`` (``s_last`` where it sets
     none) and at L0, the R read first after it (late, R reads the query side better). L0 has no R read."""
-    s_first = L == 0 or L <= (PLAN["s_last"] if PLAN.get("attn_s_last") is None else PLAN["attn_s_last"])
+    s_first = L == 0 or L <= (PLAN["s_last"] if PLAN.get("ov_s_last") is None else PLAN["ov_s_last"])
     fams = ["read_S"] if L == 0 else ["read_S", "read_R"] if s_first else ["read_R", "read_S"]
     order = [c for f in fams for c in (f, f"{f}_z")]
     return read_header(order, set(fams), set(order))
 
 
 def query_stream_header(L, side):
-    """A side's stream reads (``query_neurons/firings``): entering its mixer, at a read's top writer, the whole mixer's
+    """A side's stream reads (``qk_neurons/firings``): entering its mixer, at a read's top writer, the whole mixer's
     write, the side's own write and the next word; the stream through the depth's input lens, the writes through the
     R-lens, and the next word primary."""
     inp = "S" if (L == 0 or L <= PLAN["s_last"]) else "R"
@@ -1306,15 +1311,15 @@ def query_stream_header(L, side):
 
 
 def query_layer(L):
-    """A DeltaNet layer's query neurons as ``attn_layer`` writes its attention neurons, under ``query/L<layer>/``: an
+    """A DeltaNet layer's QK neurons as ``attn_layer`` writes its OV neurons, under ``qk/L<layer>/``: an
     index row each, a ``QUERY_WIRE`` record per pole and their details in units packs. A pole has two sides, its key
     (``k``: where the slot is written) and its query (``q``: where it is read), each with its reads, firings and stream;
     a read's top writer is marked ⟪ ⟫ in its contexts, with how far back it was and its exact share. Labelled
-    (``query_neurons/labels/``: ``key``, ``query`` and ``writes``, each with ``_conf``), its title is ``key → query``
+    (``qk_neurons/labels/``: ``key``, ``query`` and ``writes``, each with ``_conf``), its title is ``key → query``
     (the slot story the clean ones tell, §34) and its legibility the labeller's; unlabelled, its title is what its key
     holds (its peak tokens, or a key that holds the token a step or two back its summed drivers) → its query's peak
     tokens, and its shade how often both sides fire."""
-    path = lambda t: f"{catalog}/query_neurons/{t}/L{L:02d}.parquet"
+    path = lambda t: f"{catalog}/qk_neurons/{t}/L{L:02d}.parquet"
     if not os.path.exists(path("reads")):
         return None
     header = query_reads(L)
@@ -1430,23 +1435,23 @@ def query_layer(L):
         reads_at = [t.strip() for t, _ in parse_counts(rows_of["q"][i]["q_peak_tokens"], 3)]
         return f"{', '.join(held)} → {', '.join(reads_at)}", False, 0.0
 
-    d_out = f"{out}/query/L{L:02d}"
+    d_out = f"{out}/qk/L{L:02d}"
     os.makedirs(d_out, exist_ok=True)
     wires = blank_wires(n, QUERY_WIRE, QUERY_RELATIONS)
     if sources is not None:
         for c, into, mix in (("k", "", "mix"), ("q", "q_", "mix_q")):
-            put_wires(wires, f"{into}driven", pole_ids(*(mat(sources, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, f"{c}_driven_share"))
+            put_wires(wires, f"{into}driven", pole_ids(*(mat(sources, f"{c}_driven_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, f"{c}_driven_mlp_share"))
             put_wires(wires, f"{into}heads", head_ids(mat(sources, f"{c}_driven_head_layer", np.int32), mat(sources, f"{c}_driven_head", np.int32)), mat(sources, f"{c}_driven_head_share"))
-            if (got := attn_list(sources, f"{c}_driven_attn", "share")) is not None:
+            if (got := attn_list(sources, f"{c}_driven_ov", "share")) is not None:
                 put_wires(wires, f"{into}driven_attn", *got)
-            wires[mix] = np.nan_to_num(np.stack([col(sources, f"{c}_{k}").astype(float) for k in ("neurons_share", "heads_share", "emb_share")], 1)).astype("<f2")
-            put_wires(wires, f"{c}_with" if c == "q" else "with", pole_ids(*(mat(sources, f"{c}_with_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, f"{c}_with_co"))
-        if (got := attn_list(sources, "q_feeds", "share", 0)) is not None:
+            wires[mix] = np.nan_to_num(np.stack([col(sources, f"{c}_{k}").astype(float) for k in ("mlp_share", "heads_share", "emb_share")], 1)).astype("<f2")
+            put_wires(wires, f"{c}_with" if c == "q" else "with", pole_ids(*(mat(sources, f"{c}_with_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, f"{c}_with_mlp_co"))
+        if (got := attn_list(sources, "q_feeds_ov", "share", 0)) is not None:
             put_wires(wires, "drives_attn", *got)
     if edges is not None:
         for c, into in (("k", ""), ("q", "q_")):
-            put_wires(wires, f"{into}in", pole_ids(*(mat(edges, f"{c}_in_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(edges, f"{c}_in_push"))
-            if (got := attn_list(edges, f"{c}_in_attn", "push")) is not None:
+            put_wires(wires, f"{into}in", pole_ids(*(mat(edges, f"{c}_in_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(edges, f"{c}_in_mlp_push"))
+            if (got := attn_list(edges, f"{c}_in_ov", "push")) is not None:
                 put_wires(wires, f"{into}in_attn", *got)
 
     pack, written, stream = 0, 0, open(f"{d_out}/units-{0:02d}.bin", "wb")
@@ -1460,7 +1465,7 @@ def query_layer(L):
                                     "qc": round(float(conf["query"][i]), 2), "writes": lab["writes"][i], "wc": round(float(conf["writes"][i]), 2)},
                           "silent": bool(silent[i]), "score": round(float(max(pole_score[i], 0)), 3)})
         # Its words for search, labelled: each pole's label words. A pole's id is its layer's + poles then − poles on the
-        # widest DeltaNet layer's grid (query_neurons.width).
+        # widest DeltaNet layer's grid (qk_neurons.width).
         for side_i, i in enumerate(idxs) if labelled else ():
             weights, shown = label_weights([lab["key"][i], lab["query"][i], lab["writes"][i]])
             said = {stem(w) for w in label_words(lab["key"][i] + " " + lab["query"][i])}
@@ -1489,7 +1494,7 @@ def query_layer(L):
     heads_n, width = QUERY_SHAPE[L]
     meta = {"layer": L, "band": band(L), "heads": heads_n, "width": width, "reads": header, "stream": stream_header if firings is not None else None,
             "stats": {"silent": round(float(silent.mean()), 4), "conf": round(float(np.maximum.reduce([conf[k] for k in conf]).mean()), 4)}}
-    print(f"query L{L:02d}: {per} query neurons ({heads_n} key heads × {width}), silent {meta['stats']['silent']:.2f}", flush=True)
+    print(f"qk L{L:02d}: {per} QK neurons ({heads_n} key heads × {width}), silent {meta['stats']['silent']:.2f}", flush=True)
     return {"meta": meta, "scores": neuron_score.astype(np.float32), "postings": postings.packed(), "labelled": labelled}
 
 
@@ -1522,18 +1527,18 @@ def tokens():
 # ---------- heads
 
 def head_memory():
-    """Per DeltaNet head, the query neurons its reads of its memory go through most: its attention neurons' firings split
-    exactly over its key head's channels (``attn_neurons/sources``' ``driven_query``), each query neuron pole's share
+    """Per DeltaNet head, the QK neurons its reads of its memory go through most: its OV neurons' firings split
+    exactly over its key head's channels (``ov_neurons/sources``' ``driven_qk``), each QK neuron pole's share
     averaged over the head's + poles, the K largest by size: {(layer, head): [[neuron, pole, share], ...]}."""
     out = {}
     for L in sorted(set(QUERY_SHAPE) & set(ATTN_SHAPE)):
-        t = table_or_none(f"{catalog}/attn_neurons/sources/L{L:02d}.parquet", ["pole", "head", "driven_query_layer", "driven_query_neuron", "driven_query_pole", "driven_query_share"])
-        if t is None or "driven_query_layer" not in t.column_names:
+        t = table_or_none(f"{catalog}/ov_neurons/sources/L{L:02d}.parquet", ["pole", "head", "driven_qk_layer", "driven_qk_neuron", "driven_qk_pole", "driven_qk_share"])
+        if t is None or "driven_qk_layer" not in t.column_names:
             continue
         plus = col(t, "pole") > 0
         head = col(t, "head").astype(int)[plus]
-        ql, qn, qp = (mat(t, f"driven_query_{x}", np.int32)[plus] for x in ("layer", "neuron", "pole"))
-        share = np.nan_to_num(mat(t, "driven_query_share")[plus])
+        ql, qn, qp = (mat(t, f"driven_qk_{x}", np.int32)[plus] for x in ("layer", "neuron", "pole"))
+        share = np.nan_to_num(mat(t, "driven_qk_share")[plus])
         for h in np.unique(head):
             rows = head == h
             used = ql[rows] >= 0
@@ -1680,26 +1685,26 @@ def heads():
         wires[slots[i]]["conf"] = int(round(sure(B.get("writes_conf")) * 100))
     if sources is not None:
         for c, into, mix in (("v", "", "mix"), ("q", "q_", "mix_q"), ("k", "k_", "mix_k")):
-            wires[f"{into}driven"]["id"][slots] = pole_ids(*(mat(sources, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole")))[:, :K]
-            wires[f"{into}driven"]["v"][slots] = np.nan_to_num(mat(sources, f"{c}_driven_share")[:, :K]).astype("<f2")
+            wires[f"{into}driven"]["id"][slots] = pole_ids(*(mat(sources, f"{c}_driven_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole")))[:, :K]
+            wires[f"{into}driven"]["v"][slots] = np.nan_to_num(mat(sources, f"{c}_driven_mlp_share")[:, :K]).astype("<f2")
             wires[f"{into}heads"]["id"][slots] = head_ids(mat(sources, f"{c}_driven_head_layer", np.int32), mat(sources, f"{c}_driven_head", np.int32))[:, :K]
             wires[f"{into}heads"]["v"][slots] = np.nan_to_num(mat(sources, f"{c}_driven_head_share")[:, :K]).astype("<f2")
-            wires[mix][slots] = np.nan_to_num(np.stack([col(sources, f"{c}_{k}").astype(float) for k in ("neurons_share", "heads_share", "emb_share")], 1)).astype("<f2")
+            wires[mix][slots] = np.nan_to_num(np.stack([col(sources, f"{c}_{k}").astype(float) for k in ("mlp_share", "heads_share", "emb_share")], 1)).astype("<f2")
         if HAS_ATTN:
             for c, into in (("v", ""), ("q", "q_"), ("k", "k_")):
-                if (got := attn_list(sources, f"{c}_driven_attn", "share")) is not None:
+                if (got := attn_list(sources, f"{c}_driven_ov", "share")) is not None:
                     wires[f"{into}driven_attn"]["id"][slots] = got[0][:, :K]
                     wires[f"{into}driven_attn"]["v"][slots] = np.nan_to_num(got[1][:, :K]).astype("<f2")
-        wires["with"]["id"][slots] = pole_ids(*(mat(sources, f"with_{x}", np.int32) for x in ("layer", "neuron", "pole")))[:, :K]
-        wires["with"]["v"][slots] = np.nan_to_num(mat(sources, "with_co")[:, :K]).astype("<f2")
+        wires["with"]["id"][slots] = pole_ids(*(mat(sources, f"with_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole")))[:, :K]
+        wires["with"]["v"][slots] = np.nan_to_num(mat(sources, "with_mlp_co")[:, :K]).astype("<f2")
     if edges is not None:
         for c, into in (("v", ""), ("q", "q_"), ("k", "k_")):
-            wires[f"{into}in"]["id"][slots] = pole_ids(*(mat(edges, f"{c}_in_{x}", np.int32) for x in ("layer", "neuron", "pole")))[:, :K]
-            wires[f"{into}in"]["v"][slots] = np.nan_to_num(mat(edges, f"{c}_in_push")[:, :K]).astype("<f2")
+            wires[f"{into}in"]["id"][slots] = pole_ids(*(mat(edges, f"{c}_in_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole")))[:, :K]
+            wires[f"{into}in"]["v"][slots] = np.nan_to_num(mat(edges, f"{c}_in_mlp_push")[:, :K]).astype("<f2")
             wires[f"{into}in_heads"]["id"][slots] = head_ids(mat(edges, f"{c}_in_head_layer", np.int32), mat(edges, f"{c}_in_head", np.int32))[:, :K]
             wires[f"{into}in_heads"]["v"][slots] = np.nan_to_num(mat(edges, f"{c}_in_head_push")[:, :K]).astype("<f2")
-        wires["out"]["id"][slots] = pole_ids(*(mat(edges, f"out_{x}", np.int32) for x in ("layer", "neuron", "pole")))[:, :K]
-        wires["out"]["v"][slots] = np.nan_to_num(mat(edges, "out_push")[:, :K]).astype("<f2")
+        wires["out"]["id"][slots] = pole_ids(*(mat(edges, f"out_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole")))[:, :K]
+        wires["out"]["v"][slots] = np.nan_to_num(mat(edges, "out_mlp_push")[:, :K]).astype("<f2")
         out_h = merge_channel_heads(edges, "out_head")
         if out_h is not None:
             put_rows(wires, "out_heads", slots, *out_h)
@@ -1757,7 +1762,7 @@ def shared_gates():
 
 
 def expert_header(L):
-    """An expert file's reads: where the router chooses it, through the depth's input lens first (a neuron's input read:
+    """An expert file's reads: where the router chooses it, through the depth's input lens first (an MLP neuron's input read:
     the S-lens through ``s_last``, then the R-lens), then its mean map read as a head's OV map is (the plan's head line)."""
     route = "router_S" if L <= PLAN["s_last"] else "router_R"
     other_route = "router_R" if route == "router_S" else "router_S"
@@ -1860,7 +1865,7 @@ def experts():
         rows.append([L, e, shorten(B["fires"], 72) if has_label else peak_title, shorten(B["routed"], 72), shorten(B["writes"], 72),
                      *[int(round(c * 100)) for c in conf], g3(A["routed"]), round(float(A["weight"]), 3), g3(A["rate"]), round(score, 3)])
         titles.append((B["writes"], conf[2]) if has_label else (peak_title, 0.0))
-        if has_label:  # its words for search: its labels' words, as a neuron's outside the easiest
+        if has_label:  # its words for search: its labels' words, as an MLP neuron's outside the easiest
             weights, shown = label_weights(B.values())
             postings.add(L * EXPERTS + e, EXPERT, weights, shown, {stem(w) for w in label_words(B["writes"])}, score)
     os.makedirs(f"{out}/experts", exist_ok=True)
@@ -1880,19 +1885,19 @@ def experts():
         wires[slots[i]]["conf"] = int(round(c * 100))
     if sources is not None:
         for c, into, mix in (("o", "", "mix"), ("r", "r_", "mix_r")):
-            put_rows(wires, f"{into}driven", slots, pole_ids(*(mat(sources, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, f"{c}_driven_share"))
+            put_rows(wires, f"{into}driven", slots, pole_ids(*(mat(sources, f"{c}_driven_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, f"{c}_driven_mlp_share"))
             put_rows(wires, f"{into}heads", slots, head_ids(mat(sources, f"{c}_driven_head_layer", np.int32), mat(sources, f"{c}_driven_head", np.int32)), mat(sources, f"{c}_driven_head_share"))
-            if HAS_ATTN and (got := attn_list(sources, f"{c}_driven_attn", "share")) is not None:
+            if HAS_ATTN and (got := attn_list(sources, f"{c}_driven_ov", "share")) is not None:
                 put_rows(wires, f"{into}driven_attn", slots, *got)
-            wires[mix][slots] = np.nan_to_num(np.stack([col(sources, f"{c}_{k}").astype(float) for k in ("neurons_share", "heads_share", "emb_share")], 1)).astype("<f2")
-        put_rows(wires, "with", slots, pole_ids(*(mat(sources, f"with_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, "with_co"))
+            wires[mix][slots] = np.nan_to_num(np.stack([col(sources, f"{c}_{k}").astype(float) for k in ("mlp_share", "heads_share", "emb_share")], 1)).astype("<f2")
+        put_rows(wires, "with", slots, pole_ids(*(mat(sources, f"with_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(sources, "with_mlp_co"))
     if edges is not None:
         for c, into in (("o", ""), ("r", "r_")):
-            put_rows(wires, f"{into}in", slots, pole_ids(*(mat(edges, f"{c}_in_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(edges, f"{c}_in_push"))
+            put_rows(wires, f"{into}in", slots, pole_ids(*(mat(edges, f"{c}_in_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(edges, f"{c}_in_mlp_push"))
             put_rows(wires, f"{into}in_heads", slots, head_ids(mat(edges, f"{c}_in_head_layer", np.int32), mat(edges, f"{c}_in_head", np.int32)), mat(edges, f"{c}_in_head_push"))
             if (got := expert_list(edges, f"{c}_in_expert", "push")) is not None:
                 put_rows(wires, f"{into}in_experts", slots, *got)
-        put_rows(wires, "out", slots, pole_ids(*(mat(edges, f"out_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(edges, "out_push"))
+        put_rows(wires, "out", slots, pole_ids(*(mat(edges, f"out_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole"))), mat(edges, "out_mlp_push"))
         if (got := merge_channel_heads(edges, "out_head")) is not None:
             put_rows(wires, "out_heads", slots, *got)
         if (got := expert_targets(edges, "out_expert")) is not None:
@@ -1961,7 +1966,7 @@ def inverted(sources, count):
 
 
 def invert_sources():
-    """What each pole, head and attention neuron drives: the units that name it among their sources, read off every
+    """What each pole, head and OV neuron drives: the units that name it among their sources, read off every
     `sources` table (`driven_*`), an expert's included."""
     found, held = collections.defaultdict(list), collections.Counter()
     count = {"pole": LAYERS * 2 * MLP, "head": LAYERS * HEADS, "attn": LAYERS * 2 * ATTN_N}
@@ -1985,16 +1990,16 @@ def invert_sources():
         if held[kinds] > FOLD:
             fold(kinds)
 
-    attn = ["driven_attn_layer", "driven_attn_neuron", "driven_attn_pole", "driven_attn_share"] if HAS_ATTN else []
+    attn = ["driven_ov_layer", "driven_ov_neuron", "driven_ov_pole", "driven_ov_share"] if HAS_ATTN else []
     for L in range(1, LAYERS):
-        t = table_or_none(f"{catalog}/neurons/sources/L{L:02d}.parquet", ["driven_layer", "driven_neuron", "driven_pole", "driven_share", "driven_head_layer", "driven_head", "driven_head_share", *attn])
+        t = table_or_none(f"{catalog}/mlp_neurons/sources/L{L:02d}.parquet", ["driven_mlp_layer", "driven_mlp_neuron", "driven_mlp_pole", "driven_mlp_share", "driven_head_layer", "driven_head", "driven_head_share", *attn])
         if t is None:
             continue
         target = L * 2 * MLP + np.arange(t.num_rows, dtype=np.uint32)
-        add(("pole", "pole"), pole_ids(*(mat(t, f"driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), target, mat(t, "driven_share"))
+        add(("pole", "pole"), pole_ids(*(mat(t, f"driven_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole"))), target, mat(t, "driven_mlp_share"))
         add(("head", "pole"), head_ids(mat(t, "driven_head_layer", np.int32), mat(t, "driven_head", np.int32)), target, mat(t, "driven_head_share"))
         if attn:
-            got = attn_list(t, "driven_attn", "share")
+            got = attn_list(t, "driven_ov", "share")
             add(("attn", "pole"), got[0], target, got[1])
     t = table_or_none(f"{catalog}/heads/sources.parquet")
     if t is not None:
@@ -2002,13 +2007,13 @@ def invert_sources():
         assert (head_slot < LAYERS * HEADS).all() and (np.diff(head_slot.astype(np.int64)) > 0).all(), "head sources out of order"
         for channel, c in enumerate("vqk"):
             target = head_slot | (np.uint32(channel) << np.uint32(CHANNEL_SHIFT))
-            add(("pole", "head"), pole_ids(*(mat(t, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), target, mat(t, f"{c}_driven_share"))
+            add(("pole", "head"), pole_ids(*(mat(t, f"{c}_driven_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole"))), target, mat(t, f"{c}_driven_mlp_share"))
             add(("head", "head"), head_ids(mat(t, f"{c}_driven_head_layer", np.int32), mat(t, f"{c}_driven_head", np.int32)), target, mat(t, f"{c}_driven_head_share"))
-            if HAS_ATTN and (got := attn_list(t, f"{c}_driven_attn", "share")) is not None:
+            if HAS_ATTN and (got := attn_list(t, f"{c}_driven_ov", "share")) is not None:
                 add(("attn", "head"), got[0], target, got[1])
-    # What drives each attention neuron, through its value and its gate.
+    # What drives each OV neuron, through its value and its gate.
     for L in sorted(ATTN_SHAPE):
-        t = table_or_none(f"{catalog}/attn_neurons/sources/L{L:02d}.parquet")
+        t = table_or_none(f"{catalog}/ov_neurons/sources/L{L:02d}.parquet")
         if t is None:
             continue
         rows = np.arange(t.num_rows, dtype=np.uint32)
@@ -2016,13 +2021,13 @@ def invert_sources():
         own = (L * 2 * ATTN_N + rows % per + (rows >= per) * ATTN_N).astype(np.uint32)
         for channel, c in ((0, "v"), (GATE, "g")):
             target = through(own, channel)
-            add(("pole", "attn"), pole_ids(*(mat(t, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), target, mat(t, f"{c}_driven_share"))
+            add(("pole", "attn"), pole_ids(*(mat(t, f"{c}_driven_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole"))), target, mat(t, f"{c}_driven_mlp_share"))
             add(("head", "attn"), head_ids(mat(t, f"{c}_driven_head_layer", np.int32), mat(t, f"{c}_driven_head", np.int32)), target, mat(t, f"{c}_driven_head_share"))
-            if (got := attn_list(t, f"{c}_driven_attn", "share")) is not None:
+            if (got := attn_list(t, f"{c}_driven_ov", "share")) is not None:
                 add(("attn", "attn"), got[0], target, got[1])
-    # What drives each query neuron, through its key and its query.
+    # What drives each QK neuron, through its key and its query.
     for L in sorted(QUERY_SHAPE):
-        t = table_or_none(f"{catalog}/query_neurons/sources/L{L:02d}.parquet")
+        t = table_or_none(f"{catalog}/qk_neurons/sources/L{L:02d}.parquet")
         if t is None:
             continue
         rows = np.arange(t.num_rows, dtype=np.uint32)
@@ -2030,9 +2035,9 @@ def invert_sources():
         own = (L * 2 * QUERY_N + rows % per + (rows >= per) * QUERY_N).astype(np.uint32)
         for channel, c in ((KEY, "k"), (QUERY, "q")):
             target = through(own, channel)
-            add(("pole", "query"), pole_ids(*(mat(t, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), target, mat(t, f"{c}_driven_share"))
+            add(("pole", "query"), pole_ids(*(mat(t, f"{c}_driven_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole"))), target, mat(t, f"{c}_driven_mlp_share"))
             add(("head", "query"), head_ids(mat(t, f"{c}_driven_head_layer", np.int32), mat(t, f"{c}_driven_head", np.int32)), target, mat(t, f"{c}_driven_head_share"))
-            if HAS_ATTN and (got := attn_list(t, f"{c}_driven_attn", "share")) is not None:
+            if HAS_ATTN and (got := attn_list(t, f"{c}_driven_ov", "share")) is not None:
                 add(("attn", "query"), got[0], target, got[1])
     # What drives each expert, through its output and its router.
     t = table_or_none(f"{catalog}/experts/sources.parquet") if HAS_EXPERTS else None
@@ -2040,9 +2045,9 @@ def invert_sources():
         slot = (col(t, "layer").astype(np.int64) * EXPERTS + col(t, "expert").astype(np.int64)).astype(np.uint32)
         for channel, c in ((0, "o"), (ROUTER, "r")):
             target = through(slot, channel)
-            add(("pole", "expert"), pole_ids(*(mat(t, f"{c}_driven_{x}", np.int32) for x in ("layer", "neuron", "pole"))), target, mat(t, f"{c}_driven_share"))
+            add(("pole", "expert"), pole_ids(*(mat(t, f"{c}_driven_mlp_{x}", np.int32) for x in ("layer", "neuron", "pole"))), target, mat(t, f"{c}_driven_mlp_share"))
             add(("head", "expert"), head_ids(mat(t, f"{c}_driven_head_layer", np.int32), mat(t, f"{c}_driven_head", np.int32)), target, mat(t, f"{c}_driven_head_share"))
-            if HAS_ATTN and (got := attn_list(t, f"{c}_driven_attn", "share")) is not None:
+            if HAS_ATTN and (got := attn_list(t, f"{c}_driven_ov", "share")) is not None:
                 add(("attn", "expert"), got[0], target, got[1])
     for kinds in list(found):
         fold(kinds)
@@ -2050,10 +2055,10 @@ def invert_sources():
         print(f"sources inverted: {(DRIVES['pole', 'pole'][0][:, 0] != NONE).mean():.2f} of poles drive a pole, {(DRIVES.get(('pole', 'head'), (np.full((1, K), NONE),))[0][:, 0] != NONE).mean():.3f} a head", flush=True)
 
 
-# A posting: the unit's id in the low ID_BITS (a pole's as in graph.bin, a head's layer × heads + head, an attention
+# A posting: the unit's id in the low ID_BITS (a pole's as in graph.bin, a head's layer × heads + head, an OV or QK
 # neuron pole's as the explorer numbers them, an expert's layer × experts + expert), then whether it is a head, whether
-# the word is in its title, the word's weight for it (search_weights), and whether it is an attention neuron's pole
-# (UNIT_BIT alone) or an expert (with HEAD_BIT): a neuron's pole has neither bit; a query neuron's pole has QUERY_BIT
+# the word is in its title, the word's weight for it (search_weights), and whether it is an OV neuron's pole
+# (UNIT_BIT alone) or an expert (with HEAD_BIT): an MLP neuron's pole has neither bit; a QK neuron's pole has QUERY_BIT
 # alone.
 ID_BITS = 22
 HEAD_BIT, SAID_BIT, WEIGHT_SHIFT, UNIT_BIT, QUERY_BIT = 1 << ID_BITS, 1 << (ID_BITS + 1), ID_BITS + 2, 1 << (ID_BITS + 6), 1 << (ID_BITS + 7)
@@ -2169,7 +2174,7 @@ def main():
         attn_scores = ["" if not (res := attn_layers.get(L)) else base64.b64encode(
             (np.zeros(len(res["scores"]), np.uint8) if attn_top <= 0 else np.clip(np.round(255 * (np.maximum(res["scores"], 0) / attn_top) ** 0.8), 0, 255).astype(np.uint8)).tobytes()).decode()
             for L in range(LAYERS)]
-        json.dump({"top": round(attn_top, 4), "layers": attn_scores}, open(f"{out}/attn/scores.json", "w"), separators=(",", ":"), allow_nan=False)
+        json.dump({"top": round(attn_top, 4), "layers": attn_scores}, open(f"{out}/ov/scores.json", "w"), separators=(",", ":"), allow_nan=False)
     query_labelled = any(res["labelled"] for res in query_layers.values() if res)
     if HAS_QUERY:
         query_top = max((float(res["scores"].max()) for res in query_layers.values() if res), default=0.0)
@@ -2177,7 +2182,7 @@ def main():
             (np.zeros(len(res["scores"]), np.uint8) if query_top <= 0 else np.clip(np.round(255 * (np.maximum(res["scores"], 0) / query_top) ** 0.8), 0, 255).astype(np.uint8)).tobytes()).decode()
             for L in range(LAYERS)]
         json.dump({"top": round(query_top, 4), "by": "labels" if query_labelled else "rate", "layers": query_scores},
-                  open(f"{out}/query/scores.json", "w"), separators=(",", ":"), allow_nan=False)
+                  open(f"{out}/qk/scores.json", "w"), separators=(",", ":"), allow_nan=False)
 
     forms = write_search([head_postings, *(res["postings"] for res in layers.values() if res),
                           *(res["postings"] for res in attn_layers.values() if res), *(res["postings"] for res in query_layers.values() if res),

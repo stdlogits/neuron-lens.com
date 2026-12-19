@@ -27,10 +27,10 @@
   // Images and sound appear where the media specimen's model has them in its build (Gemma 4 12B).
   const media = MODELS[APPLE.model].media.length > 0;
   const figures = [
-    { value: formatCount(neurons), label: "neurons" },
+    { value: formatCount(neurons), label: "MLP neurons" },
     { value: formatCount(heads), label: "heads" },
-    ...(channels ? [{ value: formatCount(channels), label: "attention neurons" }] : []),
-    ...(slots ? [{ value: formatCount(slots), label: "query neurons" }] : []),
+    ...(channels ? [{ value: formatCount(channels), label: "OV neurons" }] : []),
+    ...(slots ? [{ value: formatCount(slots), label: "QK neurons" }] : []),
     { value: "15 million", label: "tokens of text" },
     ...(media ? [{ value: "50,000", label: "images" }, { value: "50,000", label: "sounds" }] : []),
   ];

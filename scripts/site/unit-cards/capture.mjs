@@ -39,7 +39,7 @@ try {
     const tag = unit.key.replace(/-(unlabelled|silent)$/, "");      // a sample with its labels withheld is the same unit
     if (seen.has(tag)) continue;
     seen.add(tag);
-    const neuron = unit.kind === "neuron", path = `/${unit.model}/L${unit.layer}/${neuron ? "n" : "h"}${unit.index}`, out = {};
+    const neuron = unit.kind === "neuron", path = `/${unit.model}/L${unit.layer}/${neuron ? "mlp" : "h"}${unit.index}`, out = {};
 
     // the atlas and the lists, as a wide window shows them; a neuron among all of its layer's, where each has a place
     const wide = await browser.newPage({ viewport: { width: 1440, height: 1100 }, deviceScaleFactor: 3, colorScheme: "dark" });

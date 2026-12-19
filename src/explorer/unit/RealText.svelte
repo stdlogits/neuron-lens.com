@@ -7,7 +7,7 @@
   import { fit } from "./fit";
 
   // What a side fires on in real text: the tokens that most make it fire, where its top firings
-  // land (an attention neuron's, and what it looked at from there), what comes next, and beside that what the model
+  // land (an OV neuron's, and what it looked at from there), what comes next, and beside that what the model
   // says will. A measured token is tinted when a read names it too.
   let { pole, next = true }: { pole: Pole; next?: boolean } = $props();
 
