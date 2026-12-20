@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import { flip } from "svelte/animate";
-  import { FOREIGN, GLIDE, Icon, LabelText, MorphText, Token, ease, expand, fadeIn, fadeOut, glide, reducedMotion, swell } from "@stdlogits/ledger";
+  import { FAST, FOREIGN, GLIDE, Icon, LabelText, MorphText, Token, ease, expand, fadeIn, fadeOut, glide, reducedMotion, swell } from "@stdlogits/ledger";
   import { anyMatch, noMatches, useLens } from "./lens.svelte";
   import { go } from "../lib/router.svelte";
   import { TOKEN_LAYER, findId, findLayer, findTokens, findWords, type Found, type Result } from "./search/engine";
@@ -58,6 +58,12 @@
   let tryNeed = $state(0);
   let randomNeed = $state(0);
   const randomFits = $derived(room > 0 && tryNeed > 0 && tryNeed + 16 + randomNeed <= room);
+  /** The examples' row opening or closing with its model: by a share of whatever height it has, since Random joins it
+   * a frame after it opens (once measured) and a height taken at the start would end a row short. */
+  function unfold(_node: Element) {
+    if (reducedMotion()) return { duration: FAST, css: (t: number) => `opacity: ${t}` };
+    return { duration: GLIDE, easing: ease, css: (t: number) => `overflow: hidden; grid-template-rows: ${t}fr; opacity: ${t}` };
+  }
   // The whole prompt where it fits the field (about 520 px with the field's padding), a shorter one where it would be cut.
   const placeholder = $derived(room > 0 && room < 520 ? "Search words, IDs or layers" : "Search a word, an ID like L33 12225, or a layer like L8");
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -135,9 +141,10 @@
     const units = found?.results ?? [], toks = tokens?.results ?? [];
     return lens.unit === "tokens" ? [...toks, ...units] : [...units, ...toks];
   });
-  /** Titles read for results outside the easiest, by model, unit and side. */
+  /** Titles read for results outside the easiest, by model, kind, unit and side (an MLP neuron and an OV neuron of a
+   * layer can share a number). */
   let titles = $state.raw<Record<string, string>>({});
-  const titleKey = (r: Result) => `${lens.modelId}:${r.layer}:${r.index}:${r.side}`;
+  const titleKey = (r: Result) => `${lens.modelId}:${r.unit}:${r.layer}:${r.index}:${r.side}`;
   const titleOf = (r: Result) => r.title || titles[titleKey(r)] || "";
   /** The kinds the results hold, with how many of each, in the order the tabs have them. */
   const KINDS: [Unit, string][] = [["neurons", "MLP neurons"], ["attn", "OV neurons"], ["query", "QK neurons"], ["heads", "Heads"], ["experts", "Experts"], ["tokens", "Tokens"]];
@@ -630,14 +637,20 @@
   <!-- The width there is, for Random and the field's prompt. -->
   <div class="room" aria-hidden="true" bind:clientWidth={room}></div>
   {#if lens.model.examples.length}
-    <div class="under">
-      <p class="try">
-        <span>Try</span>
-        {#each lens.model.examples as example, i (example)}
-          {#if i}<span class="dot" aria-hidden="true">·</span>{/if}<button type="button" class="prose-link" lang={exampleLang(example)} onclick={() => tryExample(example)}>{example}</button>
-        {/each}
-      </p>
-      {#if randomFits}<button type="button" class="random" data-tip={keys.on ? "r" : undefined} disabled={!lens.index && !lens.heads} onclick={random} in:fadeIn>Random</button>{/if}
+    <!-- Only two models have examples: the row opens and closes with them, folded together with the gap above it, so
+         what is under the search glides to its place rather than jumping a row. -->
+    <div class="fold" transition:unfold>
+      <div class="folded">
+        <div class="under">
+          <p class="try">
+            <span>Try</span>
+            {#each lens.model.examples as example, i (example)}
+              {#if i}<span class="dot" aria-hidden="true">·</span>{/if}<button type="button" class="prose-link" lang={exampleLang(example)} onclick={() => tryExample(example)}>{example}</button>
+            {/each}
+          </p>
+          {#if randomFits}<button type="button" class="random" data-tip={keys.on ? "r" : undefined} disabled={!lens.index && !lens.heads} onclick={random} in:fadeIn>Random</button>{/if}
+        </div>
+      </div>
     </div>
     <!-- The examples' and Random's widths, measured unseen (as ModelPicker.svelte does). -->
     <div class="ruler" aria-hidden="true" inert>
@@ -650,7 +663,7 @@
 
 <style>
   /* A container, so the results lay out by the width the search has (as wide as the atlas). */
-  .search { container: search / inline-size; position: relative; display: grid; gap: var(--space-group); min-width: 0; }
+  .search { container: search / inline-size; position: relative; display: grid; min-width: 0; }
   .box { min-width: 0; border-radius: var(--r-box); background: var(--wash); color: var(--ink3); }
   .box.keyboard:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
   /* The input spans the whole field, so a press anywhere on it lands in the text. */
@@ -752,6 +765,11 @@
   /* Random keeps to the right of the examples, and only where it fits beside them: on a line of its own (a phone, or a
      model with no examples) it would be a row for one button, and r still finds one from a keyboard. */
   .under { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+  /* The fold holds the gap between the field and the row as its own (a block of that height over the row), and is a
+     grid of one row, so that a share of that row's height opens and closes both. */
+  .fold { display: grid; grid-template-rows: 1fr; }
+  .folded { min-height: 0; }
+  .folded::before { content: ""; display: block; height: var(--space-group); }
   .room { position: absolute; inset: 0 0 auto 0; height: 0; pointer-events: none; }
   .ruler { position: absolute; top: 0; left: 0; width: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
   .ruler > * { width: max-content; flex-wrap: nowrap; }

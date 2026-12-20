@@ -74,8 +74,11 @@ export function expertAgreement(expert: ExpertDetail): Set<string> {
 /** "94th" */
 const ordinal = new Intl.PluralRules("en", { type: "ordinal" });
 const SUFFIX: Record<string, string> = { one: "st", two: "nd", few: "rd", other: "th" };
-/** An unlabelled model's face cell: a measured or read token list's first few, in place of a label. */
-export const tokenCell = (tokens: string[]) => ({ label: tokens.slice(0, 4).map((token) => token.trim() || "⎵").join(" · ") || "—" });
+/** An unlabelled model's face cell: a measured or read token list's first few, in place of a label. A list read before
+ * its vocabulary (every token blank: an `early` detail, lib/data.ts) leaves the cell empty until it is in. */
+export const tokenCell = (tokens: string[]) => ({
+  label: tokens.length && tokens.every((token) => token === "") ? "\u00a0" : tokens.slice(0, 4).map((token) => token.trim() || "⎵").join(" · ") || "—",
+});
 /** The primary read among a unit's reads whose column starts so (a pole's write, a head's OV map). */
 export const primaryTokens = (reads: LensRead[], prefix: string) =>
   (reads.find((read) => read.col.startsWith(prefix) && read.trust === "primary") ?? reads.find((read) => read.col.startsWith(prefix)))?.tokens.map(([token]) => token) ?? [];

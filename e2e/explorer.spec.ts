@@ -73,6 +73,34 @@ test("switching model keeps the place, clipped to the new model's shape", async 
   await expect(page).toHaveURL(/\/qwen3-8b\/L33$/);
 });
 
+test("switching model carries a head, and an attention neuron's own head, across families", async ({ page }) => {
+  const family = (name: string) => page.getByRole("group", { name: "Model family" }).getByRole("button", { name, exact: true }).click();
+  // A head of a model without attention neurons keeps its number in a gated family's heads.
+  await page.goto("/qwen3-8b/L20/Q17");
+  await family("Qwen3.5");
+  await expect.poll(() => path(page)).toBe("/qwen3.5-9b/L20/V17");
+
+  // An OV neuron is channel c of head h (index = h · width + c): a model without them opens that head.
+  await page.goto("/qwen3.5-9b/L18/ov300");
+  await family("Qwen3");
+  await expect.poll(() => path(page)).toBe("/qwen3-8b/L18/Q2");
+});
+
+test("a tab opens where it was left, while the layer is the one it was left at", async ({ page }) => {
+  const tab = (name: string) => page.getByRole("group", { name: "Units" }).getByRole("button", { name, exact: true }).click();
+  await page.goto("/qwen3-8b/L20/Q17");
+  await tab("MLP");
+  await expect.poll(() => path(page)).toBe("/qwen3-8b/L20");
+  await tab("Attention");
+  await expect.poll(() => path(page)).toBe("/qwen3-8b/L20/Q17");
+
+  // Another layer since: the tab opens at its All there.
+  await tab("MLP");
+  await page.goto("/qwen3-8b/L8/mlp344");
+  await tab("Attention");
+  await expect.poll(() => path(page)).toBe("/qwen3-8b/L8/heads");
+});
+
 test("switching model never reads the last model's units as the new model's", async ({ page }) => {
   // The rail holds the last unit's graph a moment while the next one's is walked. Its units are numbered by the last
   // model's shape and mean nothing in another's: read with Qwen3-8B's (36 layers of 12,288 neurons), Gemma 4 12B's

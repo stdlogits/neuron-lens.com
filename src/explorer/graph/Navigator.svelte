@@ -25,7 +25,7 @@
   // view's size, under the view, so they stay sharp) are laid out at a base view, and a pan moves only the layer
   // that holds both, by a translation the compositor applies alone: nothing is painted or layered again until the
   // pan runs past what the canvas drew around the screen, or the zoom changes, which lay them out at the view anew.
-  let { graph, model, mode, modes, onmode, channel = 0, channels = [], onchannel, reach, reaches, onreach, hovered, point, href, name, title, close }: {
+  let { graph, model, mode, modes, onmode, channel = 0, channels = [], onchannel, reach, reaches, onreach, hovered, point, href, name, title, close, titles = null, ask }: {
     graph: GraphData;
     model: ModelInfo;
     mode: Mode;
@@ -43,6 +43,9 @@
     name: string;
     title: string;
     close: () => void;
+    /** Labels read for units the walk hasn't reached, and how to ask for one (Graph.svelte's tips). */
+    titles?: Map<string, { title: string }> | null;
+    ask?: (key: string) => void;
   } = $props();
 
   /** The widest a title sets before it wraps (Graph.svelte's .label), and its line's height. */
@@ -824,7 +827,7 @@
     <div class="pan" style:transform={`translate(${shown.tx - base.tx}px, ${shown.ty - base.ty}px)`}>
       <canvas class="links" bind:this={links} aria-hidden="true"></canvas>
       <div class="canvas" style:transform={`translate(${base.tx}px, ${base.ty}px) scale(${base.k})`}>
-        <Graph {graph} {model} {mode} {channel} {href} hovered={picked?.key ?? current ?? hovered} point={pointHere} {height} {open} labels={spots} {labelScale} axis={false} onlaid={laid} onpick={(next) => (picked = next)} {found} {wave} {round} {surface} />
+        <Graph {graph} {model} {mode} {channel} {href} hovered={picked?.key ?? current ?? hovered} point={pointHere} {height} {open} labels={spots} {labelScale} axis={false} onlaid={laid} onpick={(next) => (picked = next)} {found} {wave} {round} {surface} {titles} {ask} />
       </div>
     </div>
     <div class="axis" aria-hidden="true">
@@ -892,7 +895,10 @@
 
 <style>
   /* Nothing here scrolls or zooms the page, by touch either: a pinch on the bar is no zoom of the page. */
-  .navigator { position: fixed; inset: 0; z-index: 20; overflow: clip; background: var(--paper); outline: none; touch-action: none; overscroll-behavior: contain; }
+  .navigator { position: fixed; inset: 0; z-index: 20; overflow: clip; background: var(--paper); outline: none; touch-action: none; overscroll-behavior: contain;
+    /* Beside a notch or an island (a phone turned sideways) the map, its axis and its bar start past it: a strip of
+       paper as wide as the screen's inset, which what is placed in here is measured from. */
+    border: 0 solid var(--paper); border-left-width: env(safe-area-inset-left, 0px); border-right-width: env(safe-area-inset-right, 0px); }
   .view { position: absolute; inset: 0; overflow: clip; cursor: grab; touch-action: none; overscroll-behavior: contain; }
   .view:active { cursor: grabbing; }
   /* What moves every frame of a pan has a layer of its own and moves by a translation alone (the marks and links together,

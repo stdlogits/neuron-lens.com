@@ -5,6 +5,9 @@
 // a graph rather than a tree draw themselves in behind them. The finished graph untangles. Data sets
 // the pace when it is slow; when it is quick, the rings still open one after another.
 //
+// A graph of a unit the last one didn't hold has nothing of it to take over from: the last one fades where it
+// stands while this one's rings open (`update`), rather than clearing the box first.
+//
 // Every value is a target plus offsets that shrink away on Ledger's curve. A new target only adds an
 // offset, so a walk that keeps growing, a click on a neighbour or a change of view takes over from
 // wherever things are, without a hitch. Nothing waits for any of it: every node is a link from the start.
@@ -314,7 +317,12 @@ export class Stage {
     const want = new Map(placed.nodes.map((node) => [node.key, node]));
     const seated = (node: Placed): Seated => ({ ...node, hop: tree.get(node.key)?.hop ?? 1 });
 
-    // Gone first: each withdraws into what it budded from.
+    // Gone first: each withdraws into what it budded from. A graph of a unit the last one didn't hold (another tab's,
+    // another model's, a step down the list) has nothing of it to withdraw into: the last graph fades where it stands,
+    // for as long as this one's rings take to open, so one graph dissolves into the next rather than clearing the box
+    // a moment before the next has grown into it.
+    const other = focus !== null && this.seats.size > 0 && !this.seats.has(focus);
+    const going = calm ? FAST : other ? CASCADE : OUT;
     let leaves = false;
     for (const seat of [...this.seats.values()]) {
       if (want.has(seat.node.key) || seat.leaving) continue;
@@ -324,8 +332,8 @@ export class Stage {
       seat.stale = true;
       const home = seat.parent ? want.get(seat.parent) : undefined;
       if (home && !calm) { seat.x.go(home.x, now, OUT); seat.y.go(home.y, now, OUT); }
-      if (!calm) { seat.w.go(seat.w.target * 0.4, now, OUT); seat.h.go(seat.h.target * 0.4, now, OUT); }
-      seat.shown.leave(0, now, calm ? FAST : OUT);
+      if (!calm && !other) { seat.w.go(seat.w.target * 0.4, now, OUT); seat.h.go(seat.h.target * 0.4, now, OUT); }
+      seat.shown.leave(0, now, going);
     }
 
     // What stays moves. A finished graph waits for the rings to land before it untangles.
@@ -352,7 +360,7 @@ export class Stage {
     fresh.sort((a, b) => (tree.get(a.key)?.hop ?? 1) - (tree.get(b.key)?.hop ?? 1) || b.flow - a.flow);
     const deepest = Math.max(1, ...fresh.map((node) => tree.get(node.key)?.hop ?? 1));
     const step = Math.min(HOP, CASCADE / deepest);
-    const start = leaves && !instant && !calm ? now + OUT / 2 : now;
+    const start = leaves && !other && !instant && !calm ? now + OUT / 2 : now;
     const siblings = new Map<string, number>();
     const freshKeys = new Set<string>();
     for (const node of fresh) {
@@ -388,7 +396,7 @@ export class Stage {
       if (instant) { this.strands.delete(key); continue; }
       strand.leaving = true;
       strand.stale = true;
-      strand.shown.leave(0, now, calm ? FAST : OUT);
+      strand.shown.leave(0, now, going);
     }
     const crossing: GraphEdge[] = [];
     const restyle = !instant && !calm ? GLIDE : 0;

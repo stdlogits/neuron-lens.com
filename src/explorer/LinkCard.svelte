@@ -32,8 +32,10 @@
   const head = $derived(lens.unit === "heads");
   const pole = $derived(lens.neuronDetail?.poles[lens.side] ?? null);
   const row = $derived(lens.selectedNeuronRow);
-  /** Everything the words need is in: the unit's detail and, for a neuron, its row (which holds its sides' titles). */
-  const loaded = $derived(head ? lens.headDetail !== null : pole !== null && (circuit || row !== null || lens.failures.includes(lens.rowsKey)));
+  /** Everything the words need is in: the unit's detail, whole (its tokens read), and, for a neuron, its row (which holds
+   * its sides' titles). */
+  const loaded = $derived(head ? lens.headDetail !== null && !lens.headDetail.early
+    : pole !== null && !lens.neuronDetail?.early && (circuit || row !== null || lens.failures.includes(lens.rowsKey)));
   const silent = $derived(!head && pole?.silent === true);
 
   /** A label without the examples it ends on ("… (PCB, 主板)", "…: 她, herself, she"): the card sets its tokens beneath. */

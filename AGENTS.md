@@ -20,8 +20,10 @@ It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redire
   browser is idle; so are the agent tools, imported only where the browser offers WebMCP (below, "What the site says
   about itself").
 - `src/explorer/`: the explorer. `lens.svelte.ts` is its state (get it with `useLens()`): it reads the
-  address, loads what that place needs and changes place only by going to another address. The rest
-  are its parts: `Atlas` (and `atlas/`), `graph/` (the unit's connections: `trace.ts` walks them,
+  address, loads what that place needs and changes place only by going to another address. The tables the
+  catalog gives (the index, a layer's rows, the shades) are held as they come (`$state.raw`), replaced whole
+  and never changed in place: behind a deep proxy, sorting a sparse model's layer held the page for a third of a
+  second. The rest are its parts: `Atlas` (and `atlas/`), `graph/` (the unit's connections: `trace.ts` walks them,
   `layout.ts` places them, `stage.ts` moves them, `Graph` draws them (its links on a canvas, `ink.ts`), `Connections` is the rail, `Navigator` the same graph full
   screen with its Find (`find.ts`), `Card` a tapped unit's card), `UnitView` (and `unit/`), `Search`
   (and `search/`), `media/`, `ModelPicker` (the model's three rows, each a `Picker` row on a phone), `hold.svelte.ts`
@@ -135,7 +137,10 @@ call, 2026-12-01). Where every family's rows fit as Ledger's pills they are pill
 phone), all three stand as rows of one width and height, family and size as the system's menu and the training row as
 a segmented pill across the row (`Picker.svelte`). About's depth figure picks among the labelled ones as the pills do. Another model keeps the place (a9's call): the same layer and neuron or
 head number, clipped to its shape and never matched to a similar unit, in the scope it was in where the other model has
-it, and the side being read. The one exception is a pruning
+it, and the side being read. Where the other model has only heads, an OV or QK neuron goes to its own (the head it is
+a channel of, or the first head that reads its key head), and a QK head's own address stays one. A head chosen on an
+ungated model keeps its number in a gated one's Heads scope; with none chosen, the Attention tab's All there is its OV
+neurons. The one exception is a pruning
 (neuron-lens findings §20): Qwen3-4B and Qwen3-0.6B were pruned from Qwen3-8B and Qwen3-1.7B, and Qwen3.5-4B and
 Qwen3.5-0.8B from Qwen3.5-9B and Qwen3.5-2B, so between a pruned model and
 its parent, post-trained or base, an MLP neuron goes to its traced counterpart, provisional or not, and to the same number only
@@ -466,6 +471,24 @@ moves up when it is. The graph comes out the same; All settles in about a third 
 ahead for (`dropAhead`). A long visit stays light: `data.ts` keeps only the most recent records, details, layers and
 media documents it read (`recent`), and the atlas the rows of its 8 most recent layers.
 
+The explorer reads ahead of the next choice too (`warm`, `warmUnit` and `warmBuild` in `lens.svelte.ts`; the loaders
+keep what they read, so what was asked for is in hand, or on its way, when it is shown): a model's index, heads index,
+vocabulary and atlas shades, this layer's rows and this place's unit there, once its pill is pointed at (the pointer
+resting 100 ms), focused or pressed (`ModelPicker.svelte`); the manifests of the builds a press away (each family's
+first model, this family's sizes and kinds) once the page is idle, and of a menu's options as it opens on a phone; the
+units `j` and `k` step to, once the unit shown is in; a connection the pointer rests on, in the graph or the lists;
+and what a tab opens (`warmTab`: the tokens' index and the token it shows, or another tab's shades, its layer's rows
+and the unit it was left at), once the tab is pointed at, focused or pressed (`Explorer.svelte`).
+A viewer whose browser asks to save data (`navigator.connection.saveData`) gets only what a press asks for. A
+family's models share a vocabulary (six objects for the 46 models): `loadShared` reads and parses one once for all of
+them, by the address its manifest gives. The page's head opens the connection to the catalog's host (`preconnect`, in
+`scripts/site/meta.ts`), as the worker's preloads do where it runs.
+A unit's detail is asked for twice (`early`, on `data.ts`'s unit loaders): as soon as its record is in, without the
+vocabulary (a megabyte, where a record is a few kB), its tokens' texts blank and itself marked `early`; and whole,
+which takes its place. The early one is shown only if the whole one is more than `EARLY_GRACE` (250 ms,
+`lens.svelte.ts`) behind it. Where the vocabulary is already read the first is the second. `UnitView` draws an early one
+with a blank chip where each token will stand; whatever needs a unit's tokens (the link card) waits for the whole one.
+
 The search reads the word index (`search/`, `write_search` in the builder): `words.json` lists every word a unit is found
 by, as `stem()` keys it, sorted and front-coded, with how many units each has and how it shows; it loads whole on the
 search's first hover or focus (0.6–1.2 MB gzipped). `p<NN>.bin` packs (4 MiB) hold each word's postings, a uint32 each
@@ -530,6 +553,9 @@ through the OV/QK rename: it holds a model's heads, OV neurons and QK neurons), 
   head) gets a second strip under its own, its QK head's QK neurons ("L21V19 holds 128 OV neurons", then "L21QK9 holds
   128 QK neurons · read by L21V18, L21V19": several V heads share one QK head on Qwen3.5, and the strip names every
   one that reads it).
+- **Coming back to a tab** opens it where it was left (its unit and scope, kept outside the address as the side being
+  read is: `left` in `lens.svelte.ts`), while the layer is still the one it was left at, or coming from or going to the
+  tokens, which have no layer. At another layer a tab opens at its All there, as it does the first time.
 - **An expert**, an MLP, is `/<model>/L<l>/MLP<n>` (3.x's and 4.0's `e<n>`; case tells it from MLP neuron `mlp<n>`);
   the level is `/<model>/experts` or `/<model>/L<l>/experts`. In the atlas each
   layer's experts are a field of cells, shaded by how legible each is, as heads are; an unlabelled model's are faint,

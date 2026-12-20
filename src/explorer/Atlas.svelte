@@ -3,8 +3,11 @@
   import Scale from "./atlas/Scale.svelte";
   import { anyMatch, matchKey, useLens } from "./lens.svelte";
   import { ALL_ROWS, FAINT, byteStrengths, field, queryStrengths, strength } from "./atlas/levels";
-  import { GLIDE, IN, ease, fadeOut, glide, hideTip, showTip, type TipContent } from "@stdlogits/ledger";
-  import { EXPERT_ROW, attnId, expertId, formatCount, headId, keyHeadId, kqId, kvHeadId, loadAttnRows, loadKQRows, loadLayerIndex, loadQueryRows, neuronId, queryId, type ExpertRow, type HeadRow, type IndexRow, type Unit } from "../lib/data";
+  import { FAST, GLIDE, IN, TIP_DELAY, ease, fadeOut, glide, hideTip, reducedMotion, showTip, type TipContent } from "@stdlogits/ledger";
+  import {
+    EXPERT_ROW, attnId, attnPoleId, expertId, formatCount, headId, keyHeadId, kqId, kvHeadId, loadAttnRows, loadAttnWire, loadKQRows, loadLayerIndex, loadPoleWire, loadQueryRows, loadQueryWire, neuronId,
+    poleId, queryId, queryPoleId, type ExpertRow, type HeadRow, type IndexRow, type Unit,
+  } from "../lib/data";
   import { attnAt, depthColor, depthColor2, knAt, qnAt, queryAt, type ModelId, type ModelInfo } from "../lib/models";
   import { theme } from "../lib/theme";
 
@@ -112,19 +115,58 @@
     }
     known = next;
   };
+  /** Layers whose rows didn't load: a unit there is named by its own records, or by its ID alone. */
+  const lost = new Set<string>();
+  const again = (layer: number) => { if (pointed?.layer === layer) point(pointed.layer, pointed.slot, pointed.along, pointed.x, pointed.y, true); };
   function peek(kind: Kind, layer: number) {
     const model = lens.modelId;
     if (known[`${kind}:${layer}`] || asked.has(`${model}:${kind}:${layer}`)) return;
     asked.add(`${model}:${kind}:${layer}`);
     (kind === "attn" ? loadAttnRows(model, layer) : kind === "query" ? loadQueryRows(model, layer) : kind === "kn" || kind === "qn" ? loadKQRows(model, kind, layer) : loadLayerIndex(model, layer)).then((rows) => {
       if (lens.modelId !== model) return;
+      lost.delete(`${kind}:${layer}`);
       keep(kind, layer, rows);
-      if (pointed?.layer === layer) point(pointed.layer, pointed.slot, pointed.along, pointed.x, pointed.y, true);
-    }, () => asked.delete(`${model}:${kind}:${layer}`));
+      again(layer);
+    }, () => {
+      asked.delete(`${model}:${kind}:${layer}`);
+      if (lens.modelId !== model) return;
+      lost.add(`${kind}:${layer}`);
+      again(layer);
+    });
+  }
+  // A layer's rows are a megabyte, and the first unit pointed at in a layer had only its ID to show until they came:
+  // its tip opened on the ID and filled in a moment later. So a tip waits for its labels and opens once, whole; and
+  // since the wait for a megabyte shows, the unit the pointer rests on is named meanwhile by its own two records (its
+  // sides' labels, the same words, a few kB), which are in before the tip is due.
+  const REST = 40;
+  /** A unit's two labels by its own records, while its layer's rows are on their way: null once asked and until in
+   * (or where they can't be had). */
+  const lone = new Map<string, [string, string] | null>();
+  function own(kind: Kind, layer: number, unit: number) {
+    const model = lens.modelId, key = `${kind}:${layer}:${unit}`;
+    if (known[`${kind}:${layer}`] || lone.has(key)) return;
+    if (lone.size > 256) lone.clear();
+    lone.set(key, null);
+    const per = (of: "attn" | "query") => (lens.index?.id === model ? lens.index[of === "attn" ? "ov" : "qk"]?.perLayer : undefined) ?? lens.model[of] ?? 1;
+    const side = (sign: 1 | -1) => kind === "attn" ? loadAttnWire(model, attnPoleId(per("attn"), layer, unit, sign), true)
+      : kind === "query" ? loadQueryWire(model, queryPoleId(per("query"), layer, unit, sign), true) : loadPoleWire(model, poleId(lens.model.mlp, layer, unit, sign), true);
+    // A neuron with one side has one record.
+    Promise.all(kind === "neurons" && lens.model.poles === 1 ? [side(1)] : [side(1), side(-1)]).then(([plus, minus]) => {
+      if (lens.modelId !== model) return;
+      lone.set(key, [plus.title, minus?.title ?? ""]);
+      if (pointed?.unit === unit && pointed.kind === kind) again(layer);
+    }, () => {});
+  }
+  /** A field's unit's two labels: its layer's rows', its own records', or (null) still on their way. */
+  function labelsOf(kind: Kind, layer: number, unit: number): [string | undefined, string | undefined] | null {
+    const rows = known[`${kind}:${layer}`];
+    if (rows) return [rows[unit]?.[2], rows[unit]?.[3]];
+    peek(kind, layer);
+    return lone.get(`${kind}:${layer}:${unit}`) ?? (lost.has(`${kind}:${layer}`) ? [undefined, undefined] : null);
   }
   $effect(() => {
     void lens.modelId;
-    untrack(() => { known = {}; order = []; asked.clear(); });
+    untrack(() => { known = {}; order = []; asked.clear(); lost.clear(); lone.clear(); });
   });
   // The current layer's rows, which the lens loads anyway.
   $effect(() => {
@@ -166,9 +208,11 @@
     const unit = lens.group && UNIT_OF[mode] !== lens.unit ? lens.group.head ?? lens.group.index : lens.selected;
     const barred = !isField(mode) || (mode === "attn" && lens.unit === "heads");
     const slot = unit === null || !barred ? -1 : columns[lens.layer]?.findIndex((item) => item.unit === unit) ?? -1;
-    // An unlabelled model has no easiest bars to show while its field loads: the plot stands at the field's height
-    // meanwhile, rather than growing under the reader when it arrives.
-    const rows = isField(mode) || (want === "all" && !lens.model.labelled) ? ALL_ROWS : usual(columns);
+    // With nothing to draw yet (a first load, before the index or the heads are in; an unlabelled model, which has no
+    // easiest bars to show while its field loads) the plot stands at the height it will have, rather than growing
+    // under the reader when they arrive: All's is the field's, which its easiest bars share, and the heads' is a
+    // layer's heads.
+    const rows = isField(mode) || want === "all" ? ALL_ROWS : columns.some((column) => column.length) ? usual(columns) : lens.model.heads;
     return { modelId: lens.modelId, model: lens.model, mode, ready, columns, rows, layer: lens.layer, kind: lens.unit, unit, slot };
   });
 
@@ -320,55 +364,68 @@
     const kqHits = { kn: byLayer(lens.matches.kn), qn: byLayer(lens.matches.qn) };
     const image = new ImageData(W, H);
     const px = image.data;
-    /** n cells from (x0, y0), g a row, each cw × ch, the i-th as strong as `strengthOf(i)` (a cell taking its brightest). */
-    const paint = (n: number, strengthOf: (i: number) => number, lit: Set<number> | undefined, x0: number, y0: number, g: number, cw: number, ch: number, [r, gr, b]: [number, number, number]) => {
-      for (let i = 0; i < n; i += 1) {
-        const a = Math.round(255 * opacity(strengthOf(i), lit?.has(i) ?? false));
-        const cx = i % g;
-        const cy = (i - cx) / g;
-        const xa = Math.floor((x0 + cx * cw) * scale);
-        const xb = Math.max(xa + 1, Math.floor((x0 + (cx + 1) * cw) * scale));
+    // A sparse model's field is five million cells: everything a cell needs is read here, once, and nothing in the
+    // loops below reads the page's state (a read a cell held the page for half a second).
+    /** A table of strengths as pixel alphas, for cells no search lights. */
+    const alphas = (strengths: ArrayLike<number>) => Uint8Array.from(strengths, (s) => Math.round(255 * opacity(s, false)));
+    const found = searching;
+    /** Each cell's alpha: its byte's, or full where a search lights it. */
+    const shade = (bytes: Uint8Array, table: Uint8Array, lit: Set<number> | undefined) => {
+      const out = new Uint8Array(bytes.length);
+      for (let i = 0; i < out.length; i += 1) out[i] = table[bytes[i]];
+      if (found && lit) for (const i of lit) if (i < out.length) out[i] = 255;
+      return out;
+    };
+    /** Cells from (x0, y0), g a row, each cw × ch, the i-th at alpha `cells[i]` (a pixel taking its brightest cell). */
+    const paint = (cells: Uint8Array, x0: number, y0: number, g: number, cw: number, ch: number, [r, gr, b]: [number, number, number]) => {
+      // Each column's span of pixels is the same down the field.
+      const xs = new Int32Array(g + 1);
+      for (let cx = 0; cx <= g; cx += 1) xs[cx] = Math.floor((x0 + cx * cw) * scale);
+      for (let cy = 0, i = 0; i < cells.length; cy += 1) {
         const ya = Math.floor((y0 + cy * ch) * scale);
-        const yb = Math.max(ya + 1, Math.floor((y0 + (cy + 1) * ch) * scale));
-        for (let y = ya; y < yb && y < H; y += 1) {
-          for (let x = xa; x < xb && x < W; x += 1) {
-            const at = (y * W + x) * 4;
-            if (px[at + 3] >= a) continue;
-            px[at] = r;
-            px[at + 1] = gr;
-            px[at + 2] = b;
-            px[at + 3] = a;
+        const yb = Math.min(H, Math.max(ya + 1, Math.floor((y0 + (cy + 1) * ch) * scale)));
+        for (let cx = 0; cx < g && i < cells.length; cx += 1, i += 1) {
+          const a = cells[i];
+          const xa = xs[cx];
+          const xb = Math.min(W, Math.max(xa + 1, xs[cx + 1]));
+          for (let y = ya; y < yb; y += 1) {
+            for (let x = xa; x < xb; x += 1) {
+              const at = (y * W + x) * 4;
+              if (px[at + 3] >= a) continue;
+              px[at] = r;
+              px[at + 1] = gr;
+              px[at + 2] = b;
+              px[at + 3] = a;
+            }
           }
         }
       }
     };
+    const { mode, model } = view;
+    const none = new Uint8Array();
+    const byteAlpha = mode === "all" ? alphas(byteStrength!) : null;
+    const attnAlpha = mode === "attn" ? alphas(attnStrength!) : null;
+    const queryAlpha = mode === "attn" && memory && queryScores ? alphas(queryStrength!) : null;
+    const kqAlpha = mode === "attn" && kqScores ? { kn: alphas(kqStrength.kn!), qn: alphas(kqStrength.qn!) } : null;
+    const scores = mode === "all" ? lens.scores! : null;
+    const { g, cw, ch } = mode === "attn" ? bands : grid;
     for (const L of layers) {
       // Every unit's opacity is its legibility's, faint before labels. A full attention layer has no QK neurons (no
       // bytes).
-      const color = rgb(depthColor(view.model, L));
+      const color = rgb(depthColor(model, L));
       const x0 = left(L);
-      if (view.mode === "attn") {
-        const { g, cw, ch } = bands;
-        const query = memory && queryScores ? queryScores.layers[L] ?? new Uint8Array() : new Uint8Array();
-        paint(query.length, (i) => queryStrength![query[i]], queryHits!.get(L), x0, PAD + topOf("query"), g, cw, ch, color);
-        if (kqScores && (qnAt(view.model, L) || knAt(view.model, L))) {
-          const brass = rgb(depthColor2(view.model, L));
-          for (const kind of ["qn", "kn"] as const) {
-            const bytes = kqScores[kind].layers[L] ?? new Uint8Array();
-            paint(bytes.length, (i) => kqStrength[kind]![bytes[i]], kqHits[kind].get(L), x0, PAD + topOf(kind), g, cw, ch, brass);
-          }
+      if (mode === "attn") {
+        if (queryAlpha) paint(shade(queryScores!.layers[L] ?? none, queryAlpha, queryHits!.get(L)), x0, PAD + topOf("query"), g, cw, ch, color);
+        if (kqAlpha && (qnAt(model, L) || knAt(model, L))) {
+          const brass = rgb(depthColor2(model, L));
+          for (const kind of ["qn", "kn"] as const) paint(shade(kqScores![kind].layers[L] ?? none, kqAlpha[kind], kqHits[kind].get(L)), x0, PAD + topOf(kind), g, cw, ch, brass);
         }
-        const attn = attnScores!.layers[L] ?? new Uint8Array();
-        paint(attn.length, (i) => attnStrength![attn[i]], hits.get(L), x0, PAD + topOf("attn"), g, cw, ch, color);
-        continue;
-      }
-      const { g, cw, ch } = grid;
-      if (view.mode === "all") {
-        const bytes = lens.scores![L];
-        paint(bytes.length, (i) => byteStrength![bytes[i]], hits.get(L), x0, PAD, g, cw, ch, color);
+        paint(shade(attnScores!.layers[L] ?? none, attnAlpha!, hits.get(L)), x0, PAD + topOf("attn"), g, cw, ch, color);
+      } else if (mode === "all") {
+        paint(shade(scores![L], byteAlpha!, hits.get(L)), x0, PAD, g, cw, ch, color);
       } else {
-        const experts = expertColumns[L] ?? [];
-        paint(experts.length, (i) => expertStrength(experts[i]), hits.get(L), x0, PAD, g, cw, ch, color);
+        const lit = hits.get(L);
+        paint(Uint8Array.from(expertColumns[L] ?? [], (row, i) => Math.round(255 * opacity(expertStrength(row), lit?.has(i) ?? false))), x0, PAD, g, cw, ch, color);
       }
     }
     canvas.getContext("2d")?.putImageData(image, 0, 0);
@@ -445,8 +502,30 @@
     const frame = requestAnimationFrame(() => (settled = key));
     return () => cancelAnimationFrame(frame);
   });
+  // One plot gives way to the next over the time and curve the stacks and the layer numbers move in (--glide), the one
+  // going as fast as the one coming and their inks added (.sheets), so the two add up to one plot throughout and it
+  // never pales between them. Where
+  // the next model has another count of layers, both are scaled across so that a layer's column is one column in both:
+  // the old field's columns glide to where the new one's stand, as its numbers do, rather than two fields of different
+  // columns showing through each other.
+  /** The last plot's count of layers over this one's. */
+  let ratio = 1;
+  let drawnCount = untrack(() => count);
+  $effect.pre(() => {
+    void plotKey;
+    const now = count;
+    untrack(() => { ratio = drawnCount / now; drawnCount = now; });
+  });
   function plotIn(_node: Element, arrive: boolean) {
-    return arrive ? { duration: 0 } : { duration: IN, easing: ease, css: (t: number) => `opacity: ${t}` };
+    if (arrive) return { duration: 0 };
+    if (reducedMotion()) return { duration: FAST, css: (t: number) => `opacity: ${t}` };
+    const start = 1 / ratio;
+    return { duration: GLIDE, easing: ease, css: (t: number) => `opacity: ${t}; transform-origin: 0 0; transform: scaleX(${start + (1 - start) * t})` };
+  }
+  function plotOut(_node: Element) {
+    if (reducedMotion()) return { duration: 0 };
+    const end = ratio;
+    return { duration: GLIDE, easing: ease, css: (t: number) => `opacity: ${t}; transform-origin: 0 0; transform: scaleX(${1 + (end - 1) * (1 - t)})` };
   }
 
   // ---------- pointing
@@ -455,7 +534,8 @@
   let area = $state<HTMLDivElement>();
   /** The column under a mouse, washed. */
   let hover = $state<number | null>(null);
-  let pointed: { layer: number; slot: number; along: number; x: number; y: number; unit: number; kind: Unit } | null = null;
+  let pointed: { layer: number; slot: number; along: number; x: number; y: number; unit: number; kind: Unit; since: number } | null = null;
+  let resting = 0;
   /** The pointed bar, lifted to full strength so the tip's subject is plain. */
   let lit = $state<{ layer: number; slot: number } | null>(null);
   /** All mode: the pointed neuron's cell. */
@@ -494,8 +574,9 @@
     return item ? { kind: UNIT_OF[view.mode], index: item.unit } : null;
   }
 
-  /** A unit's ID over its labels, in italic where they were written for a sibling (labelsFrom). */
-  function content(L: number, slot: number, { kind, index: unit }: Hit): TipContent {
+  /** A unit's ID over its labels, in italic where they were written for a sibling (labelsFrom); null while a field's
+   * unit's labels are still on their way. */
+  function content(L: number, slot: number, { kind, index: unit }: Hit): TipContent | null {
     const lent = view.model.labelsFrom ? "both" : undefined;
     if (kind === "experts") {
       const row = expertColumns[L]?.[unit];
@@ -507,11 +588,11 @@
     if (kind === "query") {
       // Its ID with its place in the layer's QK heads (the field reads a QK head's channels, then the next's), and its
       // poles' titles as an OV neuron's (unlabelled: what its key holds → where its query reads).
-      const row = known[`query:${L}`]?.[unit];
-      if (!row) peek("query", L);
+      const labels = labelsOf("query", L, unit);
+      if (!labels) return null;
       const width = lens.queryShapeAt(L).width;
       const place = width ? ` · ${keyHeadId(L, Math.floor(unit / width))}, channel ${unit % width}` : "";
-      return { title: `${queryId(L, unit)}${place}`, body: row?.[2], sub: row?.[3] };
+      return { title: `${queryId(L, unit)}${place}`, body: labels[0] || undefined, sub: labels[1] || undefined };
     }
     if (kind === "kn" || kind === "qn") {
       // Its ID with its head and channel (a K neuron's key-value head, a Q neuron's query head), and its titles (query → key).
@@ -522,9 +603,9 @@
       return { title: `${kqId(kind, L, unit)}${place}`, body: row?.[2], sub: row?.[3] };
     }
     if (kind === "attn" || (kind === "neurons" && view.mode === "all")) {
-      const row = known[`${kind}:${L}`]?.[unit];
-      if (!row) peek(kind, L);
-      return { title: (kind === "attn" ? attnId : neuronId)(L, unit), body: row?.[2], sub: row?.[3], lent: kind === "attn" ? undefined : lent };
+      const labels = labelsOf(kind, L, unit);
+      if (!labels) return null;
+      return { title: (kind === "attn" ? attnId : neuronId)(L, unit), body: labels[0] || undefined, sub: labels[1] || undefined, lent: kind === "attn" ? undefined : lent };
     }
     const item = view.columns[L]?.[slot];
     return { title: kind === "heads" ? headId(lens.model, L, unit) : neuronId(L, unit), body: item?.body, sub: item?.sub, lent };
@@ -538,7 +619,7 @@
     if (empty) {
       // An empty band, named once until the pointer leaves it (unit −1: the layer itself).
       if (!refresh && pointed?.unit === -1 && pointed.layer === L && pointed.kind === empty.kind) return;
-      pointed = { layer: L, slot: -1, along, x, y, unit: -1, kind: empty.kind };
+      pointed = { layer: L, slot: -1, along, x, y, unit: -1, kind: empty.kind, since: performance.now() };
       lit = null;
       spotted = null;
       const box = area!.getBoundingClientRect();
@@ -547,7 +628,8 @@
     }
     if (hit === null) { unpoint(); return; }
     if (!refresh && pointed?.unit === hit.index && pointed.kind === hit.kind && pointed.layer === L) return;
-    pointed = { layer: L, slot: slot ?? -1, along, x, y, unit: hit.index, kind: hit.kind };
+    const since = refresh && pointed ? pointed.since : performance.now();
+    pointed = { layer: L, slot: slot ?? -1, along, x, y, unit: hit.index, kind: hit.kind, since };
     const box = area!.getBoundingClientRect();
     const column = box.width / count;
     let rect: DOMRect;
@@ -559,10 +641,21 @@
       const wide = L === view.layer && slot === view.slot ? 0.86 : 0.62;
       rect = new DOMRect(box.left + L * column + (column * (1 - wide)) / 2, box.top + PAD + slot! * pitchOf(L), column * wide, bar);
     }
+    const tip = content(L, slot ?? -1, hit);
+    clearTimeout(resting);
+    if (!tip) {
+      // Its labels are on their way: no tip yet (and not the last unit's), and once the pointer has rested here, its
+      // own records are asked for.
+      hideTip();
+      if (!refresh) { const [kind, unit] = [hit.kind as Kind, hit.index]; resting = window.setTimeout(() => own(kind, L, unit), REST); }
+      return;
+    }
     // The first waits for the pointer to rest, as every tip does; once one shows, the rest follow the pointer at once.
-    showTip(rect, content(L, slot ?? -1, hit), { wait: true });
+    // One that waited for its labels has rested already.
+    showTip(rect, tip, { wait: !refresh || performance.now() - since < TIP_DELAY });
   }
   function unpoint() {
+    clearTimeout(resting);
     if (!pointed) return;
     pointed = null;
     lit = null;
@@ -660,8 +753,9 @@
     {#each layers as L (L)}
       <span class="col" class:hot={hover === L || peeked?.layer === L} aria-current={L === view.layer ? "true" : undefined}></span>
     {/each}
+    <div class="sheets">
     {#key plotKey}
-      <div class="bars" class:arrive={arriving} class:settled={settled === plotKey} in:plotIn={arriving} out:fadeOut>
+      <div class="bars" class:arrive={arriving} class:settled={settled === plotKey} in:plotIn={arriving} out:plotOut>
         {#if isField(view.mode)}
           <canvas class="field" bind:this={canvas} style:width="{width}px" style:height="{height}px" aria-hidden="true"></canvas>
         {/if}
@@ -677,6 +771,7 @@
         {/if}
       </div>
     {/key}
+    </div>
     {#if pin}<span class="spot on" style:transform="translate({pin.x}px, {pin.y}px)"></span>{/if}
     {#if spotted && isField(view.mode)}<span class="spot" style:transform="translate({spotted.x}px, {spotted.y}px)"></span>{/if}
     {#if peeked?.spot && !spotted}<span class="spot" style:transform="translate({peeked.spot.x}px, {peeked.spot.y}px)"></span>{/if}
@@ -714,10 +809,20 @@
   .col { border-radius: var(--r-col); transition: background-color var(--fast) var(--ease); }
   .col.hot:not([aria-current]) { background: var(--wash); }
 
+  /* One plot over the next while one gives way to the other: their inks are added (plus-lighter, within the sheets
+     alone, so the columns' washes under them are left as they are), and as the one going fades as fast as the one
+     coming, what both hold stays at its strength throughout. Laid one over the other as usual, two half-faded plots
+     let the page through and the field paled between them. */
+  .sheets {
+    position: absolute;
+    inset: 0;
+    isolation: isolate;
+    pointer-events: none;
+  }
   .bars {
     position: absolute;
     inset: 0;
-    pointer-events: none;
+    mix-blend-mode: plus-lighter;
   }
   /* Each stack sits at its layer's share of the width, so another model's count of layers moves the stacks
      rather than reflowing them. */

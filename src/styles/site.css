@@ -5,7 +5,7 @@
  * or About, the Guide and Credits whole. A browser that runs the app doesn't show them: main.ts takes
  * them out as the app mounts, and puts them in the page (data-shown) only if its first view can't load
  * (lib/snapshot.ts). Spaced on the site's steps (below). */
-.summary { display: grid; gap: var(--space-item); max-width: 640px; margin: 0 auto; padding: var(--space-section) var(--gutter); color: var(--ink2); }
+.summary { display: grid; gap: var(--space-item); max-width: 640px; margin: 0 auto; padding: var(--space-section) var(--gutter-right) var(--space-section) var(--gutter-left); color: var(--ink2); }
 .summary h1, .summary [data-level="1"] { color: var(--ink); font: var(--type-title); }
 .summary h2:not([data-level="1"]), .summary [data-level="2"] { color: var(--ink); font: var(--type-heading); }
 .summary ul { display: grid; gap: var(--space-group); padding-left: var(--s5); }
@@ -13,6 +13,14 @@
 .summary a { color: var(--ink); text-decoration: underline; text-underline-offset: 0.2em; }
 .summary[data-shown] { padding-top: 0; }
 @media (scripting: enabled) { #app > .summary { display: none; } }
+
+/* A notch or an island at a side of the screen (a phone turned sideways; index.html's viewport-fit=cover lets the
+ * page run under it): the page's gutters are there at least as wide as the screen's own insets, so nothing is drawn
+ * under it. */
+:root {
+  --gutter-left: max(var(--gutter), env(safe-area-inset-left, 0px));
+  --gutter-right: max(var(--gutter), env(safe-area-inset-right, 0px));
+}
 
 /* The tip only names what is under the pointer: it lets presses and pointing through to what it covers, so a tip left
  * over the atlas or the graph (it sits just above what it names) doesn't swallow the next click there. Belongs in

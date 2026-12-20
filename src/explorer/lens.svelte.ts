@@ -4,13 +4,13 @@
 // and the search's matches are the only state outside the address.
 import { getContext, setContext, untrack } from "svelte";
 import {
-  attnId, expertId, expertOf, expertSpan, headId, loadAttn, loadAttnRows, loadAttnScores, loadExpertIndex, loadExpertLayer, loadHeadIndex,
+  attnId, expertId, expertOf, expertSpan, headId, loadAttn, loadAttnRows, loadAttnScores, loadBuild, loadExpertIndex, loadExpertLayer, loadHeadIndex,
   loadHeadLayer, loadIndex, loadLayerIndex, loadLineage, loadNeuron, loadQuery, loadQueryRows, loadQueryScores, loadScores, loadToken, loadTokenIndex,
-  neuronId, queryId, kqId, loadKQ, loadKQRows, loadKQScores, type KQDetail, type KQUnit,
+  loadVocabulary, neuronId, queryId, kqId, loadKQ, loadKQRows, loadKQScores, type KQDetail, type KQUnit,
   type AttnDetail, type AttnScores, type CatalogIndex, type ExpertDetail, type ExpertRow, type HeadDetail, type HeadRow, type IndexRow, type Lineage,
   type NeuronDetail, type QueryDetail, type QueryScores, type TokenDetail, type TokenIndex, type Unit,
 } from "../lib/data";
-import { DEFAULT_MODEL, MODELS, MODEL_ORDER, attnAt, attnTotal, bandOf, depthColor, depthColor2, knAt, qnAt, queryAt, queryTotal, traced, type ModelId, type ModelInfo } from "../lib/models";
+import { DEFAULT_MODEL, MODELS, MODEL_ORDER, attnAt, attnTotal, bandOf, depthColor, depthColor2, keyHeadsAt, knAt, qnAt, queryAt, queryTotal, traced, type ModelId, type ModelInfo } from "../lib/models";
 const isKQ = (unit: Unit): unit is KQUnit => unit === "kn" || unit === "qn";
 import { go, href, router, type ExploreRoute } from "../lib/router.svelte";
 import { setTermsModel } from "../lib/translate.svelte";
@@ -40,6 +40,9 @@ export const anyMatch = (m: Matches) => m.neurons.size + m.heads.size + m.attn.s
 export const matchKey = (layer: number, index: number) => `${layer}:${index}`;
 /** The tab a unit's kind sits under: experts with the neurons they hold, OV neurons and QK neurons with their
  * heads. */
+/** How long a unit read before its vocabulary waits for the vocabulary before it is shown without it (ms). */
+const EARLY_GRACE = 250;
+const graced = () => new Promise<true>((done) => setTimeout(() => done(true), EARLY_GRACE));
 export type Tab = "neurons" | "heads" | "tokens";
 export const tabOf = (unit: Unit): Tab => (unit === "experts" ? "neurons" : unit === "attn" || unit === "query" || unit === "kn" || unit === "qn" ? "heads" : unit);
 /** A tab's scope: All (its every unit; on a gated model's Attention tab, each layer's finest: its QK neurons and
@@ -57,7 +60,7 @@ export class Lens {
   readonly route = $derived<ExploreRoute>(router.route.page === "explore" ? router.route : { page: "explore", model: DEFAULT_MODEL, layer: null, unit: "neurons", index: null, group: false });
   readonly modelId = $derived<ModelId>(this.route.model);
   /** The model's catalog index (declared here, as the level shown depends on it). */
-  index = $state<CatalogIndex | null>(null);
+  index = $state.raw<CatalogIndex | null>(null);
   readonly model = $derived<ModelInfo>(MODELS[this.modelId]);
   /** Whether the model is sparse, so that its experts are units of their own. */
   readonly expertPages = $derived<boolean>(!!this.model.experts);
@@ -86,27 +89,27 @@ export class Lens {
 
   // ---------- what has loaded (each tagged with the model it belongs to)
 
-  heads = $state<HeadRow[] | null>(null);
+  heads = $state.raw<HeadRow[] | null>(null);
   /** Per layer, one byte per neuron, its legibility 0–255 (the MLP tab's All). */
-  scores = $state<Uint8Array[] | null>(null);
+  scores = $state.raw<Uint8Array[] | null>(null);
   /** The same for OV neurons (the Attention tab's All on a gated model). */
-  attnScores = $state<{ model: ModelId; scores: AttnScores } | null>(null);
+  attnScores = $state.raw<{ model: ModelId; scores: AttnScores } | null>(null);
   /** Every neuron of the current layer. */
-  layerRows = $state<{ model: ModelId; layer: number; rows: IndexRow[] } | null>(null);
+  layerRows = $state.raw<{ model: ModelId; layer: number; rows: IndexRow[] } | null>(null);
   neuron = $state<{ model: ModelId; layer: number; n: number; detail: NeuronDetail } | null>(null);
   /** The selected neuron's counterpart across its model's pruning (a pruned model's parent, a parent's child), by its key. */
   lineage = $state<{ key: string; link: Lineage | null } | null>(null);
   headLayer = $state<{ model: ModelId; layer: number; heads: HeadDetail[] } | null>(null);
   /** A sparse model's experts, every layer's, and the current layer's details. */
-  experts = $state<{ model: ModelId; rows: ExpertRow[] } | null>(null);
+  experts = $state.raw<{ model: ModelId; rows: ExpertRow[] } | null>(null);
   expertLayer = $state<{ model: ModelId; layer: number; experts: ExpertDetail[] } | null>(null);
   /** Every OV neuron of the current layer, and the selected one's detail. */
-  attnRows = $state<{ model: ModelId; layer: number; rows: IndexRow[] } | null>(null);
+  attnRows = $state.raw<{ model: ModelId; layer: number; rows: IndexRow[] } | null>(null);
   attnUnit = $state<{ model: ModelId; layer: number; n: number; detail: AttnDetail } | null>(null);
   /** A DeltaNet model's QK neurons: every one's shade (the Query scope's field), the current layer's, and the
    * selected one's detail. */
-  queryScores = $state<{ model: ModelId; scores: QueryScores } | null>(null);
-  queryRows = $state<{ model: ModelId; layer: number; rows: IndexRow[] } | null>(null);
+  queryScores = $state.raw<{ model: ModelId; scores: QueryScores } | null>(null);
+  queryRows = $state.raw<{ model: ModelId; layer: number; rows: IndexRow[] } | null>(null);
   queryUnit = $state<{ model: ModelId; layer: number; n: number; detail: QueryDetail } | null>(null);
   /** A softmax layer's K or Q neurons (each kind's, as a page names the other's), and the selected one's detail. */
   kqRows = $state<Record<KQUnit, { model: ModelId; layer: number; rows: IndexRow[] } | null>>({ kn: null, qn: null });
@@ -114,7 +117,7 @@ export class Lens {
   /** Every K and Q neuron's shade (the Attention tab's All, at its softmax layers). */
   kqScores = $state<{ model: ModelId; kn: QueryScores; qn: QueryScores } | null>(null);
   /** The kept tokens by how often they're seen, and the selected one. */
-  tokenIndex = $state<{ model: ModelId; index: TokenIndex } | null>(null);
+  tokenIndex = $state.raw<{ model: ModelId; index: TokenIndex } | null>(null);
   token = $state<{ model: ModelId; id: number; detail: TokenDetail | null } | null>(null);
   /** The catalog itself failed to load. */
   failed = $state(false);
@@ -280,6 +283,11 @@ export class Lens {
     const key = this.selectedKv ?? Math.floor(this.selected / this.keyRatio(this.layer));
     return { kind: "key", layer: this.layer, index: key, first: key * width, count: width, member: null, head: this.selected, readers: this.readersOf(key) };
   });
+  /** Whether this place has each strip, as far as the model's own shape says: so while its index is on its way (a
+   * head's width is the build's to say), when `group` and `keyGroup` are still null. */
+  readonly groupExpected = $derived(this.grouped && (this.unit === "experts" || (this.unit === "neurons" && !!this.model.experts)
+    || ((this.unit === "heads" || this.unit === "attn") && attnAt(this.model, this.layer) > 0) || (this.unit === "query" && queryAt(this.model, this.layer) > 0)));
+  readonly keyGroupExpected = $derived(this.grouped && this.unit === "heads" && queryAt(this.model, this.layer) > 0);
   /** In the Heads scope on a softmax head with K and Q neurons (on trial): its Q neurons, and its key-value head's K
    * neurons, which every Q head of its group reads. */
   readonly kqGroups = $derived.by<Group[]>(() => {
@@ -421,8 +429,9 @@ export class Lens {
     experts: this.model.layers * (this.model.experts ?? 0),
     tokens: this.index?.id === this.modelId ? this.index.tokens?.kept ?? null : null,
   });
-  /** Whether this model's build has a token level (every 3.0 build does). */
-  readonly hasTokens = $derived(this.index?.id === this.modelId ? !!this.index.tokens : this.unit === "tokens");
+  /** Whether this model's build has a token level (every 3.0 build does). Until its index says, the tab stays as it
+   * was (the last model's answer, or there from the start), so the tabs don't lose one and gain it back at each model. */
+  readonly hasTokens = $derived(this.unit === "tokens" || (this.index ? !!this.index.tokens : true));
   /** What the selected unit is, in the words its page's title gives it: a neuron's first label on the side read, a
    * head's surer card label (headTitle in search/engine.ts). */
   readonly unitLabel = $derived.by(() => {
@@ -500,6 +509,11 @@ export class Lens {
         if (query && this.queryScores?.model !== model) this.loadQueryScores(model);
         if (this.model.kqWidth && this.kqScores?.model !== model) this.loadKQScores(model);
       });
+    });
+    // Where each tab is, for coming back to it (setTab).
+    $effect(() => {
+      const { model, unit, layer, index, group, keyHead } = this.route;
+      this.left.set(`${model}/${this.tab}`, { at: this.layer, place: { unit, layer, index, group, keyHead }, all: this.inAll });
     });
     // Which of the Attention tab's scopes the viewer is in, where the address says (a head at a layer without OV
     // neurons doesn't: it keeps the last).
@@ -587,8 +601,15 @@ export class Lens {
       const [key, model, layer, n] = [this.neuronKey!, this.modelId, this.layer, this.selected];
       untrack(() => {
         if (this.lineage?.key === key) return;
-        loadLineage(model, layer, n, kind).then((link) => { if (this.neuronKey === key) this.lineage = { key, link }; }, () => {});
+        // (One that doesn't load is none: the unit's bar keeps the last unit's until this one's is known.)
+        loadLineage(model, layer, n, kind).then((link) => { if (this.neuronKey === key) this.lineage = { key, link }; }, () => { if (this.neuronKey === key) this.lineage = { key, link: null }; });
       });
+    });
+    // The units j and k step to from here, read ahead once this one is in, so a step finds its unit already read.
+    $effect(() => {
+      if (!(this.neuronDetail || this.attnDetail || this.queryDetail || this.tokenDetail) || this.selected === null) return;
+      const [unit, layer, here, around] = [this.unit, this.layer, this.selected, [this.stepTo(1), this.stepTo(-1)]];
+      untrack(() => { for (const n of around) if (n !== null && n !== here) this.warmUnit(unit, layer, n); });
     });
     $effect(() => { document.title = this.title; });
     // The page's own words (lib/snapshot.ts): let go once the first view has drawn, put back if it can't load.
@@ -618,14 +639,22 @@ export class Lens {
     loadAttnScores(model).then((scores) => { if (this.modelId === model) this.attnScores = { model, scores }; }, () => this.fail(key));
   }
 
+  // A unit's detail is asked for twice: as soon as its record is in (`early`: its tokens' texts blank until the model's
+  // vocabulary is in, a megabyte where the record is a few kB), and whole, which takes its place. The early one is
+  // shown only where the whole one is not close behind (`EARLY_GRACE`): its blank tokens stand lower than their
+  // texts, so with the vocabulary a moment away the unit would change height twice. Where the vocabulary is already
+  // read the first is the second. A whole one that fails takes the early one with it.
   loadNeuron(model: ModelId, layer: number, n: number) {
     if (this.neuron?.model === model && this.neuron.layer === layer && this.neuron.n === n) return;
     const key = `${model}/L${layer}/mlp${n}`;
     this.settle(key);
+    const here = () => this.modelId === model && this.layer === layer && this.selected === n;
+    const held = () => this.neuron?.model === model && this.neuron.layer === layer && this.neuron.n === n;
+    loadNeuron(model, layer, n, true).then(async (detail) => { if (detail?.early && await graced() && here() && !held()) this.neuron = { model, layer, n, detail }; }, () => {});
     loadNeuron(model, layer, n).then((detail) => {
       if (!detail) return this.fail(key);
-      if (this.modelId === model && this.layer === layer && this.selected === n) this.neuron = { model, layer, n, detail };
-    }, () => this.fail(key));
+      if (here()) this.neuron = { model, layer, n, detail };
+    }, () => { if (held() && this.neuron!.detail.early) this.neuron = null; this.fail(key); });
   }
 
   loadRows(model: ModelId, layer: number) {
@@ -642,9 +671,12 @@ export class Lens {
     if (this.headLayer?.model === model && this.headLayer.layer === layer) return;
     const key = `${model}/L${layer}/heads`;
     this.settle(key);
+    const here = () => this.modelId === model && this.layer === layer;
+    const held = () => this.headLayer?.model === model && this.headLayer.layer === layer;
+    loadHeadLayer(model, layer, true).then(async (heads) => { if (heads[0]?.early && await graced() && here() && !held()) this.headLayer = { model, layer, heads }; }, () => {});
     loadHeadLayer(model, layer).then(
-      (heads) => { if (this.modelId === model && this.layer === layer) this.headLayer = { model, layer, heads }; },
-      () => this.fail(key),
+      (heads) => { if (here()) this.headLayer = { model, layer, heads }; },
+      () => { if (held() && this.headLayer!.heads[0]?.early) this.headLayer = null; this.fail(key); },
     );
   }
 
@@ -658,9 +690,12 @@ export class Lens {
     if (this.expertLayer?.model === model && this.expertLayer.layer === layer) return;
     const key = `${model}/L${layer}/experts`;
     this.settle(key);
+    const here = () => this.modelId === model && this.layer === layer;
+    const held = () => this.expertLayer?.model === model && this.expertLayer.layer === layer;
+    loadExpertLayer(model, layer, true).then(async (experts) => { if (experts[0]?.early && await graced() && here() && !held()) this.expertLayer = { model, layer, experts }; }, () => {});
     loadExpertLayer(model, layer).then(
-      (experts) => { if (this.modelId === model && this.layer === layer) this.expertLayer = { model, layer, experts }; },
-      () => this.fail(key),
+      (experts) => { if (here()) this.expertLayer = { model, layer, experts }; },
+      () => { if (held() && this.expertLayer!.experts[0]?.early) this.expertLayer = null; this.fail(key); },
     );
   }
 
@@ -678,10 +713,13 @@ export class Lens {
     if (this.attnUnit?.model === model && this.attnUnit.layer === layer && this.attnUnit.n === n) return;
     const key = `${model}/L${layer}/ov${n}`;
     this.settle(key);
+    const here = () => this.modelId === model && this.layer === layer && this.selected === n;
+    const held = () => this.attnUnit?.model === model && this.attnUnit.layer === layer && this.attnUnit.n === n;
+    loadAttn(model, layer, n, true).then(async (detail) => { if (detail?.early && await graced() && here() && !held()) this.attnUnit = { model, layer, n, detail }; }, () => {});
     loadAttn(model, layer, n).then((detail) => {
       if (!detail) return this.fail(key);
-      if (this.modelId === model && this.layer === layer && this.selected === n) this.attnUnit = { model, layer, n, detail };
-    }, () => this.fail(key));
+      if (here()) this.attnUnit = { model, layer, n, detail };
+    }, () => { if (held() && this.attnUnit!.detail.early) this.attnUnit = null; this.fail(key); });
   }
 
   loadQueryScores(model: ModelId) {
@@ -704,10 +742,13 @@ export class Lens {
     if (this.queryUnit?.model === model && this.queryUnit.layer === layer && this.queryUnit.n === n) return;
     const key = `${model}/L${layer}/qk${n}`;
     this.settle(key);
+    const here = () => this.modelId === model && this.layer === layer && this.selected === n;
+    const held = () => this.queryUnit?.model === model && this.queryUnit.layer === layer && this.queryUnit.n === n;
+    loadQuery(model, layer, n, true).then(async (detail) => { if (detail?.early && await graced() && here() && !held()) this.queryUnit = { model, layer, n, detail }; }, () => {});
     loadQuery(model, layer, n).then((detail) => {
       if (!detail) return this.fail(key);
-      if (this.modelId === model && this.layer === layer && this.selected === n) this.queryUnit = { model, layer, n, detail };
-    }, () => this.fail(key));
+      if (here()) this.queryUnit = { model, layer, n, detail };
+    }, () => { if (held() && this.queryUnit!.detail.early) this.queryUnit = null; this.fail(key); });
   }
 
   loadKQScores(model: ModelId) {
@@ -827,6 +868,18 @@ export class Lens {
   setModel = async (model: ModelId) => {
     if (model === this.modelId) return;
     const [from, key] = [this.modelId, this.neuronKey];
+    const { to, unit, layer, group, keyHead } = this.placeIn(model);
+    let { index } = this.placeIn(model);
+    if (this.unit === "neurons" && this.route.index !== null && traced(from, model)) {
+      const link = this.lineage?.key === key ? this.lineage.link : await loadLineage(from, this.layer, this.route.index).catch(() => null);
+      if (this.modelId !== from || this.neuronKey !== key) return; // the viewer moved on meanwhile
+      if (link?.neuron != null) index = link.neuron;
+    }
+    if (this.unit === "neurons" && index !== null) this.carrySide(model, layer ?? to.start.neurons, index);
+    go(this.hrefFor({ model, unit, layer, index, group, keyHead }));
+  };
+  /** This place in another model, but for a pruned pair's counterpart (setModel reads that as it goes). */
+  private placeIn = (model: ModelId) => {
     const to = MODELS[model];
     const clip = (value: number | null, size: number) => (value === null ? null : Math.min(value, size - 1));
     const layer = clip(this.route.layer, to.layers);
@@ -836,25 +889,99 @@ export class Lens {
     const gated = attnAt(to, layer ?? to.start.attn) > 0;
     // QK neurons give way, where the other model has none at that layer, to its OV neurons (or heads).
     const memory = queryAt(to, layer ?? to.start.query) > 0;
-    const unit = this.unit === "query" && !memory ? (gated ? "attn" : "heads")
+    // (A head chosen there keeps its number, in the gated model's Heads scope: only the Attention tab's All with no
+    // head chosen gives way to the OV neurons.)
+    const unit: Unit = this.unit === "query" && !memory ? (gated ? "attn" : "heads")
       : this.unit === "attn" && !gated ? "heads" : this.unit === "experts" && !to.experts ? "neurons"
-      : this.unit === "heads" && this.scope === "all" && gated ? "attn" : this.unit;
-    let index = unit === "tokens" || unit !== this.unit ? null
+      : this.unit === "heads" && this.scope === "all" && gated && this.route.index === null ? "attn" : this.unit;
+    // An OV or QK neuron that gives way to the heads goes to its own: the head it is a channel of, or the first head
+    // that reads its key head.
+    const own = unit !== "heads" || this.route.index === null ? null : this.unit === "attn" ? this.attnPlace?.head ?? null
+      : this.unit === "query" ? this.queryPlace?.readers[0] ?? null : null;
+    // A QK head's own address stays one: the same key head, by its number.
+    const keyHead = !!this.route.keyHead && unit === "query" && this.route.index !== null && !!this.model.queryWidth && !!to.queryWidth;
+    const index = unit === "tokens" ? null : unit !== this.unit ? clip(own, to.heads)
+      : keyHead ? Math.min(Math.floor(this.route.index! / this.model.queryWidth!), keyHeadsAt(to, layer ?? to.start.query) - 1) * to.queryWidth!
       : clip(this.route.index, unit === "heads" ? to.heads : unit === "attn" ? attnAt(to, layer ?? to.start.attn) || 1
         : unit === "query" ? queryAt(to, layer ?? to.start.query) || 1 : unit === "experts" ? to.experts ?? 1 : to.mlp);
-    if (this.unit === "neurons" && this.route.index !== null && traced(from, model)) {
-      const link = this.lineage?.key === key ? this.lineage.link : await loadLineage(from, this.layer, this.route.index).catch(() => null);
-      if (this.modelId !== from || this.neuronKey !== key) return; // the viewer moved on meanwhile
-      if (link?.neuron != null) index = link.neuron;
-    }
-    if (this.unit === "neurons" && index !== null) this.carrySide(model, layer ?? to.start.neurons, index);
     const group = this.route.group && (unit === "neurons" ? !!to.experts : unit === "attn" || unit === "query");
-    go(this.hrefFor({ model, unit, layer, index, group }));
+    return { to, unit, layer, index, group, keyHead };
   };
-  /** Another tab, at its All: a gated model's Attention tab opens on its OV neurons. Tokens have no layer, so from
-   * them a tab opens at its starting layer. */
+
+  // ---------- reading ahead (the loaders keep what they read, so what is asked for here is in hand when it is shown)
+
+  private ahead = (pending: Promise<unknown>) => void pending.catch(() => {});
+  /** A unit the viewer may open next (the next and the last in the list, one pointed at among the connections): its
+   * detail, a request or two of a few kB. */
+  warmUnit = (unit: Unit, layer: number, index: number, model: ModelId = this.modelId) => {
+    if (unit === "neurons") this.ahead(loadNeuron(model, layer, index));
+    else if (unit === "attn") this.ahead(loadAttn(model, layer, index));
+    else if (unit === "query") this.ahead(loadQuery(model, layer, index));
+    else if (unit === "heads") this.ahead(loadHeadLayer(model, layer));
+    else if (unit === "experts") this.ahead(loadExpertLayer(model, layer));
+    else if (unit === "tokens") this.ahead(loadToken(model, index));
+  };
+  /** A model the viewer points at, focuses or presses in the picker: what this place reads first there (its index,
+   * heads and vocabulary, the atlas's shades, the layer's rows and the unit), asked for before it is chosen. */
+  warm = (model: ModelId) => {
+    if (model === this.modelId) return;
+    const { to, unit, layer, group } = this.placeIn(model);
+    let { index } = this.placeIn(model);
+    const at = layer ?? to.start[unit];
+    for (const read of [loadIndex, loadHeadIndex, loadVocabulary]) this.ahead(read(model));
+    this.warmPlace(model, unit, at, !!group);
+    // A pruned pair's counterpart, where this neuron's is already known; else the unit waits for the choice.
+    if (unit === "neurons" && this.route.index !== null && traced(this.modelId, model)) index = this.lineage?.key === this.neuronKey ? this.lineage.link?.neuron ?? index : null;
+    if (index !== null || unit === "experts") this.warmUnit(unit, at, index ?? 0, model);
+  };
+  /** What a place's atlas and list read first: its shades and its layer's rows. */
+  private warmPlace = (model: ModelId, unit: Unit, at: number, group: boolean) => {
+    const to = MODELS[model];
+    if (unit === "neurons") {
+      if (!group) this.ahead(loadScores(model));
+      this.ahead(loadLayerIndex(model, at));
+    } else if (unit === "experts") this.ahead(loadExpertIndex(model));
+    else if (unit === "tokens") this.ahead(loadTokenIndex(model));
+    else {
+      this.ahead(loadHeadLayer(model, at));
+      if (attnAt(to, at)) this.ahead(loadAttnRows(model, at));
+      if (queryAt(to, at)) this.ahead(loadQueryRows(model, at));
+      if (to.attn && !group && unit !== "heads") { this.ahead(loadAttnScores(model)); if (to.query) this.ahead(loadQueryScores(model)); }
+    }
+  };
+  /** A tab the viewer points at or presses: what it opens reads first, asked for before it is chosen, so the tab's
+   * view is in hand when the last one gives way to it. The tokens' index and the token it shows (its lowest kept id,
+   * or the one the tab was left at); another tab's shades, its layer's rows and the unit it was left at. */
+  warmTab = (tab: Tab) => {
+    if (tab === this.tab) return;
+    const model = this.modelId;
+    const was = this.left.get(`${model}/${tab}`);
+    const back = was && (tab === "tokens" || this.unit === "tokens" || was.at === this.layer) ? was.place : null;
+    if (tab === "tokens") {
+      this.ahead(loadVocabulary(model));
+      this.ahead(loadTokenIndex(model).then((index) => loadToken(model, back?.index ?? index.ids.reduce((least, id) => Math.min(least, id), Infinity))));
+      return;
+    }
+    const unit: Unit = back?.unit ?? (tab === "heads" && this.model.attn ? "attn" : tab);
+    const at = back?.layer ?? (this.unit === "tokens" ? this.model.start[unit] : this.layer);
+    this.warmPlace(model, unit, at, !!back?.group);
+    if (back?.index !== null && back?.index !== undefined) this.warmUnit(unit, at, back.index);
+  };
+  /** Only a model's manifest (a few kB): for a menu of models as it opens, where which will be chosen isn't known. */
+  warmBuild = (model: ModelId) => { if (model !== this.modelId) this.ahead(loadBuild(model)); };
+  /** Where each of a model's tabs was last (the unit and scope open in it), kept outside the address. */
+  private left = new Map<string, { at: number; place: Partial<Omit<ExploreRoute, "page">>; all: boolean }>();
+  /** Another tab: where it was left, while the layer is still the one it was left at (or coming from or going to the
+   * tokens, which have no layer); else at its All: a gated model's Attention tab opens on its OV neurons, and from
+   * the tokens a tab opens at its starting layer. */
   setTab = (tab: Tab) => {
     if (tab === this.tab) return;
+    const was = this.left.get(`${this.modelId}/${tab}`);
+    if (was && (tab === "tokens" || this.unit === "tokens" || was.at === this.layer)) {
+      if (tab === "heads") this.inAll = was.all;
+      go(this.hrefFor(was.place));
+      return;
+    }
     const unit: Unit = tab === "heads" && this.model.attn ? "attn" : tab;
     if (tab === "heads") this.inAll = true;
     go(this.hrefFor({ unit, index: null, group: false, ...(this.unit === "tokens" ? { layer: null } : {}) }));

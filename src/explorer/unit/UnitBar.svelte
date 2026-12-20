@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { IconButton, MorphText, Switch, fadeIn } from "@stdlogits/ledger";
   import { useLens } from "../lens.svelte";
+  import { waiting } from "../hold.svelte";
   import { attnId, formatCount, headId, neuronId, percent, queryId, rolesOf } from "../../lib/data";
   import { reading, setDistinctive } from "../../lib/reading.svelte";
   import { setTranslate, translation } from "../../lib/translate.svelte";
@@ -13,6 +14,9 @@
   // the list, previous and next, and a link to it. It stays in place while the unit below changes;
   // the ID morphs from one to the next.
   const lens = useLens();
+  /** Whether the unit under the bar is this place's (or failed to load), and no longer the last one's; and whether
+   * the last one, still under it, has gone faint (a long wait). */
+  let { known, faint }: { known: boolean; faint: boolean } = $props();
 
   const noun = $derived(lens.unit === "heads" ? `${headLetter(lens.model, lens.layer)} head` : lens.unit === "attn" ? "OV neuron" : lens.unit === "query" ? "QK neuron" : lens.unit === "experts" ? "expert" : "MLP neuron");
   /** A tag: its words and tip, and where it goes when it names a unit above this one (its head, its expert). */
@@ -68,10 +72,11 @@
       return [...headTags, ...roles];
     }
     // A borrower's listed rows carry its sibling's flags (lib/data.ts): its tags, which are
-    // measurements and not labels, come from its own detail.
-    const nTags = lens.model.labelsFrom
+    // measurements and not labels, come from its own detail. So do any neuron's whose detail is in before its
+    // layer's rows are (the same flags, read from a few kB in place of the layer's megabyte).
+    const nTags = lens.model.labelsFrom || !lens.selectedNeuronRow
       ? (lens.neuronDetail ? neuronTags(flagsOf(lens.neuronDetail)) : [])
-      : (lens.selectedNeuronRow ? neuronTags(lens.selectedNeuronRow[5]) : []);
+      : neuronTags(lens.selectedNeuronRow[5]);
     const expert = lens.selectedExpert;
     if (expert?.kind === "routed") {
       const hasPage = lens.index?.id === lens.modelId && !!lens.index.experts;
@@ -114,9 +119,30 @@
       : { text: `${sure ? "Kept" : "Likely kept"} in ${place.model.name} as `, id, href: place.href, go, tip };
   });
 
+  // The tags, a pruned pair's counterpart and the place in the list stay the last unit's (faint once the unit under
+  // them is), until this one's are known, and change once: they come from its record, its row, its layer's heads, its
+  // lineage and its layer's list, which arrive one after another, and each would leave and come back by itself.
+  const tagsKnown = $derived(known);
+  let lastTags: Tag[] = [];
+  const shownTags = $derived.by(() => (tagsKnown ? (lastTags = tags) : lastTags));
+  // The depth band's name leads the tags and changes with them: a shorter or longer one by itself moves the tools
+  // between the bar's rows, under a unit that is still the last one.
+  let lastBand = untrack(() => lens.band);
+  const shownBand = $derived.by(() => (tagsKnown ? (lastBand = lens.band) : lastBand));
+  const lineageKnown = $derived(tagsKnown && (lens.selected === null || !["neurons", "attn", "query"].includes(lens.unit) || !(lens.model.prunedFrom ?? lens.model.prunedInto) || lens.lineage?.key === lens.neuronKey));
+  let lastLineage: typeof lineage = null;
+  const shownLineage = $derived.by(() => (lineageKnown ? (lastLineage = lineage) : lastLineage));
+  const lineageWait = waiting(() => !lineageKnown);
+  // A place whose address names no unit (a tab, a layer) has none until its layer's list is in, which picks its first:
+  // the ID stays the last unit's until then, as what is under it does, rather than standing empty.
+  let lastId = untrack(() => lens.selectedId ?? "");
+  const shownId = $derived.by(() => (lens.selectedId !== null || known ? (lastId = lens.selectedId ?? "") : lastId));
+
   const prev = $derived(lens.stepTo(-1));
   const next = $derived(lens.stepTo(1));
-  const where = $derived(lens.position >= 0 ? `${formatCount(lens.position + 1)} / ${formatCount(lens.order.length)}` : "");
+  let lastWhere = "";
+  const where = $derived.by(() => (lens.order.length || lens.detailFailed ? (lastWhere = lens.position >= 0 ? `${formatCount(lens.position + 1)} / ${formatCount(lens.order.length)}` : "") : lastWhere));
+  const whereWait = waiting(() => !lens.order.length);
 
   let copied = $state(false);
   let timer = 0;
@@ -133,21 +159,21 @@
 
 <header class="bar">
   <div class="name">
-    <h2 id="unit-title"><MorphText text={lens.selectedId ?? ""} /></h2>
+    <h2 id="unit-title" class:last={faint && shownId !== (lens.selectedId ?? "")}><MorphText text={shownId} /></h2>
     <p class="meta tags">
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class="band" tabindex="0" data-tip={lens.band.summary} data-tip-title={bandRange(lens.band)}><MorphText text={lens.band.name} numbers={false} /></span>
-      {#each tags as tag (tag.label)}
-        {#if tag.href}<span class="tag up" in:fadeIn><span class="dot" aria-hidden="true">·</span><a href={tag.href} data-tip={tag.tip}>{tag.label}</a></span>
-        {:else}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class="tag" tabindex="0" data-tip={tag.tip} in:fadeIn><span class="dot" aria-hidden="true">·</span>{tag.label}</span>{/if}
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class="band" class:last={faint && shownBand !== lens.band} tabindex="0" data-tip={shownBand.summary} data-tip-title={bandRange(shownBand)}><MorphText text={shownBand.name} numbers={false} /></span>
+      {#each shownTags as tag (tag.label)}
+        {#if tag.href}<span class="tag up" class:last={!tagsKnown && faint} inert={!tagsKnown} in:fadeIn><span class="dot" aria-hidden="true">·</span><a href={tag.href} data-tip={tag.tip}>{tag.label}</a></span>
+        {:else}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class="tag" class:last={!tagsKnown && faint} inert={!tagsKnown} tabindex="0" data-tip={tag.tip} in:fadeIn><span class="dot" aria-hidden="true">·</span>{tag.label}</span>{/if}
       {/each}
-      {#if lineage}<span class="tag lineage" data-tip={lineage.tip} in:fadeIn><span class="dot" aria-hidden="true">·</span><span>{lineage.text}{#if lineage.href}<a href={lineage.href} onclick={() => { if (lineage.go && lineage.go[1] !== null) lens.carrySide(lineage.go[0], lens.layer, lineage.go[1]); }}>{lineage.id}</a>{/if}</span></span>{/if}
+      {#if shownLineage}{@const lineage = shownLineage}<span class="tag lineage" class:last={!lineageKnown && (faint || lineageWait.long)} inert={!lineageKnown} data-tip={lineage.tip} in:fadeIn><span class="dot" aria-hidden="true">·</span><span>{lineage.text}{#if lineage.href}<a href={lineage.href} onclick={() => { if (lineage.go && lineage.go[1] !== null) lens.carrySide(lineage.go[0], lens.layer, lineage.go[1]); }}>{lineage.id}</a>{/if}</span></span>{/if}
     </p>
   </div>
   <div class="tools">
     <Switch checked={reading.distinctive} onchange={setDistinctive} label="Distinctive" hint="Against the rest of the layer" />
     <Switch checked={translation.on} onchange={setTranslate} label="English" hint="Translate other languages" />
     <span class="gap" aria-hidden="true"></span>
-    {#if where}<span class="meta where" data-tip={keys.on ? "j, k to step" : undefined}><span aria-hidden="true"><MorphText text={where} /></span><span class="sr-only">{lens.position + 1} of {lens.order.length}</span></span>{/if}
+    {#if where}<span class="meta where" class:last={!lens.order.length && whereWait.long} data-tip={keys.on ? "j, k to step" : undefined}><span aria-hidden="true"><MorphText text={where} /></span>{#if lens.order.length}<span class="sr-only">{lens.position + 1} of {lens.order.length}</span>{/if}</span>{/if}
     <IconButton icon="up" label={`Previous ${noun}`} href={prev === null ? undefined : lens.unitHref(lens.unit, lens.layer, prev)} replace disabled={prev === null} />
     <IconButton icon="down" label={`Next ${noun}`} href={next === null ? undefined : lens.unitHref(lens.unit, lens.layer, next)} replace disabled={next === null} />
     <IconButton icon={copied ? "check" : "link"} label={copied ? "Link copied" : "Copy link"} onclick={copy} />
@@ -157,21 +183,24 @@
 <style>
   .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-item); min-width: 0; }
   .name { display: grid; gap: var(--s1); min-width: 0; }
-  h2 { font: var(--type-heading); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  h2 { font: var(--type-heading); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; transition: opacity var(--glide) var(--ease); }
   /* Each tag's dot hangs in the gap before it, so a tag that wraps to the start of a line leaves its dot clipped off
      at the edge (4 px in, clear of a focus ring) rather than opening the line with it. */
   .tags { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s4); clip-path: inset(-6px -6px -6px -4px); }
   /* A tag's words and its link share one inline span: a flex item's trailing space would collapse ("asL12mlp1954"). */
-  .tag { position: relative; display: inline-flex; cursor: help; }
+  .tag { position: relative; display: inline-flex; cursor: help; transition: opacity var(--glide) var(--ease); }
+  /* The last unit's, once this one's have been long in coming. */
+  .last { opacity: 0.4; }
   .tag > .dot { position: absolute; left: -10px; }
   .band, .where[data-tip] { cursor: help; }
+  .band { transition: opacity var(--glide) var(--ease); }
   .dot { color: var(--ink3); }
   .tag.up { cursor: pointer; }
   .lineage a, .up a { text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; transition: color var(--fast) var(--ease), text-decoration-color var(--fast) var(--ease); }
   @media (hover: hover) { .lineage a:hover, .up a:hover { color: var(--ink); text-decoration-color: var(--ink3); } }
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
   .gap { width: var(--s2); }
-  .where { margin-right: var(--s1); }
+  .where { margin-right: var(--s1); transition: opacity var(--glide) var(--ease); }
   /* Narrow, the switches take a row and the place in the list, previous, next and the link the next, together, rather
      than the link wrapping onto a row of its own. */
   @container unit (max-width: 600px) {
