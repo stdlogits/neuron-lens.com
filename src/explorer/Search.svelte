@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import { flip } from "svelte/animate";
-  import { FAST, FOREIGN, GLIDE, Icon, LabelText, MorphText, Token, ease, expand, fadeIn, fadeOut, glide, reducedMotion, swell } from "@stdlogits/ledger";
+  import { FAST, FOREIGN, GLIDE, Icon, LabelText, MorphText, Token, ease, expand, fadeIn, fadeOut, glide, reducedMotion, swell } from "@stdlogits/logprob";
   import { anyMatch, noMatches, useLens } from "./lens.svelte";
   import { go } from "../lib/router.svelte";
   import { TOKEN_LAYER, findId, findLayer, findTokens, findWords, type Found, type Result } from "./search/engine";
@@ -722,7 +722,7 @@
   .inner { display: grid; gap: var(--s1); padding: 0 var(--s1) var(--s1); }
   .head { margin: 0; padding: var(--s1) var(--s3) 0; color: var(--ink3); font: var(--type-head); }
   .kinds-wrap { padding: 0 var(--s2); }
-  /* The pressed chip's paper slides from one to the next (Ledger's glide), as a segmented control's does. */
+  /* The pressed chip's paper slides from one to the next (Logprob's glide), as a segmented control's does. */
   .kinds { --glide-bg: var(--paper); --glide-radius: var(--r-pill); display: flex; flex-wrap: wrap; gap: var(--s1); }
   .kind { height: 28px; padding: 0 var(--s3); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--ink2); font: var(--type-meta); cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .kind .n { color: var(--ink3); font-variant-numeric: tabular-nums; font-weight: 400; }

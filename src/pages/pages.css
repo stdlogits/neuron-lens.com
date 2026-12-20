@@ -66,7 +66,7 @@
   }
 }
 
-/* The one filled button on a page: the way into the explorer. Hover is a colour change, as all of Ledger's are: the
+/* The one filled button on a page: the way into the explorer. Hover is a colour change, as all of Logprob's are: the
  * fill eases a little toward the paper. */
 .pg-go {
   display: inline-flex;

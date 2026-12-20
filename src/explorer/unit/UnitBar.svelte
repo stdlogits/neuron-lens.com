@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import { IconButton, MorphText, Switch, fadeIn } from "@stdlogits/ledger";
+  import { IconButton, MorphText, Switch, fadeIn } from "@stdlogits/logprob";
   import { useLens } from "../lens.svelte";
   import { waiting } from "../hold.svelte";
   import { attnId, formatCount, headId, neuronId, percent, queryId, rolesOf } from "../../lib/data";

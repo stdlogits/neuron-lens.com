@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import { IconButton, MorphText, Swap, Switch, Token, tokenParts } from "@stdlogits/ledger";
+  import { IconButton, MorphText, Swap, Switch, Token, tokenParts } from "@stdlogits/logprob";
   import { useLens } from "./lens.svelte";
   import { formatCount, type TokenItem } from "../lib/data";
   import { reading, setDistinctive } from "../lib/reading.svelte";

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { MorphText, fadeOut, rise } from "@stdlogits/ledger";
+  import { MorphText, fadeOut, rise } from "@stdlogits/logprob";
 
   // A unit, named under what the missing page draws: its ID in the display face, then its label (a lent label, a base
-  // model's, in the text face's italic). The ID morphs and the label changes as Ledger's Swap changes content, except
+  // model's, in the text face's italic). The ID morphs and the label changes as Logprob's Swap changes content, except
   // while a run moves through units faster than either can (`quiet`), when both change in place, so neither starts only
   // to be cut off.
   let { id, label, href, lent = false, quiet = false }: { id: string; label: string; href: string; lent?: boolean; quiet?: boolean } = $props();

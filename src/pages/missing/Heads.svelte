@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { reducedMotion } from "@stdlogits/ledger";
+  import { reducedMotion } from "@stdlogits/logprob";
   import { MODELS, depthColor, headLetter, type ModelId } from "../../lib/models";
   import { loadHeadIndex, type HeadRow } from "../../lib/data";
   import { headTitle } from "../../explorer/search/engine";
@@ -133,7 +133,7 @@
   /* The names column widens past its usual width only if a name needs it; the heads' columns give way. */
   .heads { display: grid; grid-template-columns: minmax(76px, max-content) minmax(0, 1fr); gap: 0 var(--s3); cursor: ew-resize; touch-action: pan-y; }
   .names { display: grid; grid-auto-rows: 14px; gap: 4px; padding: 4px 0; }
-  /* Ledger's smallest type, its lines the rows' height, so each name sits level with its row. */
+  /* Logprob's smallest type, its lines the rows' height, so each name sits level with its row. */
   .names span { color: var(--ink3); font: var(--type-meta); line-height: 14px; white-space: nowrap; }
   .grid { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); min-width: 0; }
   .hc { position: relative; z-index: 1; display: grid; grid-auto-rows: 14px; gap: 4px; padding: 4px 1px; transition: opacity var(--glide) var(--ease); }

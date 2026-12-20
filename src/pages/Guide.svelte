@@ -145,7 +145,7 @@ python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cud
   .steps li, .uses li, .homes li { color: var(--ink2); }
   .steps b, .uses b, p b { color: var(--ink); font-weight: 600; }
   p { color: var(--ink2); }
-  /* Code as Ledger sets all text, in Wix Madefor (it has no monospace), kept to its lines: a long one scrolls inside
+  /* Code as Logprob sets all text, in Wix Madefor (it has no monospace), kept to its lines: a long one scrolls inside
      the block, never the page. */
   .code { margin: 0; padding: var(--s4); border-radius: var(--r-box); background: var(--wash); color: var(--ink); font: var(--type-small); font-variant-numeric: tabular-nums; white-space: pre; overflow-x: auto; max-width: 100%; }
   .end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-item); }

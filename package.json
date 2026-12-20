@@ -18,7 +18,7 @@
     "deploy": "bash scripts/deploy.sh"
   },
   "dependencies": {
-    "@stdlogits/ledger": "github:stdlogits/ledger#v0.1.14"
+    "@stdlogits/logprob": "github:stdlogits/logprob#v0.2.0"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

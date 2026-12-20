@@ -1,7 +1,7 @@
 """Lens — the social card's painting: a lens held up to Qwen3-8B's night sky.
 
 The ground is the mark's tile at card size and the lens is its figure, at the
-mark's proportions (Ledger's DESIGN.md, "The marks and the cards"). The sky is
+mark's proportions (Logprob's DESIGN.md, "The marks and the cards"). The sky is
 the atlas: a light for each of the model's easiest MLP neurons, as bright as the
 labeller was sure of it, over a dust of the other neurons it was surest of.
 Out here the lights are out of focus. The lens sits on L8mlp344, and through
@@ -17,7 +17,7 @@ numbers are arbitrary, so any one-to-one scramble is as true as another).
     python lens.py <catalog/qwen3-8b> [scale] [out.png]
 
 scripts/site/render.mjs runs it and sets the type over it (card.html). Needs
-numpy, scipy and Pillow, and Ledger's paint (node_modules, or LEDGER_PAINT).
+numpy, scipy and Pillow, and Logprob's paint (node_modules, or LOGPROB_PAINT).
 
 Written by Claude, 2026-11-16.
 """
@@ -30,7 +30,7 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.environ.get("LEDGER_PAINT") or os.path.join(HERE, "../../../node_modules/@stdlogits/ledger/src/paint"))
+sys.path.insert(0, os.environ.get("LOGPROB_PAINT") or os.path.join(HERE, "../../../node_modules/@stdlogits/logprob/src/paint"))
 from brush import F, Canvas, arc, mix, offset, resample, spline, _normals, DAB, FILBERT, FLAT, LINE, LINER, SOFT  # noqa: E402
 from dusk import W, H, PAPER, LIGHT, RAMP, GLOW, ramp, wash, disc, vignette  # noqa: E402
 

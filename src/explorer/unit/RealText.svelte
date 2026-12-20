@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Swap, Token, stem } from "@stdlogits/ledger";
+  import { Swap, Token, stem } from "@stdlogits/logprob";
   import Group from "./Group.svelte";
   import { LENSES, percent, type Pole } from "../../lib/data";
   import { reading } from "../../lib/reading.svelte";

@@ -3,7 +3,7 @@
   import Scale from "./atlas/Scale.svelte";
   import { anyMatch, matchKey, useLens } from "./lens.svelte";
   import { ALL_ROWS, FAINT, byteStrengths, field, queryStrengths, strength } from "./atlas/levels";
-  import { FAST, GLIDE, IN, TIP_DELAY, ease, fadeOut, glide, hideTip, reducedMotion, showTip, type TipContent } from "@stdlogits/ledger";
+  import { FAST, GLIDE, IN, TIP_DELAY, ease, fadeOut, glide, hideTip, reducedMotion, showTip, type TipContent } from "@stdlogits/logprob";
   import {
     EXPERT_ROW, attnId, attnPoleId, expertId, formatCount, headId, keyHeadId, kqId, kvHeadId, loadAttnRows, loadAttnWire, loadKQPoleWire, loadKQRows, loadLayerIndex, loadPoleWire, loadQueryRows, loadQueryWire, neuronId,
     poleId, queryId, queryPoleId, type ExpertRow, type HeadRow, type IndexRow, type Unit,

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from "svelte";
-  import { FAST, GLIDE, IconButton, LabelText, Meter, MorphText, Segmented, Swap, Tabs, ease, expand, fadeIn, reducedMotion } from "@stdlogits/ledger";
+  import { FAST, GLIDE, IconButton, LabelText, Meter, MorphText, Segmented, Swap, Tabs, ease, expand, fadeIn, reducedMotion } from "@stdlogits/logprob";
   import Card, { type Picked } from "./Card.svelte";
   import Graph from "./Graph.svelte";
   import { holdHeight, waiting } from "../hold.svelte";

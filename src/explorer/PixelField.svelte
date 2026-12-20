@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { hideTip, showTip, type TipContent } from "@stdlogits/ledger";
+  import { hideTip, showTip, type TipContent } from "@stdlogits/logprob";
   import { FAINT, field } from "./atlas/levels";
   import { theme } from "../lib/theme";
 

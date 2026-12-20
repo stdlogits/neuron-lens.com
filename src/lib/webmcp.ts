@@ -13,7 +13,7 @@ import {
 import { DEFAULT_MODEL, MODELS, MODEL_ORDER, attnAt, attnTotal, bandOf, deltaNetAt, headLetter, isModelId, queryAt, queryTotal, type ModelId, type ModelInfo } from "./models";
 import { go, href, parse, router } from "./router.svelte";
 import { ORIGIN } from "./site";
-import type { ContextLine } from "@stdlogits/ledger";
+import type { ContextLine } from "@stdlogits/logprob";
 
 /** The part of WebMCP this uses (its IDL: ModelContext.registerTool, waitForToolsUntil). */
 export interface ModelContext {

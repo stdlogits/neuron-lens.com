@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  import { glide } from "@stdlogits/ledger";
+  import { glide } from "@stdlogits/logprob";
   import LabelCell from "./LabelCell.svelte";
   import { useLens } from "../lens.svelte";
   import { MODELS, type ModelInfo } from "../../lib/models";

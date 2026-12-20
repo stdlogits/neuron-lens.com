@@ -1,9 +1,9 @@
 <script lang="ts" generics="T extends string">
-  import { Icon, Segmented, fadeIn } from "@stdlogits/ledger";
+  import { Icon, Segmented, fadeIn } from "@stdlogits/logprob";
 
   // One row of the model picker on a narrow screen (ModelPicker.svelte): as wide as the row and as tall as the others,
-  // whatever it holds. A choice among many is the system's own menu in Ledger's pill, so every option is in reach; a
-  // choice of a few, where `buttons` asks for it, is Ledger's segmented pill stretched across the row; a single option
+  // whatever it holds. A choice among many is the system's own menu in Logprob's pill, so every option is in reach; a
+  // choice of a few, where `buttons` asks for it, is Logprob's segmented pill stretched across the row; a single option
   // is said in the same pill, with nothing to press.
   let { options, value, onchange, label, buttons = false }: {
     options: { value: T; label: string; hint?: string }[];
@@ -60,7 +60,7 @@
   @media (hover: hover) { select:hover { background: var(--wash2); } }
   .only { padding-right: var(--s4); cursor: default; }
   .chevron { position: absolute; right: var(--s4); display: grid; place-items: center; color: var(--ink2); pointer-events: none; }
-  /* Ledger's segmented pill, across the row in equal parts. */
+  /* Logprob's segmented pill, across the row in equal parts. */
   .buttons :global(.seg) { display: flex; width: 100%; }
   .buttons :global(.seg button) { flex: 1 1 0; min-width: 0; padding: 0 var(--s2); font-size: inherit; overflow: hidden; text-overflow: ellipsis; }
   @media (forced-colors: active) { select, .only { border: 1px solid ButtonText; } }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import { Icon, fadeIn, fadeOut, hideTip } from "@stdlogits/ledger";
+  import { Icon, fadeIn, fadeOut, hideTip } from "@stdlogits/logprob";
   import { bandOf, depthColor, depthColor2, type ModelInfo } from "../../lib/models";
   import { percent, type Through } from "../../lib/data";
   import { Ink, OVERSCAN, type View } from "./ink";
@@ -188,13 +188,13 @@
     }
     return `${n.hop === 1 ? "1 link" : `${n.hop} links`} ${n.side === "up" ? "up" : "down"}, by weight`;
   }
-  // A tap shows the unit's card rather than its tip, which Ledger shows on a touch's pointerover (on the page's
+  // A tap shows the unit's card rather than its tip, which Logprob shows on a touch's pointerover (on the page's
   // root, which a delegated handler would reach too late) and its pointerdown (on the document). A touch that
   // turned into a scroll of the page is cancelled, and no tap: a key's Enter after it still goes there.
   // A node's tip is its name over its label, and the label is its record's, which the walk reads after it has drawn the
   // node: a tip opened in between had only the name, and filled in a moment later. So a node has no tip until its
   // label is in (or the walk is over, and the name is all there is), and opens it whole; one the pointer rests on is
-  // asked for at once, ahead of the walk's turn. Ledger's tips look at a target as the pointer comes to it, so a node
+  // asked for at once, ahead of the walk's turn. Logprob's tips look at a target as the pointer comes to it, so a node
   // that gets its tip under a pointer already at rest says so (`late`).
   const labelOf = (node: Seated) => node.wire?.title ?? titles?.get(node.key)?.title;
   const told = (node: Seated) => !!node.wire || !!titles?.has(node.key) || graph.settled;

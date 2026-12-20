@@ -329,7 +329,7 @@ export const bandRange = (band: BandInfo) => (band.first === band.last ? `L${ban
 export const depthShare = (model: ModelInfo, layer: number) => Math.round(100 - (layer / (model.layers - 1)) * 100);
 /** Layer colour on the violet → cyan depth ramp: the site's one accent. */
 export const depthColor = (model: ModelInfo, layer: number) => `color-mix(in oklch, var(--deep) ${depthShare(model, layer)}%, var(--late))`;
-/** The same depth on Ledger's second ramp, brass to pale gold: the colour of a second kind of unit, the synthetic K
+/** The same depth on Logprob's second ramp, brass to pale gold: the colour of a second kind of unit, the synthetic K
  * and Q neurons (a thing's tint comes from one ramp, never mixed across the two). */
 export const depthColor2 = (model: ModelInfo, layer: number) => `color-mix(in oklch, var(--deep2) ${depthShare(model, layer)}%, var(--late2))`;
 

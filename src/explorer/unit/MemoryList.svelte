@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { LabelText, Meter } from "@stdlogits/ledger";
+  import { LabelText, Meter } from "@stdlogits/logprob";
   import UnitMark from "../UnitMark.svelte";
   import { useLens } from "../lens.svelte";
   import { queryId, type HeadDetail, type IndexRow } from "../../lib/data";

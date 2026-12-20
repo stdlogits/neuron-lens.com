@@ -8,7 +8,7 @@
 // A graph of a unit the last one didn't hold has nothing of it to take over from: the last one fades where it
 // stands while this one's rings open (`update`), rather than clearing the box first.
 //
-// Every value is a target plus offsets that shrink away on Ledger's curve. A new target only adds an
+// Every value is a target plus offsets that shrink away on Logprob's curve. A new target only adds an
 // offset, so a walk that keeps growing, a click on a neighbour or a change of view takes over from
 // wherever things are, without a hitch. Nothing waits for any of it: every node is a link from the start.
 //
@@ -18,7 +18,7 @@
 // and lighting what connects a unit fades them, as their CSS transitions did when they were elements.
 // In the navigator each title is text alone: the canvas paints the frosted glass behind it (ink.ts), in
 // step with the title's fade in and out and its dimming, so moving the view blurs nothing again.
-import { FAST, GLIDE, IN, OUT, ease, reducedMotion } from "@stdlogits/ledger";
+import { FAST, GLIDE, IN, OUT, ease, reducedMotion } from "@stdlogits/logprob";
 import type { Frost, Ink, Mark, Stroke } from "./ink";
 import { radius, tip, turned, type Layout, type Placed, type Spot } from "./layout";
 import type { Graph, GraphEdge } from "./trace";

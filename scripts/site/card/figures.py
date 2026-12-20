@@ -22,7 +22,7 @@ import mesh
 import models
 
 HERE = Path(__file__).resolve().parent
-DEEP, LATE = "#a08bff", "#4fd8f5"       # Ledger's --deep and --late on dark paper (its tokens.css), which the card is on
+DEEP, LATE = "#a08bff", "#4fd8f5"       # Logprob's --deep and --late on dark paper (its tokens.css), which the card is on
 STEP = 362.0                            # about the distance from one figure to the next on the card, in a figure's pixels
 
 
@@ -36,7 +36,7 @@ def oklch(colour):
 
 
 def depth_colour(t):
-    """The depth ramp at t, 0 the first layer and 1 the last: Ledger's two colours mixed in oklch, as the site mixes them."""
+    """The depth ramp at t, 0 the first layer and 1 the last: Logprob's two colours mixed in oklch, as the site mixes them."""
     (l0, c0, h0), (l1, c1, h1) = oklch(DEEP), oklch(LATE)
     L, C, H = l0 + (l1 - l0) * t, c0 + (c1 - c0) * t, h0 + (h1 - h0) * t
     a, b = C * np.cos(H), C * np.sin(H)

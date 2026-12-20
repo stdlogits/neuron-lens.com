@@ -1,7 +1,7 @@
 <script lang="ts">
   import Part from "../Part.svelte";
   import UnitLink from "./UnitLink.svelte";
-  import { Meter, Segmented, Swap, Token } from "@stdlogits/ledger";
+  import { Meter, Segmented, Swap, Token } from "@stdlogits/logprob";
   import NeuronColumns from "../../explorer/unit/NeuronColumns.svelte";
   import HeadColumns from "../../explorer/unit/HeadColumns.svelte";
   import { loadHeadLayer, loadNeuron, type HeadDetail, type Pole } from "../../lib/data";

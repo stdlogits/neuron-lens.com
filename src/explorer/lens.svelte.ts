@@ -82,7 +82,7 @@ export class Lens {
   /** The unit's connections, full screen. */
   readonly graphOpen = $derived<boolean>(this.route.index !== null && this.route.graph === true);
   readonly band = $derived(bandOf(this.model, this.layer));
-  /** The accent: a layer's place on the depth ramp, on Ledger's second ramp (brass) for a K or Q neuron. */
+  /** The accent: a layer's place on the depth ramp, on Logprob's second ramp (brass) for a K or Q neuron. */
   readonly tint = $derived(isKQ(this.unit) ? depthColor2(this.model, this.layer) : depthColor(this.model, this.layer));
   /** Gemma 4's every sixth layer attends globally; the rest within a window. */
   readonly globalLayer = $derived(this.model.globalLayers.includes(this.layer));

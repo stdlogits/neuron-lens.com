@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Icon, formatValue } from "@stdlogits/ledger";
+  import { Icon, formatValue } from "@stdlogits/logprob";
   import type { Optimised } from "../../lib/data";
   import { MODALITY_NAMES, type Modality } from "../../lib/models";
   import { framePath, frameWav, play } from "./sound";

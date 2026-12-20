@@ -11,7 +11,7 @@
   // A unit as its link card, 1200 × 630 and nothing else on the page: its pill and the site's name, its label, what it
   // fires on and what it makes the model say, and the atlas with its layer lit and the unit pinned. scripts/site/unfurl.js
   // has a hosted browser open this page (a unit's address with ?card) and keeps the picture it takes, once the page
-  // marks itself drawn (data-card="drawn"). A card is a dark surface, as Ledger's are, whatever the viewer's theme.
+  // marks itself drawn (data-card="drawn"). A card is a dark surface, as Logprob's are, whatever the viewer's theme.
   //
   // With ?card=circuit it is the card Discord shows, whose own text already carries the unit's words: the unit's
   // connections as the explorer's rail draws and lists them (it is the rail, laid out for a card): the graph at true
@@ -326,7 +326,7 @@
 {/if}
 
 <style>
-  /* The card's type is Ledger's card.css, as scripts/site/card.html has it, set here over the site's own tokens. */
+  /* The card's type is Logprob's card.css, as scripts/site/card.html has it, set here over the site's own tokens. */
   .card { position: fixed; left: 0; top: 0; z-index: 100; display: flex; flex-direction: column; width: 1200px; height: 630px; padding: 46px 64px; overflow: hidden; background: var(--paper); color: var(--ink); font-family: var(--text); }
   .top { display: flex; align-items: center; justify-content: space-between; height: 52px; }
   .wordmark { font: 600 30px/1 var(--display); letter-spacing: -0.035em; }

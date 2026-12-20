@@ -1,7 +1,7 @@
 <script lang="ts">
   import Part from "../Part.svelte";
   import UnitLink from "./UnitLink.svelte";
-  import { Context, Swap, type ContextLine } from "@stdlogits/ledger";
+  import { Context, Swap, type ContextLine } from "@stdlogits/logprob";
   import { loadHeadLayer, loadNeuron, type Pole } from "../../lib/data";
   import { MODELS, depthColor } from "../../lib/models";
   import { GROUPS, OWL } from "./specimens";

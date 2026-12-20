@@ -103,7 +103,7 @@ const halved = (n: GraphNode) => n.kind === "kn" || n.kind === "qn";
 /** A half diamond's width, by the dot it stands for. */
 const HALF = 1.44;
 /** A mark's corner radius in its box: the MLP's marks are round, the attention's square-cornered, rounded at a quarter of
- * the side as Ledger's tile is; a QK neuron's diamond rounder the larger it is (UnitMark.svelte's ease, by the dot it
+ * the side as Logprob's tile is; a QK neuron's diamond rounder the larger it is (UnitMark.svelte's ease, by the dot it
  * stands for), so a small one still reads as a point and a large one stays soft. */
 export function radius(n: GraphNode, w: number, h: number): number {
   if (halved(n)) { const side = w / Math.SQRT2; return side * (0.12 + 0.13 * Math.min(1, Math.max(0, (w / HALF - 5) / 5))); }

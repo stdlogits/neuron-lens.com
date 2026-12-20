@@ -5,7 +5,7 @@ This policy covers neuron-lens.com: the site this repository builds, its respons
 `_worker.js`, which answers `/card/*` and keeps the pictures it draws in Workers KV), and the catalog and media packs it
 serves from `data.neuron-lens.com`. The analysis behind the
 catalog and its Hub release belong to [neuron-lens](https://github.com/stdlogits/neuron-lens), and the
-shared design pieces belong to [Ledger](https://github.com/stdlogits/ledger).
+shared design pieces belong to [Logprob](https://github.com/stdlogits/logprob).
 
 ## Reporting a vulnerability
 

@@ -1,14 +1,14 @@
 // A number a ride counts through: plain while it runs, then rolling into place where it lands, each digit that changes
-// sliding up and out as the new one rises in on Ledger's curve (out 120 ms, in 200 ms, 24 ms apart), as an odometer
+// sliding up and out as the new one rises in on Logprob's curve (out 120 ms, in 200 ms, 24 ms apart), as an odometer
 // turns. The action owns its element's text and starts the roll in the same frame as the change, so the new number
-// never shows for a frame before it rolls (Ledger's MorphText paints a change on the next frame, and a change made in
+// never shows for a frame before it rolls (Logprob's MorphText paints a change on the next frame, and a change made in
 // the ride's own animation frame would show first). Between rides a change rolls too, unless changes come faster than
 // a roll, as while scrubbing, when they stay plain.
-import { IN, OUT, reducedMotion, stagger } from "@stdlogits/ledger";
+import { IN, OUT, reducedMotion, stagger } from "@stdlogits/logprob";
 
 export type RollMode = "plain" | "auto" | "land";
 
-// Ledger's curve as the Web Animations API takes it, a string: Ledger exports it only as a function (`ease`).
+// Logprob's curve as the Web Animations API takes it, a string: Logprob exports it only as a function (`ease`).
 const CURVE = "cubic-bezier(0.2, 0, 0, 1)";
 
 export function roll(node: HTMLElement, options: { text: string; mode: RollMode }) {

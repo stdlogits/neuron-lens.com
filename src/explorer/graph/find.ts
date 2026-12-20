@@ -4,7 +4,7 @@
 // expert; a QK head is no node of its own); or by its words: in its title, or among what the search finds for them
 // (search/engine.ts: every pole's label words, and every word of the easiest MLP neurons and the heads), so a word
 // finds a unit whose shown title doesn't say it. A word in another script also looks for its English.
-import { stem } from "@stdlogits/ledger";
+import { stem } from "@stdlogits/logprob";
 import { matchKey, type Matches } from "../lens.svelte";
 import { parseRefs } from "../../lib/data";
 import type { ModelInfo } from "../../lib/models";

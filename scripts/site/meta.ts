@@ -153,7 +153,7 @@ function headTags(): HtmlTagDescriptor[] {
     meta({ name: "twitter:card", content: "summary_large_image" }),
     meta({ name: "twitter:image:alt", content: CARD.alt }),
     // Discord colours a link preview's bar with the page's last theme-color; a browser takes the first that matches,
-    // and index.html's two (light, dark) always do. So this one, written after them, is Discord's alone: Ledger's
+    // and index.html's two (light, dark) always do. So this one, written after them, is Discord's alone: Logprob's
     // --tint in its light tokens (70% --deep, #6a4fe0, to --late, #0b87ad, in oklch), which reads on a light or a
     // dark chat.
     meta({ name: "theme-color", content: "#4667da" }),

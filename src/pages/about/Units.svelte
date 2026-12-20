@@ -1,7 +1,7 @@
 <script lang="ts">
   import Part from "../Part.svelte";
   import UnitLink from "./UnitLink.svelte";
-  import { Token } from "@stdlogits/ledger";
+  import { Token } from "@stdlogits/logprob";
   import { headId, headline, loadChannelLabels, loadHeadLayer, loadNeuron, neuronId, type AttnLabel, type LensToken, type QueryLabel } from "../../lib/data";
   import { MODELS, MODEL_ORDER, depthColor } from "../../lib/models";
   import { GROUPS, MATHS, ORDINALS, OWL } from "./specimens";

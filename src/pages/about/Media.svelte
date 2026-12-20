@@ -1,7 +1,7 @@
 <script lang="ts">
   import Part from "../Part.svelte";
   import UnitLink from "./UnitLink.svelte";
-  import { Icon, LabelText, Swap, Token } from "@stdlogits/ledger";
+  import { Icon, LabelText, Swap, Token } from "@stdlogits/logprob";
   import { headline, loadIndex, loadMediaDoc, loadNeuron, mediaUrl, releaseMedia, type MediaDoc, type Pole } from "../../lib/data";
   import { MODELS, depthColor, type Modality } from "../../lib/models";
   import { playOnly, sourceName } from "../../lib/media";

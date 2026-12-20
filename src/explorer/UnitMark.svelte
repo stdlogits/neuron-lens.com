@@ -1,5 +1,5 @@
 <!-- A unit's mark beside its name, in its layer's colour: the shape the connections graph gives its kind (graph/layout.ts).
-     The MLP's are round and the attention's cornered at a quarter of the shorter side, as Ledger's tile is: a neuron a
+     The MLP's are round and the attention's cornered at a quarter of the shorter side, as Logprob's tile is: a neuron a
      dot, an OV neuron a tile of the dot's area, a QK neuron that tile turned a quarter (a rounded diamond, its
      corner easing from 12% at 5 px to the tile's quarter from 10 px up, so its points survive small), a head a slab, an
      expert a pill. A softmax layer's synthetic units split that diamond in two, on the second ramp: a K neuron its top half

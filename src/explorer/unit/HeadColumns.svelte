@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { stem } from "@stdlogits/ledger";
+  import { stem } from "@stdlogits/logprob";
   import Facts from "./Facts.svelte";
   import Group from "./Group.svelte";
   import HeadRealText from "./HeadRealText.svelte";

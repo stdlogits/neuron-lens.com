@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
-  import { FOREIGN, GLIDE, Icon, IconButton, LabelText, MorphText, Segmented, Tabs, ease, expand, hideTip, reducedMotion } from "@stdlogits/ledger";
+  import { FOREIGN, GLIDE, Icon, IconButton, LabelText, MorphText, Segmented, Tabs, ease, expand, hideTip, reducedMotion } from "@stdlogits/logprob";
   import Card, { type Picked } from "./Card.svelte";
   import { find } from "./find";
   import { useLens } from "../lens.svelte";

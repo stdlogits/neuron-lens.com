@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { Segmented, ease, reducedMotion } from "@stdlogits/ledger";
+  import { Segmented, ease, reducedMotion } from "@stdlogits/logprob";
   import absent from "./absent.json";
   import { MODELS, depthColor } from "../../lib/models";
   import { palette, surface } from "./paint";

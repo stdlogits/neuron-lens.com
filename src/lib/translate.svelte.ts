@@ -1,8 +1,8 @@
 // English for text in other languages, machine-translated by Claude Haiku 5.5 when the data is built
 // (scripts/neurons/translate.py). Tokens and quoted terms come from terms.json, loaded on first need;
-// whole contexts carry their translation in the detail files. Ledger draws the English (Token,
+// whole contexts carry their translation in the detail files. Logprob draws the English (Token,
 // LabelText, Context, the tip); `translator` gives it these, installed in main.ts before the app mounts.
-import { FOREIGN, languageName, type Translator } from "@stdlogits/ledger";
+import { FOREIGN, languageName, type Translator } from "@stdlogits/logprob";
 import { loadTerms, type Terms } from "./data";
 import { DEFAULT_MODEL, type ModelId } from "./models";
 

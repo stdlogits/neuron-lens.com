@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { Swap, reducedMotion } from "@stdlogits/ledger";
+  import { Swap, reducedMotion } from "@stdlogits/logprob";
   import UnitBar from "./unit/UnitBar.svelte";
   import NeuronUnit from "./unit/NeuronUnit.svelte";
   import HeadUnit from "./unit/HeadUnit.svelte";

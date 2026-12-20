@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ThemeButton } from "@stdlogits/ledger";
+  import { ThemeButton } from "@stdlogits/logprob";
   import { theme } from "./lib/theme";
 
   let { page }: { page: string } = $props();

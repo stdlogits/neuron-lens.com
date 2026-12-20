@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { stem } from "@stdlogits/ledger";
+  import { stem } from "@stdlogits/logprob";
   import Group from "./Group.svelte";
   import { percent, type HeadDetail } from "../../lib/data";
   import { headAgreement } from "./evidence";
