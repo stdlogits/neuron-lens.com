@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Icon } from "@stdlogits/ledger";
+  import { Icon } from "@stdlogits/logprob";
   import { MODELS, bandOf, type ModelId } from "../../lib/models";
   import { attnId, headId, neuronId, queryId } from "../../lib/data";
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { reducedMotion } from "@stdlogits/ledger";
+  import { reducedMotion } from "@stdlogits/logprob";
   import { MODELS, depthColor, type ModelId } from "../../lib/models";
   import { loadIndex, loadScores, type IndexRow } from "../../lib/data";
   import { byteStrengths } from "../../explorer/atlas/levels";

@@ -6,7 +6,7 @@
 
 <script lang="ts">
   import { onMount } from "svelte";
-  import { IconButton, LabelText, Swap, fadeOut, rise } from "@stdlogits/ledger";
+  import { IconButton, LabelText, Swap, fadeOut, rise } from "@stdlogits/logprob";
   import UnitMark from "../UnitMark.svelte";
 
   // A touch has no hover, so a tap on a unit in the graph opens this card, which says what its tip says,

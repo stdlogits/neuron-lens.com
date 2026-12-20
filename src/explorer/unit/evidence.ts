@@ -1,6 +1,6 @@
 // What a unit's view shows, chosen from its detail: the reads on each side of it, the tokens its
 // lists agree on, its figures, and their wording. The About page draws the same.
-import { formatValue, stem } from "@stdlogits/ledger";
+import { formatValue, stem } from "@stdlogits/logprob";
 import {
   FLAG_AUDIO, FLAG_DETECTOR, FLAG_IMAGE, FLAG_PREDICTS, FLAG_SUPPRESSES, LENSES, percent,
   type ExpertDetail, type HeadDetail, type LensRead, type NeuronDetail, type Pole, type ReadColumn,

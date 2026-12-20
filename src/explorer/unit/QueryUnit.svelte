@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ModelInfo } from "../../lib/models";
-  import { Context, Swap, Token, formatValue, stem } from "@stdlogits/ledger";
+  import { Context, Swap, Token, formatValue, stem } from "@stdlogits/logprob";
   import Basket from "./Basket.svelte";
   import BasketBar from "./BasketBar.svelte";
   import ContextKeys from "./ContextKeys.svelte";

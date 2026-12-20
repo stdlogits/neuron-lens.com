@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fadeOut } from "@stdlogits/ledger";
+  import { fadeOut } from "@stdlogits/logprob";
   import { bandOf, type ModelInfo } from "../../lib/models";
 
   // Beneath the atlas: each column's layer number (a dot under Gemma 4's global-attention layers

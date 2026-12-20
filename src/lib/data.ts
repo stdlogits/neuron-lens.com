@@ -8,7 +8,7 @@
 // is labelled (models.ts labelsFrom) shows that model's labels, ratings, easiest and search over its own
 // evidence: the loaders below merge the two builds, so nothing above them knows.
 
-import type { ContextLine } from "@stdlogits/ledger";
+import type { ContextLine } from "@stdlogits/logprob";
 import catalog from "./catalog.json";
 import { MODELS, attnAt, deltaNetAt, headLetter, keyHeadsAt, lineageFile, queryAt, type ModelId, type ModelInfo, type Modality } from "./models";
 

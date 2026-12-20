@@ -6,6 +6,6 @@ contact_links:
   - name: The analysis or the Hub release
     url: https://github.com/stdlogits/neuron-lens/issues
     about: How neurons and heads are read, labelled and checked, and the stdlogits/neuron-lens dataset, belong in the neuron-lens repository
-  - name: Ledger, the design
-    url: https://github.com/stdlogits/ledger/issues
-    about: A shared piece (the tip, tabs, the theme) that misbehaves on every Standard Logits site belongs in the Ledger repository
+  - name: Logprob, the design
+    url: https://github.com/stdlogits/logprob/issues
+    about: A shared piece (the tip, tabs, the theme) that misbehaves on every Standard Logits site belongs in the Logprob repository

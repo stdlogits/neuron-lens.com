@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { fadeIn, tokenParts } from "@stdlogits/ledger";
+  import { fadeIn, tokenParts } from "@stdlogits/logprob";
   import PixelField from "./PixelField.svelte";
   import { useLens } from "./lens.svelte";
   import { go } from "../lib/router.svelte";

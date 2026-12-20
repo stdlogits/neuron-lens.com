@@ -1,7 +1,7 @@
 <script lang="ts">
   import Part from "../Part.svelte";
   import UnitLink from "./UnitLink.svelte";
-  import { Context, LabelText, Swap, Switch, Token } from "@stdlogits/ledger";
+  import { Context, LabelText, Swap, Switch, Token } from "@stdlogits/logprob";
   import { headline, loadNeuron, type Pole } from "../../lib/data";
   import { MODELS, depthColor } from "../../lib/models";
   import { setTranslate, translation } from "../../lib/translate.svelte";

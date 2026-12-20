@@ -1,13 +1,13 @@
 import { mount } from "svelte";
 import App from "./App.svelte";
-import "@stdlogits/ledger/ledger.css";
+import "@stdlogits/logprob/logprob.css";
 import "./styles/site.css";
-import { setTranslator } from "@stdlogits/ledger";
+import { setTranslator } from "@stdlogits/logprob";
 import { translator } from "./lib/translate.svelte";
 import { holdSnapshot } from "./lib/snapshot";
 import type { ModelContext } from "./lib/webmcp";
 
-// Ledger draws the English for foreign text; the site's translations supply it.
+// Logprob draws the English for foreign text; the site's translations supply it.
 setTranslator(translator);
 const target = document.getElementById("app")!;
 // The page's words for readers that run no script give way to the app, which keeps them in case its first view

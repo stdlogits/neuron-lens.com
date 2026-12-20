@@ -1,7 +1,7 @@
 // The missing page's motion, on the animation-frame clock: a tween, a sequence of held steps, and the ride along an
 // axis that the layer, neuron and head pages make. One clock moves everything a ride shows, so nothing it moves has a
 // transition of its own to fall behind on. Reduced motion lands each at once.
-import { ease, reducedMotion } from "@stdlogits/ledger";
+import { ease, reducedMotion } from "@stdlogits/logprob";
 
 /** step(t) every frame for ms, t from 0 to 1; done() at the end. Returns its stop. */
 export function tween(ms: number, step: (t: number) => void, done?: () => void): () => void {
@@ -37,7 +37,7 @@ export function sequence<T>(steps: [T, number][], show: (step: T, i: number) => 
 const inOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 /** A ride along an axis, as a camera moves: from 0 to `edge` (the last thing the model has) easing in and out over t1,
- * a hold there, then on to `end` (what the address asked for) on Ledger's curve over t2. step(p, left) runs every frame
+ * a hold there, then on to `end` (what the address asked for) on Logprob's curve over t2. step(p, left) runs every frame
  * with the position and the milliseconds left; done() once it lands. Returns its stop. */
 export function ride({ edge, end, t1, hold, t2, step, done }: {
   edge: number;
@@ -64,6 +64,6 @@ export function ride({ edge, end, t1, hold, t2, step, done }: {
   return () => { live = false; cancelAnimationFrame(frame); };
 }
 
-/** Ledger's MorphText keeps a number plain while it changes faster than its morph and morphs the next change after it
+/** Logprob's MorphText keeps a number plain while it changes faster than its morph and morphs the next change after it
  * has been still for one morph's length; a ride holds its number this long before it lands, so the landing morphs. */
 export const STILL = 260;

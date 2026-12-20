@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { GLIDE, Segmented, Tabs, reducedMotion } from "@stdlogits/ledger";
+  import { GLIDE, Segmented, Tabs, reducedMotion } from "@stdlogits/logprob";
   import Search from "./Search.svelte";
   import ModelPicker from "./ModelPicker.svelte";
   import Atlas from "./Atlas.svelte";

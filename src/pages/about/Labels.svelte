@@ -1,7 +1,7 @@
 <script lang="ts">
   import Part from "../Part.svelte";
   import UnitLink from "./UnitLink.svelte";
-  import { Swap } from "@stdlogits/ledger";
+  import { Swap } from "@stdlogits/logprob";
   import Faces from "../../explorer/unit/Faces.svelte";
   import { neuronTags } from "../../explorer/unit/evidence";
   import { loadHeadIndex, loadHeadLayer, loadLayerIndex, loadNeuron, rolesOf, type HeadDetail, type NeuronDetail } from "../../lib/data";

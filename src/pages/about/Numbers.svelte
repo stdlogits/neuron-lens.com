@@ -1,7 +1,7 @@
 <script lang="ts">
   import Part from "../Part.svelte";
   import UnitLink from "./UnitLink.svelte";
-  import { Swap } from "@stdlogits/ledger";
+  import { Swap } from "@stdlogits/logprob";
   import HeadFigures from "../../explorer/unit/HeadFigures.svelte";
   import { ROLES, ROLE_CARRIES, ROLE_NAMES, loadHeadLayer, type HeadDetail } from "../../lib/data";
   import { MODELS, depthColor } from "../../lib/models";

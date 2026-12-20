@@ -9,7 +9,7 @@
   import { restoreDistinctive } from "./lib/reading.svelte";
   import { restoreTranslate } from "./lib/translate.svelte";
   import { watchKeys } from "./lib/keys.svelte";
-  import { tips } from "@stdlogits/ledger";
+  import { tips } from "@stdlogits/logprob";
 
   // About, the Guide and Credits load when first shown, so the explorer's first visit doesn't carry them; once the page
   // is idle they are fetched anyway, so going to them later is instant.

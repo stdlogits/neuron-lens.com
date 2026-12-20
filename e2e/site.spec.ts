@@ -146,7 +146,7 @@ test("the theme steps through dark, light and auto", async ({ page }) => {
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(11, 13, 18)");
 });
 
-// Ledger's theme-preflight.js applies a stored choice before first paint, under the key index.html
+// Logprob's theme-preflight.js applies a stored choice before first paint, under the key index.html
 // gives it; the theme button reads the same key.
 test("a stored theme applies on load", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });

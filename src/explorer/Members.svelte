@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { expand } from "@stdlogits/ledger";
+  import { expand } from "@stdlogits/logprob";
   import PixelField from "./PixelField.svelte";
   import { strength } from "./atlas/levels";
   import { useLens } from "./lens.svelte";

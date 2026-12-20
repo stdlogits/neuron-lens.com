@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { MorphText, glide, reducedMotion } from "@stdlogits/ledger";
+  import { MorphText, glide, reducedMotion } from "@stdlogits/logprob";
   import { DEFAULT_MODEL, MODEL_ORDER, MODELS, type ModelInfo } from "../../lib/models";
   import { edits } from "../../lib/missing";
   import { sequence } from "./motion";

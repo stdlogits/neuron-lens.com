@@ -5,11 +5,11 @@ import { createRequire } from "node:module";
 import { serveCatalog } from "./scripts/catalog/serve.ts";
 import { siteMeta } from "./scripts/site/meta.ts";
 
-/** Ledger's pre-paint theme script, served from the site's own origin at /theme-preflight.js (the CSP
+/** Logprob's pre-paint theme script, served from the site's own origin at /theme-preflight.js (the CSP
  * allows no inline script) and written into the build as it is. index.html names the theme's key. */
 function themePreflight(): Plugin {
   const PATH = "theme-preflight.js";
-  const source = () => readFileSync(createRequire(import.meta.url).resolve(`@stdlogits/ledger/${PATH}`));
+  const source = () => readFileSync(createRequire(import.meta.url).resolve(`@stdlogits/logprob/${PATH}`));
   return {
     name: "theme-preflight",
     configureServer(server) {
@@ -24,7 +24,7 @@ function themePreflight(): Plugin {
   };
 }
 
-/** The Latin faces every page sets its first screen in, preloaded from the page's head: Ledger's faces swap in when
+/** The Latin faces every page sets its first screen in, preloaded from the page's head: Logprob's faces swap in when
  * they arrive, and arriving with the page (rather than after its CSS) keeps the first screen from reflowing as they do. */
 function preloadFaces(): Plugin {
   const FIRST = [/^WixMadeforText-normal-latin-/, /^WixMadeforDisplay-latin-/];
@@ -48,9 +48,9 @@ function preloadFaces(): Plugin {
 // the sitemap).
 export default defineConfig({
   plugins: [svelte(), siteMeta(), themePreflight(), serveCatalog(), preloadFaces()],
-  // Ledger ships .svelte.ts modules, which vite-plugin-svelte's dependency pre-bundling (7.0 to 7.3)
+  // Logprob ships .svelte.ts modules, which vite-plugin-svelte's dependency pre-bundling (7.0 to 7.3)
   // hands to Svelte with their types still in. The dev server serves it as source instead.
-  optimizeDeps: { exclude: ["@stdlogits/ledger"] },
+  optimizeDeps: { exclude: ["@stdlogits/logprob"] },
   build: { target: "es2022", assetsInlineLimit: 0 },
   server: { port: 5180 },
   preview: { port: 5181 },

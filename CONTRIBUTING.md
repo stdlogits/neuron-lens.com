@@ -23,8 +23,8 @@ full steps.
 
 CI runs `npm run check`, the build, and the e2e specs. It can't catch these:
 
-- **Ledger comes first.** The site's tokens, faces, motion and shared pieces come from
-  [`@stdlogits/ledger`](https://github.com/stdlogits/ledger), pinned to a tag. A change to one of them
+- **Logprob comes first.** The site's tokens, faces, motion and shared pieces come from
+  [`@stdlogits/logprob`](https://github.com/stdlogits/logprob), pinned to a tag. A change to one of them
   lands there first, as a new tag, and reaches this site as a pin bump. Please don't copy a piece into
   the site to change it. This repository's `DESIGN.md` lists what the site draws for itself.
 - **The CSP.** The dev server sends no Content-Security-Policy, so a change that shows fetched bytes

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ModelInfo } from "../../lib/models";
-  import { Context, Swap } from "@stdlogits/ledger";
+  import { Context, Swap } from "@stdlogits/logprob";
   import NeuronMedia from "../media/NeuronMedia.svelte";
   import Basket from "./Basket.svelte";
   import BasketBar from "./BasketBar.svelte";

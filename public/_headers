@@ -4,7 +4,7 @@
 # Rules apply in order; a header set by two rules is joined with a comma, so a later rule replaces one
 # with "! Name" before setting it again.
 #
-# CSP: scripts only from this origin (Ledger's theme-preflight.js is served as a file for that reason:
+# CSP: scripts only from this origin (Logprob's theme-preflight.js is served as a file for that reason:
 # no inline scripts); fetches from this origin and the catalog's (R2, src/lib/catalog.json's origin);
 # inline styles because Svelte sets style attributes; images and sounds from blob:
 # because the explorer turns each one cut from a media pack into a blob: URL, and images from data:

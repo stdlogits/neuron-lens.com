@@ -5,7 +5,7 @@
 
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { Meter, MorphText, Token } from "@stdlogits/ledger";
+  import { Meter, MorphText, Token } from "@stdlogits/logprob";
 
   // A titled part of a column: a run of tokens (what the unit fires on in real text, say), or what
   // it holds instead (figures, the reads of its weights), with a share as a meter beside the title.
@@ -43,7 +43,7 @@
 <style>
   .group { display: grid; gap: var(--space-group); align-content: start; min-width: 0; }
   .gh { display: flex; align-items: center; gap: var(--s2); min-height: 16px; }
-  /* Ledger's reset zeroes h1 to h4; a group one level down is an h5, which would keep the browser's 20 px margins. */
+  /* Logprob's reset zeroes h1 to h4; a group one level down is an h5, which would keep the browser's 20 px margins. */
   .head { margin: 0; }
   .head[data-tip] { cursor: help; }
   .meta { font-weight: 400; }

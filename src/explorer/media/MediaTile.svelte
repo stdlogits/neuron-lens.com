@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Icon, Swap, formatValue, languageName } from "@stdlogits/ledger";
+  import { Icon, Swap, formatValue, languageName } from "@stdlogits/logprob";
   import { mediaUrl, releaseMedia, type MediaDoc } from "../../lib/data";
   import { sourceName } from "../../lib/media";
   import type { Modality, ModelId } from "../../lib/models";

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Meter, MorphText, Swap, Token, stem } from "@stdlogits/ledger";
+  import { Meter, MorphText, Swap, Token, stem } from "@stdlogits/logprob";
   import { LENSES, type LensRead } from "../../lib/data";
   import { family, nth, readTip } from "./evidence";
   import { fit } from "./fit";

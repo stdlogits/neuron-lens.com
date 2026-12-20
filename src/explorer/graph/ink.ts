@@ -31,7 +31,7 @@ export interface Frost { x: number; y: number; w: number; h: number; r: number; 
 /** A mark as the glass sees it: `turn`, a QK neuron's diamond, is a square of side w/√2 turned 45° in its box. */
 export interface Mark { x: number; y: number; w: number; h: number; r: number; alpha: number; color: string; turn?: boolean }
 
-/** The glass: Ledger's tip, `paper` at 72% over what is behind it, blurred 20 px and saturated 1.6. A browser
+/** The glass: Logprob's tip, `paper` at 72% over what is behind it, blurred 20 px and saturated 1.6. A browser
  * blurs a backdrop within the element's own box, so what is behind a title fades to a haze of its own colours
  * there. The same here: what is behind each title, saturated, averaged down to a sample about every SAMPLE px
  * across its box and smoothed back up over it, taken from a copy at a quarter of the canvas's resolution. */
@@ -112,7 +112,7 @@ export class Ink {
     if (this.resize(this.width, this.height)) this.restyle();
   };
 
-  /** Ledger's chip radius, in CSS pixels. */
+  /** Logprob's chip radius, in CSS pixels. */
   chip() {
     return parseFloat(this.color("var(--r-chip)", "--r-chip")) || 6;
   }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { Tabs, reducedMotion } from "@stdlogits/ledger";
+  import { Tabs, reducedMotion } from "@stdlogits/logprob";
 
   // The unit's baskets, always in reach as the page scrolls past them. The one in view is marked;
   // choosing one scrolls to it. Baskets are found by id on every look, because a change of side

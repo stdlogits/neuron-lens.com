@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { Segmented } from "@stdlogits/ledger";
+  import { Segmented } from "@stdlogits/logprob";
   import Picker from "./Picker.svelte";
   import { useLens } from "./lens.svelte";
   import { FAMILY_HOME, MODELS, MODEL_ORDER, kindOf, kindRank, parseSize, type ModelId, type ModelInfo } from "../lib/models";
   import { formatCount } from "../lib/data";
 
   // The model, in three rows, the same for every model: its family, its size, and how far it was trained (post-trained
-  // or base, or a family's named stage). Where all three fit as Ledger's pills they are pills, a row with one option
+  // or base, or a family's named stage). Where all three fit as Logprob's pills they are pills, a row with one option
   // a single pill; where any would run off the row (a phone), they stand as three rows of one width and height
   // (Picker.svelte). Whether they fit is measured once for every family's widest rows, so it changes with the width
   // the explorer has and never with the model picked.

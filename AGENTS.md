@@ -36,16 +36,16 @@ It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redire
   (every model's reading plan and bands, with the numbers their words cite) and `ladder.json` (every other
   model's profile, beside Qwen3-8B's and Gemma 4 12B's own), both written by `bands.py` (below), `router.svelte.ts` (every view is a path), `missing.ts` (why an
   address has none), `site.ts` (the
-  name and origin), `translate.svelte.ts` (the translations, and the site's `Translator` for Ledger),
-  `theme.ts` (the theme, from Ledger's `createTheme`), `media.ts`, `keys.svelte.ts` (whether the viewer has keys,
+  name and origin), `translate.svelte.ts` (the translations, and the site's `Translator` for Logprob),
+  `theme.ts` (the theme, from Logprob's `createTheme`), `media.ts`, `keys.svelte.ts` (whether the viewer has keys,
   so the page names shortcuts only then), `snapshot.ts` (the words a page arrives with, kept until its first view
   draws), `agent-tools.ts` (the tools agents get, described once) and `webmcp.ts` (the page's WebMCP tools).
-- `src/styles/site.css`: the site's own rules over Ledger's: the spacing's three steps (below, "Design"), the tip
+- `src/styles/site.css`: the site's own rules over Logprob's: the spacing's three steps (below, "Design"), the tip
   letting presses through, and the no-script summary.
-- `@stdlogits/ledger` (below, "Design"): the tokens, faces and base styles, motion, the tip, the
+- `@stdlogits/logprob` (below, "Design"): the tokens, faces and base styles, motion, the tip, the
   theme and the shared pieces (`Segmented`, `Tabs`, `Token`, `Swap`, `MorphText`, `Icon`, …).
 - `public/`: copied into the build as is. `_headers` (CSP, security headers, caching), `robots.txt`,
-  the mark (`favicon.svg`) and the images drawn from it and the card (below). `vite.config.ts` serves Ledger's `theme-preflight.js` beside them
+  the mark (`favicon.svg`) and the images drawn from it and the card (below). `vite.config.ts` serves Logprob's `theme-preflight.js` beside them
   (it applies the stored theme before first paint; a file, not inline, because the CSP allows no inline
   script); `index.html` gives it the theme's key.
 - `catalog/` (gitignored): the built catalog, which the dev server serves at `/data` and the site reads
@@ -60,7 +60,7 @@ It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redire
 - `CONTRIBUTING.md`, `SECURITY.md`, `.github/` (CI, the issue forms, Dependabot for CI's actions): what
   the repository tells people outside it. CONTRIBUTING repeats this file's rules that CI can't check,
   so change it with them. Security reports go through private advisories only, with no email. The
-  issue forms send the analysis to `stdlogits/neuron-lens` and the design to `stdlogits/ledger`.
+  issue forms send the analysis to `stdlogits/neuron-lens` and the design to `stdlogits/logprob`.
 
 Addresses: `/`, `/<model>`, `/<model>/L<layer>`, `/<model>/L<layer>/mlp<neuron>`, `/<model>/heads`,
 `/<model>/L<layer>/heads`, `/<model>/L<layer>/Q<head>` or `/V<head>` (and the levels past them, below: "Units past
@@ -82,15 +82,15 @@ name (`L13k7`) was never one. A unit's address with `?graph` opens its connectio
 
 ## Design
 
-The site is drawn in Ledger, the design language of every Standard Logits product, which lives in
-[`stdlogits/ledger`](https://github.com/stdlogits/ledger): the package `@stdlogits/ledger`, pinned in
-`package.json` to a tag. Its `DESIGN.md` (`node_modules/@stdlogits/ledger/DESIGN.md` at the pinned
+The site is drawn in Logprob, the design language of every Standard Logits product, which lives in
+[`stdlogits/logprob`](https://github.com/stdlogits/logprob): the package `@stdlogits/logprob`, pinned in
+`package.json` to a tag. Its `DESIGN.md` (`node_modules/@stdlogits/logprob/DESIGN.md` at the pinned
 version) is the design, and its tokens, faces, motion, tip, theme and pieces are the only ones the site
-uses. A change to Ledger lands in that repository first, as a new tag, and reaches the site as a pin
+uses. A change to Logprob lands in that repository first, as a new tag, and reaches the site as a pin
 bump; never copy a piece into the site to change it. This repository's `DESIGN.md` lists what the site
 draws for itself.
 
-Follow Ledger exactly: flat and borderless, the depth tint as the one accent and only as fill, Wix
+Follow Logprob exactly: flat and borderless, the depth tint as the one accent and only as fill, Wix
 Madefor only with tabular numbers, motion on one curve through its actions and `Swap`/`MorphText`, show
 rather than tell (no explanatory paragraphs or provenance in the explorer; tips and the About page
 hold the words). The only credit in the explorer is "Labels by Claude Haiku 5.5" (on a borrower, "…, written for
@@ -133,7 +133,7 @@ A touch has no hover, so a tap on a unit in either graph opens its card rather t
 The model is picked in three rows, the same for every model (`ModelPicker.svelte`): its family, its size (always the
 parameter count), and how far it was trained (`kindOf` in `models.ts`: post-trained or base, or the stage where a family
 names its stages, as OLMo 3's and Olmo Hybrid's Base, Instruct and Think do), a row with one option showing it as a single pill (Luna's
-call, 2026-12-01). Where every family's rows fit as Ledger's pills they are pills; where any would run off the row (a
+call, 2026-12-01). Where every family's rows fit as Logprob's pills they are pills; where any would run off the row (a
 phone), all three stand as rows of one width and height, family and size as the system's menu and the training row as
 a segmented pill across the row (`Picker.svelte`). About's depth figure picks among the labelled ones as the pills do. Another model keeps the place (a9's call): the same layer and neuron or
 head number, clipped to its shape and never matched to a similar unit, in the scope it was in where the other model has
@@ -151,7 +151,7 @@ and a parent's its child or that it was cut (`UnitBar.svelte`; DESIGN.md); an OV
 lineage build holds its kind's file (neuron-lens's twin tables, with how sure each index is).
 A model with a labelled sibling (`labelsFrom` in `models.ts`, neuron-lens's 10_labels `sibling`: a base model's post-trained model, OLMo 3 7B Instruct for OLMo 3's base and other stages, Olmo Hybrid 7B Instruct DPO for Olmo Hybrid's) shows that model's labels, ratings
 and search over its own evidence (a9's call: the two are empirically close enough that the labels hold), its labels in
-italic wherever they show, as lent (Ledger's `lent`; a9's call). Its build stays
+italic wherever they show, as lent (Logprob's `lent`; a9's call). Its build stays
 unlabelled; `src/lib/data.ts`'s loaders merge the lender's build into it (titles, scores and confidences in the rows,
 graph records and details; the easiest list, the scores texture, the terms and the word index), so nothing above them
 knows, and a borrower's graph reads two records a node. Its OV neurons and QK neurons are the exception:
@@ -165,7 +165,7 @@ Spacing between blocks takes one of the site's three steps (`src/styles/site.css
 tokens), `--space-item` between the things in a section, `--space-section` between sections (the header and a page's
 title, the explorer's intro, atlas and unit, a unit's baskets and the columns they stack into on a phone, a page's
 parts). Phones take the smaller steps on their own. A new block takes one of the three, never a raw `--sN` and never a
-breakpoint of its own for its gaps; Ledger's raw steps stay for gutters between columns side by side, a control's own
+breakpoint of its own for its gaps; Logprob's raw steps stay for gutters between columns side by side, a control's own
 padding and spacing within a line.
 Keys are named only where there are keys: a hint or tip that names a shortcut shows only while `keys.on`
 (`src/lib/keys.svelte.ts`: a fine pointer, or a key pressed outside a text field).
@@ -176,8 +176,8 @@ entry, Connections, that goes to the rail (`unit/BasketBar.svelte`). From 736 px
 the unit at 340 px, graph above lists, both part of the page and scrolling with it, the shorter leaving blank space
 under it (Luna's call, 2026-11-23: neither column scrolls on its own).
 
-`main.ts` loads `@stdlogits/ledger/ledger.css`, then `site.css`, and installs `translator` with
-`setTranslator` before mounting. The dev server serves Ledger as source rather than pre-bundling it
+`main.ts` loads `@stdlogits/logprob/logprob.css`, then `site.css`, and installs `translator` with
+`setTranslator` before mounting. The dev server serves Logprob as source rather than pre-bundling it
 (`optimizeDeps.exclude`), because vite-plugin-svelte's pre-bundling hands its `.svelte.ts` modules to
 Svelte with their types still in; that also needs vite-plugin-svelte 7.3.1 or newer, which finds a
 `node_modules` component's CSS under Vite's `?v=` query.
@@ -257,7 +257,7 @@ its key and its write, a9's call of 2026-12-14) with one firing (a QK neuron's i
 marked) and its other side; its picture is the site's card, since `LinkCard.svelte` draws only MLP neurons and heads. A
 unit's page also gets its last `theme-color` (the one `meta.ts` writes for Discord's bar), and its words are, within
 the 70 and 350 bytes Discord shows, the model, layer and band, what it fires on with one firing, what it makes the
-model say, its other side and the labels' credit, and its layer's colour on the depth ramp in Ledger's light tokens.
+model say, its other side and the labels' credit, and its layer's colour on the depth ramp in Logprob's light tokens.
 A neuron is described on the side the explorer opens it on, and a base model's unit with its post-trained model's
 labels. The picture is the unit's own card (next paragraph). If the catalog is slow (2.5 s), changed or missing, the
 page goes out untouched; it returns what `env.ASSETS.fetch` gives it, so `_headers` still applies. It gives up if
@@ -334,7 +334,7 @@ writes it into every page, and none is set yet). A change to a tool changes both
 `node scripts/site/render.mjs` draws the mark's images into `public/`: from `favicon.svg`, `favicon.ico`,
 `apple-touch-icon.png` and the manifest's icons. Rerun it when the mark changes. The social card (`card.webp`: WebP at
 quality 92, as a9l.im's cards are) is a picture kept as it is, which `render.mjs` leaves alone: a still from the title
-slide of a Standard Logits talk, every one of Qwen3.5-2B's 233,472 neurons as a light on Ledger's dark paper,
+slide of a Standard Logits talk, every one of Qwen3.5-2B's 233,472 neurons as a light on Logprob's dark paper,
 placed along a river by its layer and coloured by the depth ramp, with the name over it and nothing else. Change the
 card's alt text (`scripts/site/meta.ts`) with what it shows. `scripts/site/card.html` and `scripts/site/card/` drew
 the card before it (six of Qwen3-8B's MLP neurons as figures of what they fire on, drawn in dots, each threaded down to
@@ -519,7 +519,7 @@ formats inside keep 3.x's names, since no reader outside the site sees them: `da
 depth for an OV neuron's value is `ov_s_last` in `depth.json` (neuron-lens's `arch.Plan.ov_s_last`; the builder
 refuses a `depth.json` still holding 3.x's `attn_s_last`). The builder's `stem()`
 keys the word index and the variants a unit agrees on; the explorer computes the same keys with
-Ledger's `stem()`, so the two must stay the same.
+Logprob's `stem()`, so the two must stay the same.
 
 ### Units past neurons and heads
 

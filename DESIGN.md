@@ -1,24 +1,24 @@
 # Design
 
-The site is drawn in Ledger, the design language of Standard Logits, which lives in
-[`stdlogits/ledger`](https://github.com/stdlogits/ledger) as the package `@stdlogits/ledger` (pinned in
-`package.json`). Its [`DESIGN.md`](https://github.com/stdlogits/ledger/blob/main/DESIGN.md) is the
+The site is drawn in Logprob, the design language of Standard Logits, which lives in
+[`stdlogits/logprob`](https://github.com/stdlogits/logprob) as the package `@stdlogits/logprob` (pinned in
+`package.json`). Its [`DESIGN.md`](https://github.com/stdlogits/logprob/blob/main/DESIGN.md) is the
 design: principles, tokens, type, motion and pieces. The copy at the pinned version is
-`node_modules/@stdlogits/ledger/DESIGN.md`. A change to Ledger lands there first and reaches this site
+`node_modules/@stdlogits/logprob/DESIGN.md`. A change to Logprob lands there first and reaches this site
 as a pin bump.
 
-What the site draws for itself, in Ledger:
+What the site draws for itself, in Logprob:
 
-- Its spacing (`src/styles/site.css`): three steps on Ledger's scale, the same on every page. A group's rows (a picker's,
+- Its spacing (`src/styles/site.css`): three steps on Logprob's scale, the same on every page. A group's rows (a picker's,
   a field and its hint, a label and its tokens) sit a group apart (`--space-group`, 8 px); the things in a section (a
   title, its picker, its figures, its search; a basket's title and its reads; a part's figure and its text) an item
   apart (`--space-item`, 24 px, 16 on a phone); sections (the intro, the atlas, the unit, its baskets and the columns
   they stack into on a phone, a page's parts, and the header from the page's title) a section apart
   (`--space-section`, 48 px, 32 on a phone). The footer sits two sections below the page's last part. Gutters between
-  columns side by side, a control's own padding and spacing within a line keep Ledger's steps as they are.
+  columns side by side, a control's own padding and spacing within a line keep Logprob's steps as they are.
 - The model picker (`src/explorer/ModelPicker.svelte`, `Picker.svelte`): three rows for every model, its family, its
   size and how far it was trained (post-trained or base, or a family's named stage), a row with one option shown as a
-  single pill. Where every family's rows fit, they are Ledger's segmented pills; where any would run off the row (a
+  single pill. Where every family's rows fit, they are Logprob's segmented pills; where any would run off the row (a
   phone), all three stand as rows of one width and height: family and size as the system's menu in the pill's wash,
   with a chevron and 16 px type (a phone's browser zooms to anything smaller), and the training row as the segmented
   pill stretched across the row in equal parts. A row that changes shape fades in. On a phone MLP, Attention and Tokens
@@ -31,8 +31,8 @@ What the site draws for itself, in Ledger:
 - The depth ramp per model (`depthColor`, `src/lib/models.ts`), which the explorer sets as `--tint`
   for the current layer, and its depth bands. A read other than the one its depth's label cards rest on is quiet
   (the whole read at reduced opacity, full again when pointed at or focused) and comes last.
-- The mark (`public/favicon.svg`), described in Ledger's DESIGN.md.
-- The social card (`public/card.webp`), which is not one of Ledger's painted cards: a still from the title slide of a
+- The mark (`public/favicon.svg`), described in Logprob's DESIGN.md.
+- The social card (`public/card.webp`), which is not one of Logprob's painted cards: a still from the title slide of a
   Standard Logits talk, every one of Qwen3.5-2B's neurons as a light on the dark paper, placed along a river and
   coloured by its layer, with the name over it in Wix Madefor Text and nothing else. The depth ramp is still its only
   colour.
@@ -48,7 +48,7 @@ What the site draws for itself, in Ledger:
   on the right, under the same row and the unit's label, the three strongest of Driven by and of Drives and two
   Siblings, a line each. The rail's tools and mix stay out.
 - The header's placement of `ThemeButton`, and the tip letting presses through to what it covers, so a tip left over
-  the atlas never takes the next click (Ledger's `base.css` should carry this; the site's rule stands in until it does).
+  the atlas never takes the next click (Logprob's `base.css` should carry this; the site's rule stands in until it does).
   At 400 px and narrower the header leaves Credits to the footer, so the mark, Guide, About and the theme fit a 320 px
   screen.
 - The words a page carries for readers that run no script (`.summary`, `src/styles/site.css`): the site's summary, a
@@ -56,7 +56,7 @@ What the site draws for itself, in Ledger:
   prose on the page's spacing, its links underlined in ink; never seen where script runs, except put into the page
   (`data-shown`) where the first view can't load (`src/lib/snapshot.ts`).
 - The Guide (`src/pages/Guide.svelte`), a reading page like About, in its `Part`s: how to use the site in research,
-  from an assistant and from code. Its code is set as Ledger sets all text, since Ledger has no monospace: the text
+  from an assistant and from code. Its code is set as Logprob sets all text, since Logprob has no monospace: the text
   face at `--type-small` with tabular numbers, on `--wash` in a box's radius, a long line scrolling inside its block,
   never the page.
 - Keys named only where there are keys (`src/lib/keys.svelte.ts`): the explorer's foot (j, k, /, r), the search's "/"
@@ -67,9 +67,9 @@ What the site draws for itself, in Ledger:
   (`src/explorer/unit/UnitBar.svelte`): "From Qwen3-8B L20mlp10768", "Likely from" where only the weights say so, "Kept
   in Qwen3-4B as …", "Cut from Qwen3-4B", and for a near-silent neuron the group it belongs to, unlinked. The neuron's
   ID is a link in the Credits page's underline (2 px, `--wash2`, `--ink3` on hover); the tip says how the match is known.
-- The translations Ledger draws (`src/lib/translate.svelte.ts`, installed with `setTranslator`).
+- The translations Logprob draws (`src/lib/translate.svelte.ts`, installed with `setTranslator`).
 - The atlas's motion (`src/explorer/Atlas.svelte`, `atlas/Scale.svelte`). The page's first plot arrives column by column,
-  as Ledger's motion says; after it, another model, or another unit, keeps the plot as it is until its units are in, then
+  as Logprob's motion says; after it, another model, or another unit, keeps the plot as it is until its units are in, then
   the bars move into theirs (240 ms): each layer's stack glides to its share of the width, a model with more layers
   bringing the new ones in from the right edge and one with fewer letting the rest slide off it and fade, while every
   bar takes its new strength and depth colour, new bars fade in and spare ones fade out. The layer numbers and band
@@ -197,7 +197,7 @@ What the site draws for itself, in Ledger:
   kB), which are in before the tip is due; where neither can be had it is the ID alone (`Atlas.svelte`). In either
   graph a node is drawn before the walk has read its record: it has no tip until its label is in, the one pointed at is
   asked for ahead of the walk's turn, and once the walk is over a node with no label has its name (`Graph.svelte`).
-- The graph's motion (`src/explorer/graph/stage.ts`), on Ledger's curve and durations, all on one clock so a link
+- The graph's motion (`src/explorer/graph/stage.ts`), on Logprob's curve and durations, all on one clock so a link
   never parts from its nodes. Arriving: the unit swells in; its neighbours bud from it ring by ring (at most
   340 ms in all, strongest first, each link growing with its node); the links that make it a graph draw in behind them; the
   finished graph untangles.
@@ -227,10 +227,10 @@ What the site draws for itself, in Ledger:
   a column each of where it attends. What the ride passes lights up from dim; what isn't there arrives in the wash. The
   number counts plainly while it rides, holds still a moment, then rolls into place (`roll.ts`): each digit that
   changes slides up out of its line as the new one rises in, 24 ms apart, started in the frame of the change, since
-  Ledger's `MorphText` paints a change made in an animation frame one frame late. The names under the drawings change
+  Logprob's `MorphText` paints a change made in an animation frame one frame late. The names under the drawings change
   in place while a run passes them, and morph again once it rests; the depth tint is set on the headline alone, so a
   layer's change restyles only it and not the atlas's bars.
 
 The explorer's one credit is "Labels by Claude Haiku 5.5"; a base model's adds ", written for" its post-trained model,
-and its labels are italic wherever they show, as lent (Ledger's `lent`): the unit's faces and the labeller's note, the
+and its labels are italic wherever they show, as lent (Logprob's `lent`): the unit's faces and the labeller's note, the
 rail, both graphs' titles, tips and cards, the search's results and the atlas's tips.

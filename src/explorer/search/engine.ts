@@ -7,7 +7,7 @@
 // what panda finds. Each word of a query counts: units that match every word come first, and one whose
 // title holds the whole phrase rises. A word with nothing close among the forms is matched within a
 // typo or two of one, marked ≈, and a query that finds nothing offers the nearest word it could mean.
-import { FOREIGN, stem } from "@stdlogits/ledger";
+import { FOREIGN, stem } from "@stdlogits/logprob";
 import { matchKey, noMatches, type Matches } from "../lens.svelte";
 import { POSTING, attnPoleOf, loadPostings, parseRefs, poleOf, queryPoleOf, type CatalogIndex, type HeadRow, type Terms, type TokenIndex, type Unit, type Words } from "../../lib/data";
 import type { ModelInfo } from "../../lib/models";

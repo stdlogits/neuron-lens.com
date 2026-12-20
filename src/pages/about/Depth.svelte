@@ -1,7 +1,7 @@
 <script lang="ts">
   import Part from "../Part.svelte";
   import Picker from "../../explorer/Picker.svelte";
-  import { Segmented, Swap, Tabs, glide } from "@stdlogits/ledger";
+  import { Segmented, Swap, Tabs, glide } from "@stdlogits/logprob";
   import { loadIndex, percent, type LayerMeta } from "../../lib/data";
   import { MODELS, MODEL_ORDER, bandOf, bandRange, depthColor, type ModelId } from "../../lib/models";
 

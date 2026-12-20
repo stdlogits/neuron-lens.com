@@ -96,7 +96,7 @@ const DIAMOND = 0.84;
 /** Whether a node's mark is drawn turned 45°. */
 export const turned = (n: GraphNode) => n.kind === "query";
 /** A mark's corner radius in its box: the MLP's marks are round, the attention's square-cornered, rounded at a quarter of
- * the side as Ledger's tile is; a QK neuron's diamond rounder the larger it is (UnitMark.svelte's ease, by the dot it
+ * the side as Logprob's tile is; a QK neuron's diamond rounder the larger it is (UnitMark.svelte's ease, by the dot it
  * stands for), so a small one still reads as a point and a large one stays soft. */
 export function radius(n: GraphNode, w: number, h: number): number {
   if (!turned(n)) return Math.min(w, h) * (attention(n) ? 0.25 : 0.5);
