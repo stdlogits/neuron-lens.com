@@ -74,7 +74,12 @@
   function settle() {
     if (!swap) return;
     clearTimeout(swap.done);
-    for (const stage of swap.last) stage.style.display = "none";
+    // The last view has given way: it leaves the page now (its `linger` is ended, which is what kept it there),
+    // rather than staying out of sight with the ids the next view has too.
+    for (const stage of swap.last) {
+      stage.style.display = "none";
+      for (const run of stage.getAnimations()) run.finish();
+    }
     for (const [cell] of parts()) {
       if (!cell) continue;
       for (const run of cell.getAnimations()) run.cancel();
