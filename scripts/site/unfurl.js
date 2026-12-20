@@ -383,7 +383,7 @@ async function readPole(source, model, layer, slot, signal) {
 
 /** An OV neuron's or a QK neuron's two records (+ then −) and its detail, from its model's own build (its kind's folder,
  *  ov/ or qk/), whose labels are its sibling's where it borrows (fetch.py copies them; data.ts reads them so too). A
- *  layer's file holds a record per pole, the + poles first, each as wide as the build's (index.json's attn.wire or query.wire), which is
+ *  layer's file holds a record per pole, the + poles first, each as wide as the build's (index.json's ov.wire or qk.wire), which is
  *  learnt here from the file's size, once in this isolate; only a record's first LINKS bytes are read: its title and
  *  where its detail is, all its page shows of it. */
 const channelWidths = new Map();

@@ -124,8 +124,8 @@ async function searchUnits(input: Input) {
       const unit = kindOfResult(result)!, head = unit === "head" || unit === "expert" || unit === "qk_head", sign = result.side === 1 ? -1 : 1;
       // A unit outside the easiest has its label in its record, read when shown.
       const record = unit === "mlp_neuron" ? loadPoleWire(model.id, poleId(model.mlp, result.layer, result.index, sign))
-        : unit === "ov_neuron" ? loadIndex(model.id).then((index) => loadAttnWire(model.id, attnPoleId(index.attn!.perLayer, result.layer, result.index, sign)))
-        : unit === "qk_neuron" ? loadIndex(model.id).then((index) => loadQueryWire(model.id, queryPoleId(index.query!.perLayer, result.layer, result.index, sign)))
+        : unit === "ov_neuron" ? loadIndex(model.id).then((index) => loadAttnWire(model.id, attnPoleId(index.ov!.perLayer, result.layer, result.index, sign)))
+        : unit === "qk_neuron" ? loadIndex(model.id).then((index) => loadQueryWire(model.id, queryPoleId(index.qk!.perLayer, result.layer, result.index, sign)))
         : null;
       const label = result.title || (record ? await record.then((wire) => wire.title, () => "") : "");
       return {

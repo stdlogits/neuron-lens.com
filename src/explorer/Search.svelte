@@ -163,8 +163,8 @@
   // its record.
   $effect(() => {
     const model = lens.modelId, info = lens.model;
-    const perLayer = lens.index?.id === model ? lens.index.attn?.perLayer ?? info.attn ?? 1 : info.attn ?? 1;
-    const perQuery = lens.index?.id === model ? lens.index.query?.perLayer ?? info.query ?? 1 : info.query ?? 1;
+    const perLayer = lens.index?.id === model ? lens.index.ov?.perLayer ?? info.attn ?? 1 : info.attn ?? 1;
+    const perQuery = lens.index?.id === model ? lens.index.qk?.perLayer ?? info.query ?? 1 : info.query ?? 1;
     for (const row of rows) {
       if (row.kind !== "unit" || row.r.title || row.r.keyHead || titleKey(row.r) in titles) continue;
       const r = row.r, sign = r.side === 1 ? -1 : 1;

@@ -79,13 +79,13 @@ const REACH: Record<Reach, { floor: number; expand: number; show: number; siblin
   all: { floor: 0.0008, expand: 360, show: 140, siblings: 24 },
 };
 
-/** The lists a walk follows from a unit, with the kind each names. An OV neuron's `drivenQuery` (the slots its
- * firings were read through) and a unit's links into QK neurons (`drivesQuery`, `outQuery`, each through the key or
+/** The lists a walk follows from a unit, with the kind each names. An OV neuron's `drivenQk` (the slots its
+ * firings were read through) and a unit's links into QK neurons (`drivesQk`, `outQk`, each through the key or
  * the query) name QK neurons; a QK neuron's own record names what drives its key at the top level (its query's
- * in `read`) and the OV neurons its reads feed (`drivesAttn`), and nothing by weight below it. */
+ * in `read`) and the OV neurons its reads feed (`drivesOv`), and nothing by weight below it. */
 const FOLLOW: Record<"context" | "weights", Record<Side, [Relation, Kind][]>> = {
-  context: { up: [["driven", "neuron"], ["heads", "head"], ["drivenAttn", "attn"], ["drivenQuery", "query"]], down: [["drives", "neuron"], ["drivesHeads", "head"], ["drivesAttn", "attn"], ["drivesQuery", "query"]] },
-  weights: { up: [["in", "neuron"], ["inHeads", "head"], ["inAttn", "attn"]], down: [["out", "neuron"], ["outHeads", "head"], ["outAttn", "attn"], ["outQuery", "query"]] },
+  context: { up: [["driven", "neuron"], ["heads", "head"], ["drivenOv", "attn"], ["drivenQk", "query"]], down: [["drives", "neuron"], ["drivesHeads", "head"], ["drivesOv", "attn"], ["drivesQk", "query"]] },
+  weights: { up: [["in", "neuron"], ["inHeads", "head"], ["inOv", "attn"]], down: [["out", "neuron"], ["outHeads", "head"], ["outOv", "attn"], ["outQk", "query"]] },
 };
 
 /** Its place in the order the model computes things: a layer's QK neurons (its memory's slots, read by its
@@ -176,7 +176,7 @@ function follow(walk: Walk, from: Kind, wire: Wire, mode: Exclude<Mode, "with">,
   const { attnLayers, attnPer, queryPer } = walk.shape;
   const fine = attnLayers.size > 0 && (mode === "context" || from === "neuron" || from === "attn");
   return FOLLOW[mode][side].flatMap(([relation, kind]) => {
-    if ((kind === "attn" && !attnPer) || (kind === "query" && !queryPer) || (relation === "drivenQuery" && !own)) return [];
+    if ((kind === "attn" && !attnPer) || (kind === "query" && !queryPer) || (relation === "drivenQk" && !own)) return [];
     const list = sub && side === "up" ? (sub[relation as keyof Omit<HeadInput, "mix">] ?? []) : wire.links[relation];
     const kept = kind === "head" && fine ? list.filter(([id]) => !attnLayers.has(headOf(walk.model.heads, id).layer)) : list;
     return kept.map((link) => ({ kind, link }));
@@ -281,11 +281,11 @@ interface Kin { kind: Kind; id: number; value: number; weight: number; through?:
 const ROW: Record<Kind, { down: Record<"context" | "weights", Relation>; up: Record<"context" | "weights", Relation | null> }> = {
   neuron: { down: { context: "drives", weights: "out" }, up: { context: "driven", weights: "in" } },
   head: { down: { context: "drivesHeads", weights: "outHeads" }, up: { context: "heads", weights: "inHeads" } },
-  attn: { down: { context: "drivesAttn", weights: "outAttn" }, up: { context: "drivenAttn", weights: "inAttn" } },
+  attn: { down: { context: "drivesOv", weights: "outOv" }, up: { context: "drivenOv", weights: "inOv" } },
   expert: { down: { context: "drivesExperts", weights: "outExperts" }, up: { context: null, weights: "inExperts" } },
   // A QK neuron wires to nothing, so nothing below it lists it by weight; in context an OV neuron lists the
   // slots it read through.
-  query: { down: { context: "drivesQuery", weights: "outQuery" }, up: { context: "drivenQuery", weights: null } },
+  query: { down: { context: "drivesQk", weights: "outQk" }, up: { context: "drivenQk", weights: null } },
 };
 
 /** Its siblings: the units in its own row (which no link can reach, since a layer's units of a kind all read the same
@@ -321,7 +321,7 @@ async function siblings(walk: Walk, focus: GraphNode, mode: Exclude<Mode, "with"
     if (!relation) return [];
     const src = inputOf(w, k.through);
     const list = listOf(src, relation);
-    const total = weights ? [...(["in", "inHeads", "inAttn"] as Relation[]).flatMap((r) => listOf(src, r)), ...(focus.kind === "expert" ? list : [])]
+    const total = weights ? [...(["in", "inHeads", "inOv"] as Relation[]).flatMap((r) => listOf(src, r)), ...(focus.kind === "expert" ? list : [])]
       .reduce((sum, link) => sum + Math.abs(link[1]), 0) || 1 : 1;
     return list.map(([id, value]) => ({ kind: focus.kind, id, value, weight: value / total }));
   };
