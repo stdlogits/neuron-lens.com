@@ -478,7 +478,15 @@ test("a head with head weight edges supports In the weights across Value, Query 
   ext.writeUInt16LE(0x3c00, 1584);
 
   await page.route("**/data/qwen3-8b/index.json", (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...index, headWire: 1772 }) }),
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ...index,
+        headWire: 1772,
+        headWireLayout: [...index.headWireLayout, "in", "inHeads", "qIn", "qInHeads", "kIn", "kInHeads", "out", "outHeads"],
+      }),
+    }),
   );
   await page.route("**/data/qwen3-8b/heads/graph.bin", (route) => {
     const m = /^bytes=(\d+)-(\d+)$/.exec(route.request().headers()["range"] ?? "")!;

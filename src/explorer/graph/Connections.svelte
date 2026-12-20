@@ -65,17 +65,17 @@
   const isKQ = $derived(lens.unit === "kn" || lens.unit === "qn");
   const isQN = $derived(lens.unit === "qn");
   const indexed = $derived(lens.index?.id === lens.modelId);
-  const attnPer = $derived(indexed ? lens.index!.attn?.perLayer ?? 0 : 0);
+  const attnPer = $derived(indexed ? lens.index!.ov?.perLayer ?? 0 : 0);
   const expertPer = $derived(indexed && lens.index!.experts?.wire ? lens.index!.experts.perLayer : 0);
-  const queryPer = $derived(indexed && lens.index!.query?.wire ? lens.index!.query.perLayer : 0);
+  const queryPer = $derived(indexed && lens.index!.qk?.wire ? lens.index!.qk.perLayer : 0);
   /** What the walk needs of the build: its OV neurons' layers and width, its experts and its QK neurons. */
   const shape = $derived<Shape>({
     attnPer,
-    attnLayers: new Set(indexed ? (lens.index!.attn?.layerMeta ?? []).flatMap((meta, layer) => (meta && !meta.missing && (meta.heads ?? 0) > 0 ? [layer] : [])) : []),
+    attnLayers: new Set(indexed ? (lens.index!.ov?.layerMeta ?? []).flatMap((meta, layer) => (meta && !meta.missing && (meta.heads ?? 0) > 0 ? [layer] : [])) : []),
     experts: expertPer,
     queryPer,
-    knPer: indexed ? lens.index!.kn?.perLayer ?? 0 : 0,
-    qnPer: indexed ? lens.index!.qn?.perLayer ?? 0 : 0,
+    knPer: indexed ? lens.index!.k?.perLayer ?? 0 : 0,
+    qnPer: indexed ? lens.index!.q?.perLayer ?? 0 : 0,
   });
   const focusKind = $derived<Kind>(lens.unit === "heads" ? "head" : isAttn ? "attn" : isExpert ? "expert" : isQuery ? "query" : lens.unit === "kn" ? "kn" : lens.unit === "qn" ? "qn" : "neuron");
   const stale = $derived(publishedFor !== unitKey);
@@ -169,9 +169,8 @@
   const hasHeadWeights = $derived((lens.index?.headWire ?? 0) > 1004);
   const modes = $derived<{ value: Mode; label: string; hint: string }[]>([
     { value: "context", label: tight ? "Context" : "In context", hint: "In real text" },
-    ...(!isHead || hasHeadWeights ? [{ value: "weights" as const, label: tight ? "Weights" : "In the weights", hint: isKQ ? "Through M" : "From the weights" }] : []),
-    // A K or Q neuron's firings have no list of what fires with them yet.
-    ...(isKQ ? [] : [FIRES_WITH]),
+    ...(!isHead || hasHeadWeights ? [{ value: "weights" as const, label: tight ? "Weights" : "In the weights", hint: "From the weights" }] : []),
+    FIRES_WITH,
   ]);
   // A view one kind of unit doesn't have stays chosen for when the page is on the other kind again.
   const shownMode = $derived<Mode>(modes.some((option) => option.value === mode) ? mode : "context");
@@ -342,8 +341,7 @@
     .sort((a, b) => b.flow - a.flow)
     .slice(0, SHOWN)
     .map((node): Row => ({ ...row(node.kind, [node.id, node.flow]), shares: node.shares })));
-  const siblingsTip = $derived(isKQ ? (isQN ? "Other Q neurons pairing with the same K neurons" : "Other K neurons the same Q neurons pair with")
-    : shownMode === "weights" ? (isQuery ? "Same wiring in, same layer" : "Same wiring, same layer") : "Same drivers, same layer");
+  const siblingsTip = $derived(shownMode === "weights" ? (isQuery ? "Same wiring in, same layer" : "Same wiring, same layer") : "Same drivers, same layer");
   /** A QK neuron's input in words. */
   const queryInputName = (through: Through) => (through === QUERY ? "query" : "key");
   interface Side { title: string; tip: string; rows: Row[]; none?: string }
@@ -355,36 +353,52 @@
   function listsOf(focusWire: NonNullable<GraphData["nodes"][number]["wire"]>): Side[] {
     const { links } = focusWire;
     const byStrength = (rows: Row[]) => rows.sort((a, b) => Math.abs(b.value) - Math.abs(a.value)).slice(0, SHOWN);
-    const drives = { title: "Drives", tip: "Later units", rows: byStrength([...links.drives.map((link) => row("neuron", link)), ...headTargets(links.drivesHeads), ...attnTargets(links.drivesAttn), ...expertTargets(links.drivesExperts), ...queryTargets(links.drivesQuery)]) };
+    const drives = { title: "Drives", tip: "Later units", rows: byStrength([...links.drives.map((link) => row("neuron", link)), ...headTargets(links.drivesHeads), ...attnTargets(links.drivesOv), ...expertTargets(links.drivesExperts), ...queryTargets(links.drivesQk), ...links.drivesK.map((link) => row("kn", link)), ...links.drivesQ.map((link) => row("qn", link))]) };
     // Only once the walk has looked for them, so the list doesn't say None before it has.
     const siblings = graph?.settled || siblingRows.length ? [{ title: "Siblings", tip: siblingsTip, rows: siblingRows }] : [];
-    // A K or Q neuron's partners across the logit: a Q neuron's K neurons, a K neuron's Q neurons.
-    if (isKQ) {
-      const list = shownMode === "weights" ? links.kqPairs : links.kqMatched;
-      const other = isQN ? "kn" : "qn";
-      return [{ title: isQN ? "Looks for" : "Found by", tip: shownMode === "weights" ? `The ${isQN ? "K" : "Q"} neurons it pairs with through M` : `The ${isQN ? "K" : "Q"} neurons its matches ran through`,
-        rows: byStrength(list.map((link) => row(other, link))) }, ...siblings];
-    }
     // A QK neuron fires where it writes (its key) and where it reads (its query), with other poles at each.
     const withs = isQuery && input === QUERY ? focusWire.read?.with ?? [] : links.with;
     if (shownMode === "with") return [{ title: "Fires with", tip: "Active with it", rows: withs.slice(0, SHOWN).map((link) => row("neuron", link)) }];
     const from = isHead && input === 1 ? focusWire.query! : isHead && input === 2 ? focusWire.key! : isAttn && input === GATE ? focusWire.gate! : isExpert && input === ROUTER ? focusWire.router!
       : isQuery && input === QUERY ? focusWire.read! : { ...links, inHeads: links.inHeads ?? [] };
     const perInput = isHead || isAttn || isExpert;
+    if (isKQ) {
+      const other = isQN ? "kn" : "qn";
+      const partners = { title: isQN ? "Looks for" : "Found by",
+        tip: shownMode === "weights" ? `The ${isQN ? "K" : "Q"} neurons it pairs with through M` : `The ${isQN ? "K" : "Q"} neurons its matches ran through`,
+        rows: byStrength((shownMode === "weights" ? links.pairs : links.matched).map((link) => row(other, link))) };
+      if (shownMode === "weights") {
+        const wired = [...collapsed(links.in), ...links.inOv.map((link) => row("attn", link))];
+        return [
+          ...(wired.length ? [{ title: "Wired from", tip: "Into its direction, by weight", rows: byStrength(wired) }] : []),
+          partners,
+          ...siblings,
+        ];
+      }
+      const driven = [...links.driven.map((link) => row("neuron", link)), ...fineHeads(links.heads).map((link) => row("head", link)), ...links.drivenOv.map((link) => row("attn", link))];
+      const feeds = attnTargets(links.drivesOv).map((item) => ({ ...item, through: [] }));
+      return [
+        ...(driven.length ? [{ title: "Driven by", tip: "Its activation's sources", rows: byStrength(driven) }] : []),
+        partners,
+        ...(feeds.length ? [{ title: "Feeds", tip: "Its layer's OV neurons its pairings move", rows: byStrength(feeds) }] : []),
+        ...siblings,
+      ];
+    }
     if (shownMode === "weights") return [
       { title: "Wired from", tip: isQuery ? `Into its ${queryInputName(input)}, by weight` : perInput ? WIRED_FROM_TIPS[input] : "By weight",
-        rows: byStrength([...collapsed(from.in), ...fineHeads(from.inHeads).map((link) => row("head", link)), ...from.inAttn.map((link) => row("attn", link)), ...from.inExperts.map((link) => row("expert", link))]) },
+        rows: byStrength([...collapsed(from.in), ...fineHeads(from.inHeads).map((link) => row("head", link)), ...from.inOv.map((link) => row("attn", link)), ...from.inExperts.map((link) => row("expert", link))]) },
       // Nothing leaves a QK neuron by weight: what its slot holds is written in context.
       isQuery ? { title: "Wired to", tip: "No weight leaves it", rows: [], none: "None: its slot is filled in context" }
-        : { title: "Wired to", tip: "By weight", rows: byStrength([...collapsed(links.out), ...headTargets(links.outHeads), ...attnTargets(links.outAttn), ...expertTargets(links.outExperts), ...queryTargets(links.outQuery)]) },
+        : { title: "Wired to", tip: "By weight", rows: byStrength([...collapsed(links.out), ...headTargets(links.outHeads), ...attnTargets(links.outOv), ...expertTargets(links.outExperts), ...queryTargets(links.outQk), ...links.outK.map((link) => row("kn", link)), ...links.outQ.map((link) => row("qn", link))]) },
       ...siblings,
     ];
     const driven = { title: "Driven by", tip: isQuery ? `What drives its ${queryInputName(input)}` : perInput ? DRIVEN_TIPS[input] : "Its activation's sources",
-      rows: byStrength([...from.driven.map((link) => row("neuron", link)), ...fineHeads(from.heads).map((link) => row("head", link)), ...from.drivenAttn.map((link) => row("attn", link))]) };
+      rows: byStrength([...from.driven.map((link) => row("neuron", link)), ...fineHeads(from.heads).map((link) => row("head", link)), ...from.drivenOv.map((link) => row("attn", link))]) };
     // A QK neuron's reads go on into its layer's OV neurons, through what each carries (each once).
-    if (isQuery) return [driven, { title: "Feeds", tip: "Its layer's OV neurons its reads go to", rows: byStrength(attnTargets(links.drivesAttn).map((item) => ({ ...item, through: [] }))) }, ...siblings];
-    // An OV neuron of a DeltaNet layer: its firing split exactly over the slots it read, above what drives what it carries.
-    const read = isAttn && input === 0 && links.drivenQuery.length ? [{ title: "Read through", tip: "The slots of its memory it read", rows: byStrength(links.drivenQuery.map((link) => row("query", link))) }] : [];
+    if (isQuery) return [driven, { title: "Feeds", tip: "Its layer's OV neurons its reads go to", rows: byStrength(attnTargets(links.drivesOv).map((item) => ({ ...item, through: [] }))) }, ...siblings];
+    // An OV neuron: its firing split over its QK slots (DeltaNet) or K & Q neurons (softmax), above what drives what it carries.
+    const readRows = [...links.drivenQk.map((link) => row("query", link)), ...links.drivenK.map((link) => row("kn", link)), ...links.drivenQ.map((link) => row("qn", link))];
+    const read = isAttn && input === 0 && readRows.length ? [{ title: "Read through", tip: links.drivenQk.length ? "The slots of its memory it read" : "The K and Q neurons moving its attention", rows: byStrength(readRows) }] : [];
     return [
       ...read,
       driven,
@@ -411,8 +425,8 @@
   const focusName = $derived(navFocus ? unitName(lens.model, navFocus) : "");
   const shownValue = (title: string, { value, kind, shares }: Row) => {
     // (A QK neuron wires to nothing, so by weight its siblings share only what feeds it.)
-    if (title === "Siblings") return isKQ ? `${isQN ? shares?.[0] ?? 0 : shares?.[1] ?? 0} shared` : isQuery && shownMode === "weights" ? `↑${shares?.[0] ?? 0}` : `↑${shares?.[0] ?? 0} ↓${shares?.[1] ?? 0}`;
-    if (kind === "kn" || kind === "qn") return shownMode === "weights" ? `M ${Math.abs(value).toFixed(3)}` : percent(Math.abs(value));
+    if (title === "Siblings") return isQuery && shownMode === "weights" ? `↑${shares?.[0] ?? 0}` : `↑${shares?.[0] ?? 0} ↓${shares?.[1] ?? 0}`;
+    if ((title === "Looks for" || title === "Found by") && (kind === "kn" || kind === "qn")) return shownMode === "weights" ? `M ${Math.abs(value).toFixed(3)}` : percent(Math.abs(value));
     if (shownMode === "with") return `${Math.round(value * 5)} of 5`;
     // A push into a head is unsigned; into an expert, signed only from a pole into its router.
     if (shownMode === "weights") return isHead || kind === "head" ? Math.abs(value).toFixed(2) : kind === "expert" ? `${value < 0 ? "−" : ""}${Math.abs(value).toFixed(2)}` : `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(2)}`;
@@ -440,13 +454,15 @@
   // A share can run past the whole, with another taking it back.
   const signedPercent = (value: number) => `${value < -0.005 ? "−" : ""}${percent(Math.abs(value) < 0.005 ? 0 : Math.abs(value))}`;
   const top = (rows: Row[]) => Math.max(1e-9, ...rows.map((r) => Math.abs(r.value)));
-  const mix = $derived(!focusWire || isKQ || shownMode === "weights" || shownMode === "with" ? null : isHead && input === 1 ? focusWire.query!.mix : isHead && input === 2 ? focusWire.key!.mix
+  const mix = $derived(!focusWire || (isKQ && focusWire.mix.every((v) => v === 0)) || shownMode === "weights" || shownMode === "with" ? null : isHead && input === 1 ? focusWire.query!.mix : isHead && input === 2 ? focusWire.key!.mix
     : isAttn && input === GATE ? focusWire.gate!.mix : isExpert && input === ROUTER ? focusWire.router!.mix : isQuery && input === QUERY ? focusWire.read!.mix : focusWire.mix);
   const mixTip = $derived(`Where ${isHead ? headInput("it", input) : isAttn ? (input === GATE ? "what opens its gate" : "what it carries") : isExpert ? expertInput("it", input)
     : isQuery ? `its ${queryInputName(input)}` : "its activation"} comes from`);
   const showsHeads = $derived(graph?.nodes.some((node) => node.kind === "head") ?? false);
   const showsAttn = $derived(graph?.nodes.some((node) => node.kind === "attn") ?? false);
   const showsQuery = $derived(graph?.nodes.some((node) => node.kind === "query") ?? false);
+  const showsKN = $derived(graph?.nodes.some((node) => node.kind === "kn") ?? false);
+  const showsQN = $derived(graph?.nodes.some((node) => node.kind === "qn") ?? false);
   const showsNeurons = $derived(graph?.nodes.some((node) => node.kind === "neuron") ?? false);
   const showsAgainst = $derived(graph?.edges.some((edge) => edge.value < 0) ?? false);
 </script>
@@ -482,10 +498,8 @@
         {#if showsQuery || focusKind === "query"}<li data-tip="One slot of a head's memory: its key writes it, its query reads it"><UnitMark kind="query" color="var(--tint)" />QK neuron</li>{/if}
         {#if showsHeads}<li data-tip="Above its layer's MLP neurons"><UnitMark kind="head" color="var(--tint)" />Head</li>{/if}
         {#if focusKind === "expert"}<li data-tip="Followed through its MLP neurons"><UnitMark kind="expert" color="var(--tint)" />Expert</li>{/if}
-        {#if isKQ}
-          <li data-tip="One channel of a key-value head's keys"><UnitMark kind="kn" color="var(--tint)" />K neuron</li>
-          <li data-tip="One channel of a query head's queries"><UnitMark kind="qn" color="var(--tint)" />Q neuron</li>
-        {/if}
+        {#if showsKN || focusKind === "kn"}<li data-tip="One channel of a key-value head's keys"><UnitMark kind="kn" color="var(--tint)" />K neuron</li>{/if}
+        {#if showsQN || focusKind === "qn"}<li data-tip="One channel of a query head's queries"><UnitMark kind="qn" color="var(--tint)" />Q neuron</li>{/if}
         {#if shownMode !== "with"}
           <li data-tip="Heavier is stronger"><i class="line"></i>Pushes for</li>
           {#if showsAgainst}<li data-tip="Lowers its target"><i class="line against"></i>Pushes against</li>{/if}

@@ -19,7 +19,7 @@
 // share of its matches each ran through), and a K neuron's outputs the Q neurons that pair with it. Neither is linked to
 // anything else yet: their graphs are one hop, with the other Q (or K) neurons that pair with the same as siblings.
 import { GATE, KEY, QUERY, ROUTER, attnId, attnPoleId, dropAhead, expertId, headId, kqId, neuronId, expertKey, expertOfKey, headKey, headOf, loadAttnWire, loadExpertWire, loadHeadWire, loadKQPoleWire, loadPoleWire, loadQueryWire, poleId, poleOf, queryId, queryPoleId, type HeadInput, type Link, type Relation, type Through, type Wire } from "../../lib/data";
-import { queryAt, type ModelInfo } from "../../lib/models";
+import { knAt, queryAt, type ModelInfo } from "../../lib/models";
 
 /** The three relations on every unit: in context (driven by / drives), in the weights (wired from / wired to), or fires with. */
 export type Mode = "context" | "weights" | "with";
@@ -88,18 +88,23 @@ const REACH: Record<Reach, { floor: number; expand: number; show: number; siblin
   all: { floor: 0.0008, expand: 360, show: 140, siblings: 24 },
 };
 
-/** The lists a walk follows from a unit, with the kind each names. An OV neuron's `drivenQuery` (the slots its
- * firings were read through) and a unit's links into QK neurons (`drivesQuery`, `outQuery`, each through the key or
+/** The lists a walk follows from a unit, with the kind each names. An OV neuron's `drivenQk` (the slots its
+ * firings were read through) and a unit's links into QK neurons (`drivesQk`, `outQk`, each through the key or
  * the query) name QK neurons; a QK neuron's own record names what drives its key at the top level (its query's
- * in `read`) and the OV neurons its reads feed (`drivesAttn`), and nothing by weight below it. */
+ * in `read`) and the OV neurons its reads feed (`drivesOv`), and nothing by weight below it. */
 const FOLLOW: Record<"context" | "weights", Record<Side, [Relation, Kind][]>> = {
-  context: { up: [["driven", "neuron"], ["heads", "head"], ["drivenAttn", "attn"], ["drivenQuery", "query"], ["kqMatched", "kn"]], down: [["drives", "neuron"], ["drivesHeads", "head"], ["drivesAttn", "attn"], ["drivesQuery", "query"], ["kqMatched", "qn"]] },
-  weights: { up: [["in", "neuron"], ["inHeads", "head"], ["inAttn", "attn"], ["kqPairs", "kn"]], down: [["out", "neuron"], ["outHeads", "head"], ["outAttn", "attn"], ["outQuery", "query"], ["kqPairs", "qn"]] },
+  context: {
+    up: [["driven", "neuron"], ["heads", "head"], ["drivenOv", "attn"], ["drivenQk", "query"], ["drivenK", "kn"], ["drivenQ", "qn"], ["matched", "kn"]],
+    down: [["drives", "neuron"], ["drivesHeads", "head"], ["drivesOv", "attn"], ["drivesQk", "query"], ["drivesK", "kn"], ["drivesQ", "qn"], ["matched", "qn"]],
+  },
+  weights: {
+    up: [["in", "neuron"], ["inHeads", "head"], ["inOv", "attn"], ["pairs", "kn"]],
+    down: [["out", "neuron"], ["outHeads", "head"], ["outOv", "attn"], ["outQk", "query"], ["outK", "kn"], ["outQ", "qn"], ["pairs", "qn"]],
+  },
 };
 
-/** Its place in the order the model computes things: a layer's QK neurons (its memory's slots, read by its
- * attention), then its attention, then its MLP. */
-const place = (n: { layer: number; kind: Kind }) => n.layer * 3 + (n.kind === "query" || isKQ(n.kind) ? 0 : n.kind === "neuron" || n.kind === "expert" ? 2 : 1);
+/** Its place in the order the model computes things: a layer's K neurons, then its Q / QK neurons, then its attention, then its MLP. */
+const place = (n: { layer: number; kind: Kind }) => n.layer * 4 + (n.kind === "kn" ? 0 : n.kind === "query" || n.kind === "qn" ? 1 : n.kind === "neuron" || n.kind === "expert" ? 3 : 2);
 /** A QK neuron's input a view is of: its query, or else its key (the top-level links). */
 const queryInput = (channel: Through): Through => (channel === QUERY ? QUERY : KEY);
 
@@ -185,13 +190,13 @@ const subInput = (wire: Wire, kind: Kind, channel: Through): HeadInput | undefin
  * through are followed where `own` says: from the unit itself, and in context from a Gated DeltaNet OV neuron's
  * read on the way (`spread`). */
 function follow(walk: Walk, from: Kind, wire: Wire, mode: Exclude<Mode, "with">, side: Side, sub?: HeadInput, own = false): { kind: Kind; link: Link }[] {
-  const { attnLayers, attnPer, queryPer } = walk.shape;
-  const fine = attnLayers.size > 0 && (mode === "context" || from === "neuron" || from === "attn");
+  const { attnLayers, attnPer, queryPer, knPer, qnPer } = walk.shape;
+  const fine = attnLayers.size > 0 && (mode === "context" || from === "neuron" || from === "attn" || isKQ(from));
   return FOLLOW[mode][side].flatMap(([relation, kind]) => {
-    // A K or Q neuron's lists name only the other kind: a Q neuron's above it, a K neuron's below.
-    const pair = relation === "kqPairs" || relation === "kqMatched";
-    if (pair !== isKQ(from) || (pair && from !== (side === "up" ? "qn" : "kn"))) return [];
-    if ((kind === "attn" && !attnPer) || (kind === "query" && !queryPer) || (relation === "drivenQuery" && !own)) return [];
+    const pair = relation === "pairs" || relation === "matched";
+    if (pair && (!isKQ(from) || from !== (side === "up" ? "qn" : "kn"))) return [];
+    const readThrough = relation === "drivenQk" || relation === "drivenK" || relation === "drivenQ";
+    if ((kind === "attn" && !attnPer) || (kind === "query" && !queryPer) || (kind === "kn" && !knPer) || (kind === "qn" && !qnPer) || (readThrough && !own)) return [];
     const list = sub && side === "up" ? (sub[relation as keyof Omit<HeadInput, "mix">] ?? []) : wire.links[relation];
     const kept = kind === "head" && fine ? list.filter(([id]) => !attnLayers.has(headOf(walk.model.heads, id).layer)) : list;
     return kept.map((link) => ({ kind, link }));
@@ -204,18 +209,16 @@ async function walkSide(walk: Walk, focus: GraphNode, side: Side, mode: Exclude<
   const input = subInput(focus.wire!, focus.kind, channel);
   let budget = expand;
   const start = place(focus);
-  const stops = side === "up" ? [...Array(start + 1).keys()].reverse() : [...Array(walk.model.layers * 3 - start).keys()].map((i) => i + start);
+  const stops = side === "up" ? [...Array(start + 1).keys()].reverse() : [...Array(walk.model.layers * 4 - start).keys()].map((i) => i + start);
   const done = new Set<string>([focus.key]);
 
   // Follow a node's links, adding what goes on through it to each one's flow. Only a head's value (an OV
   // neuron's) is in the same currency as an activation, so a path up through one goes by its value, and a path down into
   // a head's query or key or an OV neuron's gate ends there. In context a Gated DeltaNet's read goes through its
-  // slots (the file's head): an OV neuron there gives a third of its flow to its value and two thirds to the slots
-  // it read through, and a slot passed on the way gives half of its own to its key and half to its query; down, a path
-  // into a slot's key or query goes on with half of what reaches it (that side's part of the slot), and a slot's two
-  // thirds of each OV neuron it feeds.
-  const memory = mode === "context" && walk.shape.queryPer > 0;
-  const reads = (n: { kind: Kind; layer: number }) => memory && n.kind === "attn" && queryAt(walk.model, n.layer) > 0;
+  // slots and a softmax layer's through its K and Q neurons: an OV neuron splits its flow between its value and its
+  // read-through units, and those units carry their share on through the circuit.
+  const memory = mode === "context" && (walk.shape.queryPer > 0 || (walk.shape.knPer > 0 && walk.shape.qnPer > 0));
+  const reads = (n: { kind: Kind; layer: number }) => memory && n.kind === "attn" && (queryAt(walk.model, n.layer) > 0 || knAt(walk.model, n.layer) > 0);
   const spread = (n: GraphNode, wire: Wire) => {
     n.wire = wire;
     const own = n === focus, sub = own ? input : undefined;
@@ -231,11 +234,11 @@ async function walkSide(walk: Walk, focus: GraphNode, side: Side, mode: Exclude<
       const other = node(walk, kind, id, side);
       if (other === n) continue;
       // Its part of the flow, and how much of what reaches the other unit goes on through it.
-      let at = part, carry = !through && !(side === "up" && kind === "query") ? 1 : 0;
-      if (read && side === "up") [at, carry] = [kind === "query" ? 1 - FACTOR : FACTOR, 1];
+      let at = part, carry = !through && !(side === "up" && (kind === "query" || isKQ(kind))) ? 1 : 0;
+      if (read && side === "up") [at, carry] = [kind === "query" ? 1 - FACTOR : isKQ(kind) ? (1 - FACTOR) / 2 : FACTOR, 1];
       else if (memory && side === "down") {
-        if (kind === "query") carry = 0.5;
-        else if (n.kind === "query" && kind === "attn") at = 1 - FACTOR;
+        if (kind === "query" || isKQ(kind)) carry = 0.5;
+        else if ((n.kind === "query" || isKQ(n.kind)) && kind === "attn") at = 1 - FACTOR;
         else if (!through && reads(other)) at = FACTOR;
       }
       const flow = n.onward * at * Math.min(1, Math.abs(value) / total);
@@ -296,14 +299,13 @@ interface Kin { kind: Kind; id: number; value: number; weight: number; through?:
 const ROW: Record<Kind, { down: Record<"context" | "weights", Relation>; up: Record<"context" | "weights", Relation | null> }> = {
   neuron: { down: { context: "drives", weights: "out" }, up: { context: "driven", weights: "in" } },
   head: { down: { context: "drivesHeads", weights: "outHeads" }, up: { context: "heads", weights: "inHeads" } },
-  attn: { down: { context: "drivesAttn", weights: "outAttn" }, up: { context: "drivenAttn", weights: "inAttn" } },
+  attn: { down: { context: "drivesOv", weights: "outOv" }, up: { context: "drivenOv", weights: "inOv" } },
   expert: { down: { context: "drivesExperts", weights: "outExperts" }, up: { context: null, weights: "inExperts" } },
   // A QK neuron wires to nothing, so nothing below it lists it by weight; in context an OV neuron lists the
   // slots it read through.
-  query: { down: { context: "drivesQuery", weights: "outQuery" }, up: { context: "drivenQuery", weights: null } },
-  // A Q neuron's parents are K neurons, which list it among their pairs; a K neuron's children are Q neurons, which list it.
-  qn: { down: { context: "kqMatched", weights: "kqPairs" }, up: { context: null, weights: null } },
-  kn: { down: { context: "kqMatched", weights: "kqPairs" }, up: { context: "kqMatched", weights: "kqPairs" } },
+  query: { down: { context: "drivesQk", weights: "outQk" }, up: { context: "drivenQk", weights: null } },
+  kn: { down: { context: "drivesK", weights: "outK" }, up: { context: "drivenK", weights: null } },
+  qn: { down: { context: "drivesQ", weights: "outQ" }, up: { context: "drivenQ", weights: null } },
 };
 
 /** Its siblings: the units in its own row (which no link can reach, since a layer's units of a kind all read the same
@@ -330,16 +332,17 @@ async function siblings(walk: Walk, focus: GraphNode, mode: Exclude<Mode, "with"
   const listOf = (src: HeadInput | Wire["links"], relation: Relation) => (src as Partial<Record<Relation, Link[]>>)[relation] ?? [];
   // A parent's links down into the row (into the input this view is of), and a child's up from it.
   const below = (k: Kin, w: Wire): Kin[] => {
-    const list = listOf(w.links, row.down[mode]).filter((link) => focus.kind === "neuron" || (link[2] ?? 0) === input);
+    const rel = isKQ(focus.kind) && isKQ(k.kind) ? (weights ? "pairs" : "matched") : row.down[mode];
+    const list = listOf(w.links, rel).filter((link) => focus.kind === "neuron" || isKQ(focus.kind) || (link[2] ?? 0) === input);
     const total = weights ? [...follow(walk, k.kind, w, mode, "down"), ...list.map((link) => ({ link }))].reduce((sum, { link }) => sum + Math.abs(link[1]), 0) || 1 : 1;
     return list.map(([id, value, through]) => ({ kind: focus.kind, id, value, weight: value / total, through }));
   };
   const above = (k: Kin, w: Wire): Kin[] => {
-    const relation = row.up[mode];
+    const relation = isKQ(focus.kind) && isKQ(k.kind) ? (weights ? "pairs" : "matched") : row.up[mode];
     if (!relation) return [];
     const src = inputOf(w, k.through);
     const list = listOf(src, relation);
-    const total = weights ? [...(["in", "inHeads", "inAttn"] as Relation[]).flatMap((r) => listOf(src, r)), ...(focus.kind === "expert" ? list : [])]
+    const total = weights ? [...(["in", "inHeads", "inOv"] as Relation[]).flatMap((r) => listOf(src, r)), ...(focus.kind === "expert" ? list : [])]
       .reduce((sum, link) => sum + Math.abs(link[1]), 0) || 1 : 1;
     return list.map(([id, value]) => ({ kind: focus.kind, id, value, weight: value / total }));
   };
@@ -385,9 +388,9 @@ async function siblings(walk: Walk, focus: GraphNode, mode: Exclude<Mode, "with"
     }
   });
 
-  // By weight a QK neuron feeds nothing, so its siblings are ranked by what feeds them alone.
-  // A Q neuron has only parents (K neurons) and a K neuron only children (Q neurons): each is ranked by its one side.
-  const upOnly = (focus.kind === "query" && weights) || focus.kind === "qn", downOnly = focus.kind === "kn";
+  // By weight a QK neuron (and K/Q neurons without downstream weight edges) feeds nothing, so siblings rank by whichever side has links.
+  const upOnly = (focus.kind === "query" && weights) || (isKQ(focus.kind) && !children.length);
+  const downOnly = isKQ(focus.kind) && !parents.length;
   const chosen = [...tally]
     .map(([id, held]) => ({ id, held, both: upOnly ? Math.max(held.up, 0) : downOnly ? Math.max(held.down, 0) : Math.sqrt(Math.max(held.up, 0) * Math.max(held.down, 0)) }))
     .filter(({ both }) => both > 0)

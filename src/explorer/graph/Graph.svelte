@@ -53,9 +53,9 @@
   let width = $state(0);
   // The rail keeps every row as far from the next as a model of two rows a layer has them, so a Gated DeltaNet's third
   // row (its QK neurons) makes it taller rather than packing its rows closer; the navigator sets its own height.
-  // A K or Q neuron's graph (on trial) is one hop within its layer, its K row and Q row: the rail spreads those three
-  // times as far apart, so its partners' links fan out rather than lie flat.
-  const pairs = $derived(graph.nodes.some((n) => n.side === "focus" && (n.kind === "kn" || n.kind === "qn")));
+  // A K or Q neuron's graph on a pairs-only build stays within one layer (its K and Q rows): the rail spreads those
+  // three times as far apart, so its partners' links fan out rather than lie flat.
+  const pairs = $derived(graph.nodes.length > 0 && graph.nodes.every((n) => (n.kind === "kn" || n.kind === "qn") && n.layer === graph.nodes[0].layer));
   const HEIGHT = $derived(open ? height : height * gridOf(model).count / (2 * model.layers) * (pairs ? 3 : 1));
   // The rail shows only the layers its graph reaches, as far apart as ever, with the same room above the first
   // row and below the last (a graph of a row or two gets a little more, evenly); the axis marks what it leaves

@@ -27,10 +27,10 @@
 const SITE = /*SITE*/null;
 
 // A pole's record in a layer's graph.bin and a head's in heads/graph.bin (WIRE and HEAD_WIRE in the catalog's builder):
-// how sure the labeller was, its flags, where its detail is, then its title. Both legacy (800/1004) and head-edge
-// (992/1772) record widths are accepted, checked against the file's whole size, with what a gated attention's
-// OV neurons add (384 bytes to either) and a sparse model's experts (288 to a pole's, 480 to a head's).
-const WIRES = new Set([800, 992, 1376, 1280, 1664, 1568, 1856]), HEAD_WIRES = new Set([1004, 1772, 2156, 2252, 2636, 2732]);
+// how sure the labeller was, its flags, where its detail is, then its title; links follow past LINKS (128 B), and
+// DRIVEN / DRIVES always sit at the same slots at the start of a pole's record. Exact width is learnt from the file's
+// size once per isolate (accepted for any integer width ≥ the smallest valid record for that kind).
+const MIN_WIRE = 800, MIN_HEAD_WIRE = 1004;
 const wireCache = new Map();
 const UNIT = /^\/([a-z0-9.-]+)\/L(\d{1,2})\/(mlp|n|Q|V|h)(\d{1,6})\/?$/;   // (n and h: an MLP neuron's and a head's addresses as first written)
 const WAIT = 2500;                    // ms for the catalog, after which the page goes out as it is
@@ -367,14 +367,14 @@ function depthColour(layer, layers) {
   return `#${rgb.map((v) => Math.round(Math.min(1, Math.max(0, gamma(v))) * 255).toString(16).padStart(2, "0")).join("")}`;
 }
 
-/** Read one fixed-width record from graph.bin, adapting once if the build uses a different supported record width. */
-async function readWire(source, path, slot, count, allowed, fallback, signal) {
-  const key = `${source}:${allowed === HEAD_WIRES ? "h" : "n"}`;
+/** Read one fixed-width record from graph.bin, adapting once if the build uses a different record width. */
+async function readWire(source, path, slot, count, minWidth, fallback, signal) {
+  const key = `${source}:${minWidth === MIN_HEAD_WIRE ? "h" : "n"}`;
   const url = await objectUrl(source, path, signal);
   let width = wireCache.get(key) ?? fallback;
   let got = await range(url, slot * width, width, signal);
   const actual = got.size / count;
-  if (!allowed.has(actual)) throw new Error(`${path}: another record size`);
+  if (!Number.isInteger(actual) || actual < minWidth) throw new Error(`${path}: another record size`);
   if (actual !== width) {
     wireCache.set(key, actual);
     got = await range(url, slot * actual, actual, signal);
@@ -387,13 +387,13 @@ async function readWire(source, path, slot, count, allowed, fallback, signal) {
 async function readPole(source, model, layer, slot, signal) {
   const base = `mlp/L${pad(layer)}/graph`, per = model.mlp;
   await objectUrl(source, `${base}.bin`, signal);  // the build's manifest, read once
-  if (manifests.get(source)[`${base}-1.bin`]) return readWire(source, slot < per ? `${base}.bin` : `${base}-1.bin`, slot % per, per, WIRES, 992, signal);
-  return readWire(source, `${base}.bin`, slot, (model.poles ?? 2) * per, WIRES, 992, signal);
+  if (manifests.get(source)[`${base}-1.bin`]) return readWire(source, slot < per ? `${base}.bin` : `${base}-1.bin`, slot % per, per, MIN_WIRE, 992, signal);
+  return readWire(source, `${base}.bin`, slot, (model.poles ?? 2) * per, MIN_WIRE, 992, signal);
 }
 
 /** An OV neuron's or a QK neuron's two records (+ then −) and its detail, from its model's own build (its kind's folder,
  *  ov/ or qk/), whose labels are its sibling's where it borrows (fetch.py copies them; data.ts reads them so too). A
- *  layer's file holds a record per pole, the + poles first, each as wide as the build's (index.json's attn.wire or query.wire), which is
+ *  layer's file holds a record per pole, the + poles first, each as wide as the build's (index.json's ov.wire or qk.wire), which is
  *  learnt here from the file's size, once in this isolate; only a record's first LINKS bytes are read: its title and
  *  where its detail is, all its page shows of it. */
 const channelWidths = new Map();
@@ -436,7 +436,7 @@ async function describe({ id, model, layer, kind, index }, signal) {
   const doc = { facts: [], peaks: [], driven: [], drives: [] };   // what the page's body says (pageOf)
 
   if (kind === "h") {
-    const got = await readWire(source, "heads/graph.bin", layer * model.heads + index, model.layers * model.heads, HEAD_WIRES, 1772, signal);
+    const got = await readWire(source, "heads/graph.bin", layer * model.heads + index, model.layers * model.heads, MIN_HEAD_WIRE, 1772, signal);
     const file = await (await get(await objectUrl(source, `heads/L${pad(layer)}.json`, signal), signal)).json();
     const detail = file.heads.find((head) => head.h === index), label = detail?.label ?? {};
     // Its title as the explorer gives it (headTitle in src/explorer/search/engine.ts): the surer of the two labels its card shows.

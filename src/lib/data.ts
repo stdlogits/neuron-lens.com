@@ -316,31 +316,31 @@ export interface CatalogIndex {
   headsPerLayer: number;
   /** First neuron index of the shared expert in each layer, where one has a gate. */
   sharedStart?: number;
-  /** Bytes in a pole's record of a graph.bin file, and in a head's. */
+  /** Bytes in a pole's record of a graph.bin file, its ordered fields past the 128-byte header, and the same for heads. */
   wire: number;
+  wireLayout: string[];
   /** 2 where a layer's pole records outgrew one R2 object and are split by sign: graph.bin the + poles, graph-1.bin the
    * − poles (the builder's GRAPH_CAP). */
   graphParts?: number;
   headWire: number;
+  headWireLayout: string[];
   /** Connections each record keeps per relation. */
   connections: number;
   layerMeta: LayerMeta[];
   /** The easiest neurons to read: the ones the labeller was surest of. */
   neurons: IndexRow[];
   /** A gated-attention model's OV neurons: as many to a layer as its widest attention layer has, their records'
-   * width, and each layer's shape and reads. */
-  attn?: { perLayer: number; wire: number; layerMeta: AttnLayerMeta[] };
-  /** A Gated DeltaNet's QK neurons: as many to a layer as its widest DeltaNet layer has, their records' width (whose
-   * presence also says pole, head and OV neuron records end with their links to them), whether the labeller has
-   * read them, and each layer's shape and reads. */
-  query?: { perLayer: number; wire: number; labelled: boolean; layerMeta: QueryLayerMeta[] };
-  /** K and Q neurons (synthetic, on trial): as QK neurons are listed, a kind each. */
-  kn?: { perLayer: number; wire: number; layerMeta: KQLayerMeta[] };
-  qn?: { perLayer: number; wire: number; layerMeta: KQLayerMeta[] };
-  /** A sparse model's experts: how many to a layer, how many neurons each holds, the bytes in an expert's record of
-   * `experts/graph.bin` (whose presence also says neuron, head and OV neuron records end with their links to
-   * experts), and whether the labeller has read them. */
-  experts?: { perLayer: number; width: number; wire: number; labelled: boolean };
+   * width and field layout, and each layer's shape and reads. */
+  ov?: { perLayer: number; wire: number; layout: string[]; layerMeta: AttnLayerMeta[] };
+  /** A Gated DeltaNet's QK neurons: as many to a layer as its widest DeltaNet layer has, their records' width and
+   * field layout, whether the labeller has read them, and each layer's shape and reads. */
+  qk?: { perLayer: number; wire: number; layout: string[]; labelled: boolean; layerMeta: QueryLayerMeta[] };
+  /** K and Q neurons (synthetic, on trial): as QK neurons are listed, a kind each, with self-describing wire layout. */
+  k?: { perLayer: number; wire: number; layout: string[]; layerMeta: KQLayerMeta[] };
+  q?: { perLayer: number; wire: number; layout: string[]; layerMeta: KQLayerMeta[] };
+  /** A sparse model's experts: how many to a layer, how many neurons each holds, the bytes and field layout of an
+   * expert's record of `experts/graph.bin`, and whether the labeller has read them. */
+  experts?: { perLayer: number; width: number; wire: number; layout: string[]; labelled: boolean };
   /** The tokens read end to end: how many are kept, and how many ids to a block file. */
   tokens?: { kept: number; block: number };
   /** Whose labels these are, when not the model's own (set here, not by the builder). */
@@ -724,44 +724,17 @@ const inflated = (bytes: ArrayBuffer) => new Response(new Blob([bytes]).stream()
 // ---------- connections: a fixed-width record per pole (graph.bin, see WIRE in the builder)
 
 export type Relation = "in" | "out" | "inHeads" | "outHeads" | "driven" | "drives" | "heads" | "with" | "drivesHeads"
-  | "inAttn" | "outAttn" | "drivenAttn" | "drivesAttn" | "inExperts" | "outExperts" | "drivesExperts"
-  | "outQuery" | "drivesQuery" | "drivenQuery"
-  /** A K or Q neuron's partners on the other side of the logit (on trial): through M, and in its matches. */
-  | "kqPairs" | "kqMatched";
-const ALL_RELATIONS: Relation[] = ["in", "out", "inHeads", "outHeads", "driven", "drives", "heads", "with", "drivesHeads", "inAttn", "outAttn", "drivenAttn",
-  "drivesAttn", "inExperts", "outExperts", "drivesExperts", "outQuery", "drivesQuery", "drivenQuery", "kqPairs", "kqMatched"];
-const POLE_RELATIONS_BASE = ["in", "out", "driven", "drives", "heads", "with", "drivesHeads"] as const;
-const POLE_RELATIONS_EXT = [...POLE_RELATIONS_BASE, "inHeads", "outHeads"] as const;
-/** Where a model has OV neurons, a pole's record ends with its links to them; where it has experts, after those
- * with its links to experts. */
-const POLE_RELATIONS_ATTN = [...POLE_RELATIONS_EXT, "inAttn", "outAttn", "drivenAttn", "drivesAttn"] as const;
-const POLE_EXPERT_RELATIONS = ["inExperts", "outExperts", "drivesExperts"] as const;
-/** Where a model has QK neurons, a pole's record ends (past its expert links, if any) with the weight edges into their
- * key and query rows and what it drives there in context; a head's with what it drives there; an OV neuron's
- * also with the QK neurons its firings are read through. */
-const POLE_QUERY_RELATIONS = ["outQuery", "drivesQuery"] as const;
-const HEAD_QUERY_RELATIONS = ["drivesQuery"] as const;
-const ATTN_QUERY_RELATIONS = ["drivenQuery", "outQuery", "drivesQuery"] as const;
-const RELATIONS = [...POLE_RELATIONS_ATTN, ...POLE_EXPERT_RELATIONS, ...POLE_QUERY_RELATIONS, "drivenQuery"] as const;
-const HEAD_RELATIONS_BASE = ["driven", "heads", "qDriven", "qHeads", "kDriven", "kHeads", "drives", "drivesHeads", "with"] as const;
-const HEAD_WEIGHT_RELATIONS = ["in", "inHeads", "qIn", "qInHeads", "kIn", "kInHeads", "out", "outHeads"] as const;
-const HEAD_ATTN_RELATIONS = ["drivenAttn", "qDrivenAttn", "kDrivenAttn", "drivesAttn"] as const;
-const HEAD_EXPERT_RELATIONS = ["inExperts", "qInExperts", "kInExperts", "outExperts", "drivesExperts"] as const;
-/** An OV neuron's record (ATTN_WIRE in the builder): its value's links, then its gate's (`g`), then its write's;
- * where the model has experts, after its gate's mix, the experts it drives. */
-const ATTN_RELATIONS = ["driven", "heads", "drivenAttn", "gDriven", "gHeads", "gDrivenAttn", "in", "inAttn", "gIn", "gInAttn",
-  "out", "outAttn", "drives", "drivesHeads", "drivesAttn", "with"] as const;
-const ATTN_EXPERT_RELATIONS = ["drivesExperts"] as const;
-/** An expert's record (EXPERT_WIRE): its output's links, then its router's (`r`), then its write's. Nothing lists an
- * expert among what drives a unit in context (its neurons do), so it has no `drives`. */
-const EXPERT_RELATIONS = ["driven", "heads", "drivenAttn", "in", "inHeads", "inExperts", "rDriven", "rHeads", "rDrivenAttn", "rIn", "rInHeads", "rInExperts",
-  "out", "outHeads", "outExperts", "with"] as const;
-/** A QK neuron's record (QUERY_WIRE): its key's links, then its query's (`q`), then the OV neurons its reads
- * feed (through their value: a DeltaNet's value path is its memory's read) and the poles firing with each side. */
-const QUERY_RELATIONS = ["driven", "heads", "drivenAttn", "qDriven", "qHeads", "qDrivenAttn", "in", "inAttn", "qIn", "qInAttn",
-  "drivesAttn", "with", "qWith"] as const;
+  | "inOv" | "outOv" | "drivenOv" | "drivesOv" | "inExperts" | "outExperts" | "drivesExperts"
+  | "outQk" | "drivesQk" | "drivenQk"
+  | "outK" | "outQ" | "drivesK" | "drivesQ" | "drivenK" | "drivenQ" | "pairs" | "matched";
+const RELATIONS: readonly Relation[] = [
+  "in", "out", "inHeads", "outHeads", "driven", "drives", "heads", "with", "drivesHeads",
+  "inOv", "outOv", "drivenOv", "drivesOv", "inExperts", "outExperts", "drivesExperts",
+  "outQk", "drivesQk", "drivenQk",
+  "outK", "outQ", "drivesK", "drivesQ", "drivenK", "drivenQ", "pairs", "matched",
+];
 /** Links that name the input they reach their unit through, in the id's top bits. */
-const THROUGH_RELATIONS = new Set(["drivesHeads", "outHeads", "outAttn", "drivesAttn", "outExperts", "drivesExperts", "outQuery", "drivesQuery"]);
+const THROUGH_RELATIONS = new Set(["drivesHeads", "outHeads", "outOv", "drivesOv", "outExperts", "drivesExperts", "outQk", "drivesQk"]);
 /** The input a link reaches a unit through: 0 its value (an expert's output), 1 a head's or QK neuron's query, 2 its
  * key, 3 an OV neuron's gate, 4 an expert's router. */
 export type Through = 0 | 1 | 2 | 3 | 4;
@@ -775,7 +748,7 @@ export type Link = [id: number, value: number, through?: Through];
 export type Mix = [number, number, number];
 /** A head's query or key, an OV neuron's gate or an expert's router: what drives it there in context and by
  * weight, as the top-level links say for its value (an expert's output). */
-export interface HeadInput { driven: Link[]; heads: Link[]; in: Link[]; inHeads: Link[]; drivenAttn: Link[]; inAttn: Link[]; inExperts: Link[]; mix: Mix;
+export interface HeadInput { driven: Link[]; heads: Link[]; in: Link[]; inHeads: Link[]; drivenOv: Link[]; inOv: Link[]; inExperts: Link[]; mix: Mix;
   /** A QK neuron's query: the poles firing with it. */
   with?: Link[] }
 export interface Wire {
@@ -822,62 +795,48 @@ function half(bits: number): number {
 
 const utf8 = new TextDecoder();
 
-function readLinks(view: DataView, start: number, perRelation: number, relations: readonly string[]): Map<string, Link[]> {
-  return new Map(relations.map((relation, r) => {
-    const list: Link[] = [];
-    for (let i = 0; i < perRelation; i += 1) {
-      const at = start + (r * perRelation + i) * ENTRY_BYTES;
-      const id = view.getUint32(at, true);
-      if (id === NO_LINK) break;
-      const value = half(view.getUint16(at + 4, true));
-      list.push(THROUGH_RELATIONS.has(relation) ? [id % 2 ** THROUGH_SHIFT, value, (id >>> THROUGH_SHIFT) as Through] : [id, value]);
-    }
-    return [relation, list] as const;
-  }));
+function readRelation(view: DataView, start: number, perRelation: number, relation: string): Link[] {
+  const list: Link[] = [];
+  const through = THROUGH_RELATIONS.has(relation);
+  for (let i = 0; i < perRelation; i += 1) {
+    const at = start + i * ENTRY_BYTES;
+    const id = view.getUint32(at, true);
+    if (id === NO_LINK) break;
+    const value = half(view.getUint16(at + 4, true));
+    list.push(through ? [id % 2 ** THROUGH_SHIFT, value, (id >>> THROUGH_SHIFT) as Through] : [id, value]);
+  }
+  return list;
 }
 
-/** A unit's record. Its lists are read off its length, and off whether its model has experts (`experts`: then a pole's,
- * a head's and an OV neuron's records end with their links to experts, a fixed block) and QK neurons (`query`:
- * then they end, past those, with their links to QK neurons, another). */
-type WireKind = "pole" | "head" | "attn" | "expert" | "query";
-function wireOf(buffer: ArrayBuffer, perRelation: number, kind: WireKind, experts: boolean, query = false): Wire {
+/** A unit's record, decoded directly from its self-describing `layout` in `index.json` (each entry past the 128-byte
+ * header is either a 6-byte `mix_*` triplet or a `perRelation * 6`-byte relation list). */
+type WireKind = "pole" | "head" | "ov" | "expert" | "qk" | "kn" | "qn";
+function wireOf(buffer: ArrayBuffer, perRelation: number, layout: readonly string[], kind: WireKind): Wire {
   const view = new DataView(buffer);
   const bytes = new Uint8Array(buffer);
   let end = TITLE_START;
   while (end < TITLE_START + TITLE_BYTES && bytes[end] !== 0) end += 1;
   const block = perRelation * ENTRY_BYTES;
-  const isHead = kind === "head";
-  const plain = kind === "expert" || kind === "query";
-  const expertBlock = !experts || plain ? 0 : (kind === "pole" ? POLE_EXPERT_RELATIONS : isHead ? HEAD_EXPERT_RELATIONS : ATTN_EXPERT_RELATIONS).length * block;
-  const queryRelations = !query || plain ? [] : kind === "pole" ? POLE_QUERY_RELATIONS : isHead ? HEAD_QUERY_RELATIONS : ATTN_QUERY_RELATIONS;
-  // The record's length without its expert and query links, which decides which of the earlier lists it has.
-  const bare = buffer.byteLength - expertBlock - queryRelations.length * block;
-  const fits = (relations: readonly string[]) => bare >= LINKS_START + relations.length * block;
-  const baseRelations = kind === "query" ? QUERY_RELATIONS : kind === "expert" ? EXPERT_RELATIONS : kind === "attn" ? ATTN_RELATIONS : isHead ? HEAD_RELATIONS_BASE
-    : fits(POLE_RELATIONS_ATTN) ? POLE_RELATIONS_ATTN : fits(POLE_RELATIONS_EXT) ? POLE_RELATIONS_EXT : POLE_RELATIONS_BASE;
-  const lists = readLinks(view, LINKS_START, perRelation, baseRelations);
-  const inputs = LINKS_START + baseRelations.length * block;
-  const headWeightsStart = inputs + 12;
-  const hasHeadWeights = isHead && bare >= headWeightsStart + HEAD_WEIGHT_RELATIONS.length * block;
-  if (hasHeadWeights) {
-    for (const [k, v] of readLinks(view, headWeightsStart, perRelation, HEAD_WEIGHT_RELATIONS)) lists.set(k, v);
-    const attnStart = headWeightsStart + HEAD_WEIGHT_RELATIONS.length * block;
-    if (bare >= attnStart + HEAD_ATTN_RELATIONS.length * block) {
-      for (const [k, v] of readLinks(view, attnStart, perRelation, HEAD_ATTN_RELATIONS)) lists.set(k, v);
+  const mixAt = (at: number): Mix => [half(view.getUint16(at, true)), half(view.getUint16(at + 2, true)), half(view.getUint16(at + 4, true))];
+  const lists = new Map<string, Link[]>();
+  const mixes = new Map<string, Mix>();
+  let at = LINKS_START;
+  for (const field of layout) {
+    if (field.startsWith("mix_")) {
+      mixes.set(field, mixAt(at));
+      at += 6;
+    } else {
+      lists.set(field, readRelation(view, at, perRelation, field));
+      at += block;
     }
   }
-  if (expertBlock) {
-    const relations = kind === "pole" ? POLE_EXPERT_RELATIONS : isHead ? HEAD_EXPERT_RELATIONS : ATTN_EXPERT_RELATIONS;
-    for (const [k, v] of readLinks(view, bare, perRelation, relations)) lists.set(k, v);
-  }
-  if (queryRelations.length) for (const [k, v] of readLinks(view, bare + expertBlock, perRelation, queryRelations)) lists.set(k, v);
   const list = (relation: string) => lists.get(relation) ?? [];
-  const mixAt = (at: number): Mix => [half(view.getUint16(at, true)), half(view.getUint16(at + 2, true)), half(view.getUint16(at + 4, true))];
   const links = Object.fromEntries(RELATIONS.map((relation) => [relation, list(relation)])) as Record<Relation, Link[]>;
-  const input = (prefix: string, mix: number): HeadInput => ({
+  const input = (prefix: string, mixKey: string): HeadInput => ({
     driven: list(`${prefix}Driven`), heads: list(`${prefix}Heads`), in: list(`${prefix}In`), inHeads: list(`${prefix}InHeads`),
-    drivenAttn: list(`${prefix}DrivenAttn`), inAttn: list(`${prefix}InAttn`), inExperts: list(`${prefix}InExperts`), mix: mixAt(mix),
-    ...(kind === "query" ? { with: list(`${prefix}With`) } : {}),
+    drivenOv: list(`${prefix}DrivenOv`), inOv: list(`${prefix}InOv`), inExperts: list(`${prefix}InExperts`),
+    mix: mixes.get(mixKey) ?? [0, 0, 0],
+    ...(kind === "qk" ? { with: list(`${prefix}With`) } : {}),
   });
   return {
     title: utf8.decode(bytes.subarray(TITLE_START, end)),
@@ -887,11 +846,11 @@ function wireOf(buffer: ArrayBuffer, perRelation: number, kind: WireKind, expert
     mix: mixAt(12),
     links,
     detail: [bytes[2], view.getUint32(4, true), view.getUint32(8, true)],
-    hasWeightEdges: !isHead || hasHeadWeights,
-    ...(isHead ? { query: input("q", inputs), key: input("k", inputs + 6) } : {}),
-    ...(kind === "attn" ? { gate: input("g", inputs) } : {}),
-    ...(kind === "expert" ? { router: input("r", inputs) } : {}),
-    ...(kind === "query" ? { read: input("q", inputs) } : {}),
+    hasWeightEdges: kind !== "head" || lists.has("in"),
+    ...(kind === "head" ? { query: input("q", "mix_q"), key: input("k", "mix_k") } : {}),
+    ...(kind === "ov" ? { gate: input("g", "mix_g") } : {}),
+    ...(kind === "expert" ? { router: input("r", "mix_r") } : {}),
+    ...(kind === "qk" ? { read: input("q", "mix_q") } : {}),
   };
 }
 
@@ -918,10 +877,10 @@ function ownPoleWire(model: ModelId, id: number, early: boolean) {
   if (!early) promote(key);
   return records(key, async () => {
     if (early) ahead.add(key);
-    const { wire, neuronsPerLayer: mlp, connections, experts, query, graphParts } = await ownIndex(model);
+    const { wire, wireLayout, neuronsPerLayer: mlp, connections, graphParts } = await ownIndex(model);
     const { layer, neuron, pole } = poleOf(mlp, id), split = graphParts === 2 && pole < 0;
     const path = `mlp/L${pad(layer)}/graph${split ? "-1" : ""}.bin`;
-    return wireOf(await range(await dataUrl(model, path), (neuron + (pole < 0 && !split ? mlp : 0)) * wire, wire, early ? key : undefined), connections, "pole", !!experts?.wire, !!query?.wire);
+    return wireOf(await range(await dataUrl(model, path), (neuron + (pole < 0 && !split ? mlp : 0)) * wire, wire, early ? key : undefined), connections, wireLayout, "pole");
   });
 }
 function ownHeadWire(model: ModelId, id: number, early: boolean) {
@@ -929,8 +888,8 @@ function ownHeadWire(model: ModelId, id: number, early: boolean) {
   if (!early) promote(key);
   return records(key, async () => {
     if (early) ahead.add(key);
-    const { headWire, connections, experts, query } = await ownIndex(model);
-    return wireOf(await range(await dataUrl(model, "heads/graph.bin"), id * headWire, headWire, early ? key : undefined), connections, "head", !!experts?.wire, !!query?.wire);
+    const { headWire, headWireLayout, connections } = await ownIndex(model);
+    return wireOf(await range(await dataUrl(model, "heads/graph.bin"), id * headWire, headWire, early ? key : undefined), connections, headWireLayout, "head");
   });
 }
 /** An OV neuron pole's record. Its layer's file holds as many records as that layer has OV neurons. */
@@ -939,12 +898,12 @@ export function loadAttnWire(model: ModelId, id: number, early = false): Promise
   if (!early) promote(key);
   return records(key, async () => {
     if (early) ahead.add(key);
-    const { attn, connections, experts, query } = await ownIndex(model);
-    if (!attn) throw new Error(`${model} has no OV neurons`);
-    const { layer, neuron, pole } = poleOf(attn.perLayer, id);
-    const meta = attn.layerMeta[layer];
+    const { ov, connections } = await ownIndex(model);
+    if (!ov) throw new Error(`${model} has no OV neurons`);
+    const { layer, neuron, pole } = poleOf(ov.perLayer, id);
+    const meta = ov.layerMeta[layer];
     const width = (meta?.heads ?? 0) * (meta?.width ?? 0);
-    return wireOf(await range(await dataUrl(model, `ov/L${pad(layer)}/graph.bin`), (neuron + (pole < 0 ? width : 0)) * attn.wire, attn.wire, early ? key : undefined), connections, "attn", !!experts?.wire, !!query?.wire);
+    return wireOf(await range(await dataUrl(model, `ov/L${pad(layer)}/graph.bin`), (neuron + (pole < 0 ? width : 0)) * ov.wire, ov.wire, early ? key : undefined), connections, ov.layout, "ov");
   });
 }
 /** A QK neuron pole's record. Its layer's file holds as many records as that layer has QK neurons. */
@@ -953,12 +912,12 @@ export function loadQueryWire(model: ModelId, id: number, early = false): Promis
   if (!early) promote(key);
   return records(key, async () => {
     if (early) ahead.add(key);
-    const { query, connections } = await ownIndex(model);
-    if (!query) throw new Error(`${model} has no QK neurons`);
-    const { layer, neuron, pole } = poleOf(query.perLayer, id);
-    const meta = query.layerMeta[layer];
+    const { qk, connections } = await ownIndex(model);
+    if (!qk) throw new Error(`${model} has no QK neurons`);
+    const { layer, neuron, pole } = poleOf(qk.perLayer, id);
+    const meta = qk.layerMeta[layer];
     const width = (meta?.heads ?? 0) * (meta?.width ?? 0);
-    return wireOf(await range(await dataUrl(model, `qk/L${pad(layer)}/graph.bin`), (neuron + (pole < 0 ? width : 0)) * query.wire, query.wire, early ? key : undefined), connections, "query", false);
+    return wireOf(await range(await dataUrl(model, `qk/L${pad(layer)}/graph.bin`), (neuron + (pole < 0 ? width : 0)) * qk.wire, qk.wire, early ? key : undefined), connections, qk.layout, "qk");
   });
 }
 /** An expert's record, by its id (layer × experts + expert). */
@@ -969,7 +928,7 @@ export function loadExpertWire(model: ModelId, id: number, early = false): Promi
     if (early) ahead.add(key);
     const { experts, connections } = await ownIndex(model);
     if (!experts?.wire) throw new Error(`${model} has no expert records`);
-    return wireOf(await range(await dataUrl(model, "experts/graph.bin"), id * experts.wire, experts.wire, early ? key : undefined), connections, "expert", true);
+    return wireOf(await range(await dataUrl(model, "experts/graph.bin"), id * experts.wire, experts.wire, early ? key : undefined), connections, experts.layout, "expert");
   });
 }
 /** A borrower's record: its own, with the lender's title. */
@@ -1026,13 +985,13 @@ const ownNeuron = async (model: ModelId, layer: number, neuron: number): Promise
 /** An OV neuron's detail, from where its record says it is. */
 export const loadAttn = (model: ModelId, layer: number, neuron: number): Promise<AttnDetail | null> => details(`${model}/attn:${layer}:${neuron}`, async () => {
   const index = await ownIndex(model);
-  if (!index.attn) return null;
+  if (!index.ov) return null;
   const [[pack, offset, length], vocab] = await Promise.all([
-    loadAttnWire(model, attnPoleId(index.attn.perLayer, layer, neuron, 1)).then((wire) => wire.detail), loadVocab(model),
+    loadAttnWire(model, attnPoleId(index.ov.perLayer, layer, neuron, 1)).then((wire) => wire.detail), loadVocab(model),
   ]);
   if (!length) return null;
   const raw = JSON.parse(await inflated(await range(await dataUrl(model, `ov/L${pad(layer)}/units-${pad(pack)}.bin`), offset, length))) as RawNeuron & { h: number; c: number };
-  const { reads = [], stream = [] } = index.attn.layerMeta[layer] ?? {};
+  const { reads = [], stream = [] } = index.ov.layerMeta[layer] ?? {};
   return {
     n: raw.n, h: raw.h, c: raw.c,
     poles: raw.poles.map((pole) => ({
@@ -1053,13 +1012,13 @@ const sided = (side: QuerySideKey, header: ReadInfo[]) => header.map((info) => (
 /** A QK neuron's detail, from where its record says it is. */
 export const loadQuery = (model: ModelId, layer: number, neuron: number): Promise<QueryDetail | null> => details(`${model}/query:${layer}:${neuron}`, async () => {
   const index = await ownIndex(model);
-  if (!index.query) return null;
+  if (!index.qk) return null;
   const [[pack, offset, length], vocab] = await Promise.all([
-    loadQueryWire(model, queryPoleId(index.query.perLayer, layer, neuron, 1)).then((wire) => wire.detail), loadVocab(model),
+    loadQueryWire(model, queryPoleId(index.qk.perLayer, layer, neuron, 1)).then((wire) => wire.detail), loadVocab(model),
   ]);
   if (!length) return null;
   const raw = JSON.parse(await inflated(await range(await dataUrl(model, `qk/L${pad(layer)}/units-${pad(pack)}.bin`), offset, length))) as RawQuery;
-  const { reads = [], stream } = index.query.layerMeta[layer] ?? {};
+  const { reads = [], stream } = index.qk.layerMeta[layer] ?? {};
   const sideOf = (side: QuerySideKey, rawSide: RawQuerySide): QuerySide => ({
     ...rawSide,
     reads: readsOf(sided(side, reads), rawSide.reads, vocab),
@@ -1072,52 +1031,39 @@ export const loadQuery = (model: ModelId, layer: number, neuron: number): Promis
 
 // ---------- K and Q neurons (synthetic, on trial): `k/` and `q/`, laid out as QK neurons' `qk/`
 
-const KQ_DIR: Record<KQUnit, string> = { kn: "k", qn: "q" };
+const KQ_DIR: Record<KQUnit, "k" | "q"> = { kn: "k", qn: "q" };
 /** Every K or Q neuron of a softmax layer, as a layer's neurons are listed: [neuron, title +, title −, …]; a title
  * reads query → key, its peaks and the tokens its matches land on. */
 export const loadKQRows = (model: ModelId, kind: KQUnit, layer: number) => layers(`${model}/${kind}-rows:${layer}`, async () =>
   (await fetchJson<{ layer: number; neurons: RawRow[] }>(model, `${KQ_DIR[kind]}/L${pad(layer)}/index.json`)).neurons.map((row): IndexRow => [layer, ...row]));
-/** A K or Q neuron pole's record: its header (title, where its detail is) and its links, `pairs` through M and
- * `matched` in context, ids on the other kind's grid. */
-export interface KQWire { title: string; silent: boolean; detail: [number, number, number]; pairs: Link[]; matched: Link[] }
-export function loadKQWire(model: ModelId, kind: KQUnit, layer: number, neuron: number, pole: number): Promise<KQWire> {
-  return records(`${model}/${kind}-wire:${layer}:${neuron}:${pole}`, async () => {
-    const meta = (await ownIndex(model))[kind];
+/** A K or Q neuron pole's record, by its id on its kind's grid (`layer · 2N + n`, `+ N` for its − pole): decoded
+ * from its self-describing `layout` in `index.json` (both 2-relation pairs-only and full-circuit builds). */
+export function loadKQPoleWire(model: ModelId, kind: KQUnit, id: number, early = false): Promise<Wire> {
+  const key = `${model}/${kind}-wire:${id}`;
+  if (!early) promote(key);
+  return records(key, async () => {
+    if (early) ahead.add(key);
+    const index = await ownIndex(model);
+    const dir = KQ_DIR[kind], meta = index[dir];
     if (!meta) throw new Error(`${model} has no ${kind === "kn" ? "K" : "Q"} neurons`);
+    const { layer, neuron, pole } = poleOf(meta.perLayer, id);
     const layerMeta = meta.layerMeta[layer];
     const width = (layerMeta?.heads ?? 0) * (layerMeta?.width ?? 0);
-    const buffer = await range(await dataUrl(model, `${KQ_DIR[kind]}/L${pad(layer)}/graph.bin`), (neuron + (pole < 0 ? width : 0)) * meta.wire, meta.wire);
-    const view = new DataView(buffer), bytes = new Uint8Array(buffer);
-    let end = TITLE_START;
-    while (end < TITLE_START + TITLE_BYTES && bytes[end] !== 0) end += 1;
-    const per = (meta.wire - LINKS_START) / 2 / ENTRY_BYTES;
-    const lists = readLinks(view, LINKS_START, per, ["pairs", "matched"]);
-    return { title: utf8.decode(bytes.subarray(TITLE_START, end)), silent: (bytes[1] & 2) !== 0, detail: [bytes[2], view.getUint32(4, true), view.getUint32(8, true)],
-      pairs: lists.get("pairs") ?? [], matched: lists.get("matched") ?? [] };
+    const buffer = await range(await dataUrl(model, `${dir}/L${pad(layer)}/graph.bin`), (neuron + (pole < 0 ? width : 0)) * meta.wire, meta.wire, early ? key : undefined);
+    return wireOf(buffer, index.connections, meta.layout, kind);
   });
-}
-/** A K or Q neuron pole's record as the connections graph reads a unit's (trace.ts), by its id on its kind's grid
- * (`layer · 2N + n`, `+ N` for its − pole): its partners through M (`kqPairs`) and in its matches (`kqMatched`), every
- * other list empty. */
-export async function loadKQPoleWire(model: ModelId, kind: KQUnit, id: number): Promise<Wire> {
-  const meta = (await ownIndex(model))[kind];
-  if (!meta) throw new Error(`${model} has no ${kind === "kn" ? "K" : "Q"} neurons`);
-  const { layer, neuron, pole } = poleOf(meta.perLayer, id);
-  const wire = await loadKQWire(model, kind, layer, neuron, pole);
-  const links = Object.fromEntries(ALL_RELATIONS.map((relation) => [relation, [] as Link[]])) as Record<Relation, Link[]>;
-  links.kqPairs = wire.pairs;
-  links.kqMatched = wire.matched;
-  return { title: wire.title, conf: 0, writes: false, silent: wire.silent, mix: [0, 0, 0], links, detail: wire.detail, hasWeightEdges: true };
 }
 type RawKQPole = Omit<KQPole, "reads" | "stream" | "drivers" | "via"> & { reads: RawRead[]; stream?: RawRead[]; drivers?: RawPairs; via?: ([number, number, number] | [number, number])[] };
 /** A K or Q neuron's detail, from where its record says it is. */
 export const loadKQ = (model: ModelId, kind: KQUnit, layer: number, neuron: number): Promise<KQDetail | null> => details(`${model}/${kind}:${layer}:${neuron}`, async () => {
   const index = await ownIndex(model);
-  const meta = index[kind];
+  const dir = KQ_DIR[kind], meta = index[dir];
   if (!meta) return null;
-  const [[pack, offset, length], vocab] = await Promise.all([loadKQWire(model, kind, layer, neuron, 1).then((wire) => wire.detail), loadVocab(model)]);
+  const [[pack, offset, length], vocab] = await Promise.all([
+    loadKQPoleWire(model, kind, poleId(meta.perLayer, layer, neuron, 1)).then((wire) => wire.detail), loadVocab(model),
+  ]);
   if (!length) return null;
-  const raw = JSON.parse(await inflated(await range(await dataUrl(model, `${KQ_DIR[kind]}/L${pad(layer)}/units-${pad(pack)}.bin`), offset, length))) as Omit<KQDetail, "poles"> & { poles: RawKQPole[] };
+  const raw = JSON.parse(await inflated(await range(await dataUrl(model, `${dir}/L${pad(layer)}/units-${pad(pack)}.bin`), offset, length))) as Omit<KQDetail, "poles"> & { poles: RawKQPole[] };
   const { reads = [], stream } = meta.layerMeta[layer] ?? {};
   return {
     ...raw,
@@ -1138,7 +1084,7 @@ export const kvHeadId = (layer: number, head: number) => `L${layer}KV${head}`;
 /** An OV neuron's or a QK neuron's labels, a pole each, read without its reads and so without the
  * vocabulary they need: what the About page shows of its specimens. */
 export async function loadChannelLabels(model: ModelId, kind: "attn" | "query", layer: number, neuron: number): Promise<(AttnLabel | QueryLabel)[] | null> {
-  const index = await ownIndex(model), meta = kind === "attn" ? index.attn : index.query;
+  const index = await ownIndex(model), meta = kind === "attn" ? index.ov : index.qk;
   if (!meta) return null;
   const wire = await (kind === "attn" ? loadAttnWire : loadQueryWire)(model, attnPoleId(meta.perLayer, layer, neuron, 1));
   const [pack, offset, length] = wire.detail;

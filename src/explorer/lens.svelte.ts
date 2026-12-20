@@ -134,16 +134,16 @@ export class Lens {
 
   /** Every neuron of the layer, most legible first: the order j and k step through. */
   readonly neuronRows = $derived<IndexRow[]>(this.layerRows?.model === this.modelId && this.layerRows.layer === this.layer ? [...this.layerRows.rows].sort((a, b) => b[4] - a[4]) : []);
-  attnWidthAt = (layer: number) => (this.index?.id === this.modelId ? this.index.attn?.layerMeta[layer]?.width ?? 0 : 0);
+  attnWidthAt = (layer: number) => (this.index?.id === this.modelId ? this.index.ov?.layerMeta[layer]?.width ?? 0 : 0);
   /** A DeltaNet layer's key heads and their width (QK neurons a key head), from the index; 0s elsewhere. */
   queryShapeAt = (layer: number) => {
-    const meta = this.index?.id === this.modelId ? this.index.query?.layerMeta[layer] : undefined;
+    const meta = this.index?.id === this.modelId ? this.index.qk?.layerMeta[layer] : undefined;
     return { heads: meta?.heads ?? 0, width: meta?.width ?? 0 };
   };
   /** Heads to a key head in a DeltaNet layer (Qwen3.5's value heads outnumber its key heads two to one): head h reads key
    * head ⌊h ÷ ratio⌋. */
   keyRatio = (layer: number) => {
-    const keys = this.queryShapeAt(layer).heads, heads = this.index?.id === this.modelId ? this.index.attn?.layerMeta[layer]?.heads ?? 0 : 0;
+    const keys = this.queryShapeAt(layer).heads, heads = this.index?.id === this.modelId ? this.index.ov?.layerMeta[layer]?.heads ?? 0 : 0;
     return keys && heads ? Math.max(1, Math.round(heads / keys)) : 1;
   };
   /** The layer's experts, in index order. */
@@ -234,7 +234,7 @@ export class Lens {
   /** The selected OV neuron's head and channel, known from its number before its detail loads. */
   readonly attnPlace = $derived.by(() => {
     if (this.unit !== "attn" || this.selected === null) return null;
-    const meta = this.index?.id === this.modelId ? this.index.attn?.layerMeta[this.layer] : undefined;
+    const meta = this.index?.id === this.modelId ? this.index.ov?.layerMeta[this.layer] : undefined;
     if (!meta?.width || !meta.heads) return null;
     return { head: Math.floor(this.selected / meta.width), channel: this.selected % meta.width, heads: meta.heads, width: meta.width };
   });
@@ -370,7 +370,7 @@ export class Lens {
   });
   /** Going to another model's neuron from this one, read from the same side. */
   carrySide = (model: ModelId, layer: number, index: number) => {
-    if (this.unit === "neurons" && (this.neuronDetail || this.chosenSide?.key === this.neuronKey)) this.chosenSide = { key: `${model}/L${layer}/mlp${index}`, side: this.side };
+    if (this.unit === "neurons" && (this.neuronDetail || this.chosenSide?.key === this.neuronKey)) this.chosenSide = { key: `${model}/L${layer}/n${index}`, side: this.side };
   };
   /** Key-value head read by the selected head, and every query head in this layer that shares it. */
   readonly selectedKv = $derived(this.unit === "heads" ? (this.selectedHeadRow?.[2] ?? this.headDetail?.kv ?? null) : null);

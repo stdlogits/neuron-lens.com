@@ -18,15 +18,15 @@ const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toL
 type Id = { layer?: number; kind?: Kind; index?: number };
 /** An ID, or part of one: a layer, a kind and an index, any of which may be left open; a kind's letters may name two. */
 const KINDS: Record<string, Kind[]> = {
-  mlp: ["neuron", "expert"], ov: ["attn"], qk: ["query"], n: ["neuron"], h: ["head"], q: ["head", "query"], v: ["head"], a: ["attn"], e: ["expert"],
-  neurons: ["neuron"], heads: ["head"], attn: ["attn"], experts: ["expert"], query: ["query"],
+  mlp: ["neuron", "expert"], ov: ["attn"], qk: ["query"], n: ["neuron"], h: ["head"], q: ["head", "query", "qn"], k: ["kn"], v: ["head"], a: ["attn"], e: ["expert"],
+  neurons: ["neuron"], heads: ["head"], attn: ["attn"], experts: ["expert"], query: ["query"], kn: ["kn"], qn: ["qn"],
 };
-const UNIT_KIND: Record<string, Kind> = { neurons: "neuron", heads: "head", attn: "attn", experts: "expert", query: "query" };
+const UNIT_KIND: Record<string, Kind> = { neurons: "neuron", heads: "head", attn: "attn", experts: "expert", query: "query", kn: "kn", qn: "qn" };
 function idsOf(text: string, model: ModelInfo): Id[] | null {
   const refs = parseRefs(text, model).filter((ref) => !ref.keyHead);
   if (refs.length) return refs.map((ref) => ({ layer: ref.layer, kind: UNIT_KIND[ref.unit], index: ref.index }));
   const bare = text.toLowerCase().replace(/[\s·.:,_/+\-−]/g, "");
-  const parts = bare.match(/^(?:l(\d{1,2}))?(?:(mlp|ov|qk|[nhaeqv])(\d{1,6}))?$/);
+  const parts = bare.match(/^(?:l(\d{1,2}))?(?:(mlp|ov|qk|[nhaeqvk])(\d{1,6}))?$/);
   if (!parts || (!parts[1] && !parts[2])) return null;
   const layer = parts[1] === undefined ? undefined : Number(parts[1]), index = parts[3] === undefined ? undefined : Number(parts[3]);
   return parts[2] === undefined ? [{ layer, index }] : KINDS[parts[2]].map((kind) => ({ layer, kind, index }));
@@ -50,7 +50,7 @@ export function find(query: string, nodes: GraphNode[], from: Sources): Set<stri
   for (const n of nodes) {
     const title = fold(n.wire?.title ?? "");
     const titled = words.every((word, i) => title.includes(word) || (stems[i].length >= 3 && title.includes(stems[i])));
-    const matched = fires && (n.kind === "head" ? fires.heads : n.kind === "neuron" ? fires.neurons : n.kind === "query" ? fires.query : null)?.has(matchKey(n.layer, n.index));
+    const matched = fires && (n.kind === "head" ? fires.heads : n.kind === "neuron" ? fires.neurons : n.kind === "query" ? fires.query : n.kind === "kn" ? fires.kn : n.kind === "qn" ? fires.qn : null)?.has(matchKey(n.layer, n.index));
     if (titled || matched) found.add(n.key);
   }
   return found;

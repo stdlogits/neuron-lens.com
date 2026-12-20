@@ -261,7 +261,7 @@ export async function findWords(query: string, model: ModelInfo, index: CatalogI
     const ref = id & POSTING.id, head = (id & POSTING.head) !== 0, other = (id & POSTING.unit) !== 0, query = (id & POSTING.query) !== 0;
     if (query) {
       // A QK neuron's pole (a labelled build's): its title, key → query, from its record.
-      const { layer, neuron, pole } = queryPoleOf(index.query?.perLayer ?? model.query ?? 1, ref);
+      const { layer, neuron, pole } = queryPoleOf(index.qk?.perLayer ?? model.query ?? 1, ref);
       r = { unit: "query", layer, index: neuron, side: pole < 0 ? 1 : 0, title: "", matched: "", score: 0 };
       titled = whole.length >= 3 && hit.said === asked.length;
       said = hit.said > 0;
@@ -271,7 +271,7 @@ export async function findWords(query: string, model: ModelInfo, index: CatalogI
         const experts = model.experts ?? 1;
         r = { unit: "experts", layer: Math.floor(ref / experts), index: ref % experts, side: 2, title: "", matched: "", score: 0 };
       } else {
-        const { layer, neuron, pole } = attnPoleOf(index.attn?.perLayer ?? model.attn ?? 1, ref);
+        const { layer, neuron, pole } = attnPoleOf(index.ov?.perLayer ?? model.attn ?? 1, ref);
         r = { unit: "attn", layer, index: neuron, side: pole < 0 ? 1 : 0, title: "", matched: "", score: 0 };
       }
       titled = whole.length >= 3 && hit.said === asked.length;
