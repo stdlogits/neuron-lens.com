@@ -27,7 +27,7 @@ python scripts/02_fit.py --lens R --model Qwen/Qwen3-8B --docs 1000 --device cud
 python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cuda`;
   const CITE = `@software{neuron_lens_2026,
   title  = {neuron-lens: every MLP neuron and attention head of open language models},
-  author = {a9lim and treetown and Claude},
+  author = {a9lim and treetown},
   year   = {2026},
   url    = {https://neuron-lens.com},
   note   = {Code: https://github.com/stdlogits/neuron-lens; data and lenses: https://huggingface.co/stdlogits}

@@ -2,7 +2,7 @@
 
 > {{description}}
 
-Neuron Lens (https://neuron-lens.com) is the explorer of neuron-lens, a public catalog of every MLP neuron and attention head in open-weight models, by a9lim (https://a9l.im) and treetown (https://logits.ml) with Claude. Its premise is the one argued in Nick Cammarata's "Neural Networks Are Already Clean" (Goodfire, 2026, https://already-clean.goodfire.com/): a model's own neurons are legible units, and apparent polysemanticity mostly comes from ordinary, fixable causes (weak tools, poor architectures, neurons that generalize in a few related directions) rather than superposition, so neurons can be studied directly rather than through a learned decomposition. neuron-lens adds evidence that needs no forward pass: two Jacobian lenses read each neuron's input and output directions from the weights alone, and those reads agree with what steering the neuron does and with what it fires on.
+Neuron Lens (https://neuron-lens.com) is the explorer of neuron-lens, a public catalog of every MLP neuron and attention head in open-weight models, by a9lim (https://a9l.im) and treetown (https://logits.ml). Its premise is the one argued in Nick Cammarata's "Neural Networks Are Already Clean" (Goodfire, 2026, https://already-clean.goodfire.com/): a model's own neurons are legible units, and apparent polysemanticity mostly comes from ordinary, fixable causes (weak tools, poor architectures, neurons that generalize in a few related directions) rather than superposition, so neurons can be studied directly rather than through a learned decomposition. neuron-lens adds evidence that needs no forward pass: two Jacobian lenses read each neuron's input and output directions from the weights alone, and those reads agree with what steering the neuron does and with what it fires on.
 
 It shows the models' own MLP neurons and attention heads, each read without a learned dictionary. Feature browsers such as Neuronpedia (https://www.neuronpedia.org) mostly show the features of learned decompositions (sparse autoencoders, transcoders) instead; the two answer different questions and can be read side by side.
 
@@ -93,7 +93,7 @@ Every address can be fetched without running script (experts' and tokens' get th
 
 ## Citing
 
-Neuron Lens and the neuron-lens catalog are by a9lim and treetown, with Claude (2026). Cite the catalog and lenses as the repository's `CITATION.cff` says (https://github.com/stdlogits/neuron-lens), and a unit by its address, such as `https://neuron-lens.com/qwen3-8b/L8/mlp344`. The catalog and the lenses are CC BY 4.0; the labels are Claude Haiku 5.5's, written from the evidence shown beside them.
+Neuron Lens and the neuron-lens catalog are by a9lim and treetown (2026). Cite the catalog and lenses as the repository's `CITATION.cff` says (https://github.com/stdlogits/neuron-lens), and a unit by its address, such as `https://neuron-lens.com/qwen3-8b/L8/mlp344`. The catalog and the lenses are CC BY 4.0; the labels are Claude Haiku 5.5's, written from the evidence shown beside them.
 
 ## Research and data
 

@@ -38,7 +38,6 @@
     lines: [
       { name: ext("a9lim"), detail: [ext("@_a9lim", "https://x.com/_a9lim"), ext("a9l.im", "https://a9l.im")] },
       { name: ext("treetown"), detail: [ext("@treetowntree", "https://x.com/treetowntree"), ext("logits.ml", "https://logits.ml")] },
-      { name: ext("Claude"), detail: [ext("Anthropic", "https://www.anthropic.com")] },
     ],
     note: "Labels and translations by Claude Haiku 5.5.",
   };
