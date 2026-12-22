@@ -3,7 +3,7 @@
 </script>
 
 <footer>
-  <span>Neuron Lens, by a9lim, treetown and Claude</span>
+  <span>Neuron Lens, by a9lim and treetown</span>
   <nav aria-label="More">
     <a href="/guide">Guide</a>
     <a href="/about">About</a>

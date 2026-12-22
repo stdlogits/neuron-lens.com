@@ -18,8 +18,6 @@ numbers are arbitrary, so any one-to-one scramble is as true as another).
 
 scripts/site/render.mjs runs it and sets the type over it (card.html). Needs
 numpy, scipy and Pillow, and Logprob's paint (node_modules, or LOGPROB_PAINT).
-
-Written by Claude, 2026-11-16.
 """
 import base64
 import json
