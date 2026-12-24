@@ -651,14 +651,15 @@ class Director {
     this.run();
   }
 
-  /** Her page's parts come in as the wash reaches them, each held at the film's own time. */
+  /** Her page's parts come in as the wash reaches them, each held at the film's own time. (Moved by `transform`: some are set
+   * on their mark by `translate`, and would jump to it once the page is at rest.) */
   private enter() {
     this.entrances.forEach((one) => one.cancel());
     this.entrances = [];
     for (const part of this.set?.root.querySelectorAll<HTMLElement>("[data-in]") ?? []) {
       const box = part.getBoundingClientRect(), d = Math.hypot(box.left + Math.min(box.width, 240) / 2 - this.origin[0], box.top + scrollY + box.height / 2 - this.origin[1]);
       const from = (this.blown ? 0.85 + (d / this.far) * 0.9 : arrival(d, this.far) + 0.12) + Number(part.dataset.in || 0);
-      const one = part.animate({ opacity: [0, 1], filter: ["blur(7px)", "blur(0px)"], translate: ["0 8px", "0 0"] }, { duration: 900, delay: Math.min(from, END - 1) * 1000, fill: "both", easing: "cubic-bezier(.2,.5,.3,1)" });
+      const one = part.animate({ opacity: [0, 1], filter: ["blur(7px)", "blur(0px)"], transform: ["translateY(8px)", "none"] }, { duration: 900, delay: Math.min(from, END - 1) * 1000, fill: "both", easing: "cubic-bezier(.2,.5,.3,1)" });
       one.pause();
       this.entrances.push(one);
     }
