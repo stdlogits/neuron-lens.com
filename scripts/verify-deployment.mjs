@@ -150,10 +150,10 @@ export async function checkHtml(origin, rules, buildDir) {
     bodies.push(await response.text());
   }
   // Nor is a picture's address that names none yet, or Cloudflare would answer that for hours after a deploy brings it.
-  const picture = await get(origin, `${missing}.svg`);
-  assert.equal(picture.status, 404, `${missing}.svg: HTTP ${picture.status}`);
-  assertHeaders(picture, rules, `${missing}.svg`);
-  await picture.body?.cancel();
+  const none = await get(origin, `${missing}.svg`);
+  assert.equal(none.status, 404, `${missing}.svg: HTTP ${none.status}`);
+  assertHeaders(none, rules, `${missing}.svg`);
+  await none.body?.cancel();
   const [html, home, unit, layer, about] = bodies;
   assert.ok(html.includes('id="app"') && html.includes('<div class="summary">'), `${missing} is not the app's index.html with its summary`);
   for (const [i, body] of bodies.entries()) assert.deepEqual(assetRefs(body), assetRefs(html), `${paths[i]} is another build's page than ${missing}`);
