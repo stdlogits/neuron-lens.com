@@ -30,9 +30,10 @@
 :root[data-theme="dark"] .daughter :is(main, .colophon, .ring, .slip), :root[data-theme="dark"] .daughter.resting > .hero > :is(header, .words) { --accent: var(--by-night); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme]) .daughter :is(main, .colophon, .ring, .slip), :root:not([data-theme]) .daughter.resting > .hero > :is(header, .words) { --accent: var(--by-night); } }
 
-:root[data-daughter] { background: #f8f6f0; }
-:root[data-theme="dark"][data-daughter] { background: #1b1f2c; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme])[data-daughter] { background: #1b1f2c; } }
+/* (An iPhone colours what is behind its clock and its address bar from the body.) */
+:root[data-daughter], :root[data-daughter] body { background: #f8f6f0; }
+:root[data-theme="dark"][data-daughter], :root[data-theme="dark"][data-daughter] body { background: #1b1f2c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme])[data-daughter], :root:not([data-theme])[data-daughter] body { background: #1b1f2c; } }
 .daughter { position: relative; min-height: 100svh; background: var(--paper); color: var(--ink); font: var(--type-body); font-variant-numeric: lining-nums; transition: background-color .5s, color .5s; }
 :root[data-held] { overflow: hidden; scrollbar-gutter: stable; }
 .daughter.over { position: absolute; inset: 0 0 auto; height: 100%; min-height: 100lvh; overflow: hidden; clip-path: circle(0 at 0 0); }
@@ -40,11 +41,14 @@
 .daughter :is(a, button, input):focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
 .daughter .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 :where(.daughter) button { font: inherit; color: inherit; }
+/* (Tapped twice in a hurry, an iPhone would zoom in, and count neither tap.) */
+:where(.daughter, .daughter *), :where(.daughter, .daughter *)::before, :where(.daughter, .daughter *)::after { touch-action: manipulation; }
 .daughter h2, .daughter h3 { font-weight: 400; }
 
 .daughter .hero { position: relative; height: clamp(640px, calc(100svh - 72px), 900px); overflow: clip; }
-.daughter > .hero > header { position: relative; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 20px; width: 100%; max-width: var(--page); margin: 0 auto; padding: 16px var(--gutter); }
-.daughter .mark { color: var(--red); font: 600 20px/28px "Wix Madefor Display", sans-serif; letter-spacing: -.02em; white-space: nowrap; transition: color .8s var(--soak); user-select: none; }
+.daughter > .hero > header { position: relative; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 20px; width: 100%; max-width: var(--page); margin: 0 auto; padding: 16px var(--gutter-right) 16px var(--gutter-left); }
+.daughter .mark { color: var(--red); font: 600 20px/28px "Wix Madefor Display", sans-serif; letter-spacing: -.02em; white-space: nowrap; transition: color .8s var(--soak); position: relative; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.daughter .mark::before { content: ""; position: absolute; inset: -8px -10px; }
 
 .daughter .words { position: relative; z-index: 3; width: min(400px, 34%); margin-left: max(var(--gutter), calc((100% - var(--page)) / 2 + var(--gutter))); padding-top: 22px; }
 .daughter h1 { display: flex; align-items: flex-start; gap: 16px; margin: 0; font: 400 64px/1 var(--serif); letter-spacing: -.03em; }
@@ -65,6 +69,8 @@
 .daughter .glide-thumb { transition: transform var(--glide) var(--ease), width var(--glide) var(--ease), height var(--glide) var(--ease), opacity var(--fast) var(--ease), background-color .8s var(--soak); }
 .daughter .meter i { transition: transform var(--glide) var(--ease), background-color .8s var(--soak); }
 .daughter .tabs button { position: relative; }
+/* (Q and K are a letter wide, and a finger is not: what can be pressed goes on into the room between them.) */
+.daughter .tabs button::before { content: ""; position: absolute; inset: -6px -7px; }
 .daughter .tabs button::after { content: ""; position: absolute; inset: auto -2px 3px; height: 5px; border-radius: 50% 40% 55% 45%; --own: var(--stamp); background: linear-gradient(90deg, transparent, var(--own) 18%, var(--own) 70%, transparent); opacity: .55; scale: 0 1; transform-origin: left; transition: scale .4s var(--soak), --own .8s var(--soak); mask-image: linear-gradient(transparent 20%, #000 45% 65%, transparent 95%); }
 .daughter .tabs button[aria-pressed="true"]::after { scale: 1 1; }
 /* A switch's knob is a petal, which turns over as it crosses. */
@@ -109,7 +115,7 @@
 .daughter .ring { position: absolute; left: 0; top: 0; transition: translate .7s var(--soak), opacity .3s; }
 .daughter .ring svg { opacity: 0; position: absolute; translate: -50% -50%; overflow: visible; fill: none; stroke: var(--red); stroke-width: 3; stroke-linecap: round; transition: stroke .8s var(--soak); }
 
-.daughter .kinds { position: relative; z-index: 3; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; max-width: var(--page); margin: 0 auto; padding: 6px var(--gutter) 0; }
+.daughter .kinds { position: relative; z-index: 3; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; max-width: var(--page); margin: 0 auto; padding: 6px var(--gutter-right) 0 var(--gutter-left); }
 .daughter .kinds .shape { display: grid; }
 .daughter .kinds .shape > span { grid-area: 1 / 1; display: grid; }
 .daughter .kinds button { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 20px; background: transparent; color: var(--ink2); font: var(--type-control); cursor: pointer; transition: background-color .2s, opacity .3s, color .2s; }
@@ -117,7 +123,7 @@
 .daughter .kinds .dim { opacity: .5; }
 .daughter .kinds .count { color: var(--ink3); }
 
-.daughter main { position: relative; z-index: 3; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 0 56px; align-items: start; max-width: var(--page); margin: 0 auto; padding: 48px var(--gutter) 0; }
+.daughter main { position: relative; z-index: 3; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 0 56px; align-items: start; max-width: var(--page); margin: 0 auto; padding: 48px var(--gutter-right) 0 var(--gutter-left); }
 /* Full screen, the circuit is over everything, the tree's canvas too. */
 .daughter main:has(.field.full) { z-index: 20; }
 .daughter main:focus { outline: none; }
@@ -193,7 +199,7 @@
 .daughter .going .dries { opacity: 0; }
 .daughter figure .dries { position: absolute; inset: 0; }
 
-.daughter .colophon { position: relative; z-index: 3; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 0 56px; align-items: center; width: 100%; max-width: var(--page); margin: 72px auto 0; padding: 0 var(--gutter) 72px; }
+.daughter .colophon { position: relative; z-index: 3; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 0 56px; align-items: center; width: 100%; max-width: var(--page); margin: 72px auto 0; padding: 0 var(--gutter-right) 72px var(--gutter-left); }
 .daughter .spoken { display: grid; justify-items: center; align-content: center; min-height: 360px; }
 .daughter .spoken .signed { margin: 14px 0 0; color: var(--red); font: italic 400 19px/28px var(--serif); transition: color .8s var(--soak); }
 .daughter .family h2 { margin: 0; font: var(--type-title); }
@@ -222,12 +228,12 @@
 }
 @media (max-width: 1179px) {
   .daughter .hero { height: 1400px; }
-  .daughter .hero .words { width: auto; margin: 0; padding: 12px var(--gutter) 0; max-width: 560px; }
+  .daughter .hero .words { width: auto; margin: 0; padding: 12px var(--gutter-right) 0 var(--gutter-left); max-width: calc(560px - 2 * var(--gutter) + var(--gutter-left) + var(--gutter-right)); }
   .daughter h1 { font-size: 46px; gap: 12px; }
   .daughter .seal { width: 25px; height: 43px; font-size: 16px; margin-top: 1px; }
   .daughter .lead { margin-top: 14px; }
   .daughter .kinds { justify-content: flex-start; }
-  .daughter .slip { position: fixed; z-index: 6; inset: auto 12px calc(12px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--card) 86%, transparent); backdrop-filter: blur(14px); color: var(--ink); font: var(--type-meta); box-shadow: 0 0 0 1px var(--line), 0 6px 24px #25211926; animation: daughter-soak .4s var(--soak); }
+  .daughter .slip { position: fixed; z-index: 6; inset: auto max(12px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--card) 86%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: var(--ink); font: var(--type-meta); box-shadow: 0 0 0 1px var(--line), 0 6px 24px #25211926; animation: daughter-soak .4s var(--soak); }
   .daughter .slip-letter { color: var(--red); font: 26px/1 var(--chinese); }
   .daughter .slip-label { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 }
@@ -235,6 +241,9 @@
   .daughter .views { gap: 8px 12px; }
   .daughter .views .seg button { padding: 0 11px; }
   .daughter .views .tabs { column-gap: 14px; }
+  /* (Seventeen: six to a row, or one is left alone on the last.) */
+  .daughter .seals { display: grid; grid-template-columns: repeat(6, auto); justify-content: start; gap: 11px 12px; }
+  .daughter .chop { width: 40px; height: 40px; font-size: 22px; }
   .daughter .faces { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .daughter figure { width: min(300px, 82vw); margin: 0 auto; }
   .daughter .facts { grid-template-columns: minmax(0, 1fr); }
@@ -243,6 +252,12 @@
   .daughter .unit li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; font-size: 22px; padding: 8px 0; }
   .daughter .unit li .much { grid-area: 2 / 1; justify-content: flex-start; width: 120px; }
   .daughter .unit li .turn { grid-area: 1 / 2; }
+}
+
+@media (max-width: 349px) {
+  .daughter .views { column-gap: 8px; }
+  .daughter .views .seg button { padding: 0 8px; }
+  .daughter .views .tabs { column-gap: 11px; }
 }
 
 /* Night falling and day breaking: the new light spreads from the theme's button in a wet, uneven edge. */

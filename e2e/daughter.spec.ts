@@ -70,3 +70,55 @@ test("a circuit of Daughter's leads to the neurons in it", async ({ page }) => {
   await row.click();
   await expect(page.locator(".unit h2")).toContainText(id);
 });
+
+test.describe("on a small phone", () => {
+  test.use({ viewport: { width: 320, height: 480 }, isMobile: true, hasTouch: true });
+
+  test("one tap opens the search, and nothing lies over it", async ({ page }) => {
+    await page.goto("/daughter");
+    await arrived(page);
+    const field = page.getByRole("combobox", { name: "Find a neuron" });
+    // (The card of the chosen neuron floats at the foot of the screen, and the search is as far down as that here: a tap
+    // on what is covered fails.)
+    await field.tap();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAttribute("aria-expanded", "true");
+    await field.fill("moon");
+    await page.getByRole("listbox", { name: "Found" }).getByRole("option").first().tap();
+    await expect(field).toHaveAttribute("aria-expanded", "false");
+    await expect(page).toHaveURL(/\/daughter\/L\d\//);
+  });
+
+  test("eight taps on the site's name open Daughter's page, however quick", async ({ page }) => {
+    await page.goto("/");
+    const name = page.locator(".site").getByRole("link", { name: "Neuron Lens", exact: true });
+    // (Of quick taps an iPhone makes fewer clicks: here, none at all.)
+    await name.evaluate((link) => { for (let i = 0; i < 8; i += 1) link.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch", clientX: 60, clientY: 30 })); });
+    await arrived(page);
+    await page.goBack();
+    await expect(page.locator(".daughter")).toHaveCount(0);
+    await page.waitForTimeout(1500);
+    for (let i = 0; i < 8; i += 1) await name.tap();
+    await arrived(page);
+  });
+
+  for (const path of ["/daughter", "/daughter/L1/ov144", "/daughter/tokens/15"])
+    test(`${path} is no wider than the screen`, async ({ page }) => {
+      await page.goto(path);
+      await arrived(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    });
+
+  test("a circuit in full screen fits it, with its way out in the corner", async ({ page }) => {
+    await page.goto("/daughter/L1/n82");
+    await arrived(page);
+    await page.getByRole("button", { name: "Full screen, with every title" }).tap();
+    const circuit = page.getByRole("dialog", { name: /^Circuit of/ }), out = circuit.getByRole("button", { name: "Close" });
+    await expect(out).toBeInViewport({ ratio: 1 });
+    expect((await out.boundingBox())!.y).toBeLessThan(40);
+    for (const box of await circuit.locator(".node button").evaluateAll((all) => all.map((one) => { const { left, right } = one.getBoundingClientRect(); return [left, right]; })))
+      expect(box[0] >= -1 && box[1] <= 321, `a flower from ${box[0]} to ${box[1]}`).toBe(true);
+    await out.tap();
+    await expect(circuit).toHaveCount(0);
+  });
+});

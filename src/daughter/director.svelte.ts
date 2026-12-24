@@ -153,7 +153,7 @@ class Director {
     const beat = BEATS[n];
     if (!beat) return;
     const box = mark.getBoundingClientRect();
-    if (n === 3) this.dip(mark, click.detail ? click.clientX - box.left : box.width / 2, box.height / 2);
+    if (n === 3) this.dip(mark, click.detail || click.type === "pointerup" ? click.clientX - box.left : box.width / 2, box.height / 2);
     this.ready();
     this.seep(mark, beat.seep);
     if (still()) return;
@@ -351,7 +351,9 @@ class Director {
     // (A page that is shorter for a moment can't stay scrolled so far down.)
     if (scrollY !== down) scrollTo({ top: down, behavior: "instant" });
     const within = ({ left, top, right, bottom }: DOMRect) => ({ left: left - base.left, top: top - base.top, right: right - base.left, bottom: bottom - base.top });
-    const bed = await beds.load(view), grown = await grow(slice, GROWS[view](bed, base.width, base.height, within(box), within(tools)));
+    // (What a small screen's tree keeps to is the page's own margin, which is wider where a phone on its side has its camera.)
+    const margin = parseFloat(getComputedStyle(set.words).paddingLeft), keeps = within(box);
+    const bed = await beds.load(view), grown = await grow(slice, GROWS[view](bed, base.width, base.height, { ...keeps, left: keeps.left + margin }, within(tools)));
     return this.set === set ? grown : null;
   }
   /** The tree of a view at this size, grown once. */

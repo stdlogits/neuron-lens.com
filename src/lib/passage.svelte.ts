@@ -27,16 +27,29 @@ const load = () => (loading ??= import("../daughter").catch((error) => { loading
 let clicks = 0;
 let lapse = 0;
 let opened = -Infinity;
-/** A click on the name in the header. */
+let lifted = -Infinity;
+/** The click that the last tap still makes lands on whatever is under the finger by then, and that may be the name on her page,
+ * which leads back. */
+function swallow() {
+  const no = (event: Event) => { event.preventDefault(); event.stopPropagation(); };
+  addEventListener("click", no, true);
+  setTimeout(() => removeEventListener("click", no, true), 700);
+}
+/** A click on the name in the header; or a finger lifted from it, since of quick taps an iPhone makes one click for two, or none. */
 export function knock(event: MouseEvent) {
+  const now_ = performance.now(), finger = event.type === "pointerup";
+  if (finger && (event as PointerEvent).pointerType !== "touch") return;
   // (One click too many isn't a wish to go back.)
-  if (performance.now() - opened < 1500) { event.preventDefault(); return; }
+  if (now_ - opened < 1500) { event.preventDefault(); return; }
+  // (The click of a tap that has been counted.)
+  if (!finger && now_ - lifted < 800) { if (clicks >= 3) event.preventDefault(); return; }
+  if (finger) lifted = now_;
   if (location.pathname !== "/" || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   clicks += 1;
   clearTimeout(lapse);
   const now = clicks, mark = event.currentTarget as HTMLElement;
   if (now >= 3) event.preventDefault();
-  if (now >= CLICKS) { clicks = 0; opened = performance.now(); }
+  if (now >= CLICKS) { clicks = 0; opened = now_; if (finger) swallow(); }
   else lapse = window.setTimeout(() => { clicks = 0; void loading?.then(({ director }) => director.lapse()).catch(() => {}); }, WITHIN);
   if (now < 2) return;
   if (now === 2) { void load().then(({ director }) => director.ready()).catch(() => {}); return; }

@@ -400,6 +400,13 @@ indexed (`daughterWords` in `scripts/site/unfurl.js`); keep it out of the sitema
   of its own, which borrows the tree's flowers for the way in and out (`director.lend`). All that takes long is spread over
   frames (`breath`), and is begun when the button is pointed at. Under 700 px the faintest 45% of the vines are drawn only
   for a chosen flower. A flower lights only under a pointer or by a press, never by itself (Luna, 2026-12-23).
+- Phones (gone through in the iOS simulator, 2026-12-24, which shows what an emulated one doesn't). Safari paints what is
+  behind its clock and address bar from the body's background, and draws nothing there that is `position: fixed`, so the
+  full-screen drawings go into the paper at the foot. A page that scrolls as a finger comes down takes the tap away: the search
+  opens on focus. Of quick taps it makes one click for two, or none, so the eight on the site's name are counted as the finger
+  lifts (`knock`). Two fingers are told by touch events, not pointers. What a keyboard leaves of the window is measured with
+  `visualViewport.pageTop` (Safari counts its `offsetTop` in the page's scroll too). The page keeps to `--gutter-left` and
+  `--gutter-right`, the tree too, since a phone on its side has its camera there.
 - Its specs (`e2e/daughter.spec.ts`) run without WebGL, which is slow on a machine with no graphics card. They wait for
   `.daughter.resting` first: until then the page takes no key and no press.
 - `daughter.css` puts each accent's easing on the element that shows it. An inherited custom property that eases restyles

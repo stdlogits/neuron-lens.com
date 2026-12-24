@@ -150,7 +150,7 @@ export function boughOf(width: number, height: number, words: Box) {
 
 /** The small screen's tree: every blossom's place, on the branch of its layer and kind, in rows either side of it. */
 function espalier(width: number, words: Box, sure: (layer: number, index: number) => number, kinds: readonly number[], random: () => number) {
-  const phone = width < 520, stem = phone ? 6 : 13, left = phone ? 40 : 52, right = width - (phone ? 10 : 16), top = words.bottom + 24;
+  const phone = width < 520, stem = phone ? 6 : 13, left = Math.max(phone ? 40 : 52, words.left + 24), right = width - Math.max(phone ? 10 : 16, words.left - 8), top = words.bottom + 24;
   const across = Math.max(5, Math.floor((right - left) / (phone ? 40 : 45) - 0.5)), gap = Math.min(52, (right - left) / (across + 0.5)), row = gap * 0.93, off = gap * 0.62;
   const limbs: Point[][] = [], layers: number[] = [], places: Place[] = [], names: Tree["names"] = [], groups: Tree["groups"] = [];
   let y = top;
@@ -179,7 +179,7 @@ function espalier(width: number, words: Box, sure: (layer: number, index: number
   }
   const height = Math.round(y), low = limbs[limbs.length - 1][0][1];
   const trunk: Point[] = [[-46, top - 40], [-4, top - 4], ...Array.from({ length: Math.round((low - top - 40) / 130) }, (_, i): Point => [stem + Math.sin(i * 2.1) * 3.5, top + 46 + i * 130]).filter(([, at]) => at < low - 50), [stem, low]];
-  const lines: Plan = { trunk, limbs, above: [], below: [], moon: { x: width - 76, y: top + 20, r: 46, wet: 0 } };
+  const lines: Plan = { trunk, limbs, above: [], below: [], moon: { x: right - (phone ? 66 : 60), y: top + 20, r: 46, wet: 0 } };
   return { lines, layers, places, names, groups, gap, height };
 }
 

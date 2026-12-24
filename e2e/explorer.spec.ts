@@ -809,3 +809,10 @@ test("Translate to English swaps tokens, labels and examples", async ({ page }) 
   await expect(translated).toHaveCount(0);
   await expect(language).toHaveCount(0);
 });
+
+test("the atlas arrives as one plot, and is left at rest", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".atlas .field canvas")).not.toHaveCount(0);
+  await expect(page.locator(".atlas .bars")).toHaveCount(1);
+  await expect(page.locator(".atlas .arrive")).toHaveCount(0);
+});

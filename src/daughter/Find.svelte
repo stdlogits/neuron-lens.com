@@ -107,19 +107,27 @@
   });
 
   // Room for it: as much as there is under the box, and where that is little the page moves up to make more.
-  const high = () => visualViewport?.height ?? innerHeight;
-  function measure() { if (box) room = Math.max(220, high() - box.getBoundingClientRect().top - 44 - 18); }
-  $effect(() => {
-    if (!pane) return;
-    const top = untrack(() => box!.getBoundingClientRect().top), wants = Math.min(430, high() - 110);
+  // (It opens on the focus that a tap gives, and not as the finger comes down: were the page to move under it, an iPhone
+  // would take that for the start of a scroll, and the box would open without its keyboard.)
+  const high = () => visualViewport?.height ?? innerHeight, stands = () => box!.getBoundingClientRect().top + scrollY - (visualViewport?.pageTop ?? scrollY);
+  function measure() { if (box) room = Math.max(160, high() - stands() - 44 - 18); }
+  function widen() {
+    const top = stands(), wants = Math.min(430, high() - 110);
     if (high() - top - 62 < wants) scrollBy({ top: Math.max(0, Math.min(top - 16, wants - (high() - top - 62))), behavior: reducedMotion() ? "instant" : "smooth" });
     measure();
+  }
+  $effect(() => {
+    if (!pane) return;
+    untrack(widen);
+    // (A keyboard that comes up takes half of the room.)
+    let had = high();
+    const resized = () => { const now = high(); if (now < had - 80) widen(); else measure(); had = now; };
     const away = (event: PointerEvent) => { if (!root?.contains(event.target as Node)) open = false; };
     document.addEventListener("pointerdown", away);
     addEventListener("scroll", measure, { passive: true });
     addEventListener("resize", measure);
-    visualViewport?.addEventListener("resize", measure);
-    return () => { document.removeEventListener("pointerdown", away); removeEventListener("scroll", measure); removeEventListener("resize", measure); visualViewport?.removeEventListener("resize", measure); };
+    visualViewport?.addEventListener("resize", resized);
+    return () => { document.removeEventListener("pointerdown", away); removeEventListener("scroll", measure); removeEventListener("resize", measure); visualViewport?.removeEventListener("resize", resized); };
   });
   /** The pane is as tall as what is in it, and follows it. */
   function follow(node: HTMLElement) {
@@ -148,7 +156,7 @@
         type="search" bind:this={field} bind:value={query} placeholder="Find a word, a character or an ID"
         role="combobox" aria-label="Find a neuron" aria-autocomplete="list" aria-expanded={pane} aria-controls={pane && rows.length ? id : undefined} aria-activedescendant={pane && rows[active] ? optionId(active) : undefined}
         autocomplete="off" spellcheck="false" enterkeyhint="search"
-        style:padding-right="{!query ? (keys.on ? 46 : 14) : !pane && tally ? 136 : 44}px" oninput={changed} onkeydown={key} onpointerdown={() => { pressed = true; open = true; }} onfocus={() => { keyboard = !pressed; pressed = false; open = true; warm(); }} onblur={() => { keyboard = false; }}
+        style:padding-right="{!query ? (keys.on ? 46 : 14) : !pane && tally ? 136 : 44}px" oninput={changed} onkeydown={key} onpointerdown={() => { pressed = true; }} onclick={() => { open = true; }} onfocus={() => { keyboard = !pressed; pressed = false; open = true; warm(); }} onblur={() => { keyboard = false; }}
       />
       <span class="end">
         {#if query && !pane && tally}<button type="button" class="count" in:swell onclick={() => { open = true; field?.focus(); }}>{tally}</button>{/if}
@@ -212,7 +220,10 @@
   .find { position: relative; z-index: 1; height: 44px; margin-top: 12px; }
   /* The box, which grows into the pane. */
   .box { position: absolute; left: 0; top: 0; width: 100%; border-radius: 10px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); transition: width .38s var(--soak), background-color .25s, box-shadow .25s, border-radius .3s; }
-  .pane .box { width: max(100%, min(600px, 100vw - 2 * var(--gutter))); border-radius: 15px 17px 16px 18px; background: color-mix(in srgb, var(--card) 58%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink3) 26%, transparent), 0 20px 60px -12px #1a141040; }
+  .pane .box { width: max(100%, min(600px, 100vw - var(--gutter-left) - var(--gutter-right))); border-radius: 15px 17px 16px 18px; background: color-mix(in srgb, var(--card) 58%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink3) 26%, transparent), 0 20px 60px -12px #1a141040; }
+  /* (Glass that doesn't frost what is behind it can't be read on.) */
+  @media (prefers-reduced-transparency: reduce) { .pane .box { background: var(--card); } }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .pane .box { background: var(--card); } }
   .keyboard:focus-within { box-shadow: inset 0 0 0 1px var(--red), 0 0 0 1px var(--red), 0 20px 60px -12px #1a141040; }
   .line { position: relative; height: 44px; }
   .glass { position: absolute; inset: 0 auto 0 14px; display: grid; place-items: center; color: var(--ink3); pointer-events: none; transition: color .2s; }
@@ -233,7 +244,8 @@
   p { margin: 0; }
   .head { padding: 2px 10px; color: var(--ink3); font: var(--type-meta); }
   .note { padding: 6px 10px 8px; color: var(--ink2); font: var(--type-small); text-wrap: pretty; }
-  .note button { padding: 0; color: var(--red); font: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
+  .note button { position: relative; padding: 0; color: var(--red); font: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
+  .note button::before { content: ""; position: absolute; inset: -9px -5px; }
   .try button:lang(zh-Hant) { font-family: var(--chinese); }
   .sorts { --glide-bg: color-mix(in srgb, var(--ink) 9%, transparent); --glide-radius: 13px 15px 12px 16px / 15px 12px 16px 13px; display: flex; flex-wrap: wrap; gap: 2px; padding: 2px 3px 6px; }
   .sorts button { height: 30px; padding: 0 11px; border-radius: 15px; color: var(--ink2); font: var(--type-meta); transition: color .2s; }
@@ -265,9 +277,11 @@
   @media (hover: hover) { .clear:hover, .foot button:hover { background: color-mix(in srgb, var(--ink) 13%, transparent); color: var(--ink); } .sorts button:hover { color: var(--ink); } }
   @media (max-width: 480px) {
     .title { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
-    .sorts { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 0; }
-    .sorts button { flex: none; padding: 0 8px; }
+    .sorts { flex-wrap: nowrap; justify-content: space-between; overflow-x: auto; scrollbar-width: none; gap: 0; }
+    .sorts button { flex: none; padding: 0 clamp(4px, 5vw - 13px, 8px); }
     .where { display: none; }
   }
+  @media (max-width: 374px) { .sorts button { font-size: 14px; } }
+  @media (max-width: 343px) { .sorts { padding-right: 20px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); } }
   @media (forced-colors: active) { .option[aria-selected="true"] { outline: 2px solid Highlight; } }
 </style>

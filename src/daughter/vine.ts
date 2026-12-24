@@ -34,7 +34,7 @@ export function* hanging(bed: Bed, width: number, height: number, words: Box, to
   };
 
   if (small) {
-    const phone = width < 520, stem = phone ? 6 : 13, left = phone ? 34 : 50, right = width - (phone ? 8 : 16), top = words.bottom + 24;
+    const phone = width < 520, stem = phone ? 6 : 13, left = Math.max(phone ? 34 : 50, words.left + 18), right = width - Math.max(phone ? 8 : 16, words.left - 8), top = words.bottom + 24;
     const across = Math.max(6, Math.floor((right - left) / (phone ? 34.5 : 41))), pitch = (right - left) / across;
     gap = pitch * 1.06;
     let y = top;

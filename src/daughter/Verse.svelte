@@ -20,16 +20,22 @@
   const chinese = $derived(pieces(text.replace(/^~|~$/g, ""), false));
   const words = $derived(pieces(english, true));
   const shown = (token: string) => (token === "~" ? "\u3000" : token === "⏎" ? "\u3000" : token);
+  /** The characters with what follows them on their line, since no line of Chinese begins with a stop, a comma or a space. */
+  const kept = $derived.by(() => {
+    const out: [Piece, number][][] = [];
+    chinese.forEach((piece, i) => { if (i && /^[\s。，、？！；：…～」』）,.?!;:]/.test(shown(piece.text))) out.at(-1)!.push([piece, i]); else out.push([[piece, i]]); });
+    return out;
+  });
 
-  // A thread from where it fires back to what it looks at, over the line.
+  // A thread from where it fires back to what it looks at: over the line, or, where that is on the line above, up to its foot.
   let line = $state<HTMLElement>(), thread = $state("");
   const joined = $derived(chinese.some(({ to }) => to));
   $effect(() => {
     if (!joined || !line) return;
     const side = line, lay = () => {
       const [hit, to] = [".hit", ".to"].map((of) => side.querySelector<HTMLElement>(of)!), at = (of: HTMLElement) => [of.offsetLeft + of.offsetWidth / 2, of.offsetTop + of.offsetHeight * 0.1];
-      const [x0, y0] = at(hit), [x1, y1] = at(to), rise = Math.min(15, 6 + Math.abs(x1 - x0) * 0.09);
-      thread = `M ${x0} ${y0 - 4} C ${x0 + (x1 - x0) * 0.2} ${Math.min(y0, y1) - rise} ${x0 + (x1 - x0) * 0.8} ${Math.min(y0, y1) - rise} ${x1} ${y1 + 1}`;
+      const [x0, y0] = at(hit), [x1, y1] = at(to), rise = Math.min(15, 6 + Math.abs(x1 - x0) * 0.09), foot = to.offsetTop + to.offsetHeight * 0.92, half = (y0 - 4 + foot) / 2;
+      thread = y0 - y1 > to.offsetHeight / 2 ? `M ${x0} ${y0 - 4} C ${x0} ${half} ${x1} ${half} ${x1} ${foot}` : `M ${x0} ${y0 - 4} C ${x0 + (x1 - x0) * 0.2} ${Math.min(y0, y1) - rise} ${x0 + (x1 - x0) * 0.8} ${Math.min(y0, y1) - rise} ${x1} ${y1 + 1}`;
     };
     const watch = new ResizeObserver(lay);
     watch.observe(side);
@@ -39,7 +45,7 @@
 
 <span class="verse" class:on>
   <span class="side" lang="zh-Hant" aria-hidden={on} bind:this={line}>
-    {#each chinese as piece, i (i)}<span class="piece" class:hit={piece.hit} class:to={piece.to} class:same={reading.letter && piece.text === reading.letter} style:--i={i} data-zi={gloss(piece.text) && !/[~⏎ ]/.test(piece.text) ? piece.text : undefined}>{shown(piece.text)}</span>{/each}
+    {#each kept as together, n (n)}<span class="together">{#each together as [piece, i] (i)}<span class="piece" class:hit={piece.hit} class:to={piece.to} class:same={reading.letter && piece.text === reading.letter} style:--i={i} data-zi={gloss(piece.text) && !/[~⏎ ]/.test(piece.text) ? piece.text : undefined}>{shown(piece.text)}</span>{/each}</span>{/each}
     {#if thread}<svg class="thread" aria-hidden="true"><path pathLength="1" d={thread} /></svg>{/if}
   </span>
   <span class="side english" aria-hidden={!on}>
@@ -56,6 +62,7 @@
   .side[aria-hidden="true"] .piece { opacity: 0; filter: blur(5px); translate: 0 0.12em; }
   .english .piece { white-space: normal; transition-delay: calc(var(--i) * 26ms); }
   .side[lang] { font-family: var(--chinese); letter-spacing: 0.06em; }
+  .together { white-space: nowrap; }
   .english { font-family: var(--serif); font-size: 0.74em; font-style: italic; line-height: 1.5; text-wrap: pretty; }
   .cut { color: var(--ink3); font-style: normal; }
   .hit { color: var(--red); }

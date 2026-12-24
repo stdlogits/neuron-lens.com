@@ -63,7 +63,7 @@
   function begin(): typeof view {
     const bar = top?.offsetHeight ?? 76, room = innerHeight - bar;
     seating = spread(circuit, innerWidth, room);
-    const { width: w, height: h, places } = seating, k = Math.max(0.74, Math.min(1, innerWidth / w, room / h)), at = places.get(keyOf(centre))!;
+    const { width: w, height: h, places } = seating, k = w < 1080 ? innerWidth / w : Math.max(0.74, Math.min(1, innerWidth / w, room / h)), at = places.get(keyOf(centre))!;
     return { k, x: innerWidth / 2 - at.x * k, y: h * k <= room ? bar + (room - h * k) / 2 : Math.max(innerHeight - h * k, Math.min(bar, bar + room * 0.55 - at.y * k)) };
   }
 
@@ -322,7 +322,7 @@
   /** Never so far that the circuit is off the screen. */
   const hold = ({ k, x, y }: typeof view) => ({ k, x: Math.max(innerWidth * 0.4 - seating!.width * k, Math.min(innerWidth * 0.6, x)), y: Math.max(innerHeight * 0.4 - seating!.height * k, Math.min(innerHeight * 0.6, y)) });
   let grip: { x: number; y: number; id: number; far: boolean } | null = null;
-  function down(event: PointerEvent) { if (full && event.button === 0) { grip = { x: event.clientX, y: event.clientY, id: event.pointerId, far: false }; } }
+  function down(event: PointerEvent) { if (full && event.button === 0) grip = { x: event.clientX, y: event.clientY, id: event.pointerId, far: false }; }
   function drag(event: PointerEvent) {
     if (!event.buttons) grip = null;
     if (!grip || grip.id !== event.pointerId) return;
@@ -335,7 +335,33 @@
     run();
   }
   let dragged = false;
-  function letGo() { dragged = grip?.far ?? false; grip = null; if (dragged) setTimeout(() => { dragged = false; }); }
+  /** (What a drag or a pinch ends on isn't pressed.) */
+  const rest = () => { dragged = true; setTimeout(() => { dragged = false; }); };
+  function letGo() { if (grip?.far) rest(); grip = null; }
+  // Two fingers bring it nearer, about the point that is between them. (Told by touches: an iPhone gives up its pointers for them.)
+  $effect(() => {
+    if (!full || !field) return;
+    const on = field;
+    let pinch: { from: typeof view; apart: number; x: number; y: number } | null = null;
+    const between = ({ touches: [a, b] }: TouchEvent) => ({ apart: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
+    const start = (event: TouchEvent) => {
+      if (event.touches.length !== 2) { pinch = null; return; }
+      if (event.cancelable) event.preventDefault();
+      hideTip();
+      goal = grip = null;
+      pinch = { from: view, ...between(event) };
+    };
+    const spread_ = (event: TouchEvent) => {
+      if (!pinch || event.touches.length !== 2) return;
+      if (event.cancelable) event.preventDefault();
+      const { from, ...then } = pinch, now = between(event), k = Math.max(0.5, Math.min(2.6, from.k * (now.apart / then.apart)));
+      view = hold({ k, x: now.x - ((then.x - from.x) / from.k) * k, y: now.y - ((then.y - from.y) / from.k) * k });
+      run();
+    };
+    const lift = (event: TouchEvent) => { if (pinch && event.touches.length < 2) { pinch = null; grip = null; rest(); } };
+    on.addEventListener("touchstart", start, { passive: false }); on.addEventListener("touchmove", spread_, { passive: false }); on.addEventListener("touchend", lift); on.addEventListener("touchcancel", lift);
+    return () => { on.removeEventListener("touchstart", start); on.removeEventListener("touchmove", spread_); on.removeEventListener("touchend", lift); on.removeEventListener("touchcancel", lift); };
+  });
   function wheel(event: WheelEvent) {
     if (!full) return;
     event.preventDefault();
@@ -477,8 +503,8 @@
               <IconButton icon="focus" label="Back to {nameOf(centre)}" onclick={() => { goal = home; run(); }} />
               <IconButton icon="plus" label="Zoom in" onclick={() => zoom(1.25)} />
             </span>
-            <IconButton icon="close" label="Close" onclick={() => void shut()} />
           </div>
+          <span class="out"><IconButton icon="close" label="Close" onclick={() => void shut()} /></span>
         </header>
       {/if}
     </div>
@@ -545,6 +571,8 @@
   .box { position: relative; }
   .field { position: absolute; inset: 0; outline: none; }
   .field.full { position: fixed; z-index: 30; touch-action: none; cursor: grab; }
+  /* (An iPhone draws nothing that is fixed behind its address bar: it goes into the paper there, and isn't cut off.) */
+  @media (hover: none) { .field.full::after { content: ""; position: absolute; inset: auto 0 0; height: 30px; background: linear-gradient(transparent, var(--paper)); pointer-events: none; } }
   .field.full:active { cursor: grabbing; }
   .sheet { position: absolute; inset: 0; background: var(--paper); }
   canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -563,17 +591,24 @@
   .title.plain { color: var(--ink3); font-style: italic; }
   .closing .title { opacity: 0; transition: opacity 160ms; }
 
-  .top { position: absolute; inset: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 14px 20px; background: linear-gradient(var(--paper) 72%, transparent); cursor: default; animation: come 420ms 220ms var(--soak) both; transition: opacity 200ms; }
+  .top { position: absolute; inset: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 14px max(20px, env(safe-area-inset-right)) 14px max(20px, env(safe-area-inset-left)); background: linear-gradient(var(--paper) 72%, transparent); cursor: default; animation: come 420ms 220ms var(--soak) both; transition: opacity 200ms; }
   .top.closing { opacity: 0; }
   @keyframes come { from { opacity: 0; } }
   .who { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
   .who .id { font-size: 16px; }
   .who .says { font-size: 18px; }
-  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-left: auto; }
   .zoom { display: flex; gap: 4px; }
   @media (max-width: 1023px) {
-    .top { display: grid; justify-content: stretch; }
-    .controls { justify-content: space-between; }
+    .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; justify-content: stretch; align-items: start; padding-bottom: 22px; background: linear-gradient(var(--paper) calc(100% - 20px), transparent); }
+    .who { align-self: center; }
+    .controls { grid-area: 2 / 1 / auto / span 2; justify-content: space-between; margin: 0; }
+  }
+  /* (There its own title is over it already, in the heading, and has no room beside it.) */
+  @media (max-width: 699px) { .focus .title { display: none; } }
+  @media (max-width: 1023px) {
+    /* What is written in the lists keeps to the page's own edge, and the wash under a row goes past it. */
+    .lists { margin-inline: -12px; }
   }
 
   .key { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0; list-style: none; }

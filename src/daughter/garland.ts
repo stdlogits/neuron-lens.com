@@ -220,7 +220,9 @@ void main() {
   vec4 glow = vec4(vec3(0.46, 0.50, 0.62), (1.0 - inside) * 0.20 * exp(-away * 5.0) * (0.6 + 0.8 * soft));
   vec4 night = moon.a > glow.a ? moon : glow, one = mix(day, night, uNight);
   one.a *= uShown;
-  color = vec4(one.rgb * one.a, one.a);
+  // (A wash this soft is drawn in steps wide enough to be seen as rings. A grain finer than a step hides them.)
+  float grain = step(0.0015, one.a) / 255.0;
+  color = vec4(one.rgb * one.a + (hash(gl_FragCoord.xy) - 0.5) * grain, one.a + (hash(gl_FragCoord.yx + 17.0) - 0.5) * grain);
 }`;
 
 type Program = { program: WebGLProgram; at: (name: string) => WebGLUniformLocation | null };

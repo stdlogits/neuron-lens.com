@@ -256,14 +256,17 @@ export function seat(circuit: Circuit, width: number, height: number): Seating {
 }
 
 /** Seat a circuit with every title showing: as wide as the screen and no narrower than its titles need, and as tall as its
- * rows are. A title stands on the side of its mark that the branch doesn't leave by. */
+ * rows are. A title stands on the side of its mark that the branch doesn't leave by. (On a phone it is no wider than the
+ * screen, a little smaller, and all the taller: there it is only gone up and down.) */
 export function spread(circuit: Circuit, screen: number, room: number): Seating {
-  const TITLE = 64, GAP = 34, width = Math.max(screen, 1080), span = width - 100, centre = width / 2, at = new Map<RowName, number>();
+  const phone = screen < 700, TITLE = 64, GAP = 34, width = phone ? screen / 0.8 : Math.max(screen, 1080), span = width - (phone ? 28 : 100), centre = width / 2, at = new Map<RowName, number>();
   const places = new Map<string, Place>(), rows = [...rowsOf(circuit)], middle = rows.findIndex(([, { focus }]) => focus);
   const plans = rows.map(([name, { focus, fan }], i) => {
-    const letters = isLetters(name), attends = isHeads(name), wants = letters ? 96 : attends ? 230 : 178;
+    const letters = isLetters(name), attends = isHeads(name), wants = letters ? 96 : attends ? 230 : phone ? 140 : 178;
     const ranks = letters || attends ? 1 : Math.max(1, Math.ceil(fan.length / Math.floor(span / wants))), each = letters ? 62 : attends ? TITLE + 60 : TITLE + 84;
-    return { name, fan, focus, letters, attends, ranks, each, step: Math.min(wants / ranks, span / Math.max(1, fan.length)), above: i < middle, tall: Math.max(focus ? 136 : 0, fan.length ? ranks * each : 0) };
+    // (On a phone a row goes from edge to edge, the first and last titles within it.)
+    const step = phone ? Math.min(letters ? 96 : 178, (width - 8) / (fan.length - 1 + ranks)) : Math.min(wants / ranks, span / Math.max(1, fan.length));
+    return { name, fan, focus, letters, attends, ranks, each, step, above: i < middle, tall: Math.max(focus ? 136 : 0, fan.length ? ranks * each : 0) };
   });
   const least = plans.reduce((sum, { tall }) => sum + tall, 0) + GAP * (plans.length + 1), height = Math.max(room, least), gap = GAP + Math.min(60, (height - least) / (plans.length + 1));
   let y = (height - least - (gap - GAP) * (plans.length + 1)) / 2 + gap;

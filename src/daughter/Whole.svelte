@@ -3,14 +3,14 @@
   // top to bottom, as the model runs (thicket.ts), or as a garland that fits the window (plait, in whole.ts). The flowers on
   // the tree let go and come down to their places, the rest come out of them on the way, and the vines grow after them. It
   // goes back the way it came. Pointing at a flower lights its vines; a press keeps it, and its card goes on to its own
-  // page. Left alone, it looks at one neuron after another by itself.
+  // page.
   import { flushSync, onMount, tick, untrack } from "svelte";
   import { IconButton, Swap, hideTip, reducedMotion, tips } from "@stdlogits/logprob";
   import { percent } from "../lib/data";
   import { theme } from "../lib/theme";
   import { beds, type View } from "./beds.svelte";
   import { keyOf, nameOf, unitOf } from "./circuit";
-    import { director } from "./director.svelte";
+  import { director } from "./director.svelte";
   import { Garland, OPEN, type Stands } from "./garland";
   import { KINDS } from "./kinds";
   import { gloss } from "./neurons";
@@ -27,7 +27,7 @@
   const hovers = matchMedia("(hover: hover)").matches;
   const SHAPES: { id: Shape; name: string; tip: string }[] = [{ id: "layers", name: "Layers", tip: "From top to bottom, as the model runs" }, { id: "circle", name: "Circle", tip: "All of it in one window" }];
   let up = $state(false), here = $state(false), all = $state.raw<Whole | null>(null), form = $state.raw<Form | null>(null), shape = $state<Shape>("layers");
-  let root = $state<HTMLElement>(), field = $state<HTMLElement>(), room = $state<HTMLElement>(), sheet = $state<HTMLElement>(), names = $state<SVGGElement>(), signs = $state<HTMLElement>(), label = $state<HTMLElement>(), card = $state<HTMLElement>();
+  let root = $state<HTMLElement>(), field = $state<HTMLElement>(), room = $state<HTMLElement>(), sheet = $state<HTMLElement>(), names = $state<SVGGElement>(), signs = $state<HTMLElement>(), label = $state<HTMLElement>(), card = $state<HTMLElement>(), bar = $state<HTMLElement>();
   let size = $state.raw<[number, number]>([0, 0]);
   const wide = $derived(size[0] >= 1180), small = $derived(size[0] < 700);
   // `t` is the clock of its opening, `c` the plant's own (its flowers' flight and its vines' growth), which also runs when
@@ -57,7 +57,7 @@
     if (looks) out.sort((p, q) => Math.abs(q.value) - Math.abs(p.value));
     return [{ title: "Driven by", tip: "Shares of its firing", rows: into }, { title: "Steered by", tip: "Shares of its firing", rows: steer }, { title: looks ? "Steers" : "Drives", tip: looks ? "Each one’s share of all it steers" : "Its share of the firing of each", rows: out }].filter(({ rows }) => rows.length);
   });
-  const show = $derived(wide ? 4 : lists.length > 2 ? 2 : 3);
+  const show = $derived(wide ? 4 : (lists.length > 2 ? 2 : 3) - (size[1] < 340 ? 1 : 0));
 
   // --- how each flower is, and is to be -----------------------------------------------------------------------------
   let mood = new Float32Array(0), goal = new Float32Array(0), dim = 1, toDim = 1, rule: 0 | 1 = 1, stirred = 0;
@@ -147,6 +147,7 @@
     looked = []; sorts = [];
     dim = 1;
     form = first;
+    off = [0, 0];
     look(1, 0, 0);
     garland.lay(form, ...sight());
     garland.light([]);
@@ -202,15 +203,25 @@
   $effect(() => { void director.tree; untrack(() => { if (up && t > 2.6 && turning === null) take(); }); });
 
   // --- the two ways of laying it out --------------------------------------------------------------------------------
+  /** A phone on its side. */
+  const lying = $derived(!wide && size[1] <= 480 && size[0] >= 660);
+  /** Where the first layer's name stands, under the heading; and the room at the foot of a small window that a card may take
+   * from the garland. */
+  const brow = () => (wide ? 58 : size[0] < 344 ? 164 : lying ? 92 : 128), below = () => (lying ? 36 : Math.min(268, size[1] * 0.32));
+  /** In a small window the garland stands in the middle, and moves out of a card's way: up, or to the left on a phone that is on
+   * its side. How far it is from where it is laid out, now; and how far it is to be. */
+  let off: [number, number] = [0, 0];
+  const rest = (): [number, number] => (wide || !form?.ring ? [0, 0] : lying ? [at === null ? 0 : -152, 0] : [0, at === null ? (below() - 34) / 2 : 0]);
   let made: { for: string; layers?: Promise<Form>; circle?: Promise<Form> } = { for: "" };
   function forms(which: Shape): Promise<Form> {
     const [w, h] = size, key = `${w} ${h}`;
     if (made.for !== key) made = { for: key };
     const prepared = async (form: Form | Promise<Form>) => { const one = await form; await garland!.prepare(one); return one; };
-    if (which === "layers") return (made.layers ??= prepared(grow(all!, w, wide ? Math.min(720, w / 2 - 312) : Math.min(540, w / 2 - (small ? 4 : 30)), wide ? 58 : 128, wide ? 70 : 230)));
-    const head = wide ? 0 : 58, foot = wide ? 0 : Math.min(268, h * 0.32), outer: [number, number] = wide ? [Math.min(h / 2 - 44, w / 2 - 346), 0] : [Math.min(w / 2 - 24, 430), 0];
+    if (which === "layers") return (made.layers ??= prepared(grow(all!, w, wide ? Math.min(720, w / 2 - 312) : Math.min(540, w / 2 - (small ? 4 : 30)), brow(), wide ? 70 : 230)));
+    // (Under the heading, however many rows that takes, and over a card. The names stand 27 px outside the flowers.)
+    const head = wide ? 0 : (bar?.offsetHeight ?? 100) - 12, foot = wide ? 0 : below(), outer: [number, number] = wide ? [Math.min(h / 2 - 44, w / 2 - 346), 0] : [Math.min(w / 2 - 24, 430), 0];
     if (wide) outer[1] = outer[0];
-    else { outer[1] = Math.max(120, Math.min((h - head - foot) / 2 - 22, outer[0] * 1.55)); if (outer[1] < outer[0]) outer[0] = Math.min(outer[0], outer[1] * 1.35); }
+    else { outer[1] = Math.max(lying ? 76 : 120, Math.min((h - head - foot) / 2 - 27, outer[0] * 1.55)); if (outer[1] < outer[0]) outer[0] = lying ? Math.min(Math.max(outer[1] * 1.35, 190), (w - 304) / 2 - 30) : Math.min(outer[0], outer[1] * 1.35); }
     return (made.circle ??= prepared(plait(all!, [w, h], [w / 2, wide ? h / 2 : head + (h - head - foot) / 2], outer)));
   }
   /** While it is laid out the other way: first its vines fade (0 to 1), then its flowers fly and new vines grow. */
@@ -232,7 +243,8 @@
     for (let i = 0; i < places.length / 4; i += 1) { const y = places[i * 4 + 1] * view.k + view.y, off = 60 + ((i * 0.618) % 1) * 200; spots.set(i, [places[i * 4] * view.k + view.x, Math.max(-off, Math.min(h + off, y)), places[i * 4 + 2] * view.k, places[i * 4 + 3]]); }
     if (!form!.ring) held = view.y / view.k;
     form = next;
-    look(1, 0, to === "layers" ? held : 0);
+    off = rest();
+    look(1, off[0], to === "layers" ? held : off[1]);
     garland!.lay(form, ...sight());
     garland!.leave(spots, ...([...sight()].reverse() as [number, number]));
     c = flies ? 0 : OPEN;
@@ -273,6 +285,11 @@
     }
     if (field) field.style.overflow = c < 2.3 || way < 0 ? "hidden" : "";
     go_(dt);
+    const had = off, there = rest();
+    if (had[0] !== there[0] || had[1] !== there[1]) {
+      off = had.map((from, i) => (reducedMotion() || Math.abs(there[i] - from) < 0.2 ? there[i] : near(from, there[i], dt, 0.55))) as typeof off;
+      look(view.k, view.x + off[0] - had[0], view.y + off[1] - had[1]);
+    }
     if (stirred) settle(dt);
     const { ring } = form, came = smooth(0, 1, (c - 0.1) / 2.2), moon = night > 0.5 && t < OPEN ? director.moon() : null;
     let round: [number, number, number, number] = [size[0] / 2, size[1] / 2, 1, 1], shown = 0;
@@ -318,10 +335,10 @@
   /** Put it at this scale, with its own corner as near there as it goes. */
   function look(k: number, x: number, y: number) {
     if (!form || !field || !room) return;
-    const [w, h] = size, long = [form.size[0] * k, form.size[1] * k], off = [Math.max(0, (w - long[0]) / 2), Math.max(0, (h - long[1]) / 2)];
-    const left = Math.max(0, Math.min(Math.max(0, long[0] - w), -x)), top = Math.max(0, Math.min(Math.max(0, long[1] - h), -y));
+    const [w, h] = size, long = [form.size[0] * k, form.size[1] * k];
+    const left = Math.max(0, Math.min(Math.max(0, long[0] - w), off[0] - x)), top = Math.max(0, Math.min(Math.max(0, long[1] - h), off[1] - y));
     if (k !== view.k || !room.style.width) { room.style.width = `${Math.max(w, long[0])}px`; room.style.height = `${Math.max(h, long[1])}px`; }
-    view = { k, x: off[0] - left, y: off[1] - top };
+    view = { k, x: Math.max(0, (w - long[0]) / 2) + off[0] - left, y: Math.max(0, (h - long[1]) / 2) + off[1] - top };
     field.scrollLeft = left; field.scrollTop = top;
     set = { left: field.scrollLeft, top: field.scrollTop };
   }
@@ -331,7 +348,7 @@
     if (Math.abs(field.scrollLeft - set.left) < 1 && Math.abs(field.scrollTop - set.top) < 1) return;
     const { k } = view;
     set = { left: field.scrollLeft, top: field.scrollTop };
-    view = { k, x: Math.max(0, (size[0] - form.size[0] * k) / 2) - set.left, y: Math.max(0, (size[1] - form.size[1] * k) / 2) - set.top };
+    view = { k, x: Math.max(0, (size[0] - form.size[0] * k) / 2) + off[0] - set.left, y: Math.max(0, (size[1] - form.size[1] * k) / 2) + off[1] - set.top };
     moved = true;
     over = null;
     run();
@@ -339,7 +356,7 @@
   /** Whether it has been scrolled: then the word on how to use it has done its work. */
   let moved = $state(false);
   const to_ = (k: number, x: number, y: number) => look(k, x - ((x - view.x) / view.k) * k, y - ((y - view.y) / view.k) * k);
-  function zoom(by: number, x = size[0] / 2, y = form?.ring ? form.ring.middle[1] : size[1] / 2, glide = true) {
+  function zoom(by: number, x = size[0] / 2 + off[0], y = form?.ring ? form.ring.middle[1] + off[1] : size[1] / 2, glide = true) {
     const k = Math.max(least(), Math.min(nearest(), (zooming?.k ?? view.k) * by));
     travel = null;
     if (glide && !reducedMotion()) zooming = { k, x, y }; else { zooming = null; to_(k, x, y); }
@@ -401,7 +418,7 @@
   async function keep(next: number) {
     kept = next;
     await tick();
-    if (wide || !form || !card) return;
+    if (wide || !form || !card || form.ring && lying) return;
     const { places } = form, y = places[next * 4 + 1] * view.k + view.y, foot = card.getBoundingClientRect().top;
     if (y > foot - 46 || y < 160) ride(places[next * 4], places[next * 4 + 1], places[next * 4] * view.k + view.x, 140 + (foot - 140) * 0.5);
   }
@@ -410,10 +427,10 @@
     kept = to;
     if (!form) return;
     await tick();
-    const { places } = form, x = places[to * 4] * view.k + view.x, y = places[to * 4 + 1] * view.k + view.y, foot = wide || !card ? size[1] : card.getBoundingClientRect().top, head = wide ? 70 : 150;
+    const { places } = form, x = places[to * 4] * view.k + view.x, y = places[to * 4 + 1] * view.k + view.y, foot = wide || !card || form.ring && lying ? size[1] : card.getBoundingClientRect().top, head = wide ? 70 : 150;
     if (x < 30 || y < head || x > size[0] - 30 || y > foot - 50) ride(places[to * 4], places[to * 4 + 1], view.k > 1.02 ? size[0] / 2 : x, head + (foot - head) * 0.45);
   }
-  function jump(to: number) { if (!form) return; const sign = form.names.filter(({ what }) => what === "part")[to]; moved = true; ride(sign.x, sign.y, size[0] / 2, wide ? 62 : 128); }
+  function jump(to: number) { if (!form) return; const sign = form.names.filter(({ what }) => what === "part")[to]; moved = true; ride(sign.x, sign.y, size[0] / 2, wide ? 62 : brow()); }
   function key(event: KeyboardEvent) {
     if (!up) return;
     const { key } = event, by = key === "ArrowRight" ? 1 : key === "ArrowLeft" ? -1 : 0, pages: Record<string, number> = { ArrowDown: 0.16, ArrowUp: -0.16, PageDown: 0.85, PageUp: -0.85, " ": 0.85, Home: -99, End: 99 };
@@ -455,8 +472,9 @@
       if (!up || w !== innerWidth || h !== innerHeight) return;
       garland.resize(w, h);
       form = next;
+      off = rest();
       room!.style.width = "";
-      look(1, 0, -at * form.size[1]);
+      look(1, off[0], form.ring ? off[1] : -at * form.size[1]);
       travel = zooming = null;
       garland.lay(form, ...sight());
       garland.forget();
@@ -507,7 +525,7 @@
 {/snippet}
 
 {#if up && all}
-  <div class="whole" class:here class:wide role="dialog" aria-modal="true" aria-label="The whole model" tabindex="-1" bind:this={root} use:tips>
+  <div class="whole" class:here class:wide class:round={shape === "circle"} role="dialog" aria-modal="true" aria-label="The whole model" tabindex="-1" bind:this={root} use:tips>
     <div class="sheet" bind:this={sheet}></div>
     <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
     <div class="field" data-leaf bind:this={field} onscroll={scrolled} onclick={press} onpointerdown={down} onpointermove={move} onpointerup={letGo} onpointercancel={letGo} onpointerleave={() => { over = null; }}><div bind:this={room}></div></div>
@@ -535,7 +553,7 @@
     {/if}
 
     {#if wide}<div class="mist" class:thick={nearer} aria-hidden="true"></div>{/if}
-    <header data-leaf>
+    <header data-leaf bind:this={bar}>
       <h2>The whole model</h2>
       <div class="tools">
         {#if !wide}{@render turns()}{/if}
@@ -593,6 +611,8 @@
   .whole > :global(canvas) { position: absolute; inset: 0; width: 100%; height: 100%; }
   .field { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink3) 45%, transparent) transparent; -webkit-tap-highlight-color: transparent; }
   .signs { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  /* (An iPhone draws nothing that is fixed behind its address bar: it goes into the paper there, and isn't cut off.) */
+  @media (hover: none) { .here .field::after { content: ""; position: fixed; inset: auto 0 0; height: 30px; background: linear-gradient(transparent, var(--paper)); pointer-events: none; } }
   .signs span { position: absolute; left: 0; top: 0; }
   .signs b { position: absolute; translate: -50% -50%; white-space: nowrap; opacity: 0; transition: opacity .3s var(--soak); }
   .here .signs b { opacity: 1; transition: opacity .9s calc(1.2s + var(--nth) * .2s) var(--soak); }
@@ -621,14 +641,15 @@
   .here .about { transition-delay: 1.75s; }
   .here .roles { transition-delay: 2s; }
   .here .card { transition-delay: 2.6s; }
-  header { inset: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 10px 12px 18px 18px; background: linear-gradient(var(--paper) calc(100% - 18px), transparent); }
+  header { inset: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 10px max(12px, env(safe-area-inset-right)) 18px max(18px, env(safe-area-inset-left)); background: linear-gradient(var(--paper) calc(100% - 18px), transparent); }
   header .map { flex: 1 0 100%; margin: 0 -4px 0 -8px; }
   h2 { margin: 0; font: 400 21px/30px var(--serif); letter-spacing: -.01em; white-space: nowrap; }
   .tools, .zoom { display: flex; align-items: center; gap: 4px; }
   .zoom { margin-right: 6px; }
   @media (max-width: 699px) { .zoom { display: none; } }
-  /* (On a small phone there is no room for all of it beside the heading: the way out stays there, and the rest goes under.) */
-  @media (max-width: 387px) { .tools { display: contents; } .tools > :global(:last-child) { order: 1; } .shapes { order: 2; } header .map { order: 3; } }
+  @media (max-width: 400px) { h2 { font-size: 18px; } header .shapes button { padding: 0 10px; } }
+  /* (On the smallest phones there is no room for all of it beside the heading: the way out stays there, and the rest goes under.) */
+  @media (max-width: 343px) { .tools { display: contents; } .tools > :global(:last-child) { order: 1; } .shapes { order: 2; } header .map { order: 3; } }
   p { margin: 0; }
   ul { margin: 0; padding: 0; list-style: none; }
   .shapes { display: flex; width: fit-content; padding: 3px; border-radius: 17px 20px 16px 21px / 20px 17px 21px 16px; background: var(--wash2); }
@@ -653,7 +674,7 @@
   .dim { opacity: .5; }
   @media (hover: hover) { .roles button:hover { background: var(--wash); } }
 
-  .card { inset: auto 0 0; padding: 12px 20px max(14px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--paper) 18px); }
+  .card { inset: auto 0 0; padding: 12px max(20px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); background: linear-gradient(transparent, var(--paper) 18px); }
   .card.empty { pointer-events: none; }
   .inside { display: grid; gap: 4px; }
   .id { display: flex; align-items: center; gap: 7px; color: var(--ink2); font: var(--type-meta); }
@@ -669,6 +690,19 @@
   .coarse { display: none; }
   @media (hover: none) { .fine { display: none; } .coarse { display: inline; } }
   @media (max-width: 1179px) { .row i { display: none; } .row span { margin-left: auto; } }
+  /* A phone on its side is low and broad: the heading is one row there, and a card has its links beside its name. */
+  @media (max-width: 1179px) and (max-height: 480px) {
+    .inside { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, auto) minmax(0, 1fr); column-gap: 36px; }
+    .inside .lists { grid-area: 1 / 2 / span 3 / auto; margin-top: 0; }
+  }
+  /* (And beside the circle, which moves over for it.) */
+  @media (min-width: 660px) and (max-width: 1179px) and (max-height: 480px) {
+    .round .card:not(.empty) { inset: 56px 0 0 auto; overflow-y: auto; scrollbar-width: none; display: grid; align-content: safe center; width: calc(284px + max(20px, env(safe-area-inset-right))); padding-left: 0; background: none; }
+    .round .inside { grid-template: none; }
+    .round .inside .lists { grid-area: auto; margin-top: 4px; }
+  }
+  @media (min-width: 660px) and (max-width: 1179px) and (max-height: 480px) { header .map { flex: 0 1 auto; order: 1; margin: 0 8px 0 auto; } .tools { order: 2; } .zoom { display: none; } }
+  @media (min-width: 660px) and (max-width: 740px) and (max-height: 480px) { h2 { font-size: 18px; } header .shapes button { padding: 0 9px; } header .map { gap: 2px 6px; margin-right: 0; } header .map button { padding: 0 6px; } }
 
   .wide header { padding: 20px 24px 0 32px; background: none; pointer-events: none; }
   .wide header :global(button) { pointer-events: auto; }

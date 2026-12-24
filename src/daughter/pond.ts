@@ -21,7 +21,7 @@ export function* floating(bed: Bed, width: number, height: number, words: Box, t
   };
 
   if (small) {
-    const phone = width < 520, left = phone ? 14 : 30, right = width - left, top = words.bottom + 24, across = Math.max(7, Math.floor((right - left) / (phone ? 39 : 46)));
+    const phone = width < 520, left = Math.max(phone ? 14 : 30, words.left - 2), right = width - left, top = words.bottom + 24, across = Math.max(7, Math.floor((right - left) / (phone ? 39 : 46)));
     gap = (right - left) / (across + 0.5);
     let y = top;
     rafts.forEach((own, kind) => {

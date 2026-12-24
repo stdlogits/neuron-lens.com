@@ -276,7 +276,7 @@
   // --- the ring round the chosen blossom ----------------------------------------------------------------------------
   let ring = $state<SVGSVGElement>();
   // How far the ring stands off its place, and how much of it shows, which the passage says.
-  let away = $state(false);
+  let away = $state(false), words_ = $state(false);
 
   /** What is written among the flowers soaks into the paper once they have come to rest, one name after another. */
   const soaks = (_: Element, { nth }: { nth: number }) => ({ delay: director.resting ? 220 + nth * 70 : 0, duration: director.resting && !reducedMotion() ? 1000 : 0, easing: cubicInOut, css: (t: number) => `opacity: ${t}; filter: blur(${(1 - t) * 5}px)` });
@@ -291,6 +291,9 @@
     };
     const watch = new IntersectionObserver(([entry]) => { away = !entry.isIntersecting && entry.boundingClientRect.top > 0; });
     watch.observe(below);
+    // (On a low screen the page's first words reach down to where the card of the chosen one floats. It waits for them.)
+    const under = new IntersectionObserver(([entry]) => { words_ = entry.isIntersecting; }, { rootMargin: "-80% 0px 0px" });
+    under.observe(words);
     const seen = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) director.wake(); }, { rootMargin: "60px" });
     seen.observe(hero);
     let wide = innerWidth, tall = innerHeight;
@@ -391,8 +394,8 @@
     </div>
   </footer>
 
-  {#if director.resting && away}
-    <a class="slip" href="#daughter-reading" onclick={(event) => { event.preventDefault(); below.focus({ preventScroll: true }); below.scrollIntoView({ behavior: reducedMotion() ? "instant" : "smooth", block: "start" }); }}>
+  {#if director.resting && away && !words_}
+    <a class="slip" out:fade={{ duration: 180 }} href="#daughter-reading" onclick={(event) => { event.preventDefault(); below.focus({ preventScroll: true }); below.scrollIntoView({ behavior: reducedMotion() ? "instant" : "smooth", block: "start" }); }}>
       <span class="slip-letter" lang="zh-Hant">{written(one.token)}</span><span class="slip-label">{one.title}</span><span class="id">{chosen.view === "tokens" ? "" : one.id}</span>
     </a>
   {/if}
