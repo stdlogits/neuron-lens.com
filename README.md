@@ -58,7 +58,8 @@ in with `CLOUDFLARE_API_TOKEN` if set, else with `wrangler login`; `--dry-run` s
 
 By a9lim and treetown. Images and sounds are shown under their collections' licences, listed
 on the site's Credits page. The design is Logprob ([`stdlogits/logprob`](https://github.com/stdlogits/logprob)),
-whose Wix Madefor faces are under the SIL Open Font License.
+whose Wix Madefor faces are under the SIL Open Font License. So is Noto Serif TC, which Daughter's page
+is set in where a device has no Song face ([licence](src/daughter/song-license.txt)).
 
 ## License
 

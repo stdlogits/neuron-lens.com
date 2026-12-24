@@ -14,7 +14,7 @@
   import { BLOOM, director } from "./director.svelte";
   import { tintTip } from "./kinds";
   import { gloss, neuron, type Part } from "./neurons";
-  import { written } from "./paint";
+  import { SONG, written } from "./paint";
   import { reading } from "./reading.svelte";
   import { stayIn } from "./focus";
   import Mark from "./Mark.svelte";
@@ -167,7 +167,7 @@
       } else if (node.kind === "head") leaf(ctx, x, y, size, node.index === 0 ? -1 : 1);
       else {
         ctx.fillStyle = ink;
-        ctx.font = `700 ${size * 1.42}px "Songti SC", "Songti TC", "Noto Serif CJK TC", "Noto Serif TC", serif`;
+        ctx.font = `700 ${size * 1.42}px ${SONG}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "alphabetic";
         ctx.fillText(written(node.token), x, y + middleOf(ctx, node.token) * size * 1.42);

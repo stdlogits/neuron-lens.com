@@ -1,5 +1,6 @@
 // Daughter's page (src/daughter), without its graphics: they are slow where there is no graphics card, and all that can be
 // read or pressed is there without them.
+import { readdirSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 test.use({ launchOptions: { args: ["--disable-3d-apis"] } });
@@ -69,6 +70,28 @@ test("a circuit of Daughter's leads to the neurons in it", async ({ page }) => {
   const row = page.getByRole("complementary", { name: "Circuit" }).locator(".row").first(), id = (await row.locator(".id").innerText()).trim();
   await row.click();
   await expect(page.locator(".unit h2")).toContainText(id);
+});
+
+test("the Song face it sends has every Chinese character of the page", async ({ page }) => {
+  // (search.ts lists the simplified forms that someone may type. None is shown.)
+  const dir = new URL("../src/daughter/", import.meta.url), files = readdirSync(dir).filter((name) => /\.(json|svelte|ts|css)$/.test(name) && name !== "search.ts");
+  const text = files.map((name) => { const own = readFileSync(new URL(name, dir), "utf8"); return name.endsWith(".json") ? JSON.stringify(JSON.parse(own)) : own; }).join("");
+  const characters = [...new Set(text.match(/[\u3001-\u303f\u3400-\u9fff\uff01-\uffe6]/g))];
+  expect(characters.length).toBeGreaterThan(300);
+  await page.goto("/");
+  const lacking = await page.evaluate(async (list) => {
+    document.fonts.add(await new FontFace("Sent", "url(/src/daughter/song.woff2)").load());
+    const canvas = Object.assign(document.createElement("canvas"), { width: 40, height: 48 }), ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    const drawn = (faces: string, letter: string) => {
+      ctx.clearRect(0, 0, 40, 48);
+      ctx.font = `32px ${faces}`;
+      ctx.fillText(letter, 4, 36);
+      return ctx.getImageData(0, 0, 40, 48).data.join();
+    };
+    // (One it lacks is drawn by the device, as it would be without it.)
+    return list.filter((letter) => drawn("Sent, monospace", letter) === drawn("monospace", letter)).join("");
+  }, characters);
+  expect(lacking).toBe("");
 });
 
 test.describe("on a small phone", () => {

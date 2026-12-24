@@ -1,10 +1,19 @@
 /* Daughter's page: the paper, inks and faces of the poetry sampler OpenAI published with the model, by day; and by night
    the same reds and a pale, warm ink on paper steeped in indigo, as sutras were copied. */
+
+/* A Song face for a device that has none, as an iPhone or most PCs: Noto Serif TC, cut to the characters this page shows and
+   matched to the Mac's Songti (scripts/daughter/song.py). A device that has its own is sent nothing. */
+@font-face {
+  font-family: "Daughter Song"; font-weight: 400 900; font-display: swap;
+  src: local("STSongti-TC-Regular"), local("NotoSerifCJKtc-Regular"), local("NotoSerifTC-Regular"), local("SourceHanSerifTC-Regular"), url("./song.woff2") format("woff2");
+  unicode-range: U+3001-303F, U+3400-9FFF, U+FF01-FFE6;
+}
+
 .daughter, :root[data-daughter] .tip {
   --paper: #f8f6f0; --wash: #f1ece2; --wash2: #e9e2d5; --ink: #322f29; --ink2: #56514a; --ink3: #726d63; --line: #dad4c9;
   --red: #a43b2c; --red-deep: #8f3024; --wet: #b9402f; --leaf: #687957; --wood: #5b4a3b; --seal-ink: #fff9f0; --card: #fffdf8; --tint: #a43b2c; --deep: #a43b2c;
-  --serif: Palatino, "Palatino Linotype", "Book Antiqua", "URW Palladio L", "Songti TC", "Noto Serif CJK TC", "Noto Serif TC", "Source Han Serif TC", serif;
-  --chinese: "Songti TC", "STSong", "Noto Serif CJK TC", "Noto Serif TC", "Source Han Serif TC", PMingLiU, serif;
+  --serif: Palatino, "Palatino Linotype", "Book Antiqua", "URW Palladio L", "Songti TC", "Noto Serif CJK TC", "Noto Serif TC", "Source Han Serif TC", "Daughter Song", serif;
+  --chinese: "Songti TC", "STSong", "Noto Serif CJK TC", "Noto Serif TC", "Source Han Serif TC", "Daughter Song", PMingLiU, serif;
   --display: var(--serif); --text: var(--serif);
   /* The shared parts' own sizes, in her face, which is small for its size. */
   --type-title: 400 28px/34px var(--serif); --type-heading: 400 23px/30px var(--serif); --type-head: 400 20px/28px var(--serif); --type-lead: 400 19px/30px var(--serif); --type-label: 400 20px/29px var(--serif);

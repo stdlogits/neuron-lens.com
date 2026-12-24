@@ -233,6 +233,12 @@ export function paint(): HTMLCanvasElement {
 const MARKS: Record<string, string> = { "⏎": "↵", " ": "␣", "~": "～" };
 export const written = (token: string) => MARKS[token] ?? token;
 
+/** The faces a canvas writes her Chinese in, which can't read daughter.css's `--chinese`. */
+export const SONG = '"Songti SC", "Songti TC", "Noto Serif CJK TC", "Noto Serif TC", "Source Han Serif TC", "Daughter Song", PMingLiU, serif';
+/** A device that has no Song face of its own is sent one (daughter.css). A canvas writes with whatever is there, so this is
+ * waited for before the first character. */
+export const lettered = () => document.fonts.load('900 20px "Daughter Song"', "月").catch(() => []);
+
 export interface Glyphs { canvas: HTMLCanvasElement; cell: Map<string, number> }
 /** Write the characters the tree's flowers carry on one sheet, each in the middle of its cell. */
 export function write(tokens: Iterable<string>, across: number): Glyphs {
@@ -242,7 +248,7 @@ export function write(tokens: Iterable<string>, across: number): Glyphs {
   ctx.fillStyle = "#000";
   list.forEach((token, at) => {
     const letter = written(token), chinese = /[\u3400-\u9fff]/.test(letter);
-    ctx.font = `${chinese ? 900 : 700} ${Math.round(size * (chinese ? 0.8 : 0.98))}px "Songti SC", "Songti TC", "Noto Serif CJK TC", "Noto Serif TC", "Source Han Serif TC", PMingLiU, serif`;
+    ctx.font = `${chinese ? 900 : 700} ${Math.round(size * (chinese ? 0.8 : 0.98))}px ${SONG}`;
     // (A comma or a stop is drawn in a corner of its square; here it stands in the middle.)
     const { actualBoundingBoxLeft: left, actualBoundingBoxRight: right, actualBoundingBoxAscent: up, actualBoundingBoxDescent: down } = ctx.measureText(letter);
     ctx.fillText(letter, (at % across + 0.5) * size - (right - left) / 2, (Math.floor(at / across) + 0.5) * size + (up - down) / 2);

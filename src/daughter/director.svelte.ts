@@ -10,7 +10,7 @@ import { VIEWS, beds, type Bed, type View } from "./beds.svelte";
 import { phaseOf } from "./moon";
 import { hanging } from "./vine";
 import { floating } from "./pond";
-import { paint, write, written, type Glyphs } from "./paint";
+import { lettered, paint, SONG, write, written, type Glyphs } from "./paint";
 import { PICTURES, VIEWS_DRAWN, pictureOf } from "./garland";
 import { PAPER, SWEEP, Stage, type Mote } from "./stage";
 import { GLYPHS, PLACES, breeze } from "./shaders";
@@ -228,8 +228,10 @@ class Director {
       this.cursor.watch();
       this.down = scrollY;
       addEventListener("scroll", () => { this.down = scrollY; }, { passive: true });
-      const sheet = paint();
+      const face = lettered(), sheet = paint();
       await breath();
+      // (On a line that has stalled, the page opens in the device's own face.)
+      await Promise.race([face, pause(4000)]);
       const glyphs = write(glossed, GLYPHS);
       await breath();
       try {
@@ -288,7 +290,7 @@ class Director {
       await nextFrame();
       if (!passage.Hers) { this.over = true; this.resting = false; show(passage.site, Daughter as never); }
       await tick();
-      await document.fonts.ready;
+      await Promise.race([document.fonts.ready, pause(1000)]);
       await breath();
       if (round !== this.round) return;
       const first = await this.lay(slice);
@@ -1023,7 +1025,7 @@ function plainly(canvas: HTMLCanvasElement, bed: Bed, flower: number) {
   ctx.arc(0, 0, r * 0.46, 0, 7);
   ctx.fill();
   ctx.fillStyle = "#341312";
-  ctx.font = `700 ${r * 0.72}px "Songti SC", "Songti TC", "Noto Serif CJK TC", serif`;
+  ctx.font = `700 ${r * 0.72}px ${SONG}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(written(token), 0, r * 0.04);

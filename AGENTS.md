@@ -361,6 +361,10 @@ indexed (`daughterWords` in `scripts/site/unfurl.js`); keep it out of the sitema
   `neurons.json` and `heads.json` are written by `scripts/daughter/neurons.py` from the Hub's dataset, and
   `attention.json`, `lines.json` and `tokens.json` by `scripts/daughter/attention.py`; the English of its lines is Claude
   Sonnet's and the labels are Gemini 4 Neon's.
+- Its Chinese is set in the device's own Song face. One that has none, as an iPhone or most PCs, is sent `song.woff2`
+  (140 kB): Noto Serif TC cut to the page's characters by `scripts/daughter/song.py`, which also matches its weights and
+  height to the Mac's Songti. It is fetched with the page and waited for (`lettered`), since a canvas writes with whatever
+  is there. After new labels, run the specs: one names the characters that the face lacks.
 - `director.svelte.ts` runs the passage and the page's motion. Everything drawn is a function of `film` (0 at the site, 4 at
   the page), so it can turn round at any point; `stage.ts` draws it in one WebGL canvas, and without WebGL or with reduced
   motion the page changes plainly.
