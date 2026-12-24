@@ -34,14 +34,14 @@ export function knock(event: MouseEvent) {
   if (location.pathname !== "/" || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   clicks += 1;
   clearTimeout(lapse);
-  const now = clicks, mark = event.currentTarget as HTMLElement, at = event.detail ? event.clientX : null;
+  const now = clicks, mark = event.currentTarget as HTMLElement;
   if (now >= 3) event.preventDefault();
   if (now >= CLICKS) { clicks = 0; opened = performance.now(); }
   else lapse = window.setTimeout(() => { clicks = 0; void loading?.then(({ director }) => director.lapse()).catch(() => {}); }, WITHIN);
   if (now < 2) return;
   if (now === 2) { void load().then(({ director }) => director.ready()).catch(() => {}); return; }
   // (A tab opened before a deploy asks for a chunk that has since gone: the name is then only a name.)
-  void load().then(({ director }) => { director.knock(now, mark, at); if (now === CLICKS) go("/daughter"); }).catch(() => {});
+  void load().then(({ director }) => { director.knock(now, mark, event); if (now === CLICKS) go("/daughter"); }).catch(() => {});
 }
 
 let before: string | null = null;

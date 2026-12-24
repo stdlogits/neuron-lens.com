@@ -356,7 +356,7 @@
   .strip :global(.atlas) { display: block; }
   .strip :global(.atlas > :not(.plot)) { display: none; }
   .strip :global(.plot) { transform-origin: 0 0; transform: scaleY(var(--squash)); transition: none; }
-  .strip :global(.arrive .stack i), .strip :global(.arrive .field) { animation: none !important; }
+  .strip :global(*) { animation: none !important; }
   .nums, .bands { position: relative; height: 22px; font: 500 17px/22px var(--text); color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .nums { margin-top: 12px; }
   .bands { margin-top: 5px; }

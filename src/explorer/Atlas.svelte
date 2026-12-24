@@ -62,9 +62,18 @@
   const failed = $derived(lens.failed || (want === "heads" ? lens.failures.includes(lens.headIndexKey) : want === "experts" ? lens.failures.includes(lens.expertIndexKey)
     : want === "all" ? lens.failures.some((key) => key === lens.scoresKey || key === lens.rowsKey)
     : lens.failures.some((key) => key === lens.attnScoresKey || key === lens.attnRowsKey || (!!lens.model.query && key === lens.queryScoresKey))));
-  // All shows the neurons the labeller was surest of as bars until every layer's scores are in, then crossfades.
+  // All shows the neurons the labeller was surest of as bars until every layer's scores are in. On most connections those
+  // come a moment later, so the bars stand in only once the field has been waited for a while (or won't come at all):
+  // else one plot began to arrive and gave way to another at once.
+  const PATIENCE = 400;
   const mode = $derived<Mode>(want === "all" && !byteStrength ? "easiest" : want);
-  const ready = $derived(mode === "heads" ? headsReady : mode === "experts" ? expertsReady : mode === "attn" ? attnReady : mode === "all" || indexReady);
+  let waited = $state(false);
+  $effect(() => {
+    if (mode !== "easiest" || !indexReady || waited) return;
+    const timer = setTimeout(() => (waited = true), PATIENCE);
+    return () => clearTimeout(timer);
+  });
+  const ready = $derived(mode === "heads" ? headsReady : mode === "experts" ? expertsReady : mode === "attn" ? attnReady : mode === "all" || (indexReady && (waited || failed)));
 
   function byLayer<T extends IndexRow | HeadRow>(rows: T[], col: number, asc = false): T[][] {
     const out: T[][] = Array.from({ length: lens.model.layers }, () => []);
@@ -297,7 +306,8 @@
     return i < perLayer ? { kind: UNIT_OF[view.mode], index: i } : null;
   }
 
-  let canvas = $state<HTMLCanvasElement>();
+  /** A field's canvases, one a layer. */
+  let sheet = $state<HTMLDivElement>();
   let probe = $state<HTMLSpanElement>();
   // The screen's pixel ratio, followed as the window moves to another screen (or the page is zoomed), so the field stays sharp.
   let dpr = $state(window.devicePixelRatio || 1);
@@ -323,15 +333,12 @@
 
   // Each neuron's opacity, as the bars': lit by a search; a cell takes the brightest neuron that falls in it.
   $effect(() => {
-    if (!isField(view.mode) || holding || !canvas || !probe || width === 0) return;
+    if (!isField(view.mode) || holding || !sheet || !probe || width === 0) return;
     if (view.mode === "all" ? !byteStrength || !lens.scores : view.mode === "attn" ? !attnStrength || !attnScores || (memory && (!queryStrength || !queryScores))
       : !expertsReady) return;
     void theme.mode;
     const scale = dpr;
-    const W = Math.round(width * scale);
     const H = Math.round(height * scale);
-    canvas.width = W;
-    canvas.height = H;
     /** A search's matches of a kind, by layer. */
     const byLayer = (keys: Set<string>) => {
       const out = new Map<number, Set<number>>();
@@ -344,8 +351,6 @@
     };
     const hits = byLayer(view.mode === "attn" ? lens.matches.attn : matches);
     const queryHits = view.mode === "attn" ? byLayer(lens.matches.query) : null;
-    const image = new ImageData(W, H);
-    const px = image.data;
     // A sparse model's field is five million cells: everything a cell needs is read here, once, and nothing in the
     // loops below reads the page's state (a read a cell held the page for half a second).
     /** A table of strengths as pixel alphas, for cells no search lights. */
@@ -358,11 +363,10 @@
       if (found && lit) for (const i of lit) if (i < out.length) out[i] = 255;
       return out;
     };
-    /** Cells from (x0, y0), g a row, each cw × ch, the i-th at alpha `cells[i]` (a pixel taking its brightest cell). */
-    const paint = (cells: Uint8Array, x0: number, y0: number, g: number, cw: number, ch: number, [r, gr, b]: [number, number, number]) => {
-      // Each column's span of pixels is the same down the field.
-      const xs = new Int32Array(g + 1);
-      for (let cx = 0; cx <= g; cx += 1) xs[cx] = Math.floor((x0 + cx * cw) * scale);
+    /** Cells down from y0, a row of them across the spans of pixels `xs`, each ch tall, the i-th at alpha `cells[i]` (a
+     *  pixel taking its brightest cell). */
+    const paint = ({ data: px, width: W }: ImageData, cells: Uint8Array, xs: number[], y0: number, ch: number, [r, gr, b]: [number, number, number]) => {
+      const g = xs.length - 1;
       for (let cy = 0, i = 0; i < cells.length; cy += 1) {
         const ya = Math.floor((y0 + cy * ch) * scale);
         const yb = Math.min(H, Math.max(ya + 1, Math.floor((y0 + (cy + 1) * ch) * scale)));
@@ -391,22 +395,33 @@
     const scores = mode === "all" ? lens.scores! : null;
     const { g, cw, ch } = mode === "attn" ? bands : grid;
     const under = mode === "attn" ? attnTop : 0;
+    // A canvas starts and ends on whole CSS pixels where those are whole pixels of the screen (a browser may round it to
+    // them, and blur its cells), else on the screen's own.
+    const grain = Number.isInteger(scale) ? scale : 1;
     for (const L of layers) {
       // Every unit's opacity is its legibility's, faint before labels. A full attention layer has no QK neurons (no
       // bytes).
       const color = rgb(depthColor(model, L));
-      const x0 = left(L);
+      const start = Math.floor((left(L) * scale) / grain) * grain;
+      const xs = Array.from({ length: g + 1 }, (_, cx) => Math.floor((left(L) + cx * cw) * scale) - start);
+      const image = new ImageData(Math.ceil(Math.max(xs[g], xs[g - 1] + 1) / grain) * grain, H);
       if (mode === "attn") {
-        if (queryAlpha) paint(shade(queryScores!.layers[L] ?? none, queryAlpha, queryHits!.get(L)), x0, PAD, g, cw, ch, color);
-        paint(shade(attnScores!.layers[L] ?? none, attnAlpha!, hits.get(L)), x0, PAD + under, g, cw, ch, color);
+        if (queryAlpha) paint(image, shade(queryScores!.layers[L] ?? none, queryAlpha, queryHits!.get(L)), xs, PAD, ch, color);
+        paint(image, shade(attnScores!.layers[L] ?? none, attnAlpha!, hits.get(L)), xs, PAD + under, ch, color);
       } else if (mode === "all") {
-        paint(shade(scores![L], byteAlpha!, hits.get(L)), x0, PAD, g, cw, ch, color);
+        paint(image, shade(scores![L], byteAlpha!, hits.get(L)), xs, PAD, ch, color);
       } else {
         const lit = hits.get(L);
-        paint(Uint8Array.from(expertColumns[L] ?? [], (row, i) => Math.round(255 * opacity(expertStrength(row), lit?.has(i) ?? false))), x0, PAD, g, cw, ch, color);
+        paint(image, Uint8Array.from(expertColumns[L] ?? [], (row, i) => Math.round(255 * opacity(expertStrength(row), lit?.has(i) ?? false))), xs, PAD, ch, color);
       }
+      const canvas = sheet.children[L] as HTMLCanvasElement;
+      canvas.width = image.width;
+      canvas.height = H;
+      canvas.style.left = `${start / scale}px`;
+      canvas.style.width = `${image.width / scale}px`;
+      canvas.style.height = `${H / scale}px`;
+      canvas.getContext("2d")?.putImageData(image, 0, 0);
     }
-    canvas.getContext("2d")?.putImageData(image, 0, 0);
   });
 
   // A search changing what is lit: the change spreads out across the layers from the best match's
@@ -461,16 +476,23 @@
     return centre(view.kind, view.layer, view.unit);
   });
 
-  // ---------- motion: the page's first plot arrives column by column. After it, the bars move into another
-  // model's or mode's (stacks and bars a new model adds come in from the right; those it lacks fade), and the
-  // All field crossfades.
+  // ---------- motion: the page's first plot arrives column by column, from the left (where easiest bars stood in for
+  // All's field, it arrives over them, each layer's bars giving way as its cells come). After it, the bars move into
+  // another model's or mode's (stacks and bars a new model adds come in from the right; those it lacks fade), and a
+  // field crossfades.
 
   let arrived = $state(false);
   const arriving = $derived(!arrived && (isField(view.mode) || view.columns.some((column) => column.length > 0)));
+  /** The easiest bars, while All's field is still to come. */
+  const standIn = $derived(want === "all" && view.mode === "easiest" && !failed);
+  // It has arrived once nothing in it moves, however late a busy page let it start: cut short, it popped in.
   $effect(() => {
-    if (!arriving) return;
-    const timer = setTimeout(() => (arrived = true), untrack(() => count) * 16 + IN + 100);
-    return () => clearTimeout(timer);
+    if (!arriving || standIn || !area) return;
+    void plotKey;
+    let live = true;
+    const moving = area.querySelector(".bars:last-child")!.getAnimations({ subtree: true });
+    void Promise.allSettled(moving.map((motion) => motion.finished)).then(() => { if (live) arrived = true; });
+    return () => { live = false; };
   });
   const plotKey = $derived(isField(view.mode) ? `${view.mode}:${view.modelId}` : "bars");
   // A plot's own first frame adds nothing (what it starts with is there at once); once drawn, it is settled.
@@ -501,7 +523,9 @@
     return { duration: GLIDE, easing: ease, css: (t: number) => `opacity: ${t}; transform-origin: 0 0; transform: scaleX(${start + (1 - start) * t})` };
   }
   function plotOut(_node: Element) {
-    if (reducedMotion()) return { duration: 0 };
+    if (reducedMotion() || lens.route.card) return { duration: 0 };
+    // Under one that arrives, its columns go one by one (.arrive:has(+ *)).
+    if (arriving) return { duration: count * 16 + IN };
     const end = ratio;
     return { duration: GLIDE, easing: ease, css: (t: number) => `opacity: ${t}; transform-origin: 0 0; transform: scaleX(${1 + (end - 1) * (1 - t)})` };
   }
@@ -727,7 +751,7 @@
     {#key plotKey}
       <div class="bars" class:arrive={arriving} class:settled={settled === plotKey} in:plotIn={arriving} out:plotOut>
         {#if isField(view.mode)}
-          <canvas class="field" bind:this={canvas} style:width="{width}px" style:height="{height}px" aria-hidden="true"></canvas>
+          <div class="field" bind:this={sheet} aria-hidden="true">{#each layers as L (L)}<canvas style:--L={L}></canvas>{/each}</div>
         {/if}
         <!-- Bars: heads, the easiest neurons while All's field loads, or beside a field the heads of a layer it has none of. -->
         {#if !isField(view.mode) || view.columns.some((column) => column.length)}
@@ -742,7 +766,7 @@
       </div>
     {/key}
     </div>
-    {#if pin}<span class="spot on" style:transform="translate({pin.x}px, {pin.y}px)"></span>{/if}
+    {#if pin}<span class="spot on" class:arrive={arriving} style:--L={view.layer} style:transform="translate({pin.x}px, {pin.y}px)"></span>{/if}
     {#if spotted && isField(view.mode)}<span class="spot" style:transform="translate({spotted.x}px, {spotted.y}px)"></span>{/if}
     {#if peeked?.spot && !spotted}<span class="spot" style:transform="translate({peeked.spot.x}px, {peeked.spot.y}px)"></span>{/if}
     <span class="probe" bind:this={probe} aria-hidden="true"></span>
@@ -834,10 +858,8 @@
   .narrow .stack i { width: 70%; border-radius: 1px; }
   .narrow .stack i.sel { width: 100%; }
 
-  /* All mode: every neuron a cell. The field arrives as a wipe across the layers. */
-  .field { position: absolute; left: 0; top: 0; }
-  .arrive .field { animation: wipe calc(var(--count) * 16ms + var(--in)) var(--ease) backwards; }
-  @keyframes wipe { from { clip-path: inset(0 100% 0 0); } }
+  /* All mode: every neuron a cell, a layer a canvas. */
+  .field canvas { position: absolute; top: 0; }
   /* The pointed unit: a small ink dot over its cell; the selected one's is ringed in paper so it holds on a dense
      field, and glides as the selection moves. */
   .spot {
@@ -854,19 +876,28 @@
   .spot.on { box-shadow: 0 0 0 2px var(--paper); transition-duration: var(--glide); }
   .probe { position: absolute; width: 0; height: 0; overflow: hidden; }
 
-  /* Arriving: each column's bars fade in and grow from the left, 16 ms after the one before. */
-  .arrive .stack i {
-    transform-origin: left center;
-    animation: arrive var(--in) var(--ease) backwards;
-    animation-delay: calc(var(--L) * 16ms);
+  /* Arriving: each layer's column fades in and grows from the left, 16 ms after the one before, and the selected unit's
+     dot comes with its own. An animation a column rather than a bar, and of opacity and transform alone, which the
+     browser runs apart from the page's scripts: what else is loading then can't hold it up. */
+  .arrive :is(.stack, canvas) {
+    transform-origin: 19% 50%;
+    animation: arrive var(--in) var(--ease) calc(var(--L) * 16ms) backwards;
   }
+  .arrive canvas { transform-origin: 0 50%; }
+  .arrive:global(:has(+ *)) :is(.stack, canvas) { animation: arrive var(--in) var(--ease) calc(var(--L) * 16ms) backwards, give var(--in) var(--ease) calc(var(--L) * 16ms) forwards; }
+  .spot.arrive { animation: fade var(--in) var(--ease) calc(var(--L) * 16ms) backwards; }
   @keyframes arrive {
     from { opacity: 0; transform: scaleX(0.2); }
   }
+  @keyframes give {
+    to { opacity: 0; }
+  }
+  @keyframes fade {
+    from { opacity: 0; }
+  }
 
   @media (prefers-reduced-motion: reduce) {
-    .arrive .stack i, .arrive .field { animation: fade var(--fast) var(--ease) backwards; animation-delay: 0ms; }
-    @keyframes fade { from { opacity: 0; } }
+    .arrive :is(.stack, canvas), .spot.arrive { animation: fade var(--fast) var(--ease) backwards; }
   }
   @media (forced-colors: active) {
     .stack i { background: CanvasText; }

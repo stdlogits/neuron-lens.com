@@ -147,12 +147,13 @@ class Director {
 
   // --- the clicks ---------------------------------------------------------------------------------------------------
 
-  /** The `n`th click in a row on the site's name, `x` px across the window (or null, from a key). */
-  knock(n: number, mark: HTMLElement, x: number | null) {
+  /** The `n`th click in a row on the site's name. (One made with a key has no place.) */
+  knock(n: number, mark: HTMLElement, click: MouseEvent) {
+    this.cursor.see(click);
     const beat = BEATS[n];
     if (!beat) return;
     const box = mark.getBoundingClientRect();
-    if (n === 3) this.dip(mark, x === null ? box.width / 2 : x - box.left, box.height / 2);
+    if (n === 3) this.dip(mark, click.detail ? click.clientX - box.left : box.width / 2, box.height / 2);
     this.ready();
     this.seep(mark, beat.seep);
     if (still()) return;
@@ -605,7 +606,7 @@ class Director {
     if (passage.site !== "off") return;
     show("under", passage.Hers);
     await tick();
-    for (let waited = 0; waited < 1500 && !document.querySelector<HTMLCanvasElement>(".site canvas.field")?.width; waited += 40) await pause(40);
+    for (let waited = 0; waited < 1500 && !atlas(1); waited += 40) await pause(40);
     await pause(60);
   }
 
@@ -618,18 +619,16 @@ class Director {
     this.dip(mark, box.width / 2, box.height / 2);
     mark.style.setProperty("--seep", "260px");
     // And its atlas, which goes back to its own colours slowly once the wash has left it.
-    const field = document.querySelector<HTMLCanvasElement>(".site canvas.field");
-    if (!field?.width) return;
-    const copy = (this.blush = document.createElement("canvas")), ctx = copy.getContext("2d")!;
-    [copy.width, copy.height] = [field.width, field.height];
-    ctx.drawImage(field, 0, 0);
+    const drawn = atlas();
+    if (!drawn) return;
+    const { plot, box: { width, height }, ctx } = drawn, copy = (this.blush = ctx.canvas);
     ctx.globalCompositeOperation = "source-atop";
     ctx.globalAlpha = 0.86;
     ctx.fillStyle = RED[theme.mode];
     ctx.fillRect(0, 0, copy.width, copy.height);
     copy.setAttribute("aria-hidden", "true");
-    copy.style.cssText = `position:absolute;left:${field.offsetLeft}px;top:${field.offsetTop}px;width:${field.style.width};height:${field.style.height};pointer-events:none`;
-    field.after(copy);
+    copy.style.cssText = `position:absolute;left:0;top:0;width:${width}px;height:${height}px;pointer-events:none`;
+    plot.append(copy);
   }
   private fade() {
     const { blush } = this;
@@ -1061,15 +1060,23 @@ function glide() {
   });
 }
 
+/** The site's atlas in one picture, once it is painted (Atlas.svelte paints a canvas a layer), as sharp as it is or at most
+ * `most` px wide; and the plot it is of. */
+function atlas(most = Infinity) {
+  const field = document.querySelector<HTMLElement>(".site .atlas .field"), plot = field?.parentElement, layers = [...(field?.children ?? [])] as HTMLCanvasElement[], shown = parseFloat(layers[0]?.style.width);
+  if (!plot || !shown) return null;
+  const box = plot.getBoundingClientRect(), scale = Math.min(most / box.width, layers[0].width / shown), ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  [ctx.canvas.width, ctx.canvas.height] = [box.width, box.height].map((px) => Math.max(1, Math.round(px * scale)));
+  for (const one of layers) ctx.drawImage(one, parseFloat(one.style.left) * scale, 0, parseFloat(one.style.width) * scale, parseFloat(one.style.height) * scale);
+  return { plot, box, ctx };
+}
+
 /** What the site's page is made of, as specks: where its colour is, in the atlas and in its words. */
 function specks(): Mote[] {
-  const random = seeded(11), out: Mote[] = [], wanted = 1500 + SPARE;
-  const field = document.querySelector<HTMLCanvasElement>(".site canvas.field"), box = field?.getBoundingClientRect();
-  const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-  if (field?.width && box && box.top < innerHeight) {
-    const wide = (paint.canvas.width = Math.min(320, field.width)), high = (paint.canvas.height = Math.max(1, Math.round((wide / box.width) * box.height)));
-    paint.drawImage(field, 0, 0, wide, high);
-    const { data } = paint.getImageData(0, 0, wide, high), cells: Mote[] = [];
+  const random = seeded(11), out: Mote[] = [], wanted = 1500 + SPARE, drawn = atlas(320);
+  if (drawn && drawn.box.top < innerHeight) {
+    const { box, ctx } = drawn, { width: wide, height: high } = ctx.canvas;
+    const { data } = ctx.getImageData(0, 0, wide, high), cells: Mote[] = [];
     for (let i = 0; i < wide * high; i += 1) {
       const [r, g, b, a] = data.subarray(i * 4, i * 4 + 4), y = box.top + ((Math.floor(i / wide) + 0.5) / high) * box.height;
       if (a > 90 && y < innerHeight) cells.push({ x: box.left + (((i % wide) + 0.5) / wide) * box.width, y, size: 5, tone: [r / 255, g / 255, b / 255] });
@@ -1077,6 +1084,7 @@ function specks(): Mote[] {
     for (let i = 0; i < wanted * 0.6 && cells.length; i += 1) out.push(cells[Math.floor(random() * cells.length)]);
   }
   const texts: Mote[] = [], walker = document.createTreeWalker(document.querySelector(".site") ?? document.body, NodeFilter.SHOW_TEXT), range = document.createRange();
+  const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
   paint.canvas.width = paint.canvas.height = 1;
   for (let node = walker.nextNode(); node && texts.length < 3000; node = walker.nextNode()) {
     if (!node.nodeValue?.trim() || !node.parentElement) continue;

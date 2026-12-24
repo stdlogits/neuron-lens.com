@@ -163,14 +163,19 @@ export class Cursor {
   private changing: HTMLElement | null = null;
   private turn = 0;
 
-  /** Start watching where the pointer is. (A finger has none, and is left alone.) */
+  /** Where the pointer is, as an event of its own says: a press as well as a move, since a hand may rest in one place through
+   * every click. (A finger has none, and is left alone; nor has a click made with a key.) */
+  see(event: MouseEvent) {
+    if (event.type === "click" && !event.detail) return;
+    this.at = (event as PointerEvent).pointerType === "touch" ? null : { x: event.clientX, y: event.clientY };
+  }
+  /** Start watching it. */
   watch() {
     if (this.ready || !matchMedia("(any-hover: hover) and (any-pointer: fine)").matches) return;
     this.ready = true;
     void picture(this.coats).then((one) => { if (!this.done) this.give(one, this.turn); });
-    addEventListener("pointermove", (event) => { this.at = event.pointerType === "touch" ? null : { x: event.clientX, y: event.clientY }; }, { capture: true, passive: true });
+    for (const type of ["pointermove", "pointerdown", "pointerover"] as const) addEventListener(type, (event) => this.see(event), { capture: true, passive: true });
     addEventListener("pointerover", (event) => { if (event.pointerType !== "touch") this.wear(event.target as Element); }, { capture: true, passive: true });
-    addEventListener("pointerdown", (event) => { if (event.pointerType === "touch") this.at = null; }, { capture: true, passive: true });
     document.documentElement.addEventListener("pointerleave", () => { this.at = null; });
   }
   /** The leaf as it is now, for the whole page. Every element takes its cursor from what it stands in, so a new one on the page
@@ -300,6 +305,9 @@ export class Cursor {
     if (film < this.film && this.home === null) { this.home = film; void this.land(); }
     this.film = film;
     if (this.home !== null) this.kind = this.over();
+    // One that hasn't been seen (a key opened her page, say, or it is off the window) can't be drawn, so the real one stays, and
+    // changes on the way.
+    if (!this.held) { this.point(film > GONE / 2 && this.done ? this.done.css : this.kind === "hand" ? "pointer" : "default"); return; }
     const { at, kind, near } = this, leaf_ = this.leaf!, own = this.own!, landing = this.landing?.[kind];
     // The real pointer: none while a likeness flies, and home again before it is quite there.
     const step = Math.floor(((film - TAKEN) / (near - TAKEN)) * STEPS), real = this.home === null || film > near ? null : film <= TAKEN ? (kind === "hand" ? "pointer" : "default") : landing?.[Math.min(STEPS - 1, step)]?.css ?? null;

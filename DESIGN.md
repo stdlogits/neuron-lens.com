@@ -71,12 +71,15 @@ What the site draws for itself, in Logprob:
   in Qwen3-4B as …", "Cut from Qwen3-4B", and for a near-silent neuron the group it belongs to, unlinked. The neuron's
   ID is a link in the Credits page's underline (2 px, `--wash2`, `--ink3` on hover); the tip says how the match is known.
 - The translations Logprob draws (`src/lib/translate.svelte.ts`, installed with `setTranslator`).
-- The atlas's motion (`src/explorer/Atlas.svelte`, `atlas/Scale.svelte`). The page's first plot arrives column by column,
-  as Logprob's motion says; after it, another model, or another unit, keeps the plot as it is until its units are in, then
+- The atlas's motion (`src/explorer/Atlas.svelte`, `atlas/Scale.svelte`). The page's first plot arrives column by column
+  from the left, as Logprob's motion says: bars a stack at a time, a field a layer at a time, in opacity and transform
+  alone, so nothing still loading can hold it up. All's easiest bars stand in for its field only once that has been waited
+  for 400 ms, and the field then arrives over them, each layer's bars giving way as its cells come, so there is one motion
+  either way. After it, another model, or another unit, keeps the plot as it is until its units are in, then
   the bars move into theirs (240 ms): each layer's stack glides to its share of the width, a model with more layers
   bringing the new ones in from the right edge and one with fewer letting the rest slide off it and fade, while every
   bar takes its new strength and depth colour, new bars fade in and spare ones fade out. The layer numbers and band
-  names glide with the columns, and the column wash with them. A field, a canvas, gives way to the next over the same
+  names glide with the columns, and the column wash with them. A field, a canvas a layer, gives way to the next over the same
   240 ms and curve, the one going as fast as the one coming and their inks added (`mix-blend-mode: plus-lighter`
   within the plots' own layer; laid over each other as usual, two half-faded plots let the page through), so the plot
   never pales between them, whether it is another model's or the same model's other tab; where the models

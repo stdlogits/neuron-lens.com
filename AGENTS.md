@@ -238,7 +238,8 @@ build as `_worker.js`, one file with no imports, filled in from `src/lib/models.
 and every file at the root, About, the Guide and Credits among them; Pages takes at most 100 rules), so they are
 served as files and count as none of the account's Function requests. The worker reads an address as the router
 does (`viewAt`, which mirrors `parse` in `src/lib/router.svelte.ts`): one that names no view, or the missing page,
-goes out with a 404, but for `/` with a query and `/neurons` and `/neuron-lens` (drowse.ai's old links, which the
+goes out with a 404 that is kept nowhere (at a picture's address it would come with a picture's `Cache-Control`, and
+Cloudflare go on saying so for four hours after a deploy had brought the picture), but for `/` with a query and `/neurons` and `/neuron-lens` (drowse.ai's old links, which the
 router reads). An address in an earlier form that names a view in its new one (`a<k>`, `q<k>`, `h<k>`, `e<k>` or `MLP<k>` after
 a layer, or a model's or layer's `/attn` or `/query`; `h<k>` to `Q<k>` or `V<k>` by its layer) is answered, for every
 reader and method, with a 301 to that form (`renamed` in
@@ -372,7 +373,8 @@ indexed (`daughterWords` in `scripts/site/unfurl.js`); keep it out of the sitema
   tree. Its rules are under `.daughter` or `:root[data-daughter]`, so none reaches the rest of the site.
 - The pointer there is a leaf (`cursor.ts`). The wind takes the visitor's own arrow off the page and sweeps it home on the
   way back, as a likeness drawn in a canvas. The last 9 px home are flown by the real pointer, in cursor pictures that close
-  in on its point, because changing a likeness for the real one as it lands shows as a jump (Luna, 2026-12-24).
+  in on its point, because changing a likeness for the real one as it lands shows as a jump (Luna, 2026-12-24). A hand that clicks the name eight times may never move, so each click says where it is (`see`);
+  known only by its moves, it couldn't be drawn, and the pointer vanished and the leaf popped in.
 - By night the moon is the real one, worked out from the reader's date (`moon.ts`). The tab's icon is a flower of the
   chosen unit's sort, in its kind's colour (`favicon.ts`), and the site's own icons are put back on the way out. The last
   icon's link is taken out before the next is put in: Chrome chooses as a link comes in, and would keep the old one. Until
