@@ -1,8 +1,9 @@
 /* Daughter's page: the paper, inks and faces of the poetry sampler OpenAI published with the model, by day; and by night
    the same reds and a pale, warm ink on paper steeped in indigo, as sutras were copied. */
 
-/* A Song face for a device that has none, as an iPhone or most PCs: Noto Serif TC, cut to the characters this page shows and
-   matched to the Mac's Songti (scripts/daughter/song.py). A device that has its own is sent nothing. */
+/* A Song face for a device that has none, as an iPhone, or only SimSun, which comes in one weight, as Windows: Noto Serif TC,
+   cut to the characters this page shows and matched to the Mac's Songti (scripts/daughter/song.py). A device that has one of
+   those named before it is sent nothing. */
 @font-face {
   font-family: "Daughter Song"; font-weight: 400 900; font-display: swap;
   src: local("STSongti-TC-Regular"), local("NotoSerifCJKtc-Regular"), local("NotoSerifTC-Regular"), local("SourceHanSerifTC-Regular"), url("./song.woff2") format("woff2");

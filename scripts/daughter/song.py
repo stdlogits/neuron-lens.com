@@ -1,5 +1,5 @@
-"""Cut the Song face for devices that have none (iPhones, most PCs) down to the characters Daughter's page shows
-(src/daughter/song.woff2).
+"""Cut the Song face for devices that have none of their own (iPhones), or only SimSun, which comes in one weight (Windows),
+down to the characters Daughter's page shows (src/daughter/song.woff2).
 
     python scripts/daughter/song.py <NotoSerifTC[wght].ttf>
 
