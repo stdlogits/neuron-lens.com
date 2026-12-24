@@ -85,7 +85,13 @@ def first(text):
 def title(text):
     """The label's own name for the lot, before it lists them."""
     head = re.split(r":| \(", clean(text), maxsplit=1)[0].strip()
-    return head if len(head) > 4 and not re.match(r"[\u3400-\u9fff]", head) else re.sub(r"\s*\([^)]*\)", "", clean(text))
+    if len(head) > 4 and not re.match(r"[\u3400-\u9fff]", head):
+        return head
+    text, had = clean(text), None
+    # (An aside may have one of its own in it: the innermost go first.)
+    while text != had:
+        text, had = re.sub(r"\s*\([^()]*\)", "", text), text
+    return text
 
 
 units, lines, missing = {}, {}, set()
