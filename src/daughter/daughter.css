@@ -243,7 +243,7 @@
   .daughter .seal { width: 25px; height: 43px; font-size: 16px; margin-top: 1px; }
   .daughter .lead { margin-top: 14px; }
   .daughter .kinds { justify-content: flex-start; }
-  .daughter .slip { position: fixed; z-index: 6; inset: auto max(12px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--card) 86%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: var(--ink); font: var(--type-meta); box-shadow: 0 0 0 1px var(--line), 0 6px 24px #25211926; animation: daughter-soak .4s var(--soak); }
+  .daughter .slip { position: fixed; z-index: 6; inset: auto max(12px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--card) 86%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: var(--ink); font: var(--type-meta); box-shadow: 0 0 0 1px var(--line), 0 -5px 26px -10px #25211938, 0 3px 8px -2px #25211924; animation: daughter-soak .4s var(--soak); }
   .daughter .slip-letter { color: var(--red); font: 26px/1 var(--chinese); }
   .daughter .slip-label { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 }
