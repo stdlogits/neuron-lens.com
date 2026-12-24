@@ -118,16 +118,17 @@
   }
   $effect(() => {
     if (!pane) return;
-    untrack(widen);
-    // (A keyboard that comes up takes half of the room.)
-    let had = high();
-    const resized = () => { const now = high(); if (now < had - 80) widen(); else measure(); had = now; };
+    // (A keyboard that comes up takes half of the room: on a phone the page waits for it, and so moves only once.)
+    let had = high(), settled = 0;
+    const once = (ms: number) => { measure(); clearTimeout(settled); settled = window.setTimeout(widen, ms); };
+    if (matchMedia("(pointer: coarse)").matches) untrack(() => once(450)); else untrack(widen);
+    const resized = () => { const now = high(); if (now < had - 80) once(320); else measure(); had = now; };
     const away = (event: PointerEvent) => { if (!root?.contains(event.target as Node)) open = false; };
     document.addEventListener("pointerdown", away);
     addEventListener("scroll", measure, { passive: true });
     addEventListener("resize", measure);
     visualViewport?.addEventListener("resize", resized);
-    return () => { document.removeEventListener("pointerdown", away); removeEventListener("scroll", measure); removeEventListener("resize", measure); visualViewport?.removeEventListener("resize", resized); };
+    return () => { clearTimeout(settled); document.removeEventListener("pointerdown", away); removeEventListener("scroll", measure); removeEventListener("resize", measure); visualViewport?.removeEventListener("resize", resized); };
   });
   /** The pane is as tall as what is in it, and follows it. */
   function follow(node: HTMLElement) {
@@ -219,12 +220,16 @@
 <style>
   .find { position: relative; z-index: 1; height: 44px; margin-top: 12px; }
   /* The box, which grows into the pane. */
-  .box { position: absolute; left: 0; top: 0; width: 100%; border-radius: 10px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); transition: width .38s var(--soak), background-color .25s, box-shadow .25s, border-radius .3s; }
-  .pane .box { width: max(100%, min(600px, 100vw - var(--gutter-left) - var(--gutter-right))); border-radius: 15px 17px 16px 18px; background: color-mix(in srgb, var(--card) 58%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink3) 26%, transparent), 0 20px 60px -12px #1a141040; }
+  .box { position: absolute; left: 0; top: 0; width: 100%; isolation: isolate; border-radius: 10px; transition: width .38s var(--soak), border-radius .3s; }
+  /* (Its glass lies under it. With the field in the glass itself, an iPhone drew the cursor above the box, as far off as the
+     glass's shadow reaches.) */
+  .box::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); transition: background-color .25s, box-shadow .25s; }
+  .pane .box { width: max(100%, min(600px, 100vw - var(--gutter-left) - var(--gutter-right))); border-radius: 15px 17px 16px 18px; }
+  .pane .box::before { background: color-mix(in srgb, var(--card) 58%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink3) 26%, transparent), 0 20px 60px -12px #1a141040; }
   /* (Glass that doesn't frost what is behind it can't be read on.) */
-  @media (prefers-reduced-transparency: reduce) { .pane .box { background: var(--card); } }
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .pane .box { background: var(--card); } }
-  .keyboard:focus-within { box-shadow: inset 0 0 0 1px var(--red), 0 0 0 1px var(--red), 0 20px 60px -12px #1a141040; }
+  @media (prefers-reduced-transparency: reduce) { .pane .box::before { background: var(--card); } }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .pane .box::before { background: var(--card); } }
+  .keyboard:focus-within::before { box-shadow: inset 0 0 0 1px var(--red), 0 0 0 1px var(--red), 0 20px 60px -12px #1a141040; }
   .line { position: relative; height: 44px; }
   .glass { position: absolute; inset: 0 auto 0 14px; display: grid; place-items: center; color: var(--ink3); pointer-events: none; transition: color .2s; }
   .box:focus-within .glass { color: var(--red); }
