@@ -3,7 +3,7 @@
   import Picker from "../../explorer/Picker.svelte";
   import { Segmented, Swap, Tabs, glide } from "@stdlogits/logprob";
   import { loadIndex, percent, type LayerMeta } from "../../lib/data";
-  import { MODELS, MODEL_ORDER, bandOf, bandRange, depthColor, type ModelId } from "../../lib/models";
+  import { MODELS, MODEL_ORDER, bandOf, bandRange, depthColor, kindOf, type ModelId, type ModelInfo } from "../../lib/models";
 
   // The depth ramp itself: one bar a layer, coloured by depth and as tall as the labeller's mean
   // confidence in its neurons' labels, grouped into the model's bands. Pointing at a layer (or
@@ -15,11 +15,13 @@
   // the family, then its size.
   const labelled = MODEL_ORDER.map((id) => MODELS[id]).filter((m) => m.labelled && !m.labelsFrom);
   const families = [...new Set(labelled.map((m) => m.family))].map((family) => ({ value: family, label: family }));
-  const sizes = $derived(labelled.filter((m) => m.family === model.family).map((m) => ({ value: m.id, label: m.size })));
+  /** A model's size, and its kind too where its family has two of that size (Gemma 4 12B). */
+  const sized = (m: ModelInfo) => (labelled.some((n) => n !== m && n.family === m.family && n.size === m.size) ? `${m.size} ${kindOf(m).toLowerCase()}` : m.size);
+  const sizes = $derived(labelled.filter((m) => m.family === model.family).map((m) => ({ value: m.id, label: sized(m) })));
   const setFamily = (family: string) => { const first = labelled.find((m) => m.family === family); if (first) modelId = first.id; };
   // Where the pills would run off the row (a phone), they stand as the explorer's narrow pickers (Picker.svelte), measured
   // unseen for every family's sizes, so it changes with the width there is and never with the model picked.
-  const everySize = families.map(({ value }) => labelled.filter((m) => m.family === value).map((m) => ({ value: m.id, label: m.size })));
+  const everySize = families.map(({ value }) => labelled.filter((m) => m.family === value).map((m) => ({ value: m.id, label: sized(m) })));
   let room = $state(0);
   let familiesNeed = $state(0);
   let sizesNeed = $state<number[]>([]);

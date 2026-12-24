@@ -10,7 +10,7 @@ import {
   loadIndex, loadLayerIndex, loadNeuron, loadPoleWire, loadQuery, loadQueryWire, loadWords, neuronId, poleId, poleOf,
   queryPoleId, rolesOf, type AttnLabel, type HeadDetail, type LensRead, type Link, type Pole, type QuerySide,
 } from "./data";
-import { DEFAULT_MODEL, MODELS, MODEL_ORDER, attnAt, attnTotal, bandOf, deltaNetAt, headLetter, isModelId, queryAt, queryTotal, type ModelId, type ModelInfo } from "./models";
+import { DEFAULT_MODEL, MODELS, MODEL_ORDER, attnAt, attnTotal, bandOf, deltaNetAt, headLetter, headsAt, isModelId, queryAt, queryTotal, type ModelId, type ModelInfo } from "./models";
 import { go, href, parse, router } from "./router.svelte";
 import { ORIGIN } from "./site";
 import type { ContextLine } from "@stdlogits/logprob";
@@ -47,7 +47,7 @@ const unitId = (model: ModelInfo, layer: number, kind: Found, index: number) => 
 /** A head's kind of block: a softmax layer's Q head, a DeltaNet layer's V head. */
 const headKind = (model: ModelInfo, layer: number) => `${headLetter(model, layer)} head`;
 /** How many units of a kind a layer has. */
-const countOf = (model: ModelInfo, layer: number, kind: Kind) => (kind === "head" ? model.heads : kind === "ov_neuron" ? attnAt(model, layer) : kind === "qk_neuron" ? queryAt(model, layer) : model.mlp);
+const countOf = (model: ModelInfo, layer: number, kind: Kind) => (kind === "head" ? headsAt(model, layer) : kind === "ov_neuron" ? attnAt(model, layer) : kind === "qk_neuron" ? queryAt(model, layer) : model.mlp);
 
 function modelOf(input: Input): ModelInfo {
   const id = input.model ?? DEFAULT_MODEL;

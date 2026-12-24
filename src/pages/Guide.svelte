@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import "./pages.css";
   import Part from "./Part.svelte";
   import { reveal } from "./reveal";
@@ -34,6 +35,8 @@ python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cud
 }`;
 
   $effect(() => { document.title = "Guide · Neuron Lens"; });
+  // (The page comes after its address, too late for the browser to go to the part that it names.)
+  onMount(() => { if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView(); });
 </script>
 
 <article class="pg">

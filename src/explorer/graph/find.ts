@@ -50,7 +50,7 @@ export function find(query: string, nodes: GraphNode[], from: Sources): Set<stri
   for (const n of nodes) {
     const title = fold(n.wire?.title ?? "");
     const titled = words.every((word, i) => title.includes(word) || (stems[i].length >= 3 && title.includes(stems[i])));
-    const matched = fires && (n.kind === "head" ? fires.heads : n.kind === "neuron" ? fires.neurons : n.kind === "query" ? fires.query : null)?.has(matchKey(n.layer, n.index));
+    const matched = fires && (n.kind === "head" ? fires.heads : n.kind === "neuron" ? fires.neurons : n.kind === "query" ? fires.query : n.kind === "attn" ? fires.attn : n.kind === "expert" ? fires.experts : null)?.has(matchKey(n.layer, n.index));
     if (titled || matched) found.add(n.key);
   }
   return found;

@@ -302,6 +302,13 @@ export const queryTotal = (model: ModelInfo) => model.queryLayers?.reduce((sum, 
  * heads (value heads: each owns its v, β, decay, gate and o) and its key heads QK heads; a softmax layer's heads are
  * Q heads (query heads). */
 export const deltaNetAt = (model: ModelInfo, layer: number) => queryAt(model, layer) > 0;
+/** A layer's heads. Where layers differ (Qwen3.5), `heads` is a DeltaNet layer's, and a full attention layer has what is
+ * left of the total, shared among its kind. */
+export function headsAt(model: ModelInfo, layer: number) {
+  if (!model.totalHeads || deltaNetAt(model, layer)) return model.heads;
+  const delta = model.queryLayers?.filter((width) => width > 0).length ?? 0;
+  return (model.totalHeads - delta * model.heads) / (model.layers - delta);
+}
 /** A head's letter in its ID and address: V in a DeltaNet layer, Q in a softmax layer. */
 export const headLetter = (model: ModelInfo, layer: number) => (deltaNetAt(model, layer) ? "V" : "Q");
 /** A DeltaNet layer's key heads (QK heads), each holding `queryWidth` QK neurons; none elsewhere. */

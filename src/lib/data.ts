@@ -10,7 +10,7 @@
 
 import type { ContextLine } from "@stdlogits/logprob";
 import catalog from "./catalog.json";
-import { MODELS, attnAt, deltaNetAt, headLetter, keyHeadsAt, lineageFile, queryAt, type ModelId, type ModelInfo, type Modality } from "./models";
+import { MODELS, attnAt, deltaNetAt, headLetter, headsAt, keyHeadsAt, lineageFile, queryAt, type ModelId, type ModelInfo, type Modality } from "./models";
 
 /** Where a model's catalog files are. `VITE_CATALOG=live npm run dev` reads the live builds on R2 instead of a local copy. */
 const local = import.meta.env.DEV && import.meta.env.VITE_CATALOG !== "live";
@@ -42,7 +42,7 @@ export const loadBuild = (model: ModelId) => dataUrl(model, "index.json");
 /** A unit's kind. Experts hold MLP neurons as gated heads hold OV neurons (findings §31): two levels each, under one tab.
  * A Gated DeltaNet's QK neurons (§34) are its key heads' channels, each a slot of its memory, beside its OV neurons under
  * the Attention tab. The kinds keep their 3.x names in the code and the built catalog's records ("neurons" the MLP
- * neurons, "attn" the OV neurons, "query" the QK neurons); the addresses and IDs say N, ov and qk, the catalog's folders mlp, ov and qk. */
+ * neurons, "attn" the OV neurons, "query" the QK neurons); the addresses and IDs say n, ov and qk, the catalog's folders mlp, ov and qk. */
 export type Unit = "neurons" | "heads" | "attn" | "query" | "experts" | "tokens";
 export type Trust = "primary" | "trusted" | "weak";
 export type NeuronColumn =
@@ -1071,7 +1071,8 @@ type RawTokenRow = [number, number, RawToken[], RawToken[], RawToken[], RawToken
 export async function loadToken(model: ModelId, id: number): Promise<TokenDetail | null> {
   const [index, vocab] = await Promise.all([loadTokenIndex(model), loadVocab(model)]);
   const name = `tokens/b${pad(Math.floor(id / index.block), 3)}.json`;
-  const file = await docs(`${model}/${name}`, () => fetchJson<{ first: number; tokens: RawTokenRow[] }>(model, name).catch(() => ({ first: 0, tokens: [] })));
+  // (One that doesn't load isn't kept, so that asking again reads it again.)
+  const file = await docs(`${model}/${name}`, () => fetchJson<{ first: number; tokens: RawTokenRow[] }>(model, name)).catch(() => ({ first: 0, tokens: [] as RawTokenRow[] }));
   const row = file.tokens.find((t) => t[0] === id);
   if (!row) return null;
   const items = (raw: RawToken[]): TokenItem[] => raw.map((t) => {
@@ -1443,7 +1444,7 @@ function refAt(model: ModelInfo, layer: number, what: "mlp" | "ov" | "qk" | "hea
   if (layer >= model.layers) return null;
   if (what === "head") {
     if ((letters === "Q" && deltaNetAt(model, layer)) || (letters === "V" && !deltaNetAt(model, layer))) return null;
-    return index < model.heads ? { unit: "heads", layer, index } : null;
+    return index < headsAt(model, layer) ? { unit: "heads", layer, index } : null;
   }
   if (what === "ov") return index < attnAt(model, layer) ? { unit: "attn", layer, index } : null;
   if (what === "qk") return index < queryAt(model, layer) ? { unit: "query", layer, index } : null;

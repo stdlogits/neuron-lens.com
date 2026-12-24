@@ -1,7 +1,7 @@
 // The ways back from a missing page: the place an address points at, clipped to a model's shape (as switching models
 // keeps the place); one digit too many dropped; and, for an address the router can't read, the nearest real one.
 import { parse } from "../../lib/router.svelte";
-import { MODEL_ORDER, MODELS, headLetter, isModelId, type ModelInfo } from "../../lib/models";
+import { MODEL_ORDER, MODELS, headLetter, headsAt, isModelId, type ModelInfo } from "../../lib/models";
 import { PAGES, edits } from "../../lib/missing";
 
 export interface Place { path: string; label: string }
@@ -18,7 +18,7 @@ export function clip(model: ModelInfo, rest: string[]): Place {
   if (!unit) return { path: `/${model.id}/L${layer}`, label: `layer ${layer}` };
   const head = unit[1] === "h" || unit[1] === "Q" || unit[1] === "V";
   const letters = head ? headLetter(model, layer) : "n";
-  const index = Math.min(Number(unit[2]), (head ? model.heads : model.mlp) - 1);
+  const index = Math.min(Number(unit[2]), (head ? headsAt(model, layer) : model.mlp) - 1);
   return { path: `/${model.id}/L${layer}/${letters}${index}`, label: `L${layer}${letters}${index}` };
 }
 

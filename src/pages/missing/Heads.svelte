@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { reducedMotion } from "@stdlogits/logprob";
-  import { MODELS, depthColor, headLetter, type ModelId } from "../../lib/models";
+  import { MODELS, depthColor, headLetter, headsAt, type ModelId } from "../../lib/models";
   import { loadHeadIndex, type HeadRow } from "../../lib/data";
   import { headTitle } from "../../explorer/search/engine";
   import { STILL, ride } from "./motion";
@@ -18,7 +18,7 @@
   const ROWS = ["First token", "Previous", "Itself", "Induction", "Duplicate"];
   type Spot = { head: number } | { gap: true };
   const model = $derived(MODELS[id]);
-  const real = $derived(model.heads);
+  const real = $derived(headsAt(model, layer));
   // A head's letter is its layer's: Q in a softmax layer, V in a DeltaNet layer.
   const letter = $derived(headLetter(model, layer));
   const spots: Spot[] = $derived.by(() => {

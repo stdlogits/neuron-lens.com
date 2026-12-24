@@ -41,7 +41,7 @@
 // `parse` reads them and `href` writes only the new forms. (A key head had no address before; lower-case k is kept
 // for K neurons.)
 import { tick } from "svelte";
-import { DAUGHTER, DEFAULT_MODEL, MODELS, attnAt, deltaNetAt, headLetter, isModelId, keyHeadsAt, queryAt, type ModelId } from "./models";
+import { DAUGHTER, DEFAULT_MODEL, MODELS, attnAt, deltaNetAt, headLetter, headsAt, isModelId, keyHeadsAt, queryAt, type ModelId } from "./models";
 import { unknownFirst, type Missing } from "./missing";
 import type { Unit } from "./data";
 
@@ -136,10 +136,10 @@ export function parse(pathname: string, search = ""): Route {
   }
   if (kind === "N") {
     if (!model.experts || index >= model.experts || unit[2].length > 4) return missing({ kind: "page", parts });
-    return { ...route, unit: "experts", index };
+    return { ...route, unit: "experts", index, graph: query.has("graph") };
   }
   const head = kind === "Q" || kind === "V" || kind === "h";
-  if (index >= (head ? model.heads : model.mlp)) return missing({ kind: head ? "head" : "neuron", model: id, layer: route.layer, asked: index });
+  if (index >= (head ? headsAt(model, route.layer) : model.mlp)) return missing({ kind: head ? "head" : "neuron", model: id, layer: route.layer, asked: index });
   if (unit[2].length > 6) return missing({ kind: "page", parts });
   const graph = query.has("graph");
   const card = query.get("card") === "circuit" ? "circuit" : query.has("card");
@@ -200,7 +200,7 @@ export function href(route: Route): string {
   const base = `/${model}/L${layer}`;
   const ofUnit = [route.graph ? "graph" : "", route.card === "circuit" ? "card=circuit" : route.card ? "card" : ""].filter((flag) => flag && index !== null);
   if (unit === "heads") return index === null ? `${base}/heads` : `${base}/${headLetter(MODELS[model], layer)}${index}${ofUnit.length ? `?${ofUnit.join("&")}` : ""}`;
-  if (unit === "experts") return index === null ? `${base}/experts` : `${base}/N${index}`;
+  if (unit === "experts") return index === null ? `${base}/experts` : `${base}/N${index}${route.graph ? "?graph" : ""}`;
   // A unit in its head or expert says so; a layer's own address is its All.
   const grouped = route.group && index !== null;
   if (unit === "attn") {
@@ -280,7 +280,7 @@ export function startRouter() {
     const link = (event.target as Element | null)?.closest?.("a");
     if (!link || link.target || link.hasAttribute("download") || link.getAttribute("rel")?.includes("external")) return;
     const url = new URL(link.href, window.location.href);
-    if (url.origin !== window.location.origin || url.pathname.startsWith("/data/")) return;
+    if (url.origin !== window.location.origin || url.pathname.startsWith("/data/") || /\.(?:txt|xml|json)$/.test(url.pathname)) return;
     if (url.pathname === window.location.pathname && url.search === window.location.search && url.hash) return;
     event.preventDefault();
     go(url.pathname + url.search, { replace: link.hasAttribute("data-replace") });

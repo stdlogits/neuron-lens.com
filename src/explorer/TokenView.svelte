@@ -23,10 +23,12 @@
   const leads = $derived(readOf("write_R"));
   const after = $derived(readOf("read_S"));
   const parts = $derived(detail ? tokenParts(detail.token) : null);
-  const rank = $derived(lens.position);
+  /** Its place in the list, which goes by ID; and how it ranks by how often it is seen, the order the index lists them in. */
+  const place = $derived(lens.position);
+  const rank = $derived(detail && lens.tokenIndex?.model === lens.modelId ? lens.tokenIndex.index.ids.indexOf(detail.id) : -1);
   const prev = $derived(lens.stepTo(-1));
   const next = $derived(lens.stepTo(1));
-  const where = $derived(rank >= 0 ? `${formatCount(rank + 1)} / ${formatCount(lens.order.length)}` : "");
+  const where = $derived(place >= 0 ? `${formatCount(place + 1)} / ${formatCount(lens.order.length)}` : "");
   const href = (item: TokenItem) => lens.unitHref("tokens", 0, item.id);
 
   let copied = $state(false);
@@ -54,9 +56,9 @@
       <Switch checked={reading.distinctive} onchange={setDistinctive} label="Distinctive" hint="Against every token" />
       <Switch checked={translation.on} onchange={setTranslate} label="English" hint="Translate other languages" />
       <span class="gap" aria-hidden="true"></span>
-      {#if where}<span class="meta where" data-tip={keys.on ? "By how often seen; j, k to step" : "By how often seen"}><span aria-hidden="true"><MorphText text={where} /></span><span class="sr-only">{rank + 1} of {lens.order.length}</span></span>{/if}
-      <IconButton icon="up" label="More often seen token" href={prev === null ? undefined : lens.unitHref("tokens", 0, prev)} replace disabled={prev === null} />
-      <IconButton icon="down" label="Less often seen token" href={next === null ? undefined : lens.unitHref("tokens", 0, next)} replace disabled={next === null} />
+      {#if where}<span class="meta where" data-tip={keys.on ? "By ID; j, k to step" : "By ID"}><span aria-hidden="true"><MorphText text={where} /></span><span class="sr-only">{place + 1} of {lens.order.length}</span></span>{/if}
+      <IconButton icon="up" label="Previous token" href={prev === null ? undefined : lens.unitHref("tokens", 0, prev)} replace disabled={prev === null} />
+      <IconButton icon="down" label="Next token" href={next === null ? undefined : lens.unitHref("tokens", 0, next)} replace disabled={next === null} />
       <IconButton icon={copied ? "check" : "link"} label={copied ? "Link copied" : "Copy link"} onclick={copy} />
     </div>
   </header>

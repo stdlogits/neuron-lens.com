@@ -147,7 +147,7 @@
     asked.add(key);
     const model = lens.modelId;
     LOADERS[key[0] as keyof typeof LOADERS](model, Number(key.slice(1)), true).then(
-      (wire) => { if (lens.modelId === model) titles = new Map(titles).set(key, { title: wire.title, conf: wire.conf }); }, () => {});
+      (wire) => { if (lens.modelId === model) titles = new Map(titles).set(key, { title: wire.title, conf: wire.conf }); }, () => { asked.delete(key); });
   }
   $effect(() => { void lens.modelId; untrack(() => { titles = new Map(); asked.clear(); }); });
 

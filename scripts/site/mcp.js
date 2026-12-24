@@ -147,7 +147,7 @@ const TOOL_NOUNS = { mlp_neuron: "MLP neuron", head: "head", ov_neuron: "OV neur
 const toolId = (model, layer, kind, index) => `L${layer}${toolLetters(model, layer, kind)}${index}`;
 const toolUnitPath = (id, model, layer, kind, index) => `/${id}/L${layer}/${toolLetters(model, layer, kind)}${index}`;
 /** How many units of a kind a layer has (an OV neuron's and a QK neuron's layers differ: models.ts's attnAt). */
-const toolCount = (model, layer, kind) => (kind === "head" ? model.heads : kind === "ov_neuron" ? model.attnLayers?.[layer] ?? model.attn
+const toolCount = (model, layer, kind) => (kind === "head" ? headsAt(model, layer) : kind === "ov_neuron" ? model.attnLayers?.[layer] ?? model.attn
   : kind === "qk_neuron" ? model.queryLayers?.[layer] ?? 0 : kind === "expert" ? model.experts ?? 0 : kind === "qk_head" ? keyHeadsAt(model, layer) : model.mlp);
 /** What an id names, as the explorer's search reads one (parseRefs in src/lib/data.ts): its letters in any case, and as
  *  ids were written before. Where only case separates two readings, both: n<k> (or mlp<k>) an MLP neuron and, in a sparse
@@ -222,7 +222,8 @@ async function toolSearch(input, signal) {
   if (ref) {
     const there = ref[1] && Object.hasOwn(SITE.models, ref[1].toLowerCase()) ? ref[1].toLowerCase() : id, at = SITE.models[there];
     const layer = Number(ref[2] ?? ref[3]), letters = ref[4].toLowerCase(), index = Number(ref[5]);
-    const kinds = layer < at.layers ? toolReadings(at, layer, letters).filter((kind) => index < toolCount(at, layer, kind)) : [];
+    // (Where only case tells two apart, the one the case typed names comes first, as in the explorer's search.)
+    const read = toolReadings(at, layer, letters), kinds = layer < at.layers ? (ref[4] !== letters ? [...read].reverse() : read).filter((kind) => index < toolCount(at, layer, kind)) : [];
     if (!kinds.length) return { model: there, query, results: [], note: `${at.name} has no unit ${ref[4]}${index} in layer ${layer}.` };
     return {
       model: there, query,

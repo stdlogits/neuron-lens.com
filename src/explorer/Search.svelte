@@ -79,7 +79,10 @@
   const listId = `${id}-results`;
   const optionId = (i: number) => `${id}-option-${i}`;
 
+  /** The search has been wanted in this model. */
+  let wanted = $state(false);
   function warm() {
+    wanted = true;
     if (data?.model === lens.modelId || loading) return;
     const model = lens.modelId;
     loading = true;
@@ -88,10 +91,13 @@
       (words) => { if (lens.modelId === model) data = { model, words }; },
       () => { if (lens.modelId === model) failed = true; },
     ).finally(() => { if (lens.modelId === model) loading = false; });
-    if (vocab?.model !== model && lens.index?.id === model && lens.index.tokens) {
-      Promise.all([loadVocabulary(model), loadTokenIndex(model)]).then(([list, index]) => { if (lens.modelId === model) vocab = { model, list, index }; }, () => {});
-    }
   }
+  // Its tokens too, once the model's index (which says whether it has them) is in as well, whichever comes last.
+  $effect(() => {
+    const model = lens.modelId;
+    if (!wanted || lens.index?.id !== model || !lens.index.tokens || untrack(() => vocab?.model) === model) return;
+    Promise.all([loadVocabulary(model), loadTokenIndex(model)]).then(([list, index]) => { if (lens.modelId === model) vocab = { model, list, index }; }, () => {});
+  });
 
   // Another model: its own word index, and a fresh field.
   $effect(() => {
@@ -100,6 +106,7 @@
       clearTimeout(timer);
       query = asked = "";
       open = false;
+      wanted = false;
       loading = false;
       failed = false;
       if (data && data.model !== lens.modelId) data = null;

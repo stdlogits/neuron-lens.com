@@ -7,9 +7,8 @@
 // canonical address and whether it asks to be indexed. A unit is an MLP neuron, a head (a Q head or a V head), an OV
 // neuron or a QK neuron; the levels it has no words for yet (a layer's OV neurons and QK neurons, experts, an expert
 // and a QK head, tokens) go out as they are. An address under a model that names no view goes out with a 404, and
-// /.well-known/ answers 404. An address in a form since renamed (an MLP neuron's n<k>, an OV neuron's a<k>, a QK
-// neuron's q<k>, the levels attn and query, a head's h<k> and an expert's e<k>) is moved for good (301) to its name
-// now. Whatever else goes wrong (the catalog slow or changed), the page is served as it is.
+// /.well-known/ answers 404. An address in a form since renamed (an OV neuron's a<k>, a QK neuron's q<k>, the
+// levels attn and query, a head's h<k> and an expert's e<k> or MLP<k>) is moved for good (301) to its name now. Whatever else goes wrong (the catalog slow or changed), the page is served as it is.
 //
 // Discord also reads a "component embed" from the page's head and lays the preview out from it in place of the title
 // and description: the same words in its Markdown (captions in bold, the tokens it fires on as chips, a firing
@@ -44,6 +43,7 @@ const LINKS = 128, PER = 16, ENTRY = 6, DRIVEN = 2, DRIVES = 3;   // a pole's re
 const SILENT = "near-silent MLP neuron";
 const PICTURE = /^\/card(\/circuit)?(\/[a-z0-9.-]+\/L\d{1,2}\/(?:N|mlp|n|Q|V|h)\d{1,6})\.webp$/;
 const DRAWN = 4;                      // the card's look or encoding: raise it when either changes, and every card is drawn again
+const HEAD_DRAWN = 5;                 // a head's (its ID there took its layer's letter on 2026-12-24)
 const DRAW = 7500;                    // ms a picture's request waits to be drawn; past it the site's card goes out, this once
 const TAKES = 3000;                   // ms a drawing usually takes, for judging whether a busy browser's turn comes in time
 const LAST = 27000;                   // ms a drawing may take from its request, every try and wait and keeping it: waitUntil holds on 30 s past the response, which goes out no sooner
@@ -229,13 +229,20 @@ function viewAt(pathname) {
   }
   // A head's letter is its layer's kind (V at a DeltaNet layer, Q at a softmax one): the other names nothing.
   if (letters !== "n" && (letters === "V") !== deltaNetAt(model, layer)) return missing;
-  if (index >= (letters === "n" ? model.mlp : model.heads) || digits2.length > 6) return missing;
+  if (index >= (letters === "n" ? model.mlp : headsAt(model, layer)) || digits2.length > 6) return missing;
   return { page: "unit", id, model, layer, kind: letters === "n" ? "mlp" : "h", index };
 }
 
 /** Whether a layer is a Gated DeltaNet's (it has a memory, and so QK neurons): its heads are V heads (value heads), its
  *  key heads QK heads; a softmax attention layer's heads are Q heads (query heads). As deltaNetAt in src/lib/models.ts. */
 const deltaNetAt = (model, layer) => (model.queryLayers?.[layer] ?? 0) > 0;
+/** A layer's heads: a DeltaNet layer's `heads`, and where a full attention layer has another number (Qwen3.5), what is
+ *  left of the total, shared among its kind. As headsAt in src/lib/models.ts. */
+function headsAt(model, layer) {
+  if (!model.totalHeads || deltaNetAt(model, layer)) return model.heads;
+  const delta = model.queryLayers?.filter((width) => width > 0).length ?? 0;
+  return (model.totalHeads - delta * model.heads) / (model.layers - delta);
+}
 /** A DeltaNet layer's key heads (QK heads), each holding `queryWidth` QK neurons; none elsewhere (keyHeadsAt). */
 const keyHeadsAt = (model, layer) => (model.queryWidth ? Math.floor((model.queryLayers?.[layer] ?? 0) / model.queryWidth) : 0);
 /** A unit's letters in its address and ID: an MLP neuron's n (Luna's call, 2026-12-23), an OV neuron's ov, a QK
@@ -261,7 +268,7 @@ function unitAt(pathname) {
   const model = match && Object.hasOwn(SITE.models, match[1]) ? SITE.models[match[1]] : null;
   if (!model) return null;
   const layer = Number(match[2]), index = Number(match[4]), kind = /^(n|mlp)$/.test(match[3]) ? "mlp" : "h";
-  if (layer >= model.layers || index >= (kind === "h" ? model.heads : model.mlp)) return null;
+  if (layer >= model.layers || index >= (kind === "h" ? headsAt(model, layer) : model.mlp)) return null;
   if ((match[3] === "Q" || match[3] === "V") && (match[3] === "V") !== deltaNetAt(model, layer)) return null;
   return { id: match[1], model, layer, kind, index };
 }
@@ -702,7 +709,7 @@ function pageOf({ id, model, layer, kind, index, name, what, band, side, credit,
 async function layerWords({ id, model, layer, heads }, signal) {
   const band = model.bands.find((b) => layer <= b.last) ?? model.bands[model.bands.length - 1];
   const source = model.labels ?? id, items = [], letter = deltaNetAt(model, layer) ? "V" : "Q";
-  let headCount = model.heads;
+  let headCount = headsAt(model, layer);
   if (heads) {
     const own = (await json(id, "heads/index.json", signal)).heads.filter((row) => row[0] === layer);
     headCount = own.length || headCount;
@@ -750,8 +757,8 @@ async function layerWords({ id, model, layer, heads }, signal) {
 async function modelWords({ id, model, heads, home }, signal) {
   home ||= id === SITE.defaultModel && !heads;    // the default model's page is the home page, whose address is /
   const own = model.labels === id, best = [];
-  const total = model.totalHeads ?? model.layers * model.heads;
-  const shape = `${model.name} has ${model.layers} layers, with ${count(model.mlp)} MLP neurons and ${model.heads} attention heads a layer: ${count(model.layers * model.mlp)} MLP neurons and ${count(total)} heads.`;
+  const total = model.totalHeads ?? model.layers * model.heads, full = headsAt(model, Math.max(0, (model.queryLayers ?? []).indexOf(0)));
+  const shape = `${model.name} has ${model.layers} layers, with ${count(model.mlp)} MLP neurons and ${model.heads} attention heads a layer${full === model.heads ? "" : ` (${full} in its full attention layers)`}: ${count(model.layers * model.mlp)} MLP neurons and ${count(total)} heads.`;
   const bands = model.bands.map((b) => `<li>${where(`/${id}/L${b.first}${heads ? "/heads" : ""}`, `Layers ${b.first}–${b.last}`)}, ${esc(b.full.toLowerCase())}: ${esc(lower(b.summary))}</li>`).join("");
   const layers = Array.from({ length: model.layers }, (_, layer) => where(`/${id}/L${layer}${heads ? "/heads" : ""}`, `L${layer}`)).join(" · ");
   if (own && heads) {
@@ -822,7 +829,7 @@ const drawable = (unit) => unit.kind === "mlp" || unit.kind === "h";
 const pathOf = ({ id, layer, kind, index }) => `/${id}/L${layer}/${kind}${index}`;
 /** What a unit's card was drawn from: the card's look and the builds it reads (its own and, for a base model, the
  *  one its labels come from). Another of either is another picture, at another address and under another key. */
-const versionOf = ({ id, model }) => [DRAWN, SITE.builds[id], model.labels && model.labels !== id ? SITE.builds[model.labels] : ""].filter(Boolean).join("-");
+const versionOf = ({ id, model, kind }) => [kind === "h" ? HEAD_DRAWN : DRAWN, SITE.builds[id], model.labels && model.labels !== id ? SITE.builds[model.labels] : ""].filter(Boolean).join("-");
 const keyOf = (unit, circuit = false, version = versionOf(unit)) => `${version}${circuit ? "/circuit" : ""}${pathOf(unit)}.webp`;
 /** A unit's kept picture as a stream (to send, or to cancel when only asking whether there is one: KV has no other
  *  way to ask), or null. */

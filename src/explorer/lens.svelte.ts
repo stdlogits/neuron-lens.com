@@ -10,7 +10,7 @@ import {
   type AttnDetail, type AttnScores, type CatalogIndex, type ExpertDetail, type ExpertRow, type HeadDetail, type HeadRow, type IndexRow, type Lineage,
   type NeuronDetail, type QueryDetail, type QueryScores, type TokenDetail, type TokenIndex, type Unit,
 } from "../lib/data";
-import { DEFAULT_MODEL, MODELS, MODEL_ORDER, attnAt, attnTotal, bandOf, depthColor, keyHeadsAt, queryAt, queryTotal, traced, type ModelId, type ModelInfo } from "../lib/models";
+import { DEFAULT_MODEL, MODELS, MODEL_ORDER, attnAt, attnTotal, bandOf, depthColor, headsAt, keyHeadsAt, queryAt, queryTotal, traced, type ModelId, type ModelInfo } from "../lib/models";
 import { go, href, router, type ExploreRoute } from "../lib/router.svelte";
 import { setTermsModel } from "../lib/translate.svelte";
 import { HOME_TITLE, SITE_NAME } from "../lib/site";
@@ -422,6 +422,8 @@ export class Lens {
   });
 
   constructor() {
+    // Moved on from the graph that was opened (to another unit's, say), Back no longer leads to where it was opened from.
+    $effect(() => { void router.route; untrack(() => { if (this.graphEntry !== location.pathname + location.search) this.graphEntry = null; }); });
     // A new model: drop what belonged to the last one, then load its index and heads.
     $effect(() => {
       const model = this.modelId;
@@ -545,7 +547,8 @@ export class Lens {
       const [unit, layer, here, around] = [this.unit, this.layer, this.selected, [this.stepTo(1), this.stepTo(-1)]];
       untrack(() => { for (const n of around) if (n !== null && n !== here) this.warmUnit(unit, layer, n); });
     });
-    $effect(() => { document.title = this.title; });
+    // (Laid out behind Daughter's page, it leaves the title to that.)
+    $effect(() => { if (router.route.page !== "daughter") document.title = this.title; });
     // The page's own words (lib/snapshot.ts): let go once the first view has drawn, put back if it can't load.
     $effect(() => {
       if (this.failed || this.detailFailed) untrack(showSnapshot);
@@ -799,9 +802,9 @@ export class Lens {
       : this.unit === "query" ? this.queryPlace?.readers[0] ?? null : null;
     // A QK head's own address stays one: the same key head, by its number.
     const keyHead = !!this.route.keyHead && unit === "query" && this.route.index !== null && !!this.model.queryWidth && !!to.queryWidth;
-    const index = unit === "tokens" ? null : unit !== this.unit ? clip(own, to.heads)
+    const index = unit === "tokens" ? null : unit !== this.unit ? clip(own, headsAt(to, layer ?? to.start.heads))
       : keyHead ? Math.min(Math.floor(this.route.index! / this.model.queryWidth!), keyHeadsAt(to, layer ?? to.start.query) - 1) * to.queryWidth!
-      : clip(this.route.index, unit === "heads" ? to.heads : unit === "attn" ? attnAt(to, layer ?? to.start.attn) || 1
+      : clip(this.route.index, unit === "heads" ? headsAt(to, layer ?? to.start.heads) : unit === "attn" ? attnAt(to, layer ?? to.start.attn) || 1
         : unit === "query" ? queryAt(to, layer ?? to.start.query) || 1 : unit === "experts" ? to.experts ?? 1 : to.mlp);
     const group = this.route.group && (unit === "neurons" ? !!to.experts : unit === "attn" || unit === "query");
     return { to, unit, layer, index, group, keyHead };
@@ -918,8 +921,10 @@ export class Lens {
     go(this.hrefFor(member && index !== null ? { unit: member, index, group: grouped } : { unit: grouped ? "heads" : "attn", index: null, group: false }));
   };
   /** In the Attention tab's All, the kind a layer is shown by: the kind being browsed where the layer has it, else its
-   * OV neurons, else its heads (a layer with neither). Elsewhere the kind open. */
+   * OV neurons, else its heads (a layer with neither). Elsewhere the kind open, but for the tokens, which have no
+   * layers: a layer chosen from them is its MLP neurons. */
   private kindAt = (layer: number, kind: Unit): Unit => {
+    if (this.unit === "tokens") return "neurons";
     if (!this.attnAll) return this.unit;
     if (kind === "query" && queryAt(this.model, layer)) return "query";
     return attnAt(this.model, layer) ? "attn" : "heads";

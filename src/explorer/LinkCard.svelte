@@ -274,7 +274,7 @@
   <header class="top">
     <span class="term">
       <span class="alpha">{lens.model.name}</span>
-      <span>L{lens.layer}{head ? "h" : "n"}{lens.selected}</span>
+      <span>{lens.selectedId}</span>
       {#if !head && pole && lens.model.poles > 1}<span class="sign">{lens.side ? "−" : "+"}</span>{/if}
     </span>
     <span class="wordmark">{SITE_NAME}</span>

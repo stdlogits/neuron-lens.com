@@ -115,7 +115,7 @@ test("switching model never reads the last model's units as the new model's", as
   // Every unit the rail names from here on, as the page draws it.
   await rail.evaluate((aside) => {
     const named = ((window as unknown as { named: string[] }).named = [] as string[]);
-    const look = () => { for (const link of aside.querySelectorAll("a")) { const id = /^L\d+[NQV]\d+/.exec(link.textContent?.trim() ?? ""); if (id) named.push(id[0]); } };
+    const look = () => { for (const link of aside.querySelectorAll("a")) { const id = /^L\d+[nNQV]\d+/.exec(link.textContent?.trim() ?? ""); if (id) named.push(id[0]); } };
     new MutationObserver(look).observe(aside, { subtree: true, childList: true, characterData: true });
   });
   await page.getByRole("group", { name: "Model family" }).getByRole("button", { name: "Qwen3", exact: true }).click();

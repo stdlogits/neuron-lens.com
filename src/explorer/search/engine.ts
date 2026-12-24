@@ -98,7 +98,8 @@ export function findId(query: string, model: ModelInfo, index: CatalogIndex, hea
   if (!refs.length || refs[0].model) return null;
   const results = refs.map((ref): Result => {
     if (ref.keyHead) return { unit: "query", layer: ref.layer, index: ref.index, side: 2, title: "", matched: "", score: 1, keyHead: true };
-    if (ref.unit === "attn" || ref.unit === "query" || ref.unit === "experts") return { unit: ref.unit, layer: ref.layer, index: ref.index, side: 0, title: "", matched: "", score: 1 };
+    // (An expert has no sides.)
+    if (ref.unit === "attn" || ref.unit === "query" || ref.unit === "experts") return { unit: ref.unit, layer: ref.layer, index: ref.index, side: ref.unit === "experts" ? 2 : 0, title: "", matched: "", score: 1 };
     if (ref.unit === "heads") {
       const row = heads?.find((r) => r[0] === ref.layer && r[1] === ref.index);
       return { unit: "heads", layer: ref.layer, index: ref.index, side: 2, title: row ? headTitle(row, model) : "", matched: "", score: 1 };

@@ -671,7 +671,8 @@
   $effect(() => {
     const scrolled = () => unpoint();
     window.addEventListener("scroll", scrolled, { passive: true });
-    return () => window.removeEventListener("scroll", scrolled);
+    // (Labels still on their way would otherwise ask for a tip once the atlas has gone.)
+    return () => { window.removeEventListener("scroll", scrolled); unpoint(); };
   });
 
   // ---------- keys

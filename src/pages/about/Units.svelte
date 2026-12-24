@@ -3,7 +3,7 @@
   import UnitLink from "./UnitLink.svelte";
   import { Token } from "@stdlogits/logprob";
   import { headId, headline, loadChannelLabels, loadHeadLayer, loadNeuron, neuronId, type AttnLabel, type LensToken, type QueryLabel } from "../../lib/data";
-  import { MODELS, MODEL_ORDER, depthColor } from "../../lib/models";
+  import { MODELS, MODEL_ORDER, depthColor, headLetter } from "../../lib/models";
   import { GROUPS, MATHS, ORDINALS, OWL } from "./specimens";
 
   // Two real units over five tokens, drawn in order of depth, each in its own depth's colour: an
@@ -196,7 +196,7 @@
         <a
           class="node head"
           class:quiet={quiet("head")}
-          href="/{GROUPS.model}/L{GROUPS.layer}/h{GROUPS.h}"
+          href="/{GROUPS.model}/L{GROUPS.layer}/{headLetter(MODELS[GROUPS.model], GROUPS.layer)}{GROUPS.h}"
           tabindex="-1"
           aria-hidden="true"
           style:left="{g.head.x}px"
