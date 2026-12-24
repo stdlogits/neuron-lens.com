@@ -236,6 +236,9 @@ export const traced = (a: ModelId, b: ModelId) => {
   return PRUNED.some(([child, parent]) => (x === child && y === parent) || (x === parent && y === child));
 };
 
+/** EIM-1's Daughter, which isn't among the models below: it has a page of its own (src/daughter). */
+export const DAUGHTER = { layers: 2, mlp: 128, attention: 256, tokens: 383 };
+
 const FAMILIES: ModelInfo["family"][] = ["Qwen3.5", "Qwen3", "Olmicro", "Olmo Hybrid", "OLMo 3", "Gemma 4", "Pythia"];
 const STAGE_ORDER: Record<string, number> = { Base: 0, "Instruct SFT": 1, "Instruct DPO": 2, Instruct: 3, "Think SFT": 4, "Think DPO": 5, Think: 6 };
 /** Parameter count in billions ("14M" -> 0.014, "6.9B" -> 6.9, "30B-A3B" -> 30). */

@@ -7,7 +7,7 @@ body:
     attributes:
       label: Address
       description: The page's address. Every view has one, so it is usually enough to show the problem.
-      placeholder: https://neuron-lens.com/qwen3-8b/L8/mlp344
+      placeholder: https://neuron-lens.com/qwen3-8b/L8/n344
     validations:
       required: true
 

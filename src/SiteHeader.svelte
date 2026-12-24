@@ -1,12 +1,13 @@
 <script lang="ts">
   import { ThemeButton } from "@stdlogits/logprob";
+  import { knock } from "./lib/passage.svelte";
   import { theme } from "./lib/theme";
 
   let { page }: { page: string } = $props();
 </script>
 
 <header>
-  <a class="mark" href="/" aria-current={page === "explore" ? "page" : undefined}>Neuron Lens</a>
+  <a class="mark" href="/" aria-current={page === "explore" ? "page" : undefined} onclick={knock}>Neuron Lens</a>
   <nav aria-label="Site">
     <a href="/guide" aria-current={page === "guide" ? "page" : undefined}>Guide</a>
     <a href="/about" aria-current={page === "about" ? "page" : undefined}>About</a>
@@ -18,7 +19,7 @@
 
 <style>
   header { display: flex; align-items: center; justify-content: space-between; gap: var(--s5); width: 100%; max-width: var(--page); margin: 0 auto; padding: var(--space-item) var(--gutter-right) var(--space-item) var(--gutter-left); }
-  .mark { color: var(--ink); font: 600 20px/28px var(--display); letter-spacing: -0.02em; white-space: nowrap; }
+  .mark { color: var(--ink); font: 600 20px/28px var(--display); letter-spacing: -0.02em; white-space: nowrap; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
   nav { display: flex; align-items: center; gap: var(--s5); }
   nav a { display: inline-flex; align-items: center; gap: var(--s1); color: var(--ink3); font: var(--type-small); white-space: nowrap; transition: color var(--fast) var(--ease); }
   nav a[aria-current="page"] { color: var(--ink); }

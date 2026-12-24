@@ -14,7 +14,7 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createServer, type HtmlTagDescriptor, type Plugin, type ResolvedConfig } from "vite";
 import catalog from "../../src/lib/catalog.json" with { type: "json" };
-import { COVERAGE, COVERED, DEFAULT_MODEL, MODELS, MODEL_ORDER, bandRange, headLetter, hubHomes, type ModelId } from "../../src/lib/models.ts";
+import { COVERAGE, COVERED, DAUGHTER, DEFAULT_MODEL, MODELS, MODEL_ORDER, bandRange, headLetter, hubHomes, type ModelId } from "../../src/lib/models.ts";
 import { HOME_TITLE, ORIGIN, SITE_NAME, WEBMCP_ORIGIN_TRIAL } from "../../src/lib/site.ts";
 import units from "./sitemap.json" with { type: "json" };
 import { AGENT_INSTRUCTIONS, AGENT_TOOLS } from "../../src/lib/agent-tools.ts";
@@ -33,12 +33,17 @@ const SOURCE = "https://github.com/stdlogits/neuron-lens.com";
 // public/card.webp, the social card (AGENTS.md). Its address carries a version made from its bytes, so a new
 // card has a new address: link previews (Discord's, Slack's, X's) keep a copy of the image they fetched under its
 // address, out of reach of any purge on our side, and a new address is the only way past those copies.
-const CARD_VERSION = createHash("sha256").update(readFileSync(new URL("../../public/card.webp", import.meta.url))).digest("hex").slice(0, 10);
+const cardAt = (file: string) => `${ORIGIN}/${file}?v=${createHash("sha256").update(readFileSync(new URL(`../../public/${file}`, import.meta.url))).digest("hex").slice(0, 10)}`;
 const CARD = {
-  url: `${ORIGIN}/card.webp?v=${CARD_VERSION}`,
+  url: cardAt("card.webp"),
   width: 2400,
   height: 1260,
   alt: "Neuron Lens: all 233,472 of Qwen3.5-2B's neurons as points of light in a river that runs up from the lower left to the upper right, each placed along it by its layer and coloured from violet at the first layer to cyan at the last.",
+};
+// And the one links to Daughter's page have (unfurl.js), of the same size and kind (scripts/daughter/card.mjs draws it).
+const HER_CARD = {
+  url: cardAt("card-daughter.webp"),
+  alt: "Neuron Lens, Daughter: a river of petals on pale paper that runs up from the lower left to the upper right, violet and blush at first and red by the end.",
 };
 
 const count = (n: number) => n.toLocaleString("en-US");
@@ -174,7 +179,7 @@ function summary() {
   return `<div class="summary">
         <h1>${SITE_NAME}</h1>
         <p>${DESCRIPTION}</p>
-        <p>Every address names a view: /qwen3-8b/L8/mlp344 is MLP neuron 344 of layer 8 in Qwen3-8B, and /gemma-4-12b/L35/Q14 Q head 14 of layer 35 in Gemma 4 12B. The explorer draws them in the browser, with JavaScript.</p>
+        <p>Every address names a view: /qwen3-8b/L8/n344 is MLP neuron 344 of layer 8 in Qwen3-8B, and /gemma-4-12b/L35/Q14 Q head 14 of layer 35 in Gemma 4 12B. The explorer draws them in the browser, with JavaScript.</p>
         <ul>
           <li><a class="prose-link" href="/llms.txt">Neuron Lens for language models</a>: the method and the findings</li>
           <li>The catalog on Hugging Face, every unit's data: ${HOMES.map(({ family, catalog }) => `<a class="prose-link" href="${catalog}">${family}</a>`).join(" · ")}</li>
@@ -246,7 +251,7 @@ function modelSitemap(id: ModelId) {
   const { neurons, heads } = UNITS.models[id], layers = MODELS[id].layers;
   return urlset([
     ...Array.from({ length: layers }, (_, layer) => [`/${id}/L${layer}`, `/${id}/L${layer}/heads`]).flat(),
-    ...Object.entries(neurons).flatMap(([layer, list]) => list.map((n) => `/${id}/L${layer}/mlp${n}`)),
+    ...Object.entries(neurons).flatMap(([layer, list]) => list.map((n) => `/${id}/L${layer}/n${n}`)),
     ...Object.entries(heads).flatMap(([layer, list]) => list.map((h) => `/${id}/L${layer}/${headLetter(MODELS[id], Number(layer))}${h}`)),
   ], UNITS.generated);
 }
@@ -293,6 +298,7 @@ function unfurlWorker(card: string[]): string {
   const tools = AGENT_TOOLS.filter((tool) => !tool.page).map(({ name, title, description, inputSchema, outputSchema }) => ({ name, title, description, inputSchema, ...(outputSchema ? { outputSchema } : {}) }));
   const site = {
     name: SITE_NAME, title: HOME_TITLE, description: DESCRIPTION, snippet: SNIPPET, origin: ORIGIN, picture: CARD.url, pictureAlt: CARD.alt, catalog: catalog.origin,
+    daughter: { ...DAUGHTER, picture: HER_CARD.url, pictureAlt: HER_CARD.alt },
     defaultModel: DEFAULT_MODEL, order: MODEL_ORDER, builds, models, card,
     source: SOURCE, mcpName: MCP_NAME, mcpVersion: MCP_VERSION, instructions: AGENT_INSTRUCTIONS, tools,
   };
@@ -303,7 +309,7 @@ function unfurlWorker(card: string[]): string {
 /** The MCP server's name in reverse-DNS form (its Server Card's, and the MCP Registry's namespace for the domain), and
  *  its version: raise it when its tools change. */
 const MCP_NAME = "com.neuron-lens/neuron-lens";
-const MCP_VERSION = "2.1.0";
+const MCP_VERSION = "2.2.0";
 
 /** Which addresses reach unfurl.js: every one but the build's files (its assets and what sits at its root, About,
  *  the Guide and Credits among them), which are served as files and count as none of the account's Function requests.

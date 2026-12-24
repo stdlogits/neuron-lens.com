@@ -1,7 +1,7 @@
 // What a search in the full-screen graph finds among the units it shows: a unit by its ID, read in any case
-// (L8mlp344, mlp344, L8 for a whole layer, Q3 or V3 for a head, L20Q17, ov40, MLP17 for an expert, qk440, L7qk440, and
-// the first forms n344, h3, a40, e17, q440), each reading where only case tells two apart (mlp17 an MLP neuron and an
-// expert; a QK head is no node of its own); or by its words: in its title, or among what the search finds for them
+// (L8n344, n344, L8 for a whole layer, Q3 or V3 for a head, L20Q17, ov40, N17 for an expert, qk440, L7qk440, and the
+// first forms mlp344, h3, a40, e17, q440), each reading where only case tells two apart (n17, an MLP neuron, and N17,
+// an expert; a QK head is no node of its own); or by its words: in its title, or among what the search finds for them
 // (search/engine.ts: every pole's label words, and every word of the easiest MLP neurons and the heads), so a word
 // finds a unit whose shown title doesn't say it. A word in another script also looks for its English.
 import { stem } from "@stdlogits/logprob";
@@ -18,7 +18,7 @@ const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toL
 type Id = { layer?: number; kind?: Kind; index?: number };
 /** An ID, or part of one: a layer, a kind and an index, any of which may be left open; a kind's letters may name two. */
 const KINDS: Record<string, Kind[]> = {
-  mlp: ["neuron", "expert"], ov: ["attn"], qk: ["query"], n: ["neuron"], h: ["head"], q: ["head", "query"], v: ["head"], a: ["attn"], e: ["expert"],
+  n: ["neuron", "expert"], mlp: ["neuron", "expert"], ov: ["attn"], qk: ["query"], h: ["head"], q: ["head", "query"], v: ["head"], a: ["attn"], e: ["expert"],
   neurons: ["neuron"], heads: ["head"], attn: ["attn"], experts: ["expert"], query: ["query"],
 };
 const UNIT_KIND: Record<string, Kind> = { neurons: "neuron", heads: "head", attn: "attn", experts: "expert", query: "query" };

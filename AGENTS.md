@@ -31,6 +31,7 @@ It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redire
 - `src/pages/`: About, the Guide (how to use the site in research: finding what a unit does, the units behind an
   idea, the MCP server, the data, labelling another model), Credits, the missing page (`NotFound.svelte`, its kinds in
   `missing/`: below, "The missing page").
+- `src/daughter/`: the page of EIM-1's Daughter, an Easter egg (below, "Daughter").
 - `src/lib/`: `data.ts` (the catalog's types and loaders), `models.ts` (each model's shape, its depth
   ramp and the words for its depth bands; the models listed are those with a build in `catalog.json`), `depth.json`
   (every model's reading plan and bands, with the numbers their words cite) and `ladder.json` (every other
@@ -62,21 +63,22 @@ It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redire
   so change it with them. Security reports go through private advisories only, with no email. The
   issue forms send the analysis to `stdlogits/neuron-lens` and the design to `stdlogits/logprob`.
 
-Addresses: `/`, `/<model>`, `/<model>/L<layer>`, `/<model>/L<layer>/mlp<neuron>`, `/<model>/heads`,
+Addresses: `/`, `/<model>`, `/<model>/L<layer>`, `/<model>/L<layer>/n<neuron>`, `/<model>/heads`,
 `/<model>/L<layer>/heads`, `/<model>/L<layer>/Q<head>` or `/V<head>` (and the levels past them, below: "Units past
-neurons and heads"), `/about`, `/guide`, `/credits`. The kinds' names in an address and an ID are the catalog's since
-2026-12-18 (neuron-lens's MLP, OV and QK neurons), and case tells a unit from a block (a9's call, 2026-12-18): a
-**unit** is written in lower case (`L8mlp344` an MLP neuron, `L3ov17` an OV neuron, `L7qk440` a QK neuron), and a
-**block**, which owns the weights its units are channels of, in capitals, named by the weights it owns: a softmax
+neurons and heads"), `/about`, `/guide`, `/credits`. In an address and an ID, a **unit** is in lower case: `n` for an
+MLP neuron (`L8n344`), `ov` for an OV neuron (`L3ov17`) and `qk` for a QK neuron (`L7qk440`). A **block**, which owns the
+weights its units are channels of, is in capitals (a9's call, 2026-12-18): an expert is `N`, for the neurons `n` it holds
+(`L24N17`; `n` and `N` are Luna's call, 2026-12-23), and a head is named by the weights it owns. A softmax
 attention layer's head (a query head) is a Q head (`L20Q17`), a Gated DeltaNet layer's head (a value head, owning its
 value, write strength, decay, gate and output) a V head (`L21V19`), a DeltaNet key head (owning the query and key its
-V heads share) a QK head (`L21QK9`), and an expert an MLP (`L24MLP17`). So `/L24/mlp17` is MLP neuron 17 and
-`/L24/MLP17` expert 17, and matching is case-sensitive. A head's letter is its layer's kind (`deltaNetAt` in
-`models.ts`: a layer is a DeltaNet's where it has QK neurons), and the other letter names nothing there: Qwen3.5, Olmicro
+V heads share) a QK head (`L21QK9`). So `/L24/n17` is MLP neuron 17 and `/L24/N17` expert 17, `/L21/qk9` is QK neuron 9
+and `/L21/QK9` QK head 9, and matching is case-sensitive. The catalog's folders and columns, and
+the tools' `mlp_neuron`, keep `mlp`. A head's letter is its layer's kind (`deltaNetAt` in `models.ts`: a layer is a DeltaNet's where it has QK neurons), and the other letter names nothing there: Qwen3.5, Olmicro
 and Olmo Hybrid mix the two. `KV<k>` (a softmax layer's shared key and value head) and lower-case `k<k>` are kept free
-for K neurons, not built. 3.x's `n<k>`, `a<k>`, `q<k>`, `/attn` and `/query`, and 3.x's and 4.0's `h<k>` (a head, Q or V
-by its layer) and `e<k>` (an expert, `MLP<k>`), still read, rewritten to them: `parse` reads both and `href` writes the
-new, and the worker answers an old address with a 301 to its new one (below, "What the site says about itself"). So
+for K neurons, not built. An MLP neuron's `mlp<k>` and an expert's `MLP<k>` (2026-12-18 to 23), 3.x's `a<k>`, `q<k>`,
+`/attn` and `/query`, and 3.x's and 4.0's `h<k>` (a head, Q or V by its layer) and `e<k>` (an expert) still read, rewritten
+to them: `parse` reads both and `href` writes the new, and the worker answers an old address with a 301 to its new one, but
+for `mlp<k>` (below, "What the site says about itself"). So
 lower-case `q440` is still the old QK neuron, and `Q17` the new Q head. A key head had no address before; its strip's
 name (`L13k7`) was never one. A unit's address with `?graph` opens its connections full screen, and with `?card` is its link card alone (below, "What the site says about itself"). The worker also answers `/mcp` (the MCP server), `/mcp/server-card`, `/.well-known/ai-catalog.json` and `/.well-known/api-catalog`. Anything else is the missing page, which says what is wrong with it (below, "The missing page"), answered with a 404. Bare addresses are Qwen3-8B.
 
@@ -237,11 +239,13 @@ and every file at the root, About, the Guide and Credits among them; Pages takes
 served as files and count as none of the account's Function requests. The worker reads an address as the router
 does (`viewAt`, which mirrors `parse` in `src/lib/router.svelte.ts`): one that names no view, or the missing page,
 goes out with a 404, but for `/` with a query and `/neurons` and `/neuron-lens` (drowse.ai's old links, which the
-router reads). A 3.x or 4.0 address that names a view in its new form (`n<k>`, `a<k>`, `q<k>`, `h<k>` or `e<k>` after
+router reads). An address in an earlier form that names a view in its new one (`a<k>`, `q<k>`, `h<k>`, `e<k>` or `MLP<k>` after
 a layer, or a model's or layer's `/attn` or `/query`; `h<k>` to `Q<k>` or `V<k>` by its layer) is answered, for every
 reader and method, with a 301 to that form (`renamed` in
 `unfurl.js`; its query kept, cached a day so the names can still change), and one that names nothing keeps its 404; a
-card's address in an old form is read as the new. Under `/.well-known/` it answers only the AI Catalog and the API catalog (below). A person's browser opening a view
+card's address in an old form is read as the new. An MLP neuron's `mlp<k>` is answered as `n<k>` is, with `n<k>` for its
+canonical link, and the router rewrites it: from 2026-12-18 to 23 the worker sent `n<k>` to `mlp<k>`, and a browser that
+still had that kept would go round in a circle. Under `/.well-known/` it answers only the AI Catalog and the API catalog (below). A person's browser opening a view
 (`Sec-Fetch-Dest: document` from no crawler `BOTS` knows) isn't kept waiting for the catalog: its page goes out with
 nothing rewritten but preloads in its head of what the explorer reads first (`first`: the build's manifest, and the
 index, vocabulary and heads index once this isolate holds the manifest). For anyone else it writes a model's page
@@ -313,9 +317,10 @@ request carrying its version in `_meta` (2026-07-28) is served statelessly, its 
 and `Mcp-Name` headers checked against its body; an `initialize` (2025-11-25, 2025-06-18, 2025-03-26) is answered and
 that client served the same, without a session. Each answer is one JSON object (GET is 405). Any https origin may
 call it, and a localhost page. Within the 10 ms of CPU, its search reads only the labels of each model's most legible
-MLP neurons and of its heads (any unit is found by its id, in any case, in its new form or 3.x's and 4.0's, and where
-only case tells two apart it returns both: `mlp17` in a sparse layer is MLP neuron 17 and expert 17, whose `kind` is
-`expert`, and `qk9` in a DeltaNet layer QK neuron 9 and QK head 9, `qk_head`; MCP 2.1.0), and a unit's reads, which need the model's vocabulary, are left
+MLP neurons and of its heads (any unit is found by its id, in any case, in its new form or the first ones, and where
+only case tells two apart it returns both: `qk9` in a DeltaNet layer is QK neuron 9 and QK head 9, whose `kind` is
+`qk_head`, and `n17` in a sparse layer MLP neuron 17 and expert 17, `expert`; MCP 2.1.0,
+and an MLP neuron's id is `L8n344` and an expert's `L24N17` from 2.2.0), and a unit's reads, which need the model's vocabulary, are left
 to the explorer. `get_unit` reads every kind but experts and tokens (`kind`: `mlp_neuron`, `head`, `ov_neuron`,
 `qk_neuron`; 3.x's `neuron`, `attention_neuron` and `query_neuron` are refused with the kinds named, MCP 2.0.0), an OV
 neuron's and a QK neuron's without their connections, each id in its new form (a head's `headKind` is `Q head` or
@@ -342,6 +347,47 @@ its layer in the model's atlas; `card/figures.py` made the figures in Blender an
 the site), and `scripts/site/paint/lens.py` painted the one before that (a lens held up to the atlas, an owl through
 it); both are kept, unused.
 
+## Daughter
+
+`/daughter` is a page apart: a tribute to EIM-1's Daughter, a model of 256 MLP neurons, with its own paper, faces and
+colours (Luna, 2026-12-23). It has five views, each with its units at addresses of their own: the MLP neurons
+(`/daughter`, `/daughter/L<0-1>/n<k>`), the OV, Q and K neurons of its attention (`/daughter/ov`, `/daughter/L0/ov41`) and
+the characters it knows (`/daughter/tokens`, `/daughter/tokens/15`). `/daughter/whole` shows all of it at once. Eight clicks in a row on the site's name on the home page open it, and a
+click on the name there goes back (`src/lib/passage.svelte.ts`). Nothing on the site links to it, and it asks not to be
+indexed (`daughterWords` in `scripts/site/unfurl.js`); keep it out of the sitemap, `llms.txt` and `PAGES`.
+
+- Its code and data are one chunk, fetched on the second click or at its own address, and in no other visit.
+  `neurons.json` and `heads.json` are written by `scripts/daughter/neurons.py` from the Hub's dataset, and
+  `attention.json`, `lines.json` and `tokens.json` by `scripts/daughter/attention.py`; the English of its lines is Claude
+  Sonnet's and the labels are Gemini 4 Neon's.
+- `director.svelte.ts` runs the passage and the page's motion. Everything drawn is a function of `film` (0 at the site, 4 at
+  the page), so it can turn round at any point; `stage.ts` draws it in one WebGL canvas, and without WebGL or with reduced
+  motion the page changes plainly.
+- The tree is grown to the window (`tree.ts`): a bough round the page from 1180 px, and below that a trunk down the left with
+  a branch for each kind of neuron. A resize moves the flowers from one to the other. Attention hangs from it as wisteria
+  (`vine.ts`) and the characters lie on water (`pond.ts`); `beds.svelte.ts` holds what each view plants. From one view to
+  another every petal is blown off and lands as the next one's (`Stage.sow`), on a clock of its own (`SWEEP`) that can be
+  turned round or sent on elsewhere half way.
+- A flower's colour is its neuron's kind (`kinds.ts`), and so are the pointer's, the hover card's and the accents' below the
+  tree. Its rules are under `.daughter` or `:root[data-daughter]`, so none reaches the rest of the site.
+- By night the moon is the real one, worked out from the reader's date (`moon.ts`). The tab's icon is a flower of the
+  chosen unit's sort, in its kind's colour (`favicon.ts`), and the site's own icons are put back on the way out.
+- In a circuit each sort of unit has a flower of its own: an open blossom for an MLP neuron, a hanging pea flower for OV, a
+  cup for Q and a bell for K. A leaf is a whole head, and is drawn only where none of its own neurons is listed in its place
+  (`sources` and `targets` in `circuit.ts`).
+- The whole model (`Whole.svelte`) is every neuron, and a vine for each link the tables keep between two of them (22,402;
+  Q-K matches and whole heads' shares are left out). `whole.ts` gathers them. It has two forms. `thicket.ts` is the main one:
+  one circuit from top to bottom with the two layers as its only parts, where the flowers of a layer change places until those
+  that are linked are close. `plait` in `whole.ts` is a circle that fits the window. `garland.ts` draws either in a WebGL canvas
+  of its own, which borrows the tree's flowers for the way in and out (`director.lend`). All that takes long is spread over
+  frames (`breath`), and is begun when the button is pointed at. Under 700 px the faintest 45% of the vines are drawn only
+  for a chosen flower. A flower lights only under a pointer or by a press, never by itself (Luna, 2026-12-23).
+- `daughter.css` puts each accent's easing on the element that shows it. An inherited custom property that eases restyles
+  the page on every frame.
+- Its links carry a card of their own (`public/card-daughter.webp`), which `node scripts/daughter/card.mjs <dev server>`
+  draws with the page's own petals: a river of them, where the site's card has its river of neurons. Change its alt text
+  (`HER_CARD` in `scripts/site/meta.ts`) with what it shows.
+
 ## The missing page
 
 An address with no page shows what is wrong with it. `parse` in `src/lib/router.svelte.ts` returns
@@ -350,9 +396,9 @@ of five kinds (`src/lib/missing.ts`). A page the router can't read (`/abuot`, a 
 404 of Qwen3-8B's MLP neurons whose labels name an absence, drawn as "404" (`src/pages/missing/absent.json`, written by
 `scripts/site/absent.mjs` from the word index of the build `catalog.json` names), with the nearest real address
 offered when a fix is small. A first part that is no model the site has, but looks like one or is followed by a layer
-(`/qwen-8b/L18/mlp9459`, `/Gemma-4-12B/…`), gets the models ranked by a softmax of minus their edit distance from it, as
+(`/qwen-8b/L18/n9459`, `/Gemma-4-12B/…`), gets the models ranked by a softmax of minus their edit distance from it, as
 the Standard Logits hero lists its tokens, and a way back that keeps the place, clipped to the model's shape. A layer,
-MLP neuron or head at or past the model's shape (`/qwen3-8b/L52/mlp344`, `/qwen3-8b/L18/mlp30255`, `/gemma-4-12b/L28/h22`)
+MLP neuron or head at or past the model's shape (`/qwen3-8b/L52/n344`, `/qwen3-8b/L18/n30255`, `/gemma-4-12b/L28/h22`)
 gets a ride along that axis into the part that isn't there, from the files the explorer already reads (the index,
 `scores.json`, the heads index), loaded only then. Each kind plays once and lands; reduced motion shows where it
 lands. `NotFound.svelte` loads only for a missing address, so none of it weighs on other pages. DESIGN.md describes
@@ -498,11 +544,12 @@ range (the engine's `EXACT` and `NEAR`). A labelled model indexes every MLP neur
 label words and every expert by its labels', and its most legible MLP neurons' poles and its heads by all their words
 (reads, peaks, translations); an unlabelled one, its heads. A result without a title in the index (an MLP neuron outside the
 most legible, an OV neuron, an expert) gets its title from its graph record as it shows. The same field finds kept
-tokens by their text (`findTokens`), lit in the tokens' field. An MLP neuron's ID needs its L or its mlp (`L8 344`, `8mlp344`; 3.x's `8n344` too) and a head's its letter, so a bare number
+tokens by their text (`findTokens`), lit in the tokens' field. An MLP neuron's ID needs its L or its n (`L8 344`, `8n344`; the old `8mlp344` too) and a
+head's its letter, so a bare number
 (`3.14`) is searched as a word; a unit's address pasted whole opens in the model it names, case and all (`parseRefs` in
 `data.ts`). A typed ID is read in any case, and where only case tells two apart the search lists both, the one the case
-typed names first (Enter opens it): `L24 mlp17` in a sparse layer is MLP neuron 17 and expert 17, `L21 qk9` in a
-DeltaNet layer QK neuron 9 and QK head 9 (a QK head's row opens its address). `q<k>` is a Q head in a softmax layer and
+typed names first (Enter opens it): `L21 qk9` in a DeltaNet layer is QK neuron 9 and QK head 9 (a QK head's
+row opens its address), and `L24 n17` in a sparse layer MLP neuron 17 and expert 17. `q<k>` is a Q head in a softmax layer and
 the old QK neuron in a DeltaNet layer, `h<k>` a head either way and `e<k>` an expert; `k` reads as nothing. The graph's
 Find reads IDs the same way.
 
@@ -556,7 +603,7 @@ through the OV/QK rename: it holds a model's heads, OV neurons and QK neurons), 
 - **Coming back to a tab** opens it where it was left (its unit and scope, kept outside the address as the side being
   read is: `left` in `lens.svelte.ts`), while the layer is still the one it was left at, or coming from or going to the
   tokens, which have no layer. At another layer a tab opens at its All there, as it does the first time.
-- **An expert**, an MLP, is `/<model>/L<l>/MLP<n>` (3.x's and 4.0's `e<n>`; case tells it from MLP neuron `mlp<n>`);
+- **An expert** is `/<model>/L<l>/N<k>` (`MLP<k>` before 2026-12-23, and 3.x's and 4.0's `e<k>`; an MLP neuron is `n<k>`);
   the level is `/<model>/experts` or `/<model>/L<l>/experts`. In the atlas each
   layer's experts are a field of cells, shaded by how legible each is, as heads are; an unlabelled model's are faint,
   as its other units are (a9's nit, 2026-12-14: a shade means the labeller's confidence and nothing else, so neither
@@ -800,7 +847,7 @@ e2e specs on every push to `main` and every pull request to it, with its actions
   `npm run build`, then `npx wrangler pages dev dist` and `node scripts/verify-deployment.mjs http://localhost:8788
   --http-only`.
 - `node scripts/verify-deployment.mjs <origin>` checks a deployed site: status codes (a 404 for an address that names
-  nothing and for the missing page, a 200 for drowse.ai's old links, a 301 for 3.x's
+  nothing and for the missing page, a 200 for drowse.ai's old links, a 301 for earlier
   addresses, GET and HEAD, to their new form), the headers from
   `_headers`, the JSON-LD and the files the site serves about itself (icons, card, manifest, llms.txt,
   the sitemaps; byte for byte against `dist` when deploying), About and the Guide as the build rendered them, the home

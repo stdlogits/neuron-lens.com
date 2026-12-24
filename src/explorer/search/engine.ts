@@ -91,7 +91,7 @@ export function findTokens(query: string, vocab: string[], index: TokenIndex): {
 }
 
 /** Resolves an ID, or null when the query isn't one: what it names, both where only case tells two apart
- * ("L24 mlp17" in a sparse layer is an MLP neuron and an expert; data.ts's `parseRefs`). */
+ * ("L21qk9" in a DeltaNet layer is a QK neuron and a QK head; data.ts's `parseRefs`). */
 export function findId(query: string, model: ModelInfo, index: CatalogIndex, heads: HeadRow[] | null): Found | null {
   const refs = parseRefs(query, model);
   // Another model's pasted address opens there on Enter; its unit isn't this model's to list.

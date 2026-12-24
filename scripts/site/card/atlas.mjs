@@ -27,7 +27,7 @@ try {
 
   /** The atlas with a neuron chosen among all of its layer's, once it is still. */
   async function open({ layer, neuron }) {
-    await page.goto(`${origin}/${card.model}/L${layer}/mlp${neuron}`, { waitUntil: "networkidle" });
+    await page.goto(`${origin}/${card.model}/L${layer}/n${neuron}`, { waitUntil: "networkidle" });
     const plot = page.locator(".atlas .plot");
     await plot.locator(".pin").waitFor();
     await plot.scrollIntoViewIfNeeded();

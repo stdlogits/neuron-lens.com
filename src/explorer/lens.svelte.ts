@@ -114,7 +114,7 @@ export class Lens {
   token = $state<{ model: ModelId; id: number; detail: TokenDetail | null } | null>(null);
   /** The catalog itself failed to load. */
   failed = $state(false);
-  /** Loads that failed, each by what it asked for (`model/L8/mlp344`, `model/L8/heads`, …). A failure
+  /** Loads that failed, each by what it asked for (`model/L8/n344`, `model/L8/heads`, …). A failure
    * shows only while the viewer is still where it was asked for, so a late one can't mark another. */
   failures = $state<string[]>([]);
 
@@ -580,7 +580,7 @@ export class Lens {
   // read the first is the second. A whole one that fails takes the early one with it.
   loadNeuron(model: ModelId, layer: number, n: number) {
     if (this.neuron?.model === model && this.neuron.layer === layer && this.neuron.n === n) return;
-    const key = `${model}/L${layer}/mlp${n}`;
+    const key = `${model}/L${layer}/n${n}`;
     this.settle(key);
     const here = () => this.modelId === model && this.layer === layer && this.selected === n;
     const held = () => this.neuron?.model === model && this.neuron.layer === layer && this.neuron.n === n;
@@ -645,7 +645,7 @@ export class Lens {
 
   loadAttn(model: ModelId, layer: number, n: number) {
     if (this.attnUnit?.model === model && this.attnUnit.layer === layer && this.attnUnit.n === n) return;
-    const key = `${model}/L${layer}/ov${n}`;
+    const key = `${model}/L${layer}/a${n}`;
     this.settle(key);
     const here = () => this.modelId === model && this.layer === layer && this.selected === n;
     const held = () => this.attnUnit?.model === model && this.attnUnit.layer === layer && this.attnUnit.n === n;
@@ -674,7 +674,7 @@ export class Lens {
 
   loadQuery(model: ModelId, layer: number, n: number) {
     if (this.queryUnit?.model === model && this.queryUnit.layer === layer && this.queryUnit.n === n) return;
-    const key = `${model}/L${layer}/qk${n}`;
+    const key = `${model}/L${layer}/q${n}`;
     this.settle(key);
     const here = () => this.modelId === model && this.layer === layer && this.selected === n;
     const held = () => this.queryUnit?.model === model && this.queryUnit.layer === layer && this.queryUnit.n === n;

@@ -13,11 +13,11 @@ export function clip(model: ModelInfo, rest: string[]): Place {
   if (!L) return { path: `/${model.id}`, label: model.name };
   const layer = Math.min(Number(L[1]), model.layers - 1);
   if (rest[1] === "heads") return { path: `/${model.id}/L${layer}/heads`, label: `the heads of L${layer}` };
-  // An MLP neuron (3.x's n too) or a head (Q or V, 3.x's h), a head with its layer's letter in this model.
-  const unit = rest[1]?.match(/^(mlp|n|h|Q|V)(\d+)$/);
+  // An MLP neuron (n, mlp for a while) or a head (Q or V, first h), a head with its layer's letter in this model.
+  const unit = rest[1]?.match(/^(n|mlp|h|Q|V)(\d+)$/);
   if (!unit) return { path: `/${model.id}/L${layer}`, label: `layer ${layer}` };
   const head = unit[1] === "h" || unit[1] === "Q" || unit[1] === "V";
-  const letters = head ? headLetter(model, layer) : "mlp";
+  const letters = head ? headLetter(model, layer) : "n";
   const index = Math.min(Number(unit[2]), (head ? model.heads : model.mlp) - 1);
   return { path: `/${model.id}/L${layer}/${letters}${index}`, label: `L${layer}${letters}${index}` };
 }
@@ -48,12 +48,13 @@ function named(parts: string[]): string {
 }
 
 /** A unit's or block's part spelled the ways it might mean: without leading zeros, in its own case, then as a unit
- * (lower case), then as a block (capitals), since case tells mlp17 (an MLP neuron) from MLP17 (an expert). */
+ * (lower case), then as a block (capitals), since case tells n17 (an MLP neuron) from N17 (an expert); mlp and MLP, which
+ * those were for a while, are spelled as they are now. */
 function spellings(third: string): string[] {
   const unit = third.match(/^(mlp|ov|qk|[nhaeqv])0*(\d+)$/i);
   if (!unit) return [third];
   const [, letters, digits] = unit;
-  return [...new Set([letters, letters.toLowerCase(), letters.toUpperCase()].map((k) => k + digits))];
+  return [...new Set([letters, letters.toLowerCase(), letters.toUpperCase()].map((k) => k.replace("mlp", "n").replace("MLP", "N") + digits))];
 }
 
 /** The nearest real address when the fix is small: the right case, no leading zeros, a page or model a typo or two

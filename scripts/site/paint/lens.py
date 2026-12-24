@@ -4,7 +4,7 @@ The ground is the mark's tile at card size and the lens is its figure, at the
 mark's proportions (Logprob's DESIGN.md, "The marks and the cards"). The sky is
 the atlas: a light for each of the model's easiest MLP neurons, as bright as the
 labeller was sure of it, over a dust of the other neurons it was surest of.
-Out here the lights are out of focus. The lens sits on L8mlp344, and through
+Out here the lights are out of focus. The lens sits on L8n344, and through
 it that one is sharp: a little owl, at night.
 
 Where a light sits. Its column is its layer, and the layers are spread as a

@@ -1,0 +1,261 @@
+/* Daughter's page: the paper, inks and faces of the poetry sampler OpenAI published with the model, by day; and by night
+   the same reds and a pale, warm ink on paper steeped in indigo, as sutras were copied. */
+.daughter, :root[data-daughter] .tip {
+  --paper: #f8f6f0; --wash: #f1ece2; --wash2: #e9e2d5; --ink: #322f29; --ink2: #56514a; --ink3: #726d63; --line: #dad4c9;
+  --red: #a43b2c; --red-deep: #8f3024; --wet: #b9402f; --leaf: #687957; --wood: #5b4a3b; --seal-ink: #fff9f0; --card: #fffdf8; --tint: #a43b2c; --deep: #a43b2c;
+  --serif: Palatino, "Palatino Linotype", "Book Antiqua", "URW Palladio L", "Songti TC", "Noto Serif CJK TC", "Noto Serif TC", "Source Han Serif TC", serif;
+  --chinese: "Songti TC", "STSong", "Noto Serif CJK TC", "Noto Serif TC", "Source Han Serif TC", PMingLiU, serif;
+  --display: var(--serif); --text: var(--serif);
+  /* The shared parts' own sizes, in her face, which is small for its size. */
+  --type-title: 400 28px/34px var(--serif); --type-heading: 400 23px/30px var(--serif); --type-head: 400 20px/28px var(--serif); --type-lead: 400 19px/30px var(--serif); --type-label: 400 20px/29px var(--serif);
+  --type-body: 400 17px/27px var(--serif); --type-small: 400 16px/23px var(--serif); --type-control: 400 16px/20px var(--serif); --type-meta: 400 15px/21px var(--serif);
+  --soak: cubic-bezier(.3, 0, .25, 1);
+}
+:root[data-theme="dark"] .daughter, :root[data-theme="dark"][data-daughter] .tip {
+  --paper: #1b1f2c; --wash: #232838; --wash2: #2b3144; --ink: #ece4d4; --ink2: #c9c0b1; --ink3: #a49c90; --line: #353b4e;
+  --red: #e88672; --red-deep: #f09c89; --wet: #e07a64; --leaf: #93a283; --wood: #8d807b; --card: #252a3a; --tint: #e07a64; --deep: #e88672;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .daughter, :root:not([data-theme])[data-daughter] .tip {
+    --paper: #1b1f2c; --wash: #232838; --wash2: #2b3144; --ink: #ece4d4; --ink2: #c9c0b1; --ink3: #a49c90; --line: #353b4e;
+    --red: #e88672; --red-deep: #f09c89; --wet: #e07a64; --leaf: #93a283; --wood: #8d807b; --card: #252a3a; --tint: #e07a64; --deep: #e88672;
+  }
+}
+
+/* The page below the tree takes the colour of the chosen neuron's kind, and eases from one to the next. Each part that
+   carries it eases by itself (`--own` where it is mixed into a wash): easing the colour the whole page inherits would have
+   every element restyled on every frame. */
+@property --own { syntax: "<color>"; inherits: false; initial-value: #a43b2c; }
+.daughter :is(main, .colophon, .ring, .slip) { --accent: var(--by-day); --stamp: var(--by-day); --red: var(--accent); --red-deep: var(--accent); --wet: var(--accent); --tint: var(--accent); --deep: var(--accent); }
+:root[data-theme="dark"] .daughter :is(main, .colophon, .ring, .slip) { --accent: var(--by-night); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) .daughter :is(main, .colophon, .ring, .slip) { --accent: var(--by-night); } }
+
+:root[data-daughter] { background: #f8f6f0; }
+:root[data-theme="dark"][data-daughter] { background: #1b1f2c; }
+.daughter { position: relative; min-height: 100svh; background: var(--paper); color: var(--ink); font: var(--type-body); font-variant-numeric: lining-nums; transition: background-color .5s, color .5s; }
+:root[data-held] { overflow: hidden; scrollbar-gutter: stable; }
+.daughter.over { position: absolute; inset: 0 0 auto; height: 100%; min-height: 100lvh; overflow: hidden; clip-path: circle(0 at 0 0); }
+.daughter ::selection { background: color-mix(in srgb, var(--wet) 26%, transparent); }
+.daughter :is(a, button, input):focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
+.daughter .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:where(.daughter) button { font: inherit; color: inherit; }
+.daughter h2, .daughter h3 { font-weight: 400; }
+
+.daughter .hero { position: relative; height: clamp(640px, calc(100svh - 72px), 900px); overflow: clip; }
+.daughter > .hero > header { position: relative; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 20px; width: 100%; max-width: var(--page); margin: 0 auto; padding: 16px var(--gutter); }
+.daughter .mark { color: var(--red); font: 600 20px/28px "Wix Madefor Display", sans-serif; letter-spacing: -.02em; white-space: nowrap; transition: color .2s; user-select: none; }
+
+.daughter .words { position: relative; z-index: 3; width: min(400px, 34%); margin-left: max(var(--gutter), calc((100% - var(--page)) / 2 + var(--gutter))); padding-top: 22px; }
+.daughter h1 { display: flex; align-items: flex-start; gap: 16px; margin: 0; font: 400 64px/1 var(--serif); letter-spacing: -.03em; }
+.daughter .seal { flex: none; display: grid; place-items: center; width: 31px; height: 54px; margin-top: 3px; border-radius: 5px 3px 5px 4px; background: #a43b2c; color: #fff9f0; font: 20px/1.05 "Songti SC", var(--chinese); letter-spacing: 1px; writing-mode: vertical-rl; box-shadow: inset 0 0 0 2px #a43b2c, inset 0 0 0 3px #fbebd5; rotate: -3deg; }
+.daughter .lead { margin: 18px 0 0; color: var(--ink2); font: 400 18px/28px var(--serif); text-wrap: pretty; }
+/* What the tree bears now. All that it can say stand in one place, so that nothing under them moves. */
+.daughter .bears { display: grid; margin-top: 6px; }
+.daughter .bears > span { grid-area: 1 / 1; transition: opacity .5s .15s var(--soak), filter .5s .15s var(--soak); }
+.daughter .bears > .off { opacity: 0; filter: blur(5px); transition-delay: 0s; pointer-events: none; }
+.daughter .views { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 18px; }
+.daughter .views .sides { transition: opacity .35s var(--soak), translate .45s var(--soak); }
+.daughter .views .sides.off { opacity: 0; translate: -10px 0; }
+/* The site's own switches, brushed: a stroke of wash with a thumb in the colour of the chosen one's kind. */
+.daughter .seg { --glide-bg: var(--stamp); --glide-radius: 13px 16px 12px 17px / 16px 13px 17px 12px; border-radius: 18px 21px 17px 22px / 21px 18px 22px 17px; }
+.daughter .seg button[aria-pressed="true"] { color: #fff9f0; }
+.daughter .hero { --stamp: var(--by-day); }
+.daughter.resting .hero { transition: height .95s cubic-bezier(.45, 0, .2, 1); }
+.daughter .glide-thumb { transition: transform var(--glide) var(--ease), width var(--glide) var(--ease), height var(--glide) var(--ease), opacity var(--fast) var(--ease), background-color .8s var(--soak); }
+.daughter .meter i { transition: transform var(--glide) var(--ease), background-color .8s var(--soak); }
+.daughter .tabs button { position: relative; }
+.daughter .tabs button::after { content: ""; position: absolute; inset: auto -2px 3px; height: 5px; border-radius: 50% 40% 55% 45%; --own: var(--stamp); background: linear-gradient(90deg, transparent, var(--own) 18%, var(--own) 70%, transparent); opacity: .55; scale: 0 1; transform-origin: left; transition: scale .4s var(--soak), --own .8s var(--soak); mask-image: linear-gradient(transparent 20%, #000 45% 65%, transparent 95%); }
+.daughter .tabs button[aria-pressed="true"]::after { scale: 1 1; }
+/* A switch's knob is a petal, which turns over as it crosses. */
+.daughter .track::after { border-radius: 62% 38% 58% 42% / 58% 62% 38% 42% !important; }
+.daughter [aria-checked="true"] .track { background: var(--stamp) !important; }
+.daughter .widen { display: inline-flex; align-items: center; gap: 9px; height: 40px; margin: 12px 0 0 -10px; padding: 0 14px 0 10px; border: 0; border-radius: 18px 21px 17px 22px / 21px 18px 22px 17px; background: none; color: var(--ink); font: 400 17px/24px var(--serif); cursor: pointer; transition: background-color .2s; }
+.daughter .widen svg { fill: var(--stamp); transition: fill .8s var(--soak); }
+.daughter .widen path { fill: none; stroke: var(--leaf); stroke-width: 1.3; stroke-linecap: round; }
+@media (hover: hover) { .daughter .widen:hover { background: var(--wash); } }
+.daughter .find { position: relative; display: block; margin-top: 12px; }
+.daughter .find input { width: 100%; height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: var(--ink); font: 17px var(--serif); appearance: none; transition: border-color .15s; }
+.daughter .find input::placeholder { color: var(--ink3); opacity: 1; }
+.daughter .find input::-webkit-search-cancel-button { display: none; }
+.daughter .find .count { position: absolute; right: 14px; top: 0; line-height: 44px; color: var(--red); font-size: 15px; pointer-events: none; transition: color .8s var(--soak); }
+
+@property --leaf-cursor { syntax: "*"; inherits: false; }
+/* The pointer is a leaf wherever it goes (cursor.ts), but for the writing hand in the search box. */
+:root[data-cursor="leaf"] { cursor: var(--leaf-cursor) !important; }
+:root[data-cursor="leaf"] * { cursor: inherit !important; }
+:root[data-cursor="leaf"] [data-leaf] { cursor: var(--leaf-cursor) !important; }
+:root[data-cursor="none"], :root[data-cursor="none"] * { cursor: none !important; }
+:root[data-cursor="leaf"] .daughter .find input:focus { cursor: text !important; }
+.daughter .blossoms { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.daughter .blossoms a { position: absolute; translate: -50% -50%; border-radius: 50%; pointer-events: auto; cursor: inherit; -webkit-tap-highlight-color: transparent; }
+.daughter .blossoms a:focus-visible { outline-offset: 0; }
+.daughter .blossoms.plain a::before { content: ""; position: absolute; inset: 14%; border-radius: 50%; background: radial-gradient(circle, #a43b2c, #db7563 55%, #edb4a3); }
+.daughter .blossoms.plain a.faint { opacity: .15; }
+/* The hover card takes a wash of its petals' colour, and is solid enough to read over a hundred blossoms. */
+:root[data-daughter] .tip { max-width: min(340px, calc(100vw - 24px)); background: color-mix(in srgb, color-mix(in srgb, var(--petal, var(--paper)) 20%, var(--card)) 94%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--petal, var(--line)) 55%, transparent), 0 8px 28px #25211926; transition: opacity var(--fast) var(--ease), translate var(--fast) var(--ease), background-color .2s, box-shadow .2s; }
+/* It fades out where it stands (Logprob hides it at once). */
+:root[data-daughter] .tip { transition-duration: .18s, .18s, .2s, .2s; }
+:root[data-daughter] .tip[hidden] { display: grid; visibility: hidden; pointer-events: none; transition: opacity .2s ease-out, translate .2s ease-out, visibility 0s .2s; }
+:root[data-daughter] .tip .tip-title { font: 400 20px/28px var(--serif); }
+.daughter .limb { position: absolute; translate: -50% -50%; color: var(--ink3); font: italic 400 16px/20px var(--serif); white-space: nowrap; }
+.daughter .limb { transition: left .6s var(--soak), top .6s var(--soak), opacity .9s .2s var(--soak); }
+/* While the wind has the flowers, what is written among them is away. */
+.daughter.sweeping :is(.limb, .group, .ring) { opacity: 0; pointer-events: none; transition: opacity .3s var(--soak); }
+.daughter .blossoms[inert] a { pointer-events: none; }
+.daughter .moving :is(.limb, .ring) { transition: none; }
+.daughter .limb.over { translate: 0 -50%; color: var(--ink); font: 400 23px/30px var(--serif); }
+.daughter .group { position: absolute; translate: -8px -50%; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 8px; border: 0; border-radius: 16px; background: transparent; color: var(--ink2); font: 400 17px/22px var(--serif); white-space: nowrap; pointer-events: auto; cursor: pointer; transition: background-color .2s, opacity .4s var(--soak); }
+.daughter .group .many { color: var(--ink3); }
+.daughter .group[aria-pressed="true"] { background: var(--wash2); color: var(--ink); }
+.daughter .group.dim { opacity: .5; }
+.daughter .ring { position: absolute; left: 0; top: 0; transition: translate .7s var(--soak), opacity .3s; }
+.daughter .ring svg { opacity: 0; position: absolute; translate: -50% -50%; overflow: visible; fill: none; stroke: var(--red); stroke-width: 3; stroke-linecap: round; transition: stroke .8s var(--soak); }
+
+.daughter .kinds { position: relative; z-index: 3; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; max-width: var(--page); margin: 0 auto; padding: 6px var(--gutter) 0; }
+.daughter .kinds .shape { display: grid; }
+.daughter .kinds .shape > span { grid-area: 1 / 1; display: grid; }
+.daughter .kinds button { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 20px; background: transparent; color: var(--ink2); font: var(--type-control); cursor: pointer; transition: background-color .2s, opacity .3s, color .2s; }
+.daughter .kinds button[aria-pressed="true"] { background: var(--wash2); color: var(--ink); }
+.daughter .kinds .dim { opacity: .5; }
+.daughter .kinds .count { color: var(--ink3); }
+
+.daughter main { position: relative; z-index: 3; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 0 56px; align-items: start; max-width: var(--page); margin: 0 auto; padding: 48px var(--gutter) 0; }
+/* Full screen, the circuit is over everything, the tree's canvas too. */
+.daughter main:has(.field.full) { z-index: 20; }
+.daughter main:focus { outline: none; }
+.daughter .unit { display: grid; gap: 36px; min-width: 0; }
+.daughter .unit > header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; }
+.daughter .unit h2 { margin: 0; font: 400 34px/40px var(--serif); letter-spacing: -.01em; }
+.daughter .tags { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 2px 0 0; color: var(--ink2); font: var(--type-meta); }
+.daughter .tags > span { display: inline-flex; align-items: center; gap: 7px; cursor: help; white-space: nowrap; }
+.daughter .tags > span + span { gap: 4px; }
+.daughter .unit > header :is(.tools, .steps) { display: flex; align-items: center; gap: 6px; }
+.daughter .unit > header .tools > .switch + .switch { margin-left: 14px; }
+.daughter .unit > header .where { margin: 0 6px 0 18px; white-space: nowrap; color: var(--ink2); font: var(--type-meta); }
+.daughter .unit h3 { width: fit-content; margin: 0; font: var(--type-head); }
+.daughter .unit h3[data-tip] { cursor: help; }
+.daughter .sure { margin-left: 6px; color: var(--ink3); font: var(--type-meta); cursor: help; }
+.daughter .faces { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 40px; align-items: center; }
+.daughter figure { position: relative; margin: 0; width: 100%; aspect-ratio: 1; }
+.daughter figure canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.daughter .faces .words { display: grid; gap: 26px; width: auto; margin: 0; padding: 0; }
+.daughter .petal { position: absolute; display: grid; place-items: center; width: 27%; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: none; color: #3f120c; cursor: pointer; translate: -50% -50%; animation: daughter-soak .7s var(--soak) both; animation-delay: calc(320ms + var(--i) * 60ms); }
+.daughter .face { grid-area: 1 / 1; transition: opacity .45s var(--soak), filter .45s var(--soak), scale .45s var(--soak); }
+.daughter .face.off { opacity: 0; filter: blur(5px); scale: .8; pointer-events: none; }
+.daughter .petal .face { font: 700 calc(26px + var(--much) * 9px)/1 var(--chinese); }
+.daughter .petal .word { font: italic 700 16px/1.1 var(--serif); text-align: center; }
+.daughter .token { font-family: var(--chinese); font-size: 40px; }
+.daughter .roman { margin-left: 14px; color: var(--ink2); font: italic 400 24px/40px var(--serif); letter-spacing: 0; }
+.daughter figure.lone .petal { width: 56%; }
+.daughter figure.lone .petal .face { font-size: 104px; }
+.daughter figure.lone .petal .word { font-size: 30px; }
+.daughter .drift { display: grid; grid-template-columns: repeat(4, minmax(0, 88px)); gap: 6px 8px; margin: 10px 0 0 -8px; padding: 0; list-style: none; }
+.daughter .unit .drift li { display: block; min-height: 0; font-size: inherit; line-height: inherit; }
+.daughter .drift .none { grid-column: 1 / -1; padding: 8px; color: var(--ink3); font: var(--type-small); }
+.daughter .afloat { position: relative; isolation: isolate; display: grid; place-items: center; height: 52px; color: var(--ink); text-decoration: none; transition: color .2s; }
+.daughter .afloat::before { content: ""; position: absolute; z-index: -1; inset: 3px calc(50% - 22px); border-radius: 62% 38% 58% 42% / 58% 62% 38% 42%; opacity: calc(.14 + var(--much) * .86); --own: var(--wet); background: radial-gradient(110% 110% at 18% 88%, color-mix(in srgb, var(--own) 46%, transparent), color-mix(in srgb, var(--own) 24%, transparent) 55%, color-mix(in srgb, var(--own) 15%, transparent)); transition: --own .8s var(--soak), scale .4s var(--soak), rotate .5s var(--soak), left .45s var(--soak), right .45s var(--soak); }
+.daughter.english .afloat::before { left: 0; right: 0; }
+.daughter .afloat .face { font: 27px/1 var(--chinese); }
+.daughter .afloat .word { font: italic 16px/1 var(--serif); }
+.daughter .afloat.same { color: var(--red); }
+.daughter .by.marks { margin-top: 8px; color: var(--ink2); }
+.daughter .aside { cursor: help; }
+.daughter .marks .on { margin: 0 -4px 0 -5px; padding: 0 5px 1px; border-radius: 50%; background: color-mix(in srgb, var(--wet) 18%, transparent); transition: background-color .8s var(--soak); }
+.daughter .marks .to { text-decoration: underline; text-decoration-color: var(--red); text-decoration-thickness: 1.5px; text-underline-offset: 3px; transition: text-decoration-color .8s var(--soak); }
+.daughter .label { margin: 6px 0 0; font: var(--type-label); text-wrap: pretty; }
+.daughter .by { margin: 0; color: var(--ink3); font: var(--type-meta); }
+.daughter .letters { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 10px 0 0 -8px; }
+/* Each character lies in a wash as strong as its share. */
+.daughter button.letter { position: relative; isolation: isolate; display: grid; justify-items: center; align-content: start; grid-template-rows: 46px auto; min-width: 48px; padding: 0 6px; border: 0; background: none; cursor: pointer; transition: color .2s; }
+.daughter button.letter .face { align-self: center; }
+.daughter button.letter::before { content: ""; position: absolute; z-index: -1; inset: 2px calc(50% - 21px) auto; height: 42px; border-radius: 54% 46% 50% 50% / 48% 56% 44% 52%; opacity: calc(.18 + var(--much) * .82); --own: var(--wet); background: radial-gradient(closest-side, color-mix(in srgb, var(--own) 18%, transparent), color-mix(in srgb, var(--own) 26%, transparent) 76%, color-mix(in srgb, var(--own) 40%, transparent) 91%, transparent); transition: --own .8s var(--soak), scale .4s var(--soak), left .45s var(--soak), right .45s var(--soak); }
+.daughter.english button.letter::before { left: 0; right: 0; }
+.daughter button.letter .face { font: 25px/1 var(--chinese); }
+.daughter button.letter .word { font: italic 16px/1 var(--serif); }
+.daughter button.letter .share { color: var(--ink2); font: var(--type-meta); }
+.daughter button.letter.same { color: var(--red); }
+.daughter .unit ol { margin: 6px 0 0; padding: 0; list-style: none; }
+.daughter .unit li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 20px; min-height: 64px; font-size: 25px; line-height: 1.65; }
+.daughter .much { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; width: 92px; color: var(--ink2); font: var(--type-meta); cursor: help; }
+.daughter .much i, .daughter .bars i { flex: 1; height: 6px; border-radius: 3px; --own: var(--wet); background: linear-gradient(90deg, var(--own) calc(var(--much) * 100%), var(--wash2) 0); transition: --own .8s var(--soak); }
+.daughter .turn { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 9px; background: none; cursor: pointer; opacity: .86; transition: opacity .2s; }
+.daughter .turn span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 4px 3px 5px 3px; color: var(--red); font: 15px/1 var(--chinese); box-shadow: inset 0 0 0 1px var(--red); transition: background-color .5s var(--soak), color .5s var(--soak), box-shadow .5s var(--soak); }
+.daughter .turn[aria-pressed="true"] span { background: var(--stamp); color: #fff9f0; box-shadow: inset 0 0 0 1px var(--stamp); }
+.daughter .turn:is(:focus-visible, [aria-pressed="true"]) { opacity: 1; }
+.daughter .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 48px; }
+.daughter dl { display: grid; gap: 6px; margin: 10px 0 0; font: var(--type-small); }
+.daughter dl > div { display: grid; grid-template-columns: 128px minmax(0, 1fr); align-items: center; gap: 12px; }
+.daughter dl > div[data-tip] { cursor: help; }
+.daughter dt { color: var(--ink2); }
+.daughter dd { display: flex; align-items: center; gap: 12px; margin: 0; font-variant-numeric: lining-nums tabular-nums; }
+.daughter .soak { animation: daughter-soak .8s var(--soak) both; animation-delay: calc(var(--n, 0) * 70ms); }
+@keyframes daughter-soak { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: none; } }
+
+.daughter .colophon { position: relative; z-index: 3; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 0 56px; align-items: center; width: 100%; max-width: var(--page); margin: 72px auto 0; padding: 0 var(--gutter) 72px; }
+.daughter .spoken { display: grid; justify-items: center; align-content: center; min-height: 360px; }
+.daughter .spoken .signed { margin: 14px 0 0; color: var(--red); font: italic 400 19px/28px var(--serif); transition: color .8s var(--soak); }
+.daughter .family h2 { margin: 0; font: var(--type-title); }
+.daughter .family p { max-width: 56ch; margin: 8px 0 0; color: var(--ink2); }
+.daughter .seals { display: flex; flex-wrap: wrap; gap: 9px; margin: 22px 0 0; padding: 0; list-style: none; }
+.daughter .chop { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 5px 4px 6px 3px; background: var(--stamp); color: #fff9f0; font: 19px/1 var(--chinese); box-shadow: inset 0 0 0 1.5px var(--stamp), inset 0 0 0 2.5px #fbebd5cc; cursor: help; rotate: calc((mod(var(--i) * 7, 5) - 2) * 1.3deg); transition: rotate .35s var(--soak), scale .35s var(--soak), background-color .8s var(--soak), box-shadow .8s var(--soak); transition-delay: 0s, 0s, calc(var(--i) * 18ms), calc(var(--i) * 18ms); }
+.daughter .links { display: flex; flex-wrap: wrap; gap: 6px 26px; margin-top: 24px; }
+.daughter .links :is(a, button) { padding: 6px 0; border: 0; background: none; color: var(--red); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--red) 35%, transparent); text-underline-offset: 4px; cursor: pointer; transition: color .8s var(--soak), text-decoration-color .3s; }
+
+.daughter .slip { display: none; }
+@media (hover: hover) {
+  .daughter .mark:hover { color: var(--red-deep); }
+  .daughter .find input:hover { border-color: var(--ink3); }
+  .daughter .kinds button:hover { background: var(--wash); color: var(--ink); opacity: 1; }
+  .daughter button.letter:hover::before { scale: 1.12; }
+  .daughter .afloat:hover::before { scale: 1.12; rotate: 8deg; }
+  .daughter .petal:hover { color: #8d1c10; }
+  .daughter .unit li:hover .turn { opacity: 1; }
+  .daughter .chop:hover { rotate: 0deg; scale: 1.14; }
+  .daughter .links :is(a, button):hover { text-decoration-color: currentColor; }
+}
+@media (max-width: 1023px) {
+  .daughter main { grid-template-columns: minmax(0, 1fr); gap: 56px; }
+  .daughter .unit { order: -1; }
+  .daughter .colophon { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+}
+@media (max-width: 1179px) {
+  .daughter .hero { height: 1400px; }
+  .daughter .hero .words { width: auto; margin: 0; padding: 12px var(--gutter) 0; max-width: 560px; }
+  .daughter h1 { font-size: 46px; gap: 12px; }
+  .daughter .seal { width: 25px; height: 43px; font-size: 16px; margin-top: 1px; }
+  .daughter .lead { margin-top: 14px; }
+  .daughter .kinds { justify-content: flex-start; }
+  .daughter .slip { position: fixed; z-index: 6; inset: auto 12px calc(12px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--card) 86%, transparent); backdrop-filter: blur(14px); color: var(--ink); font: var(--type-meta); box-shadow: 0 0 0 1px var(--line), 0 6px 24px #25211926; animation: daughter-soak .4s var(--soak); }
+  .daughter .slip-letter { color: var(--red); font: 26px/1 var(--chinese); }
+  .daughter .slip-label { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+}
+@media (max-width: 679px) {
+  .daughter .views { gap: 8px 12px; }
+  .daughter .views .seg button { padding: 0 11px; }
+  .daughter .views .tabs { column-gap: 14px; }
+  .daughter .faces { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .daughter figure { width: min(300px, 82vw); margin: 0 auto; }
+  .daughter .facts { grid-template-columns: minmax(0, 1fr); }
+  .daughter .unit > header .tools { flex-wrap: wrap; width: 100%; }
+  .daughter .unit > header .steps { margin-left: auto; }
+  .daughter .unit li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; font-size: 22px; padding: 8px 0; }
+  .daughter .unit li .much { grid-area: 2 / 1; justify-content: flex-start; width: 120px; }
+  .daughter .unit li .turn { grid-area: 1 / 2; }
+}
+
+/* Night falling and day breaking: the new light spreads from the theme's button in a wet, uneven edge. */
+@property --tide { syntax: "<length>"; inherits: false; initial-value: 0px; }
+:root[data-vt="tide"]::view-transition { pointer-events: none; }
+:root[data-vt="tide"]::view-transition-old(root) { animation: none; mix-blend-mode: normal; }
+:root[data-vt="tide"]::view-transition-new(root) {
+  animation: none; mix-blend-mode: normal;
+  --at: var(--lamp-x) var(--lamp-y);
+  mask-image:
+    radial-gradient(circle at var(--at), #000 calc(var(--tide) - 110px), #0009 calc(var(--tide) - 46px), transparent var(--tide)),
+    radial-gradient(circle at calc(var(--lamp-x) - var(--tide) * .80) calc(var(--lamp-y) + var(--tide) * .16), #000 calc(var(--tide) * .20 - 60px), transparent calc(var(--tide) * .27)),
+    radial-gradient(circle at calc(var(--lamp-x) - var(--tide) * .62) calc(var(--lamp-y) + var(--tide) * .55), #000 calc(var(--tide) * .22 - 70px), transparent calc(var(--tide) * .30)),
+    radial-gradient(circle at calc(var(--lamp-x) - var(--tide) * .30) calc(var(--lamp-y) + var(--tide) * .78), #000 calc(var(--tide) * .17 - 60px), transparent calc(var(--tide) * .24));
+}
+@media (prefers-reduced-motion: reduce) {
+  .daughter *, .daughter *::before { animation-duration: .01s !important; animation-delay: 0s !important; }
+}

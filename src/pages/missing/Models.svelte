@@ -21,7 +21,7 @@
     const least = Math.min(...d);
     const weights = d.map((x) => Math.exp(least - x));
     const sum = weights.reduce((a, b) => a + b, 0);
-    // With nothing typed (/L8/mlp344) each distance is only a name's length, so the model a bare address means comes first.
+    // With nothing typed (/L8/n344) each distance is only a name's length, so the model a bare address means comes first.
     const first = (r: Ranked) => (!typed && r.model.id === DEFAULT_MODEL ? 1 : 0);
     return MODEL_ORDER.map((id, i) => ({ model: MODELS[id], d: d[i], p: weights[i] / sum, rank: 0 }))
       .sort((a, b) => first(b) - first(a) || b.p - a.p)

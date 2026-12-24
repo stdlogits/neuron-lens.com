@@ -34,7 +34,7 @@ const UNIT_KIND = {
 const UNIT_ID = {
   type: "object",
   properties: {
-    id: { type: "string", description: 'The unit\'s id, as its address writes it, a unit\'s letters in lower case and a block\'s (what owns the weights) in capitals: "L8mlp344" is MLP neuron 344 of layer 8, "L20Q17" Q head 17 of layer 20 (a softmax attention layer), "L21V19" V head 19 of layer 21 (a Gated DeltaNet layer), "L10ov371" OV neuron 371 of layer 10, "L7qk440" QK neuron 440 of layer 7; a search by id can also find "L24MLP17", expert 17 of layer 24, and "L21QK9", QK head (key head) 9 of layer 21, which get_unit doesn\'t read.' },
+    id: { type: "string", description: 'The unit\'s id, as its address writes it, a block\'s letters (what owns the weights) in capitals: "L8n344" is MLP neuron 344 of layer 8, "L20Q17" Q head 17 of layer 20 (a softmax attention layer), "L21V19" V head 19 of layer 21 (a Gated DeltaNet layer), "L10ov371" OV neuron 371 of layer 10, "L7qk440" QK neuron 440 of layer 7; a search by id can also find "L24N17", expert 17 of layer 24, and "L21QK9", QK head (key head) 9 of layer 21, which get_unit doesn\'t read.' },
     model: { type: "string" },
     kind: { type: "string", enum: [...KINDS, "expert", "qk_head"] },
     layer: { type: "integer" },
@@ -77,7 +77,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: "search_units",
     title: "Search neurons and heads",
-    description: "Finds MLP neurons and attention heads of a model by what their labels say (\"owl\", \"Python indentation\", \"induction\", \"拒绝\"), or any unit by its id such as \"L8mlp344\", \"L20Q17\", \"L10ov371\" or \"L7qk440\", read in any case and in the forms ids were first written (\"L20h17\"). Where only case tells two apart (\"L24mlp17\", an MLP neuron, and \"L24MLP17\", an expert; \"L21qk9\" and \"L21QK9\", a QK head), it returns both. Returns the best matches with their ids, labels and addresses; read one with get_unit. Labels were written by Claude Haiku 5.5 from each unit's evidence.",
+    description: "Finds MLP neurons and attention heads of a model by what their labels say (\"owl\", \"Python indentation\", \"induction\", \"拒绝\"), or any unit by its id such as \"L8n344\", \"L20Q17\", \"L10ov371\" or \"L7qk440\", read in any case and in earlier forms (\"L8mlp344\", \"L20h17\"). Where only case tells two apart (\"L21qk9\", a QK neuron, and \"L21QK9\", a QK head; \"L24n17\", an MLP neuron, and \"L24N17\", an expert), it returns both. Returns the best matches with their ids, labels and addresses; read one with get_unit. Labels were written by Claude Haiku 5.5 from each unit's evidence.",
     inputSchema: {
       type: "object",
       properties: {

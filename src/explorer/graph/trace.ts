@@ -99,7 +99,7 @@ export const headInput = (who: string, through: Through) => (through === 0 ? `wh
 
 export const nodeKey = (kind: Kind, id: number) => `${kind[0]}${id}`;
 
-/** A node's name: L8mlp344 +, L20Q17 (a DeltaNet layer's L21V19), L3ov40 −, L24MLP17, L7qk440 +. */
+/** A node's name: L8n344 +, L20Q17 (a DeltaNet layer's L21V19), L3ov40 −, L24N17, L7qk440 +. */
 export const unitName = (model: ModelInfo, n: { kind: Kind; layer: number; index: number; pole: number }) =>
   n.kind === "head" ? headId(model, n.layer, n.index) : n.kind === "expert" ? expertId(n.layer, n.index)
   : `${(n.kind === "attn" ? attnId : n.kind === "query" ? queryId : neuronId)(n.layer, n.index)} ${n.pole > 0 ? "+" : "−"}`;

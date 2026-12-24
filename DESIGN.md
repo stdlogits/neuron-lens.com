@@ -36,6 +36,9 @@ What the site draws for itself, in Logprob:
   Standard Logits talk, every one of Qwen3.5-2B's neurons as a light on the dark paper, placed along a river and
   coloured by its layer, with the name over it in Wix Madefor Text and nothing else. The depth ramp is still its only
   colour.
+- Daughter's page (`src/daughter`, AGENTS.md "Daughter") and its card (`public/card-daughter.webp`), which leave Logprob's
+  colours and faces for those of OpenAI's poetry sampler: warm paper and its red by day, indigo paper by night, and the
+  name alone still in Wix Madefor Display. Nothing of it is used elsewhere on the site.
 - A unit's link card (`src/explorer/LinkCard.svelte`, the unit's address with `?card`): the picture a shared link to an
   MLP neuron or a head carries where the project draws them. Flat paper in the dark tokens, like the social card: the
   unit's pill and the site's name in one row, its label as the main wording (without the examples it ends on, and in
@@ -64,7 +67,7 @@ What the site draws for itself, in Logprob:
   a tablet on its own never shows them.
 - A pruned model's MLP neuron, OV neuron or QK neuron, or its parent's, names its counterpart at the end of the
   unit's meta line, after its tags
-  (`src/explorer/unit/UnitBar.svelte`): "From Qwen3-8B L20mlp10768", "Likely from" where only the weights say so, "Kept
+  (`src/explorer/unit/UnitBar.svelte`): "From Qwen3-8B L20n10768", "Likely from" where only the weights say so, "Kept
   in Qwen3-4B as …", "Cut from Qwen3-4B", and for a near-silent neuron the group it belongs to, unlinked. The neuron's
   ID is a link in the Credits page's underline (2 px, `--wash2`, `--ink3` on hover); the tip says how the match is known.
 - The translations Logprob draws (`src/lib/translate.svelte.ts`, installed with `setTranslator`).
@@ -113,9 +116,9 @@ What the site draws for itself, in Logprob:
   cell one size; a full attention layer leaves the QK neurons' band empty (paper, no wash; its tip says why), and a
   layer with neither draws its heads as bars; a
   DeltaNet head's strip of OV neurons ("L21V19 holds 128 OV neurons") has a second strip under it, its QK head's QK
-  neurons, named "L21QK9 holds 128 QK neurons · read by L21V18, L21V19". Blocks are named in capitals by the weights
-  they own (a Q head, a V head, a QK head, an expert's MLP) and units in lower case (mlp, ov, qk), so the case of a
-  name says which it is. Each strip's name sits beside
+  neurons, named "L21QK9 holds 128 QK neurons · read by L21V18, L21V19". Blocks are named in capitals (an
+  expert N, and a head by the weights it owns: a Q head, a V head, a QK head) and units in lower case (an MLP neuron n, an
+  OV neuron ov, a QK neuron qk), so a name's letters say which it is. Each strip's name sits beside
   the mark of the units it holds (an expert's MLP neurons a dot, a head's OV neurons a tile, a QK head's QK
   neurons a diamond), as close as the rail's lists set a name to its mark. A QK neuron's faces are an OV neuron's three columns: Fires on (its
   query), Attends to (its key) and Writes. Its baskets keep that order, Fires on and Attends to, each column's tip naming
@@ -184,7 +187,7 @@ What the site draws for itself, in Logprob:
   A title with no room waits for a closer zoom, and its tip still names it; a title is part of its unit's target. Rows
   are spaced for a two-line title under each mark at the opening zoom. The bar over it holds the unit, the views, the
   reach, Back and Find, with close at the top right; on a phone the views and reach take a row under the unit. Find
-  (the search button, "/" or ⌘/ctrl-F) takes a unit's ID in any case (L8mlp344, mlp344, ov12, L8, Q3 or V3, MLP17; 3.x's L8n344, n344 and h3 too; mlp17
+  (the search button, "/" or ⌘/ctrl-F) takes a unit's ID in any case (L8n344, n344, ov12, L8, Q3 or V3, N17; the earlier forms, mlp344 and h3, too; n17
   in a sparse model finds MLP neuron 17 and expert 17 both) or a word in a unit's title or among
   its labels (the word index): what it finds stays and rings once, the rest falls away, both spreading out from
   the middle of the screen, the view glides to take in what was found, and Enter steps from one to the next.
@@ -216,7 +219,7 @@ What the site draws for itself, in Logprob:
   token (the depth tint at 22%, in the wash where it names something the model doesn't have), one line, and the ways
   back. A page the router can't read: "404" drawn in 404 dots, each a Qwen3-8B MLP neuron whose label names an absence
   (`absent.json`, from `scripts/site/absent.mjs`), arriving in their layers and travelling into the figure while the
-  name under it runs through a dozen and lands on L18mlp3025, the not-found neuron; a lens follows the pointer, and "In
+  name under it runs through a dozen and lands on L18n3025, the not-found neuron; a lens follows the pointer, and "In
   the model" sends the dots back to their layers; the way back offers the nearest real address when a fix is small. A
   model the site doesn't have: the hero's own list, the models ranked by a softmax of minus each one's edit distance
   from what was typed (Qwen3-8B first when nothing was, as a bare address means it), the slot running up it to the nearest, and the way back keeping the place in that model,

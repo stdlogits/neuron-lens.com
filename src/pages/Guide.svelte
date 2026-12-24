@@ -47,7 +47,7 @@ python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cud
       <p>Every neuron and head of {COVERAGE} has an address. Open one, and its labels come first, then the evidence they were written from.</p>
     {/snippet}
     <ol class="steps">
-      <li>Open the unit. <a class="prose-link" href="/qwen3-8b/L8/mlp344">/qwen3-8b/L8/mlp344</a> is MLP neuron 344 of layer 8 in Qwen3-8B, and <a class="prose-link" href="/qwen3-8b/L20/Q17">/qwen3-8b/L20/Q17</a> Q head 17 of layer 20. An ID typed into the explorer's search, such as L8 mlp344, opens it too.</li>
+      <li>Open the unit. <a class="prose-link" href="/qwen3-8b/L8/n344">/qwen3-8b/L8/n344</a> is MLP neuron 344 of layer 8 in Qwen3-8B, and <a class="prose-link" href="/qwen3-8b/L20/Q17">/qwen3-8b/L20/Q17</a> Q head 17 of layer 20. An ID typed into the explorer's search, such as L8n344, opens it too.</li>
       <li>Read its labels: what it fires on and what it makes the model say, and for a head what it attends to and what it writes. Each says how sure the labeller, Claude Haiku 5.5, was.</li>
       <li>Check them against the evidence beneath: <b>Weights</b>, what the R-lens and the S-lens read from the unit's weights alone; <b>Stream</b>, what the model holds where it fires; <b>Firings</b>, the text it fires on hardest, the exact tokens that drive it, and what the model says next there.</li>
       <li>Note its depth band, beside its number. It says which read to trust at that depth; <a class="prose-link" href="/about">About</a> explains each.</li>
@@ -82,8 +82,8 @@ python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cud
       <p>What the catalog has been used for so far, each with the finding that shows it.</p>
     {/snippet}
     <ul class="uses">
-      <li><b>Check a claimed unit against its evidence.</b> Before building on a neuron someone has named, see where it fires. Comparing outside labels with the catalog's, a refusal neuron found by gradients (L14 mlp7924 +) fires on light, playful framing of a request (<a class="prose-link" href="{FINDINGS}/labels.md#14-outside-labels" rel="external noreferrer">§14</a>).</li>
-      <li><b>Find units tied to a behaviour.</b> L9 mlp8548 − fires on an AI assistant's self-reference, such as "my training" and "been programmed" (<a class="prose-link" href="{FINDINGS}/labels.md#13-labels-from-the-evidence" rel="external noreferrer">§13</a>). Search the labels, then read the firings.</li>
+      <li><b>Check a claimed unit against its evidence.</b> Before building on a neuron someone has named, see where it fires. Comparing outside labels with the catalog's, a refusal neuron found by gradients (L14n7924 +) fires on light, playful framing of a request (<a class="prose-link" href="{FINDINGS}/labels.md#14-outside-labels" rel="external noreferrer">§14</a>).</li>
+      <li><b>Find units tied to a behaviour.</b> L9n8548 − fires on an AI assistant's self-reference, such as "my training" and "been programmed" (<a class="prose-link" href="{FINDINGS}/labels.md#13-labels-from-the-evidence" rel="external noreferrer">§13</a>). Search the labels, then read the firings.</li>
       <li><b>See what post-training changed.</b> Every Qwen3 size is read the same way as its base model (<a class="prose-link" href="{FINDINGS}/qwen3-sizes.md#19-the-qwen3-family-what-changes-with-size" rel="external noreferrer">§19</a>).</li>
       <li><b>Trace how a model answers.</b> Ten kinds of question, self-knowledge, knowing what it knows and theory of mind among them, were traced exactly through Qwen3-8B's MLP neurons and heads, and removing the top units flips the answers (<a class="prose-link" href="{FINDINGS}/task-circuits.md#26-circuits-by-task-ten-kinds-of-question-traced" rel="external noreferrer">§26</a>).</li>
       <li><b>Know what pushing an MLP neuron will do, before running the model.</b> An MLP neuron's write, read through the R-lens, predicts what steering it does: a median correlation of 0.9 or more from layer 23 of Qwen3-8B (<a class="prose-link" href="{FINDINGS}/reading-neurons.md#3-a-writes-lens-read-predicts-what-steering-it-does" rel="external noreferrer">§3</a>). <a class="prose-link" href="https://drowse.ai" rel="external noreferrer">Drowse</a> steers models and monitors traits with the same lenses.</li>
@@ -95,7 +95,7 @@ python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cud
     {#snippet caption()}
       <p>Neuron Lens is an MCP server as well as a site, open to any assistant, with no account or key.</p>
     {/snippet}
-    <p>Add <b>https://neuron-lens.com/mcp</b> as a custom connector: in Claude, under Customize, Connectors; in ChatGPT, where a workspace adds custom MCP servers. Then ask in words: which Qwen3-8B neurons respond to owls, what does L20 h17 do, what feeds L8 mlp344. Its tools are list_models, search_units, get_unit and get_layer.</p>
+    <p>Add <b>https://neuron-lens.com/mcp</b> as a custom connector: in Claude, under Customize, Connectors; in ChatGPT, where a workspace adds custom MCP servers. Then ask in words: which Qwen3-8B neurons respond to owls, what does L20Q17 do, what feeds L8n344. Its tools are list_models, search_units, get_unit and get_layer.</p>
     <p>In a browser with WebMCP, an agent working in the page gets the same tools, with search over every unit, and can show you what it finds. An agent reading the site can start at <a class="prose-link" href="/llms.txt">/llms.txt</a>; every address answers in plain HTML.</p>
   </Part>
 

@@ -5,7 +5,7 @@ import { MODEL_ORDER, type ModelId } from "./models";
 
 export type Missing =
   | { kind: "page"; parts: string[] }
-  /** The first part names no model the site has; `typed` is empty for a bare layer (/L8/mlp344). */
+  /** The first part names no model the site has; `typed` is empty for a bare layer (/L8/n344). */
   | { kind: "model"; typed: string; rest: string[] }
   | { kind: "layer"; model: ModelId; asked: number; rest: string[] }
   | { kind: "neuron"; model: ModelId; layer: number; asked: number }

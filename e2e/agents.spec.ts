@@ -34,23 +34,24 @@ async function run(page: Page, name: string, input: Record<string, unknown>) {
 }
 
 test("the page offers every agent tool, read-only where it changes nothing", async ({ page }) => {
-  await page.goto("/qwen3-8b/L8/mlp344");
+  await page.goto("/qwen3-8b/L8/n344");
   await expect.poll(() => page.evaluate(async () => (await (document as unknown as { modelContext: { getTools(): Promise<unknown[]> } }).modelContext.getTools()).length)).toBe(AGENT_TOOLS.length);
   const tools = await page.evaluate(async () => (await (document as unknown as { modelContext: { getTools(): Promise<{ name: string; annotations: { readOnlyHint: boolean } }[]> } }).modelContext.getTools()).map((t) => [t.name, t.annotations.readOnlyHint]));
   expect(Object.fromEntries(tools)).toEqual(Object.fromEntries(AGENT_TOOLS.map((tool) => [tool.name, tool.readOnly])));
 });
 
 test("an agent reads a unit and moves the explorer", async ({ page }) => {
-  await page.goto("/qwen3-8b/L8/mlp344");
-  expect(await run(page, "get_current_view", {})).toMatchObject({ page: "explore", model: "qwen3-8b", kind: "mlp_neuron", layer: 8, index: 344, id: "L8mlp344", address: "https://neuron-lens.com/qwen3-8b/L8/mlp344" });
+  await page.goto("/qwen3-8b/L8/n344");
+  expect(await run(page, "get_current_view", {})).toMatchObject({ page: "explore", model: "qwen3-8b", kind: "mlp_neuron", layer: 8, index: 344, id: "L8n344", address: "https://neuron-lens.com/qwen3-8b/L8/n344" });
   const unit = await run(page, "get_unit", { model: "qwen3-8b", layer: 8, index: 344 });
-  expect(unit).toMatchObject({ id: "L8mlp344", kind: "mlp_neuron", address: "https://neuron-lens.com/qwen3-8b/L8/mlp344", labelledBy: "Claude Haiku 5.5" });
+  expect(unit).toMatchObject({ id: "L8n344", kind: "mlp_neuron", address: "https://neuron-lens.com/qwen3-8b/L8/n344", labelledBy: "Claude Haiku 5.5" });
   expect(unit.sides[0].firesOn).toBeTruthy();
   expect(await run(page, "get_unit", { model: "qwen3-8b", layer: 99, index: 1 })).toEqual({ error: "Qwen3-8B has layers 0 to 35." });
   // A kind the tools don't take (as they were first named, say) is refused, naming the kinds they do.
   expect(await run(page, "get_unit", { model: "qwen3-8b", layer: 8, kind: "neuron", index: 344 })).toEqual({ error: 'No kind "neuron": kind is one of "mlp_neuron", "head", "ov_neuron", "qk_neuron".' });
   // An id as it was first written finds the unit under its name now.
-  expect((await run(page, "search_units", { model: "qwen3-8b", query: "L8n344" })).results[0]).toMatchObject({ id: "L8mlp344", kind: "mlp_neuron", address: "https://neuron-lens.com/qwen3-8b/L8/mlp344" });
+  expect((await run(page, "search_units", { model: "qwen3-8b", query: "L8n344" })).results[0]).toMatchObject({ id: "L8n344", kind: "mlp_neuron", address: "https://neuron-lens.com/qwen3-8b/L8/n344" });
+  expect((await run(page, "search_units", { model: "qwen3-8b", query: "L8mlp344" })).results[0]).toMatchObject({ id: "L8n344", kind: "mlp_neuron", address: "https://neuron-lens.com/qwen3-8b/L8/n344" });
   // A head's id and address name it by its layer's kind (a softmax layer's Q head here), and its id as first written
   // (h<k>) finds it under its name now.
   expect((await run(page, "search_units", { model: "qwen3-8b", query: "L20h17" })).results[0]).toMatchObject({ id: "L20Q17", kind: "head", address: "https://neuron-lens.com/qwen3-8b/L20/Q17" });

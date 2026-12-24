@@ -42,7 +42,7 @@ export const loadBuild = (model: ModelId) => dataUrl(model, "index.json");
 /** A unit's kind. Experts hold MLP neurons as gated heads hold OV neurons (findings §31): two levels each, under one tab.
  * A Gated DeltaNet's QK neurons (§34) are its key heads' channels, each a slot of its memory, beside its OV neurons under
  * the Attention tab. The kinds keep their 3.x names in the code and the built catalog's records ("neurons" the MLP
- * neurons, "attn" the OV neurons, "query" the QK neurons); the addresses, IDs and the catalog's folders say mlp, ov and qk. */
+ * neurons, "attn" the OV neurons, "query" the QK neurons); the addresses and IDs say N, ov and qk, the catalog's folders mlp, ov and qk. */
 export type Unit = "neurons" | "heads" | "attn" | "query" | "experts" | "tokens";
 export type Trust = "primary" | "trusted" | "weak";
 export type NeuronColumn =
@@ -1365,18 +1365,19 @@ export function expertSpan(model: ModelInfo, expert: number): [number, number] {
 /** The expert a sparse layer's neuron belongs to. */
 export const expertOf = (model: ModelInfo, neuron: number) => Math.min(Math.floor(neuron / (model.expertWidth ?? 1)), model.experts ?? 0);
 
-// IDs, as addresses end: a unit (a neuron of some kind) in lower case, a block (what owns the weights its units are
-// channels of) in upper case, named by the weights it owns (a9's call, 2026-12-18). 3.x and 4.0 wrote n, a and q for
-// the units and h, e and k for the blocks, which `parseRefs` still reads.
-/** An MLP neuron's ID: `mlp`, as an OV neuron's is `ov` and a QK neuron's `qk`. */
-export const neuronId = (layer: number, neuron: number) => `L${layer}mlp${neuron}`;
+// IDs, as addresses end: a unit is in lower case, an MLP neuron n, an OV neuron ov and a QK neuron qk, and a block (what
+// owns the weights its units are channels of) in capitals (a9's call, 2026-12-18): a head by the weights it owns, and an
+// expert N, the block of the MLP neurons n (Luna's call, 2026-12-23). An MLP neuron was mlp and an expert MLP between the
+// two dates; 3.x and 4.0 wrote n, a and q for the units and h, e and k for the blocks. `parseRefs` still reads them all.
+/** An MLP neuron's ID. */
+export const neuronId = (layer: number, neuron: number) => `L${layer}n${neuron}`;
 /** A head's ID by its layer's kind: a softmax layer's Q head (a query head), a DeltaNet layer's V head (a value head,
  * owning its v, β, decay, gate and o). */
 export const headId = (model: ModelInfo, layer: number, head: number) => `L${layer}${headLetter(model, layer)}${head}`;
 /** An OV neuron's ID, n = head · width + channel. */
 export const attnId = (layer: number, neuron: number) => `L${layer}ov${neuron}`;
-/** An expert's ID: an MLP, the block its MLP neurons are channels of (`MLP`, as its MLP neurons are `mlp`). */
-export const expertId = (layer: number, expert: number) => `L${layer}MLP${expert}`;
+/** An expert's ID: the block its MLP neurons are channels of. */
+export const expertId = (layer: number, expert: number) => `L${layer}N${expert}`;
 /** A QK neuron's ID, n = key head · width + channel. */
 export const queryId = (layer: number, neuron: number) => `L${layer}qk${neuron}`;
 /** A DeltaNet layer's key head, a QK head (it owns q and k, and holds the QK neurons; the V heads reading it share it). */
@@ -1390,24 +1391,24 @@ export type UnitRef = { unit: "neurons" | "heads" | "attn" | "query" | "experts"
   model?: ModelId;
 };
 
-/** A kind's letters as an ID or address writes them (a unit's in lower case, a block's in capitals) or as 3.x and 4.0
- * wrote them, each with what it is: an address reads them case by case (`mlp17` an MLP neuron, `MLP17` an expert). */
-const ADDRESS_KINDS: Record<string, "mlp" | "ov" | "qk" | "head" | "QK" | "MLP"> = {
-  mlp: "mlp", n: "mlp", ov: "ov", a: "ov", qk: "qk", q: "qk", Q: "head", V: "head", h: "head", QK: "QK", MLP: "MLP", e: "MLP",
+/** A kind's letters as an ID or address writes them, or as they were first written, each with what it is: an address
+ * reads them case by case (`n17` an MLP neuron, `N17` an expert; `qk9` a QK neuron, `QK9` a QK head). */
+const ADDRESS_KINDS: Record<string, "mlp" | "ov" | "qk" | "head" | "QK" | "expert"> = {
+  n: "mlp", mlp: "mlp", ov: "ov", a: "ov", qk: "qk", q: "qk", Q: "head", V: "head", h: "head", QK: "QK", N: "expert", MLP: "expert", e: "expert",
 };
 
-/** What an ID or a pasted address names, in the model it names. Typed, an ID is read in any case: "L8 344", "l8/mlp344",
- * "8mlp344" an MLP neuron; "L20Q17", "l20 q17" a Q head (a softmax layer's), "L21V19" a V head (a DeltaNet layer's);
- * "L3ov17" an OV neuron; "L7qk440" a QK neuron; and 3.x's and 4.0's forms ("L8n344", 3.0's "L8·n344", "L20h17",
+/** What an ID or a pasted address names, in the model it names. Typed, an ID is read in any case: "L8 344", "l8/n344",
+ * "8n344" an MLP neuron; "L20Q17", "l20 q17" a Q head (a softmax layer's), "L21V19" a V head (a DeltaNet layer's);
+ * "L3ov17" an OV neuron; "L7qk440" a QK neuron; and the earlier forms ("L8mlp344", 3.0's "L8·n344", "L20h17",
  * "L3a17", "L7q440" in a DeltaNet layer, "L24e17"). Where only case tells two apart, both, the one the case typed
- * names first: "L24mlp17" in a sparse layer is MLP neuron 17 and expert 17 (L24MLP17), "L21qk9" in a DeltaNet layer
- * QK neuron 9 and QK head 9 (L21QK9). A unit's address pasted whole is read as the router reads it, case and all, in
- * the model it names. Bare numbers ("3.14", "9/11", "1,000") are words, not IDs: an ID needs its L or its kind. A bare
+ * names first: "L21qk9" in a DeltaNet layer is QK neuron 9 and QK head 9 (L21QK9), and "L24n17" in a sparse layer MLP
+ * neuron 17 and expert 17 (L24N17). A unit's address pasted whole is read as the router reads it, case and all, in the
+ * model it names. Bare numbers ("3.14", "9/11", "1,000") are words, not IDs: an ID needs its L or its kind. A bare
  * k is no QK head's (its letter is QK; lower-case k is kept for K neurons). */
 export function parseRefs(query: string, model: ModelInfo): UnitRef[] {
   const text = query.trim();
-  // A unit's address pasted whole (this site's, or any path ending /L8/mlp344 or /L20/Q17), in the model it names.
-  const path = text.match(/(?:^|\/)([^/?#\s]+)\/L(\d{1,2})\/(mlp|ov|qk|QK|MLP|[nhaeqQV])(\d{1,6})(?:[?#].*)?$/);
+  // A unit's address pasted whole (this site's, or any path ending /L8/n344 or /L20/Q17), in the model it names.
+  const path = text.match(/(?:^|\/)([^/?#\s]+)\/L(\d{1,2})\/(N|mlp|ov|qk|QK|MLP|[nhaeqQV])(\d{1,6})(?:[?#].*)?$/);
   if (path) {
     const id = path[1].toLowerCase();
     const named = id !== model.id && Object.hasOwn(MODELS, id) ? (id as ModelId) : undefined;
@@ -1421,15 +1422,15 @@ export function parseRefs(query: string, model: ModelInfo): UnitRef[] {
   const layer = Number(typed[1]), index = Number(typed[3]), letters = typed[2], kind = letters.toLowerCase();
   if (layer >= model.layers) return [];
   // Read in any case: the letters' lower-case reading and their capitals' where both name something; the case typed first.
-  const readings: ["mlp" | "ov" | "qk" | "head" | "QK" | "MLP", string][] =
-    kind === "" || kind === "n" ? [["mlp", "mlp"]]
-    : kind === "mlp" ? [["mlp", "mlp"], ["MLP", "MLP"]]
+  const readings: ["mlp" | "ov" | "qk" | "head" | "QK" | "expert", string][] =
+    kind === "" ? [["mlp", "n"]]
+    : kind === "n" || kind === "mlp" ? [["mlp", "n"], ["expert", "N"]]
     : kind === "qk" ? [["qk", "qk"], ["QK", "QK"]]
     : kind === "ov" || kind === "a" ? [["ov", "ov"]]
     : kind === "q" ? [deltaNetAt(model, layer) ? ["qk", "q"] : ["head", "Q"]]
     : kind === "v" ? [["head", "V"]]
     : kind === "h" ? [["head", "h"]]
-    : [["MLP", "e"]];
+    : [["expert", "e"]];
   if (letters !== kind && readings.length > 1) readings.reverse();
   return readings.map(([what, as]) => refAt(model, layer, what, as, index)).filter((ref): ref is UnitRef => ref !== null);
 }
@@ -1438,7 +1439,7 @@ export const parseRef = (query: string, model: ModelInfo): UnitRef | null => par
 
 /** A unit or block at a layer, if the model has it: a head's letter must be its layer's (Q in a softmax layer, V in a
  * DeltaNet layer; 3.x's h is either). */
-function refAt(model: ModelInfo, layer: number, what: "mlp" | "ov" | "qk" | "head" | "QK" | "MLP", letters: string, index: number): UnitRef | null {
+function refAt(model: ModelInfo, layer: number, what: "mlp" | "ov" | "qk" | "head" | "QK" | "expert", letters: string, index: number): UnitRef | null {
   if (layer >= model.layers) return null;
   if (what === "head") {
     if ((letters === "Q" && deltaNetAt(model, layer)) || (letters === "V" && !deltaNetAt(model, layer))) return null;
@@ -1447,7 +1448,7 @@ function refAt(model: ModelInfo, layer: number, what: "mlp" | "ov" | "qk" | "hea
   if (what === "ov") return index < attnAt(model, layer) ? { unit: "attn", layer, index } : null;
   if (what === "qk") return index < queryAt(model, layer) ? { unit: "query", layer, index } : null;
   if (what === "QK") return index < keyHeadsAt(model, layer) ? { unit: "query", layer, index, keyHead: true } : null;
-  if (what === "MLP") return index < expertCount(model) ? { unit: "experts", layer, index } : null;
+  if (what === "expert") return index < expertCount(model) ? { unit: "experts", layer, index } : null;
   return index < model.mlp ? { unit: "neurons", layer, index } : null;
 }
 

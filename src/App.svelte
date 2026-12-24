@@ -9,6 +9,7 @@
   import { restoreDistinctive } from "./lib/reading.svelte";
   import { restoreTranslate } from "./lib/translate.svelte";
   import { watchKeys } from "./lib/keys.svelte";
+  import { follow, passage } from "./lib/passage.svelte";
   import { tips } from "@stdlogits/logprob";
 
   // About, the Guide and Credits load when first shown, so the explorer's first visit doesn't carry them; once the page
@@ -30,12 +31,16 @@
     return () => { stopRouter(); stopTheme(); stopKeys(); };
   });
 
-  const page = $derived(router.route.page);
+  // Daughter's page is not one of the site's (src/daughter): while it comes or goes the site keeps the page it had, and
+  // once it is up the site is gone. Both can be on screen between, which lib/passage.svelte.ts says.
+  let last: Exclude<typeof router.route.page, "daughter"> = "explore";
+  const page = $derived.by(() => (router.route.page === "daughter" ? last : (last = router.route.page)));
+  $effect(() => { if (ready) follow(router.route.page); });
   // A unit's address with ?card is its link card and nothing else: no header, no footer (explorer/LinkCard.svelte).
   const card = $derived(router.route.page === "explore" && Boolean(router.route.card) && router.route.index !== null);
   // Every view's address, without the query that only says how it is shown (?head, ?expert, ?graph). The
   // missing page has none and asks not to be indexed (scripts/site/unfurl.js also answers it 404).
-  const canonical = $derived(page === "missing" ? null : ORIGIN + href(router.route).split("?")[0]);
+  const canonical = $derived(router.route.page === "missing" ? null : ORIGIN + href(router.route).split("?")[0]);
   // One canonical link: the page may arrive with one (scripts/site/unfurl.js writes it for a model, a layer or a unit,
   // and the build for About, the Guide and Credits), which this keeps up to date rather than adding a second.
   $effect(() => {
@@ -56,9 +61,9 @@
 
 {#if card}
   {#await import("./explorer/LinkCard.svelte") then { default: LinkCard }}<LinkCard />{:catch}<p class="stale">This page has changed since it was opened. <a href={location.href}>Reload it</a>.</p>{/await}
-{:else}
-  <a class="skip" href="#main">Skip to content</a>
-  <div class="site" use:tips>
+{:else if passage.site !== "off"}
+  {#if passage.site === "on"}<a class="skip" href="#main">Skip to content</a>{/if}
+  <div class="site" class:under={passage.site === "under"} use:tips>
     <SiteHeader {page} />
     <main id="main" tabindex="-1">
       {#if ready}
@@ -80,9 +85,12 @@
     <SiteFooter />
   </div>
 {/if}
+{#if passage.Hers}{@const Hers = passage.Hers}<Hers />{/if}
 
 <style>
   .site { display: flex; flex-direction: column; min-height: 100svh; }
+  /* Behind Daughter's page: laid out, so it is there when hers is left, and out of sight, reach and hearing. */
+  .site.under { position: fixed; inset: 0; overflow: hidden; visibility: hidden; }
   /* The header sits a section from the page's title (its own padding and this), and the footer a section and its own padding below. */
   main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; width: 100%; max-width: var(--page); margin: 0 auto; padding: calc(var(--space-section) - var(--space-item)) var(--gutter-right) var(--space-section) var(--gutter-left); }
   main:focus { outline: none; }

@@ -33,11 +33,11 @@ const address = (path: string) => `${ORIGIN}${path}`;
 type Kind = (typeof UNIT_KINDS)[number];
 /** Each kind's letters in a unit's id and address, its level's in a layer's, its name in words, and the kind each of
  *  the explorer's units (router.svelte.ts's Unit) is. */
-/** What a search by id also finds: a sparse layer's experts (MLPs) and a DeltaNet layer's key heads (QK heads), which
+/** What a search by id also finds: a sparse layer's experts and a DeltaNet layer's key heads (QK heads), which
  *  get_unit doesn't read. */
 type Found = Kind | "expert" | "qk_head";
-/** A unit's letters in lower case, a block's in capitals (a head's Q or V by its layer). */
-const LETTER: Record<Exclude<Found, "head">, string> = { mlp_neuron: "mlp", ov_neuron: "ov", qk_neuron: "qk", expert: "MLP", qk_head: "QK" };
+/** A unit's letters in lower case, a block's in capitals (an expert's N, a head's Q or V by its layer). */
+const LETTER: Record<Exclude<Found, "head">, string> = { mlp_neuron: "n", ov_neuron: "ov", qk_neuron: "qk", expert: "N", qk_head: "QK" };
 const LEVEL: Record<Kind, string> = { mlp_neuron: "", head: "/heads", ov_neuron: "/ov", qk_neuron: "/qk" };
 const NOUN: Record<Kind, string> = { mlp_neuron: "MLP neuron", head: "attention head", ov_neuron: "OV neuron", qk_neuron: "QK neuron" };
 const KIND_OF: Record<string, Kind> = { neurons: "mlp_neuron", heads: "head", attn: "ov_neuron", query: "qk_neuron" };

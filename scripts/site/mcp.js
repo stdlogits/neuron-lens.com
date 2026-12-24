@@ -136,11 +136,11 @@ async function mcpCall(id, params, done) {
 // ---------- the tools
 
 const toolAddress = (path) => `${SITE.origin}${path}`;
-/** Each kind's letters in its id and address: a unit's in lower case, a block's (what owns the weights its units are
- *  channels of) in upper case, named by the weights it owns. A head's are its layer's kind: Q in a softmax attention
- *  layer, V in a Gated DeltaNet layer (lettersOf in unfurl.js). The search also returns a sparse layer's experts (MLP)
- *  and a DeltaNet layer's key heads (QK heads), which get_unit doesn't read. */
-const TOOL_LETTERS = { mlp_neuron: "mlp", ov_neuron: "ov", qk_neuron: "qk", expert: "MLP", qk_head: "QK" };
+/** Each kind's letters in its id and address: a unit's in lower case (an MLP neuron's n, an OV neuron's ov, a QK neuron's
+ *  qk), and a block's (what owns the weights its units are channels of) in capitals. A head's are its layer's kind: Q in a
+ *  softmax attention layer, V in a Gated DeltaNet layer (lettersOf in unfurl.js). The search also returns a sparse layer's
+ *  experts (N) and a DeltaNet layer's key heads (QK heads), which get_unit doesn't read. */
+const TOOL_LETTERS = { mlp_neuron: "n", ov_neuron: "ov", qk_neuron: "qk", expert: "N", qk_head: "QK" };
 const toolLetters = (model, layer, kind) => (kind === "head" ? (deltaNetAt(model, layer) ? "V" : "Q") : TOOL_LETTERS[kind]);
 /** A kind as a reader says it: "MLP neuron", "head", "OV neuron", "QK neuron", "expert", "QK head". */
 const TOOL_NOUNS = { mlp_neuron: "MLP neuron", head: "head", ov_neuron: "OV neuron", qk_neuron: "QK neuron", expert: "expert", qk_head: "QK head" };
@@ -150,13 +150,13 @@ const toolUnitPath = (id, model, layer, kind, index) => `/${id}/L${layer}/${tool
 const toolCount = (model, layer, kind) => (kind === "head" ? model.heads : kind === "ov_neuron" ? model.attnLayers?.[layer] ?? model.attn
   : kind === "qk_neuron" ? model.queryLayers?.[layer] ?? 0 : kind === "expert" ? model.experts ?? 0 : kind === "qk_head" ? keyHeadsAt(model, layer) : model.mlp);
 /** What an id names, as the explorer's search reads one (parseRefs in src/lib/data.ts): its letters in any case, and as
- *  ids were first written. Where only case separates two readings, both: mlp<k> an MLP neuron and, in a sparse layer,
- *  an expert; qk<k> a QK neuron and the QK head of that number; q<k> a Q head in a softmax layer and, as QK neurons
+ *  ids were written before. Where only case separates two readings, both: n<k> (or mlp<k>) an MLP neuron and, in a sparse
+ *  layer, an expert; qk<k> a QK neuron and the QK head of that number; q<k> a Q head in a softmax layer and, as QK neurons
  *  were first written, a QK neuron in a DeltaNet layer (a layer is one or the other). */
 function toolReadings(model, layer, letters) {
   const delta = deltaNetAt(model, layer);
   return {
-    mlp: ["mlp_neuron", "expert"], n: ["mlp_neuron"], ov: ["ov_neuron"], a: ["ov_neuron"], qk: ["qk_neuron", "qk_head"],
+    n: ["mlp_neuron", "expert"], mlp: ["mlp_neuron", "expert"], ov: ["ov_neuron"], a: ["ov_neuron"], qk: ["qk_neuron", "qk_head"],
     q: [delta ? "qk_neuron" : "head"], v: delta ? ["head"] : [], h: ["head"], e: ["expert"],
   }[letters] ?? [];
 }
@@ -216,8 +216,8 @@ async function toolSearch(input, signal) {
   const { id, model } = toolModel(input);
   const out = (results, note) => ({ model: id, query, results, ...(note ? { note } : {}) });
   if (!query) return out([], "Give some words to find, or a unit's id.");
-  // An id ("L8 mlp344", "L8mlp344", "8mlp344", "L20Q17", "L21V19", "L10ov371", "L7qk440", "L24MLP17", "L21QK9", or as
-  // ids were first written, "L8n344", "L20h17", "L10a371", "L7q440", "L24e17") or a unit's address, in any case.
+  // An id ("L8 n344", "L8n344", "8n344", "L20Q17", "L21V19", "L10ov371", "L7qk440", "L24N17", "L21QK9", or as ids
+  // were written before, "L8mlp344", "L20h17", "L10a371", "L7q440", "L24e17") or a unit's address, in any case.
   const ref = query.match(/^(?:https?:\/\/[^/]+)?\/?(?:([a-z0-9.-]+)\/)?(?:L(\d{1,2})\s*[·./ ]?\s*|(\d{1,2})(?=mlp|ov|qk|[nhaqve]))(mlp|ov|qk|[nhaqve])\s*(\d{1,6})$/i);
   if (ref) {
     const there = ref[1] && Object.hasOwn(SITE.models, ref[1].toLowerCase()) ? ref[1].toLowerCase() : id, at = SITE.models[there];
@@ -227,7 +227,7 @@ async function toolSearch(input, signal) {
     return {
       model: there, query,
       results: kinds.map((kind) => ({ id: toolId(at, layer, kind, index), model: there, kind, layer, index, label: "", address: toolAddress(toolUnitPath(there, at, layer, kind, index)) })),
-      note: `${kinds.length > 1 ? "Only case tells these two apart: a unit's letters are in lower case, a block's (what owns the weights) in capitals. " : ""}Matched by its id: read ${kinds.length > 1 ? "a unit" : "it"} with get_unit${kinds.some((kind) => kind === "expert" || kind === "qk_head") ? " (an expert or a QK head is read in the explorer, at its address)" : ""}.`,
+      note: `${kinds.length > 1 ? letters === "n" || letters === "mlp" ? "Only case tells these two apart: n is an MLP neuron, N an expert, which owns the weights. " : "Only case tells these two apart: qk is a QK neuron, QK a QK head, which owns the weights. " : ""}Matched by its id: read ${kinds.length > 1 ? "a unit" : "it"} with get_unit${kinds.some((kind) => kind === "expert" || kind === "qk_head") ? " (an expert or a QK head is read in the explorer, at its address)" : ""}.`,
     };
   }
   const words = (/\s/.test(query) ? query.split(/\s+/) : [query]).map((word) => word.toLowerCase()).filter((word) => word && !STOP_WORDS.has(word));
@@ -250,7 +250,7 @@ async function toolSearch(input, signal) {
     for (const [layer, n, plus, minus, , , plusSure, minusSure] of (await json(model.labels, "index.json", signal)).neurons) {
       for (const [side, label, certainty] of [["+", plus, plusSure], ["−", minus, minusSure]]) {
         const matched = label ? score(label) : 0;
-        if (matched) hits.push({ matched, certainty, result: { id: `L${layer}mlp${n}`, model: id, kind: "mlp_neuron", layer, index: n, side, label, address: toolAddress(toolUnitPath(id, model, layer, "mlp_neuron", n)) } });
+        if (matched) hits.push({ matched, certainty, result: { id: `L${layer}n${n}`, model: id, kind: "mlp_neuron", layer, index: n, side, label, address: toolAddress(toolUnitPath(id, model, layer, "mlp_neuron", n)) } });
       }
     }
   }
@@ -372,7 +372,7 @@ async function toolGetLayer(input, signal) {
   const rows = (await json(model.labels, "index.json", signal)).neurons.filter((row) => row[0] === layer).sort((a, b) => a[1] - b[1]);
   return {
     ...facts, listed: "the MLP neurons the labeller was surest of",
-    mlpNeurons: rows.map(([, n, plus, minus, , , plusSure, minusSure]) => ({ id: `L${layer}mlp${n}`, index: n, plus, plusSure, minus, minusSure, address: toolAddress(toolUnitPath(id, model, layer, "mlp_neuron", n)) })),
+    mlpNeurons: rows.map(([, n, plus, minus, , , plusSure, minusSure]) => ({ id: `L${layer}n${n}`, index: n, plus, plusSure, minus, minusSure, address: toolAddress(toolUnitPath(id, model, layer, "mlp_neuron", n)) })),
   };
 }
 
@@ -385,7 +385,7 @@ function serverCard() {
     name: SITE.mcpName,
     version: MCP_SERVER.version,
     title: SITE.name,
-    description: "Search and read the labelled MLP neurons, attention heads (Q heads and V heads), OV neurons and QK neurons of open language models, by their labels or their ids (L8mlp344, L20Q17).",
+    description: "Search and read the labelled MLP neurons, attention heads (Q heads and V heads), OV neurons and QK neurons of open language models, by their labels or their ids (L8n344, L20Q17).",
     websiteUrl: SITE.origin,
     repository: { url: SITE.source, source: "github" },
     icons: [{ src: `${SITE.origin}/icon-192.png`, mimeType: "image/png", sizes: ["192x192"] }, { src: `${SITE.origin}/favicon.svg`, mimeType: "image/svg+xml", sizes: ["any"] }],

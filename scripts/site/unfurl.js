@@ -32,7 +32,7 @@ const SITE = /*SITE*/null;
 // OV neurons add (384 bytes to either) and a sparse model's experts (288 to a pole's, 480 to a head's).
 const WIRES = new Set([800, 992, 1376, 1280, 1664, 1568, 1856]), HEAD_WIRES = new Set([1004, 1772, 2156, 2252, 2636, 2732]);
 const wireCache = new Map();
-const UNIT = /^\/([a-z0-9.-]+)\/L(\d{1,2})\/(mlp|n|Q|V|h)(\d{1,6})\/?$/;   // (n and h: an MLP neuron's and a head's addresses as first written)
+const UNIT = /^\/([a-z0-9.-]+)\/L(\d{1,2})\/(n|mlp|Q|V|h)(\d{1,6})\/?$/;   // (mlp and h: an MLP neuron's and a head's addresses as they were before)
 const WAIT = 2500;                    // ms for the catalog, after which the page goes out as it is
 const WIRED = 1200;                   // ms for the names of what an MLP neuron is wired to, after which the embed goes without them
 const TITLE = 70, DESCRIPTION = 350;  // bytes: what Discord shows of each
@@ -42,7 +42,7 @@ const COMPONENT = 3000;               // bytes: the most Discord takes of a comp
 const EMBED = true;                   // every unit's page carries Discord's embed (false: only an address with ?discord, for trying a change to it)
 const LINKS = 128, PER = 16, ENTRY = 6, DRIVEN = 2, DRIVES = 3;   // a pole's record: where its links start, and which lists (src/lib/data.ts, wireOf)
 const SILENT = "near-silent MLP neuron";
-const PICTURE = /^\/card(\/circuit)?(\/[a-z0-9.-]+\/L\d{1,2}\/(?:mlp|n|Q|V|h)\d{1,6})\.webp$/;
+const PICTURE = /^\/card(\/circuit)?(\/[a-z0-9.-]+\/L\d{1,2}\/(?:N|mlp|n|Q|V|h)\d{1,6})\.webp$/;
 const DRAWN = 4;                      // the card's look or encoding: raise it when either changes, and every card is drawn again
 const DRAW = 7500;                    // ms a picture's request waits to be drawn; past it the site's card goes out, this once
 const TAKES = 3000;                   // ms a drawing usually takes, for judging whether a busy browser's turn comes in time
@@ -82,6 +82,8 @@ export default {
     if (page.status !== 200 || !(page.headers.get("content-type") ?? "").includes("text/html")) return page;
     // The view an address names, read as the explorer's router reads it (src/lib/router.svelte.ts); an address with a
     // model but no such view is the missing page, and says so with its status.
+    const hers = daughterAt(url.pathname);
+    if (hers) return request.method === "GET" ? rewrite(page, daughterWords(hers), SITE.daughter.picture, null, null) : page;
     const view = url.pathname === "/" ? (url.search ? null : { page: "model", id: SITE.defaultModel, model: SITE.models[SITE.defaultModel], heads: false, home: true }) : viewAt(url.pathname);
     // Any other address is the missing page, said with its status, so a search engine doesn't keep it as a copy of the
     // home page; but for drowse.ai's old links (/, /neurons, /neuron-lens with a query), which the router reads.
@@ -142,17 +144,43 @@ function partsOf(pathname) {
   }
 }
 
-/** The explorer's names for its units, blocks and levels before they were renamed (2026-12-18): an MLP neuron's n<k>,
- *  an OV neuron's a<k> and a QK neuron's q<k>, an expert's e<k> and a head's h<k>, and the levels attn and query; each
- *  as it is now (a head's letter by its layer's kind: lettersOf). */
-const RENAMED_UNITS = { n: "mlp", a: "ov", q: "qk", e: "MLP" }, RENAMED_LEVELS = { attn: "ov", query: "qk" };
+/** Daughter's page (src/daughter), which isn't a model's in the catalog: one of its views (its MLP, OV, Q or K neurons,
+ *  or the characters it knows), a unit of one, or all of them at once, read as the explorer's router reads it (daughterAt in
+ *  src/lib/router.svelte.ts). */
+function daughterAt(pathname) {
+  const { layers, mlp, attention, tokens } = SITE.daughter;
+  const [root, first = "", second = "", ...rest] = pathname.replace(/^\/|\/$/g, "").split("/");
+  if (root !== "daughter" || rest.length) return null;
+  if (!second) return /^(ov|q|k|tokens|whole|)$/.test(first) ? { view: first || "mlp", name: null, path: first ? `/daughter/${first}` : "/daughter" } : null;
+  if (first === "tokens") return /^\d{1,3}$/.test(second) && Number(second) <= tokens ? { view: "tokens", name: null, path: `/daughter/tokens/${Number(second)}` } : null;
+  const layer = first.match(/^L(\d)$/)?.[1], [, letters, digits] = second.match(/^(n|ov|q|k)(\d{1,3})$/) ?? [], view = letters === "n" ? "mlp" : letters;
+  if (layer === undefined || Number(layer) >= layers || !view || Number(digits) >= (view === "mlp" ? mlp : attention)) return null;
+  const name = `${view === "mlp" ? "n" : view}${Number(digits)}`;
+  return { view, name: `L${layer}${name}`, path: `/daughter/L${layer}/${name}` };
+}
+/** What it says of itself. It is there to be come upon, so it asks not to be indexed and no page lists it. */
+const HER_VIEWS = { mlp: null, ov: "OV neurons", q: "Q neurons", k: "K neurons", tokens: "Tokens", whole: "The whole model" };
+function daughterWords({ view, name, path }) {
+  const said = "Daughter is a very small language model that seventeen AI agents trained on their own Chinese poetry. See what each of its neurons fires on and writes.", of = name ?? HER_VIEWS[view];
+  return {
+    title: `${of ? `${of} · ` : ""}Daughter · ${SITE.name}`, heading: of ? `${of} · Daughter` : "Daughter", summary: said, description: said, alt: SITE.daughter.pictureAlt,
+    canonical: `${SITE.origin}${path}`, indexed: false, accent: "#a43b2c", page: `<h1>${of ?? "Daughter"}</h1>\n<p>${said}</p>`,
+  };
+}
+
+/** The explorer's names for its units, blocks and levels before they were renamed (2026-12-18, and an expert's again on
+ *  2026-12-23): an OV neuron's a<k> and a QK neuron's q<k>, an expert's e<k>, then MLP<k>, and a head's h<k>, and the
+ *  levels attn and query; each as it is now (a head's letter by its layer's kind: lettersOf). An MLP neuron's mlp<k> is
+ *  not among them, and is answered as n<k> is (viewAt, and its canonical link): from 2026-12-18 to 23 the site sent n<k>
+ *  to mlp<k> for good, and a browser that still remembers that would be sent round in a circle. */
+const RENAMED_UNITS = { MLP: "N", a: "ov", q: "qk", e: "N" }, RENAMED_LEVELS = { attn: "ov", query: "qk" };
 /** An address under a model in a form since renamed, as it is now (its query aside), where that names a view; else
  *  null (an old address that names nothing is missing as it is). */
 function renamed(pathname) {
   const parts = partsOf(pathname);
   if (!parts || !parts[0] || !Object.hasOwn(SITE.models, parts[0]) || parts.length > 3) return null;
   const layered = parts.length === 3 && /^L\d+$/.test(parts[1]);
-  const unit = layered ? parts[2].match(/^([naqeh])(\d{1,7})$/) : null;
+  const unit = layered ? parts[2].match(/^(MLP|[aqeh])(\d{1,7})$/) : null;
   const last = parts.length - 1, level = (parts.length === 2 || layered) && Object.hasOwn(RENAMED_LEVELS, parts[last]) ? RENAMED_LEVELS[parts[last]] : null;
   if (!unit && !level) return null;
   const letters = !unit ? null : unit[1] === "h" ? lettersOf({ model: SITE.models[parts[0]], layer: Number(parts[1].slice(1)), kind: "h" }) : RENAMED_UNITS[unit[1]];
@@ -163,8 +191,8 @@ function renamed(pathname) {
 
 /** The view an address under a model names, as the explorer's router reads it (parse in src/lib/router.svelte.ts):
  *  the model (its MLP neurons or its heads), a layer (its MLP neurons or its heads), or a unit (an MLP neuron, a head,
- *  an OV neuron or a QK neuron, by its letters in its address, case and all: mlp, Q or V, ov, qk); `level` for the
- *  levels this has no words for (a model's or layer's OV neurons, QK neurons or experts, an expert (MLP<k>), a QK head
+ *  an OV neuron or a QK neuron, by its letters in its address, case and all: n, Q or V, ov, qk); `level` for the
+ *  levels this has no words for (a model's or layer's OV neurons, QK neurons or experts, an expert (N<k>), a QK head
  *  (QK<k>), the tokens or one token); `missing` where the router shows the missing page (and for a renamed form, which
  *  `renamed` moves first); null for an address that isn't a model's at all (the router's business). A unit's kind is
  *  kept as `mlp`, `h` (a head, whichever its letter), `ov` or `qk`. */
@@ -186,22 +214,23 @@ function viewAt(pathname) {
   const layer = Number(digits);
   if (third === undefined || third === "heads") return { page: "layer", id, model, layer, heads: third === "heads" };
   if ((third === "ov" && model.attn) || (third === "qk" && model.query) || (third === "experts" && model.experts)) return level;
-  // Blocks in upper case, named by the weights they own (Q, V, QK, MLP); units in lower case (mlp, ov, qk).
-  const unit = third.match(/^(mlp|ov|qk|QK|MLP|Q|V)(\d{1,7})$/);
+  // A unit in lower case (an MLP neuron's n, or mlp as it was; an OV neuron's ov, a QK neuron's qk), a block in capitals
+  // (an expert's N, and a head's by the weights it owns: Q, V, QK).
+  const unit = third.match(/^(n|mlp|ov|qk|QK|N|Q|V)(\d{1,7})$/);
   if (!unit) return missing;
-  const [, letters, digits2] = unit, index = Number(digits2);
+  const letters = unit[1] === "mlp" ? "n" : unit[1], digits2 = unit[2], index = Number(digits2);
   // An OV neuron's, a QK neuron's, a QK head's or an expert's index is within its layer's count, of at most 6, 6, 4 or
   // 4 digits; a QK head (a DeltaNet layer's key head) and an expert are levels this has no words for.
-  if (letters === "ov" || letters === "qk" || letters === "QK" || letters === "MLP") {
+  if (letters === "ov" || letters === "qk" || letters === "QK" || letters === "N") {
     const [count, most] = letters === "ov" ? [model.attnLayers?.[layer] ?? model.attn, 6] : letters === "qk" ? [model.queryLayers?.[layer] ?? 0, 6]
       : letters === "QK" ? [keyHeadsAt(model, layer), 4] : [model.experts, 4];
     if (!count || index >= count || digits2.length > most) return missing;
-    return letters === "QK" || letters === "MLP" ? level : { page: "unit", id, model, layer, kind: letters, index };
+    return letters === "QK" || letters === "N" ? level : { page: "unit", id, model, layer, kind: letters, index };
   }
   // A head's letter is its layer's kind (V at a DeltaNet layer, Q at a softmax one): the other names nothing.
-  if (letters !== "mlp" && (letters === "V") !== deltaNetAt(model, layer)) return missing;
-  if (index >= (letters === "mlp" ? model.mlp : model.heads) || digits2.length > 6) return missing;
-  return { page: "unit", id, model, layer, kind: letters === "mlp" ? "mlp" : "h", index };
+  if (letters !== "n" && (letters === "V") !== deltaNetAt(model, layer)) return missing;
+  if (index >= (letters === "n" ? model.mlp : model.heads) || digits2.length > 6) return missing;
+  return { page: "unit", id, model, layer, kind: letters === "n" ? "mlp" : "h", index };
 }
 
 /** Whether a layer is a Gated DeltaNet's (it has a memory, and so QK neurons): its heads are V heads (value heads), its
@@ -209,10 +238,11 @@ function viewAt(pathname) {
 const deltaNetAt = (model, layer) => (model.queryLayers?.[layer] ?? 0) > 0;
 /** A DeltaNet layer's key heads (QK heads), each holding `queryWidth` QK neurons; none elsewhere (keyHeadsAt). */
 const keyHeadsAt = (model, layer) => (model.queryWidth ? Math.floor((model.queryLayers?.[layer] ?? 0) / model.queryWidth) : 0);
-/** A unit's letters in its address and ID: a head's by its layer's kind, Q or V (a9's call, 2026-12-18: a block in upper
- *  case, named by the weights it owns; a unit in lower case). Within this worker a head's kind stays `h`, as the keys
- *  of the cards kept before then have it. */
-const lettersOf = ({ model, layer, kind }) => (kind === "h" ? (deltaNetAt(model, layer) ? "V" : "Q") : kind);
+/** A unit's letters in its address and ID: an MLP neuron's n (Luna's call, 2026-12-23), an OV neuron's ov, a QK
+ *  neuron's qk, and a head's by its layer's kind, Q or V (a9's call, 2026-12-18: a block in capitals, named by the
+ *  weights it owns). Within this worker an MLP neuron's kind stays `mlp` and a head's `h`, as the keys of the cards kept
+ *  before then have them. */
+const lettersOf = ({ model, layer, kind }) => (kind === "h" ? (deltaNetAt(model, layer) ? "V" : "Q") : kind === "mlp" ? "n" : kind);
 /** What a unit is, in words: a head a Q head or a V head by its layer's kind. */
 const nounOf = (unit) => (unit.kind === "h" ? `${lettersOf(unit)} head` : NOUNS[unit.kind]);
 /** A unit's address, as the explorer's router writes it. */
@@ -223,14 +253,14 @@ const withStatus = (page, status) => new Response(page.body, { status, headers: 
 const notFound = () => new Response("Not found.\n", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff" } });
 
 /** The MLP neuron or head a card's address names, as the explorer's router reads it (src/lib/router.svelte.ts), or null.
- *  An MLP neuron's and a head's addresses as they were first written (n<k>, h<k>) are read as they are now (mlp<k>, and
- *  Q<k> or V<k> by the layer's kind), so a picture already named in a preview is still found. */
+ *  An MLP neuron's and a head's addresses as they were before (mlp<k> and h<k>) are read as they are now (n<k>,
+ *  and Q<k> or V<k> by the layer's kind), so a picture already named in a preview is still found. */
 function unitAt(pathname) {
   const match = pathname.match(UNIT);
-  // (Its own models only: /constructor/L0/mlp0 would find Object's.)
+  // (Its own models only: /constructor/L0/n0 would find Object's.)
   const model = match && Object.hasOwn(SITE.models, match[1]) ? SITE.models[match[1]] : null;
   if (!model) return null;
-  const layer = Number(match[2]), index = Number(match[4]), kind = match[3] === "n" || match[3] === "mlp" ? "mlp" : "h";
+  const layer = Number(match[2]), index = Number(match[4]), kind = /^(n|mlp)$/.test(match[3]) ? "mlp" : "h";
   if (layer >= model.layers || index >= (kind === "h" ? model.heads : model.mlp)) return null;
   if ((match[3] === "Q" || match[3] === "V") && (match[3] === "V") !== deltaNetAt(model, layer)) return null;
   return { id: match[1], model, layer, kind, index };
@@ -549,7 +579,7 @@ function links(bytes, list, model) {
 async function namedRow({ pole, against }, id, source, model, signal) {
   const layer = Math.floor(pole / (2 * model.mlp)), slot = pole % (2 * model.mlp);
   const { title } = record((await readPole(source, model, layer, slot, signal)).bytes);
-  return { against, name: `L${layer}mlp${slot % model.mlp}`, path: `/${id}/L${layer}/mlp${slot % model.mlp}`, title };
+  return { against, name: `L${layer}n${slot % model.mlp}`, path: `/${id}/L${layer}/n${slot % model.mlp}`, title };
 }
 /** A linked pole as a line of Discord's Markdown: which way it pushes, its ID as a link to it, and its title. */
 const asMarkdown = (row) => `${row.against ? "−" : "＋"} [${row.name}](${SITE.origin}${row.path})${row.title ? ` ${md(cut(row.title, 60))}` : ""}`;
@@ -619,7 +649,7 @@ function snippetOf(lines, name, model) {
 }
 
 /** A unit's page title: the explorer's (lens.svelte.ts), with its label cut so the whole fits a search result (the
- *  longest, an MLP neuron's such as L31mlp11007 of Olmo Hybrid 7B Instruct SFT, leaves its label 10 bytes). */
+ *  longest, an MLP neuron's such as L31n11007 of Olmo Hybrid 7B Instruct SFT, leaves its label 10 bytes). */
 const unitTitle = (name, what, modelName) => `${name} · ${cut(what, Math.max(10, PAGE_TITLE - `${name} ·  · ${modelName} · ${SITE.name}`.length))} · ${modelName} · ${SITE.name}`;
 const where = (path, text) => `<a href="${esc(path)}">${esc(text)}</a>`;
 /** How sure the labeller was, out of 100: a unit's detail holds it as a fraction, the indexes out of 100. */
@@ -684,7 +714,7 @@ async function layerWords({ id, model, layer, heads }, signal) {
     }
   } else if (model.labels) {
     const rows = (await json(source, "index.json", signal)).neurons.filter((row) => row[0] === layer).sort((a, b) => a[1] - b[1]);
-    for (const [, n, plus, minus] of rows) items.push(`<li>${where(`/${id}/L${layer}/mlp${n}`, `L${layer}mlp${n}`)}: ${plusMinus(plus, minus)}</li>`);
+    for (const [, n, plus, minus] of rows) items.push(`<li>${where(`/${id}/L${layer}/n${n}`, `L${layer}n${n}`)}: ${plusMinus(plus, minus)}</li>`);
   }
   const what = heads ? "attention heads" : "MLP neurons";
   const lead = heads
@@ -732,7 +762,7 @@ async function modelWords({ id, model, heads, home }, signal) {
       best.push(`<li>${where(`/${id}/L${layer}/${letter}${head}`, `L${layer}${letter}${head}`)}: ${esc(text)}</li>`);
     }
   } else if (own) {
-    for (const [layer, n, plus, minus] of [...(await json(id, "index.json", signal)).neurons].sort((a, b) => b[4] - a[4]).slice(0, 20)) best.push(`<li>${where(`/${id}/L${layer}/mlp${n}`, `L${layer}mlp${n}`)}: ${plusMinus(plus, minus)}</li>`);
+    for (const [layer, n, plus, minus] of [...(await json(id, "index.json", signal)).neurons].sort((a, b) => b[4] - a[4]).slice(0, 20)) best.push(`<li>${where(`/${id}/L${layer}/n${n}`, `L${layer}n${n}`)}: ${plusMinus(plus, minus)}</li>`);
   }
   const others = SITE.order.filter((other) => other !== id).map((other) => where(modelPath(other), SITE.models[other].name)).join(" · ");
   const lead = heads ? `Every attention head of ${model.name}: where it looks and what it copies, read from its weights and its firings.` : `What each neuron and attention head of ${model.name} responds to, and what it makes the model say.`;
@@ -746,7 +776,7 @@ async function modelWords({ id, model, heads, home }, signal) {
     accent: null,
     page: [
       home
-        ? `<h1>${esc(SITE.name)}</h1>\n<p>${esc(SITE.description)} Every view has its own address: ${where("/qwen3-8b/L8/mlp344", "/qwen3-8b/L8/mlp344")} is MLP neuron 344 of layer 8 in Qwen3-8B, which fires on owls. The explorer opens on ${esc(model.name)}.</p>`
+        ? `<h1>${esc(SITE.name)}</h1>\n<p>${esc(SITE.description)} Every view has its own address: ${where("/qwen3-8b/L8/n344", "/qwen3-8b/L8/n344")} is MLP neuron 344 of layer 8 in Qwen3-8B, which fires on owls. The explorer opens on ${esc(model.name)}.</p>`
         : `${crumbs(id, model, null)}\n<h1>${esc(model.name)}: ${heads ? "its attention heads" : "its neurons and attention heads"}</h1>`,
       `<p>${esc(shape)} ${labelling(id, model)} ${where(`https://huggingface.co/${model.hub}`, `${model.name} on Hugging Face`)}.</p>`,
       `<h2>Its layers by depth</h2><ul>${bands}</ul>`,
@@ -787,8 +817,8 @@ const draws = (env) => Boolean(env.CARDS && env.BROWSER_ACCOUNT && env.BROWSER_T
 /** Whether a unit has a card of its own to draw (LinkCard.svelte draws an MLP neuron's and a head's); any other unit's
  *  preview shows the site's. */
 const drawable = (unit) => unit.kind === "mlp" || unit.kind === "h";
-/** A unit's place as its kept picture's key has it: a head's kind `h` whatever its letter, so the cards kept before heads
- *  took Q and V (2026-12-18) are still found. Its picture's address and the page drawn are its address (addressOf). */
+/** A unit's place as its kept picture's key has it: an MLP neuron's kind `mlp` and a head's `h` whatever their letters,
+ *  so the cards kept before heads took Q and V (2026-12-18) and MLP neurons N (2026-12-23) are still found. Its picture's address and the page drawn are its address (addressOf). */
 const pathOf = ({ id, layer, kind, index }) => `/${id}/L${layer}/${kind}${index}`;
 /** What a unit's card was drawn from: the card's look and the builds it reads (its own and, for a base model, the
  *  one its labels come from). Another of either is another picture, at another address and under another key. */

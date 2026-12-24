@@ -187,7 +187,7 @@
   /* Each tag's dot hangs in the gap before it, so a tag that wraps to the start of a line leaves its dot clipped off
      at the edge (4 px in, clear of a focus ring) rather than opening the line with it. */
   .tags { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s4); clip-path: inset(-6px -6px -6px -4px); }
-  /* A tag's words and its link share one inline span: a flex item's trailing space would collapse ("asL12mlp1954"). */
+  /* A tag's words and its link share one inline span: a flex item's trailing space would collapse ("asL12n1954"). */
   .tag { position: relative; display: inline-flex; cursor: help; transition: opacity var(--glide) var(--ease); }
   /* The last unit's, once this one's have been long in coming. */
   .last { opacity: 0.4; }
