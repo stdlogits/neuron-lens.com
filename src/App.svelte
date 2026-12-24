@@ -10,7 +10,6 @@
   import { restoreTranslate } from "./lib/translate.svelte";
   import { watchKeys } from "./lib/keys.svelte";
   import { follow, passage } from "./lib/passage.svelte";
-  import { letTipGo } from "./lib/tips";
   import { tips } from "@stdlogits/logprob";
 
   // About, the Guide and Credits load when first shown, so the explorer's first visit doesn't carry them; once the page
@@ -55,8 +54,6 @@
     link.href = canonical;
   });
 </script>
-
-<svelte:document onpointeroutcapture={letTipGo} />
 
 <svelte:head>
   {#if !canonical}<meta name="robots" content="noindex" />{/if}
