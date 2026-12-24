@@ -92,9 +92,10 @@ function cspDifference(expected, actual) {
   return lines.join("\n") || "  (same directives, different spelling or order)";
 }
 
-/** Every header _headers sets for the path is on the response, exactly. */
+/** Every header _headers sets for the path is on the response, exactly; but a 404 is kept nowhere (unfurl.js, lacking). */
 export function assertHeaders(response, rules, pathname = new URL(response.url).pathname) {
-  for (const [name, expected] of headersFor(rules, pathname)) {
+  for (const [name, set] of headersFor(rules, pathname)) {
+    const expected = name === "cache-control" && response.status === 404 ? "no-store" : set;
     const actual = response.headers.get(name);
     assert.ok(actual !== null, `${pathname}: no ${name} header`);
     if (name === "content-security-policy" && actual !== expected) {
@@ -148,6 +149,11 @@ export async function checkHtml(origin, rules, buildDir) {
     assertHeaders(response, rules, path);
     bodies.push(await response.text());
   }
+  // Nor is a picture's address that names none yet, or Cloudflare would answer that for hours after a deploy brings it.
+  const picture = await get(origin, `${missing}.svg`);
+  assert.equal(picture.status, 404, `${missing}.svg: HTTP ${picture.status}`);
+  assertHeaders(picture, rules, `${missing}.svg`);
+  await picture.body?.cancel();
   const [html, home, unit, layer, about] = bodies;
   assert.ok(html.includes('id="app"') && html.includes('<div class="summary">'), `${missing} is not the app's index.html with its summary`);
   for (const [i, body] of bodies.entries()) assert.deepEqual(assetRefs(body), assetRefs(html), `${paths[i]} is another build's page than ${missing}`);

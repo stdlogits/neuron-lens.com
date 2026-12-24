@@ -87,8 +87,8 @@ export default {
     const view = url.pathname === "/" ? (url.search ? null : { page: "model", id: SITE.defaultModel, model: SITE.models[SITE.defaultModel], heads: false, home: true }) : viewAt(url.pathname);
     // Any other address is the missing page, said with its status, so a search engine doesn't keep it as a copy of the
     // home page; but for drowse.ai's old links (/, /neurons, /neuron-lens with a query), which the router reads.
-    if (!view) return url.pathname === "/" || /^\/(neurons|neuron-lens)\/?$/.test(url.pathname) ? page : withStatus(page, 404);
-    if (view.page === "missing") return withStatus(page, 404);
+    if (!view) return url.pathname === "/" || /^\/(neurons|neuron-lens)\/?$/.test(url.pathname) ? page : lacking(page);
+    if (view.page === "missing") return lacking(page);
     if (request.method !== "GET") return page;
     const unit = view.page === "unit" ? view : null;
     // With ?card the address is the card itself, which the hosted browser opens: it needs no words, only to draw soon.
@@ -255,8 +255,13 @@ const nounOf = (unit) => (unit.kind === "h" ? `${lettersOf(unit)} head` : NOUNS[
 /** A unit's address, as the explorer's router writes it. */
 const addressOf = (unit) => `/${unit.id}/L${unit.layer}/${lettersOf(unit)}${unit.index}`;
 
-/** The page as it was, with another status (and every header it had). */
-const withStatus = (page, status) => new Response(page.body, { status, headers: page.headers });
+/** The page as it was, said to be missing, and kept nowhere. (At a picture's address it comes with a picture's headers,
+ *  public/_headers, and Cloudflare would go on answering that for four hours after a deploy had brought the picture.) */
+function lacking(page) {
+  const response = new Response(page.body, { status: 404, headers: page.headers });
+  response.headers.set("cache-control", "no-store");
+  return response;
+}
 const notFound = () => new Response("Not found.\n", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff" } });
 
 /** The MLP neuron or head a card's address names, as the explorer's router reads it (src/lib/router.svelte.ts), or null.
