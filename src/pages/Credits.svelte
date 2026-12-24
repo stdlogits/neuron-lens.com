@@ -100,6 +100,7 @@
       { name: ext("Owl Evals", "https://github.com/maxsloef/owl-rewired-neurons"), detail: [ext("Max Loeffler")] },
       { name: ext("The Chain Lens", "https://www.lesswrong.com/posts/Nr6fksEqqxNpdz6rk/the-chain-lens-interim"), detail: [ext("vgel, Raymond Douglas (ACS Research)")] },
       { name: ext("Neuronpedia", "https://www.neuronpedia.org/blog/neurons-ica"), detail: [ext("Johnny Lin")] },
+      { name: ext("Neuron-Based Attention Might Just Work", "https://www.goodfire.com/research/neuron-based-attention-might-just-work"), detail: [ext("Cammarata, Tigges, Papillon, Lim, Luna, McGrath"), ext("Goodfire")] },
     ],
   };
 
