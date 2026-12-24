@@ -8,7 +8,6 @@
 // flown by the real pointer: a cursor whose picture is that far from its point, and nearer in each. All of it is read off
 // the film (film.ts), so it can turn round half way like everything else. At rest the leaf is a real cursor too.
 import { reducedMotion } from "@stdlogits/logprob";
-import { Breath } from "./breath";
 
 const SIZE = 32;
 /** When the pointer is gone, when the leaf sets out, and when it has settled, on the film's clock. */
@@ -169,14 +168,10 @@ export class Cursor {
     if (this.ready || !matchMedia("(any-hover: hover) and (any-pointer: fine)").matches) return;
     this.ready = true;
     void picture(this.coats).then((one) => { if (!this.done) this.give(one, this.turn); });
-    const wind = new Breath();
-    addEventListener("pointermove", (event) => {
-      this.at = event.pointerType === "touch" ? null : { x: event.clientX, y: event.clientY };
-      if (this.at && !this.pane && document.documentElement.dataset.cursor === "leaf") wind.move(event);
-    }, { capture: true, passive: true });
+    addEventListener("pointermove", (event) => { this.at = event.pointerType === "touch" ? null : { x: event.clientX, y: event.clientY }; }, { capture: true, passive: true });
     addEventListener("pointerover", (event) => { if (event.pointerType !== "touch") this.wear(event.target as Element); }, { capture: true, passive: true });
     addEventListener("pointerdown", (event) => { if (event.pointerType === "touch") this.at = null; }, { capture: true, passive: true });
-    document.documentElement.addEventListener("pointerleave", () => { this.at = null; wind.rest(); });
+    document.documentElement.addEventListener("pointerleave", () => { this.at = null; });
   }
   /** The leaf as it is now, for the whole page. Every element takes its cursor from what it stands in, so a new one on the page
    * itself has all of it restyled: each part of the page has its own, and they are given it one to a frame. All of them,

@@ -380,7 +380,6 @@ indexed (`daughterWords` in `scripts/site/unfurl.js`); keep it out of the sitema
 - Its colour is the chosen neuron's kind everywhere at rest, the site's name and the seal at the top too; both go back to
   red for the passage. The leaf changes colour by the new one soaking up it from the tip, with no shade between the two,
   which could be taken for a third kind's. Each part of the page has its own copy of the leaf (`give` in `cursor.ts`).
-- A fast hand leaves three fine lines of wind behind the leaf (`breath.ts`), and an ordinary one nothing.
 - When another neuron is chosen the old words dry away before the new ones soak in, the big flower closes and opens in its
   new colour, and headings glide to their new places (`Unit.svelte`). State that a `MorphText` shows is changed in a task,
   not inside an animation frame, or the new text shows for a frame before its letters turn.
