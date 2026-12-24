@@ -44,7 +44,7 @@ const entries = glossary as unknown as Record<string, [pinyin: string, word: str
 export const gloss = (token: string) => entries[token];
 
 /** Every character and mark there is an entry for. */
-export const glossed = [...Object.keys(entries), " "];
+export const glossed = Object.keys(entries);
 
 /** A label without what stands in brackets, for where there is little room. */
 export const short = (text: string) => text.replace(/\s*\([^)]*\)/g, "").replace(/\s+([,;.])/g, "$1").trim();
@@ -52,3 +52,14 @@ export const short = (text: string) => text.replace(/\s*\([^)]*\)/g, "").replace
 /** How far each blossom opens: as far as its label is sure of where it fires (0.65 to 0.96 over her neurons), and always
  * far enough to show the character at its heart. */
 export const sure = (layer: number, index: number) => 0.52 + 0.48 * Math.min(1, Math.max(0, (neurons[layer][index].label.fc - 0.62) / 0.32));
+
+/** A label with its straight quotation marks curled. One opens where none is open and no letter stands before it; the rest close, or
+ * are apostrophes. */
+export function curled(line: string) {
+  let open = false;
+  return line.replace(/'/g, (_, at: number) => {
+    if (!open && !/[\p{Script=Latin}\d.]/u.test(line[at - 1] ?? "")) { open = true; return "‘"; }
+    if (!/\p{Script=Latin}/u.test(line[at + 1] ?? "")) open = false;
+    return "’";
+  });
+}

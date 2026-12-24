@@ -17,6 +17,7 @@
   import { written } from "./paint";
   import { grow } from "./thicket";
   import { breath, gather, plait, type Bloom, type Form, type Whole } from "./whole";
+  import { stayIn } from "./focus";
   import Mark from "./Mark.svelte";
 
   let { want, soon, close, visit }: { /** It is asked for. */ want: boolean; /** It may be, at any moment: it is made ready. */ soon: boolean; close: () => void; visit: (view: View, layer: number, index: number) => void } = $props();
@@ -46,9 +47,15 @@
   const lists = $derived.by((): { title: string; tip: string; rows: Row[] }[] => {
     if (!all || at === null || !one) return [];
     const into: Row[] = [], steer: Row[] = [], out: Row[] = [];
-    for (const i of [...all.ends[at]].reverse()) { const { a, b, value, step } = all.vines[i]; if (a === at) out.push({ to: b, value }); else (step === 0 || step === 2 ? steer : into).push({ to: a, value }); }
     const looks = one.view === "q" || one.view === "k";
-    return [{ title: "Driven by", tip: "Shares of its firing", rows: into }, { title: "Steered by", tip: "Shares of where it looks", rows: steer }, { title: looks ? "Steers" : "Drives", tip: looks ? "Its share of where each looks" : "Its share of the firing of each", rows: out }].filter(({ rows }) => rows.length);
+    for (const i of [...all.ends[at]].reverse()) {
+      const { a, b, value, step, steers, own } = all.vines[i];
+      if (a !== at) { if (!own) (step === 0 || step === 2 ? steer : into).push({ to: a, value }); }
+      else if (!looks) out.push({ to: b, value });
+      else if (steers !== undefined) out.push({ to: b, value: steers });
+    }
+    if (looks) out.sort((p, q) => Math.abs(q.value) - Math.abs(p.value));
+    return [{ title: "Driven by", tip: "Shares of its firing", rows: into }, { title: "Steered by", tip: "Shares of its firing", rows: steer }, { title: looks ? "Steers" : "Drives", tip: looks ? "Each one’s share of all it steers" : "Its share of the firing of each", rows: out }].filter(({ rows }) => rows.length);
   });
   const show = $derived(wide ? 4 : lists.length > 2 ? 2 : 3);
 
@@ -94,7 +101,7 @@
   // --- opening and closing ------------------------------------------------------------------------------------------
   $effect(() => { if (want) untrack(() => void enter()); else untrack(leave); });
   let asked = 0, making: Promise<void> | null = null;
-  $effect(() => { if (soon) untrack(() => void ready().then(() => { if (!up) { size = [innerWidth, innerHeight]; void forms("layers"); } })); });
+  $effect(() => { if (soon) untrack(() => void ready().then(() => { if (!up && garland) { size = [innerWidth, innerHeight]; void forms("layers"); } })); });
   /** What it is drawn with. (It is made over some tens of frames, and the petals behind go on falling.) */
   const ready = () => (making ??= (async () => {
     const [whole, pictures] = await Promise.all([gather(), director.pictures()]);
@@ -103,21 +110,33 @@
     await breath();
     const one = new Garland(document.createElement("canvas"), director.painted.glyphs, whole);
     one.canvas.setAttribute("aria-hidden", "true");
+    // (Its graphics can be taken away, by a computer that slept or a driver that failed: it is made again.)
+    one.canvas.addEventListener("webglcontextlost", () => {
+      one.canvas.remove();
+      garland = making = null;
+      made = { for: "" };
+      if (up) { gone(); void enter(); }
+    });
     await one.ready();
     one.paint(pictures, director.painted.sheet);
     garland = one;
     await breath();
-  })());
+  })().catch(() => { making = null; }));
   async function enter() {
     const turn = ++asked;
     if (up) { way = 1; here = true; run(); return; }
     hideTip();
     await ready();
-    if (turn !== asked || !garland) return;
-    size = [innerWidth, innerHeight];
-    garland.resize(...size);
-    const first = await forms("layers");
     if (turn !== asked) return;
+    if (!garland) { close(); return; }
+    let first: Form;
+    // (Once more, if the window changes size while it is laid out.)
+    do {
+      size = [innerWidth, innerHeight];
+      garland.resize(...size);
+      first = await forms("layers");
+      if (turn !== asked || !garland) return;
+    } while (size[0] !== innerWidth || size[1] !== innerHeight);
     night = theme.mode === "dark" ? 1 : 0;
     shape = "layers";
     flushSync(() => { up = true; });
@@ -134,7 +153,7 @@
     take();
     t = c = reducedMotion() ? OPEN : 0;
     way = reducedMotion() ? 0 : 1;
-    if (reducedMotion()) director.lend(1, 1);
+    if (reducedMotion()) { director.lend(1, 1); sheet!.style.opacity = garland.canvas.style.opacity = "1"; }
     await tick();
     here = true;
     root?.focus({ preventScroll: true });
@@ -162,10 +181,16 @@
     garland?.canvas.remove();
     document.documentElement.style.overflow = "";
     behind(false);
+    // (The keyboard goes back to the button that opened it, unless it has gone on somewhere already.)
+    if (document.activeElement === document.body || root?.contains(document.activeElement)) document.querySelector<HTMLElement>(".daughter .widen")?.focus({ preventScroll: true });
     up = false;
   }
   /** The page behind is out of reach meanwhile, to a keyboard and to a screen reader. */
-  function behind(it: boolean) { for (const one of root?.parentElement?.children ?? []) if (one !== root) (one as HTMLElement).inert = it; }
+  let hushed: HTMLElement[] = [];
+  function behind(it: boolean) {
+    if (it) hushed = [...root!.parentElement!.children].filter((one): one is HTMLElement => one !== root && !(one as HTMLElement).inert);
+    for (const one of hushed) one.inert = it;
+  }
   /** Where the flowers that the tree bears are on it, now. */
   function take() {
     if (!all || !garland) return;
@@ -262,7 +287,8 @@
     tagged();
     if (label && at !== null) { const { places } = form, y = places[at * 4 + 1] * view.k + view.y; label.style.transform = `translate(${Math.max(56, Math.min(size[0] - 56, places[at * 4] * view.k + view.x))}px, ${y}px)`; label.style.setProperty("--r", `${Math.max(17, places[at * 4 + 2] * 1.5 * view.k) + 7}px`); label.classList.toggle("low", ring ? y < ring.middle[1] * view.k + view.y : y < 130); }
     if (!ring) { const line = size[1] * 0.45, parts = form.names.filter(({ what }) => what === "part"), i = Math.max(0, parts.findLastIndex(({ y }) => y * view.k + view.y < line)); if (i !== part) part = i; }
-    if (!reducedMotion() || stirred || way || travel || zooming) run();
+    // (The clock runs on from the start of this frame, so the time it took to draw isn't lost.)
+    if (!frame && up && (!reducedMotion() || stirred || way || travel || zooming)) frame = requestAnimationFrame(draw);
   }
 
   // --- names under the flowers, once there is room for them (as in a circuit) ------------------------------------------
@@ -352,6 +378,7 @@
   function down(event: PointerEvent) { travel = null; if (event.pointerType === "mouse" && !event.button) grip = { x: event.clientX, y: event.clientY, far: false }; }
   function move(event: PointerEvent) {
     if (event.pointerType === "touch") return;
+    if (!event.buttons) grip = null;
     if (!grip) { if (here && !turning) over = flower(event.clientX, event.clientY, 3); return; }
     const dx = event.clientX - grip.x, dy = event.clientY - grip.y;
     if (!grip.far && Math.hypot(dx, dy) < 6) return;
@@ -397,17 +424,10 @@
     else if (key === "+" || key === "=") zoom(1.4);
     else if (key === "-") zoom(1 / 1.4);
     else if (key === "0") zoom(1 / (zooming?.k ?? view.k));
-    else if (key === "Tab") { around(event); return; }
+    else if (key === "Tab") { stayIn(root!, event); return; }
     else { if (/^[a-z/]$/.test(key)) event.stopPropagation(); return; }
     event.preventDefault();
     event.stopPropagation();
-  }
-  /** Tab stays inside it. */
-  function around(event: KeyboardEvent) {
-    const all = [...root!.querySelectorAll<HTMLElement>("button")].filter((button) => button.offsetParent), i = all.indexOf(document.activeElement as HTMLElement), next = all[(i + (event.shiftKey ? -1 : 1) + all.length) % all.length];
-    if (i >= 0 && i + (event.shiftKey ? -1 : 1) >= 0 && i + (event.shiftKey ? -1 : 1) < all.length) return;
-    event.preventDefault();
-    next?.focus();
   }
   $effect(() => {
     const on = field;
@@ -607,6 +627,8 @@
   .tools, .zoom { display: flex; align-items: center; gap: 4px; }
   .zoom { margin-right: 6px; }
   @media (max-width: 699px) { .zoom { display: none; } }
+  /* (On a small phone there is no room for all of it beside the heading: the way out stays there, and the rest goes under.) */
+  @media (max-width: 387px) { .tools { display: contents; } .tools > :global(:last-child) { order: 1; } .shapes { order: 2; } header .map { order: 3; } }
   p { margin: 0; }
   ul { margin: 0; padding: 0; list-style: none; }
   .shapes { display: flex; width: fit-content; padding: 3px; border-radius: 17px 20px 16px 21px / 20px 17px 21px 16px; background: var(--wash2); }
@@ -619,6 +641,7 @@
   .map button { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: var(--ink2); font: var(--type-small); cursor: pointer; transition: background-color .35s var(--soak), color .35s, opacity .3s; }
   .map :is([aria-current], [aria-pressed="true"]) { background: var(--wash2); color: var(--ink); }
   @media (hover: hover) { .map button:hover { background: var(--wash); } }
+  @media (max-width: 374px) { .map { gap: 2px 4px; } .map button { gap: 3px; padding: 0 5px; } }
   .lines { display: grid; gap: 4px; margin: 14px 0 18px; color: var(--ink2); }
   .lines li { display: flex; align-items: center; gap: 9px; }
   .lines i { flex: none; width: 22px; height: 4px; border-radius: 2px 1px 1px 2px; background: var(--wood); }
@@ -635,7 +658,7 @@
   .inside { display: grid; gap: 4px; }
   .id { display: flex; align-items: center; gap: 7px; color: var(--ink2); font: var(--type-meta); }
   .title { font: 400 19px/25px var(--serif); text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 4px 18px; margin-top: 4px; }
+  .lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 4px 18px; margin-top: 4px; }
   h3 { width: fit-content; margin: 0 0 2px; color: var(--ink3); font: var(--type-meta); cursor: help; }
   .row { display: flex; align-items: center; gap: 6px; width: calc(100% + 12px); height: 27px; margin: 0 -6px; padding: 0 6px; border: 0; border-radius: 7px; background: none; color: var(--ink); font: var(--type-meta); text-align: left; cursor: pointer; }
   .row i { flex: 1 1 auto; max-width: 72px; height: 4px; margin-left: auto; border-radius: 2px; background: linear-gradient(90deg, var(--leaf) calc(var(--much) * 100%), var(--wash2) 0); }
@@ -659,5 +682,7 @@
   .wide .title { font-size: 21px; line-height: 28px; -webkit-line-clamp: 4; line-clamp: 4; }
   .wide .lists { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .wide .hint { padding: 0; text-align: left; }
+  /* (In a low window there is room for what can be pressed, and not for this too.) */
+  @media (max-height: 720px) { .wide .lines { display: none; } .wide .about :global(.shapes) { margin-top: 14px; } }
   @media (prefers-reduced-motion: reduce) { .whole *, .here :is(header, .about, .roles, .card), .here .names text { transition-duration: .01s; transition-delay: 0s; animation-duration: .01s; } }
 </style>

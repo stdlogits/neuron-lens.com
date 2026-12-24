@@ -16,6 +16,7 @@
   import { gloss, neuron, type Part } from "./neurons";
   import { written } from "./paint";
   import { reading } from "./reading.svelte";
+  import { stayIn } from "./focus";
   import Mark from "./Mark.svelte";
 
   let { view: of, flower, open }: { view: View; flower: number; open: (view: View, layer: number, index: number) => void } = $props();
@@ -28,6 +29,8 @@
   $effect(() => { void own; untrack(() => { around = null; }); });
   const centre = $derived<Unit>(around ?? own);
   const isHead = $derived(centre.kind === "head");
+  /** A Q or K neuron steers what it leads to: its shares are of all that it steers, and not of what they fire. */
+  const looks = $derived(centre.kind === "q" || centre.kind === "k");
   const shownMode = $derived<Mode>(centre.kind === "neuron" ? mode : "context");
   /** A choice of connections, for an MLP neuron, or of a head's inputs. */
   const choice = $derived(isHead ? "part" : centre.kind === "neuron" ? "mode" : null);
@@ -103,6 +106,9 @@
   const tones = { day: ["#5b4a3b", "#726d63", "#322f29", "#687957"], night: ["#8d807b", "#8a8790", "#ece4d4", "#93a283"] };
   /** Whether a link is attention's: from one of its neurons, or into one. */
   const vine = (...ends: Node[]) => ends.some(({ kind }) => kind === "head" || isSide(viewOf(kind)!));
+  /** How much of each mark and branch shows while another is looked at. They fade to it, and back. */
+  const fades = new Map<string, number>();
+  let drawn = 0;
   function draw(time: number) {
     frame = 0;
     const ctx = canvas?.getContext("2d");
@@ -110,9 +116,19 @@
     const [wide, tall] = area(), sharp = Math.min(2, devicePixelRatio || 1);
     if (canvas.width !== Math.round(wide * sharp) || canvas.height !== Math.round(tall * sharp)) { canvas.width = Math.round(wide * sharp); canvas.height = Math.round(tall * sharp); }
     let moving = false;
+    // (One in the lists may not be drawn. Pointed at there, it leaves the drawing as it is.)
+    const near = lit === null || !circuit.nodes.some(({ key: one }) => one === lit) ? null : new Set([lit, ...circuit.edges.flatMap(({ from, to }) => (from === lit ? [to] : to === lit ? [from] : []))]);
+    const by = reducedMotion() ? 1 : 1 - Math.exp(-Math.max(8, Math.min(34, time - drawn)) / 70);
+    drawn = time;
+    const fade = (key: string, to: number) => {
+      const had = fades.get(key) ?? 1, now = Math.abs(to - had) < 0.01 ? to : had + (to - had) * by;
+      if (now !== to) moving = true;
+      if (now === 1) fades.delete(key); else fades.set(key, now);
+      return now;
+    };
     if (goal) {
-      const by = 0.2;
-      view = { k: view.k + (goal.k - view.k) * by, x: view.x + (goal.x - view.x) * by, y: view.y + (goal.y - view.y) * by };
+      const some = 0.2;
+      view = { k: view.k + (goal.k - view.k) * some, x: view.x + (goal.x - view.x) * some, y: view.y + (goal.y - view.y) * some };
       if (Math.abs(goal.x - view.x) + Math.abs(goal.y - view.y) < 0.3 && Math.abs(goal.k - view.k) < 0.002) { view = goal; goal = null; } else moving = true;
     }
     for (const list of [spots, boughs] as Map<string, { begins: number; takes: number; from: number[]; to: number[]; now: number[] }>[]) for (const [key, one] of list) {
@@ -125,7 +141,6 @@
     ctx.clearRect(0, 0, wide, tall);
     ctx.setTransform(sharp * view.k, 0, 0, sharp * view.k, sharp * view.x, sharp * view.y);
     const [wood, ash, ink, green] = theme.mode === "dark" ? tones.night : tones.day;
-    const near = lit === null ? null : new Set([lit, ...circuit.edges.flatMap(({ from, to }) => (from === lit ? [to] : to === lit ? [from] : []))]);
     // The faint first, so the strong lie over them.
     for (const { edge, now: [out, thick] } of [...boughs.values()].sort((a, b) => a.now[1] - b.now[1])) {
       const from = spots.get(edge.from), to = spots.get(edge.to);
@@ -133,12 +148,12 @@
       const up = !from.node.focus, letters = from.node.kind === "reads" || to.node.kind === "writes";
       const far = up ? from.now : to.now, near_ = up ? to.now : from.now;
       // (A character is not a mark that a branch can end behind: its line stops short of it.)
-      branch(ctx, letters ? [far[0], far[1] + Math.sign(near_[1] - far[1]) * (far[2] + 5)] : far, near_, out, thick, letters ? "ink" : edge.value < 0 ? "against" : vine(from.node, to.node) ? "vine" : "wood", letters ? ink : vine(from.node, to.node) ? green : edge.value < 0 ? ash : wood, near && !(edge.from === lit || edge.to === lit) ? 0.2 : 1);
+      branch(ctx, letters ? [far[0], far[1] + Math.sign(near_[1] - far[1]) * (far[2] + 5)] : far, near_, out, thick, letters ? "ink" : edge.value < 0 ? "against" : vine(from.node, to.node) ? "vine" : "wood", letters ? ink : vine(from.node, to.node) ? green : edge.value < 0 ? ash : wood, fade(edge.key, near && !(edge.from === lit || edge.to === lit) ? 0.2 : 1));
     }
     for (const spot of spots.values()) {
       const { node, now: [x, y, r, on] } = spot;
       if (on <= 0) continue;
-      ctx.globalAlpha = Math.min(1, on * 1.6) * (near && !near.has(node.key) ? 0.28 : 1);
+      ctx.globalAlpha = Math.min(1, on * 1.6) * fade(node.key, near && !near.has(node.key) ? 0.28 : 1);
       const size = r * (0.35 + 0.65 * on) * (lit === node.key && !node.focus ? 1.12 : 1);
       if (node.kind !== "head" && node.kind !== "reads" && node.kind !== "writes") {
         const wide_ = ((size * (node.kind === "token" ? 0.72 : 1)) / BLOOM.r) * BLOOM.size, bed = beds.have[viewOf(node.kind)!]!, f = beds.at(bed.view, node.layer, node.index);
@@ -165,7 +180,7 @@
       const [x, y, r, on] = spot.now;
       element.style.transform = `translate(${x * view.k + view.x}px, ${y * view.k + view.y}px) scale(${view.k})`;
       element.style.setProperty("--r", `${r}px`);
-      element.style.opacity = String(near && !near.has(key) ? 0.25 : Math.max(0, on * 2 - 1));
+      element.style.opacity = String(Math.max(0, on * 2 - 1) * (fades.get(key) ?? 1));
     }
     if (moving) run();
   }
@@ -254,7 +269,8 @@
 
   // (A new width is followed at once; only a new circuit is travelled to.)
   let arranged: unknown = null;
-  $effect(() => { const now = circuit; void width; untrack(() => { arrange(arranged === now); arranged = now; }); });
+  // (A mark that goes from under the pointer never says that the pointer has left it.)
+  $effect(() => { const now = circuit; void width; untrack(() => { if (arranged !== now) lit = null; arrange(arranged === now); arranged = now; }); });
   $effect(() => { void theme.mode; void lit; untrack(run); });
 
   // --- full screen --------------------------------------------------------------------------------------------------
@@ -308,6 +324,7 @@
   let grip: { x: number; y: number; id: number; far: boolean } | null = null;
   function down(event: PointerEvent) { if (full && event.button === 0) { grip = { x: event.clientX, y: event.clientY, id: event.pointerId, far: false }; } }
   function drag(event: PointerEvent) {
+    if (!event.buttons) grip = null;
     if (!grip || grip.id !== event.pointerId) return;
     const dx = event.clientX - grip.x, dy = event.clientY - grip.y;
     if (!grip.far && Math.hypot(dx, dy) < 5) return;
@@ -328,6 +345,7 @@
   function key(event: KeyboardEvent) {
     if (!full) return;
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); void shut(); }
+    else if (event.key === "Tab") stayIn(field!, event);
     else if (event.key === "+" || event.key === "=") zoom(1.25);
     else if (event.key === "-") zoom(0.8);
     else if (event.key === "0") { goal = home; run(); }
@@ -360,6 +378,7 @@
   function valueTip({ value, back, ...unit }: Pick<Row, "kind" | "layer" | "index" | "value" | "back">, down_: boolean, of?: Part, to: Pick<Node, "kind" | "layer" | "index"> = centre) {
     if (shownMode === "with") return `Active at ${Math.round(value * 5)} of ${down_ ? "its" : nameOf(centre) + "’s"} 5 strongest firings`;
     if (centre.kind === "token") return `${percent(value)} of ${nameOf(unit)}’s strongest firings ${unit.kind === "ov" ? "carry" : "are on"} ${letterOf(centre.index)}`;
+    if (down_ && looks) return `${percent(value)} of all that ${nameOf(centre)} steers${back ? ", by its other side" : ""}`;
     if (centre.kind === "q" && unit.kind === "k" || centre.kind === "k" && unit.kind === "q") return `${percent(value)} of what ${nameOf(centre)} matches${back ? ", by its other side" : ""}`;
     const what = down_ ? `${nameOf(unit)}’s ${unit.kind === "head" ? (of ? PART[of] : "input") : "firing"}` : `${nameOf(to)}’s ${to.kind === "head" ? PART[part] : "firing"}`;
     return `${signed(value)} of ${what}${back ? ", by its other side" : ""}`;
@@ -389,13 +408,16 @@
     if (shownMode === "with") return [list("Fires with", "Active at the same characters", firesWith(centre), undefined, centre.layer === 0)];
     if (centre.kind === "token") return [list("MLP neurons on it", "By how many of their strongest firings are", ofToken(name, "mlp"), "None"), list("OV neurons that carry it", "By how many of their strongest firings do", ofToken(name, "ov"), "None"), list("Q neurons on it", "By how many of their strongest firings are", ofToken(name, "q"), "None"), list("K neurons on it", "By how many of their strongest firings are", ofToken(name, "k"), "None")];
     const driven = list("Driven by", `Shares of its ${isHead ? PART[part] : "firing"}, over its strongest firings`, sources(centre, part), centre.kind === "neuron" ? "In layer 0, only the characters before it" : centre.kind === "head" ? "In layer 0, only the characters" : "Only the characters");
-    const drives_ = list(centre.kind === "q" || centre.kind === "k" ? "Steers" : "Drives", "Its share of the firing of each", targets(centre), centre.layer === 1 ? "In layer 1, only what is written next" : undefined, true);
+    const drives_ = looks ? list("Steers", "Each one’s share of all it steers", targets(centre), undefined, true) : list("Drives", "Its share of the firing of each", targets(centre), centre.layer === 1 ? "In layer 1, only what is written next" : undefined, true);
     if (centre.kind === "ov") return [driven, list("Steered by", "The Q and K neurons that point it there, by share of its firing", steeredBy(centre)), drives_];
-    if (centre.kind === "q" || centre.kind === "k") return [driven, list(centre.kind === "q" ? "Matches" : "Matched by", "Shares of its match, over its strongest firings", pairsWith(centre)), drives_];
+    if (looks) return [driven, list(centre.kind === "q" ? "Matches" : "Matched by", "Shares of its match, over its strongest firings", pairsWith(centre)), drives_];
     const heads = drivenBy(centre, part).filter(({ kind }) => kind === "head");
     return [driven, ...(heads.length ? [list("By whole head", "What each head brings it, all its neurons together", heads)] : []), drives_];
   });
   const mix = $derived(centre.kind === "neuron" && shownMode === "context" ? neuron(centre.layer, centre.index).mix ?? null : null);
+  /** The same, or the last there was, for its row to fold away with. */
+  let had: number[] = [1, 0, 0];
+  const shares = $derived(mix ? (had = mix) : had);
   function kindOf({ kind, layer: l, index: n }: Pick<Node, "kind" | "layer" | "index">) { const bed = kind === "head" || kind === "reads" || kind === "writes" ? undefined : beds.have[viewOf(kind)!]; return bed ? bed.ones[beds.at(bed.view, l, n)]?.kind ?? -1 : -1; }
   const title = $derived(says({ ...centre, token: "" }));
   /** The kinds of unit in this circuit, for the key under it. */
@@ -416,12 +438,12 @@
     <span bind:this={opener}><IconButton icon="expand" label="Full screen, with every title" onclick={() => void expand()} /></span>
   </div>
 
-  {#if mix}
+  <div class="mixes" class:shut={!mix} inert={!mix}>
     <div class="mix" data-tip="Where its firing comes from">
-      <div class="bar" aria-hidden="true">{#each mix as share, i (i)}<i style:flex-grow={Math.max(share, 0)}></i>{/each}</div>
-      <p class="meta">{#each ["MLP", "Attention", "Characters"] as name, i (name)}<span><i></i>{name} <MorphText text={signed(mix[i])} /></span>{/each}</p>
+      <div class="bar" aria-hidden="true">{#each shares as share, i (i)}<i style:flex-grow={Math.max(share, 0)}></i>{/each}</div>
+      <p class="meta">{#each ["MLP", "Attention", "Characters"] as name, i (name)}<span><i></i>{name} <MorphText text={signed(shares[i])} /></span>{/each}</p>
     </div>
-  {/if}
+  </div>
 
   <div class="box" bind:this={box} bind:clientWidth={width} style:height="{TALL}px">
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
@@ -480,7 +502,7 @@
         <div class="rows">
           {#each list.rows as row (row.key)}
             {@const most = Math.abs(list.rows[0].value)}
-            {@const shares = shownMode !== "with" && centre.kind !== "token" && !(list.title.startsWith("Matche"))}
+            {@const shares = shownMode !== "with" && centre.kind !== "token" && !/^(Matche|Steers)/.test(list.title)}
             <button type="button" class="row" class:on={lit === row.key} onpointerenter={() => { lit = row.key; }} onpointerleave={() => { lit = null; }} onclick={() => press(row)}>
               <span class="id"><Mark kind={kindOf(row)} view={viewOf(row.kind) ?? "mlp"} />{nameOf(row)}</span>
               <span class="value" data-tip={valueTip(row, list.down, row.part)}><Meter value={Math.abs(row.value) / most} label={valueTip(row, list.down, row.part)} />{shownMode === "with" ? `${Math.round(row.value * 5)} of 5` : `${row.value < 0 ? "−" : shares ? "+" : ""}${percent(Math.abs(row.value))}`}</span>
@@ -503,12 +525,14 @@
   @media (max-width: 1023px) { .apart .drawing { grid-row: auto; } .apart .lists { margin-top: 0; } }
   .tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
   /* (It folds away for what has no choice of connections.) */
-  .segs { flex: 1 1 100%; display: grid; grid-template-rows: 1fr; transition: grid-template-rows 420ms var(--soak), opacity 300ms, margin 420ms var(--soak); }
+  .segs { flex: 1 1 100%; }
+  .segs, .mixes { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 420ms var(--soak), opacity 300ms, margin 420ms var(--soak); }
   .segs.shut { grid-template-rows: 0fr; margin-bottom: -10px; opacity: 0; }
   .segs > div { display: grid; min-height: 0; overflow: hidden; }
   .segs :global(.seg) { display: flex; }
   .segs :global(.seg > button) { flex: 1 1 0; min-width: 0; padding: 0 8px; }
-  .mix { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; cursor: help; }
+  .mixes.shut { grid-template-rows: 0fr; margin-bottom: -16px; opacity: 0; }
+  .mix { min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; cursor: help; }
   .bar { display: flex; gap: 2px; height: 6px; }
   .bar i { flex: 0 1 0; border-radius: 2px; background: var(--wood); transition: flex-grow 500ms var(--soak); }
   .mix span i { width: 8px; height: 8px; border-radius: 2px; background: var(--wood); }

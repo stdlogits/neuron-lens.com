@@ -26,14 +26,17 @@ const load = () => (loading ??= import("../daughter").catch((error) => { loading
 
 let clicks = 0;
 let lapse = 0;
+let opened = -Infinity;
 /** A click on the name in the header. */
 export function knock(event: MouseEvent) {
+  // (One click too many isn't a wish to go back.)
+  if (performance.now() - opened < 1500) { event.preventDefault(); return; }
   if (location.pathname !== "/" || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   clicks += 1;
   clearTimeout(lapse);
   const now = clicks, mark = event.currentTarget as HTMLElement, at = event.detail ? event.clientX : null;
   if (now >= 3) event.preventDefault();
-  if (now >= CLICKS) clicks = 0;
+  if (now >= CLICKS) { clicks = 0; opened = performance.now(); }
   else lapse = window.setTimeout(() => { clicks = 0; void loading?.then(({ director }) => director.lapse()).catch(() => {}); }, WITHIN);
   if (now < 2) return;
   if (now === 2) { void load().then(({ director }) => director.ready()).catch(() => {}); return; }
@@ -47,6 +50,16 @@ export function follow(page: string) {
   const from = before;
   before = page;
   if ((from === "daughter") === (page === "daughter")) { if (page !== "daughter") passage.site = "on"; return; }
-  void load().then(({ director }) => { if (router.route.page === page) director.cross(page === "daughter", from === null ? "address" : from === "explore" || page === "explore" ? "film" : "cut"); })
-    .catch(() => { if (page === "daughter") location.reload(); else passage.site = "on"; });
+  void load().then(({ director }) => {
+    if (router.route.page !== page) return;
+    director.cross(page === "daughter", from === null ? "address" : from === "explore" || page === "explore" ? "film" : "cut");
+    // (Left before it had ever come up, there is nothing to pass from.)
+    if (page !== "daughter" && !passage.Hers) passage.site = "on";
+  })
+    .catch(() => {
+      if (page !== "daughter") { passage.site = "on"; return; }
+      // (A new deploy's page asks for chunks that are there. If a reload hasn't helped, another won't.)
+      const [visit] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+      if (visit?.type === "reload") go("/", { replace: true }); else location.reload();
+    });
 }

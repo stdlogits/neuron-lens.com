@@ -38,18 +38,29 @@ function flower([foot, middle, rim]: readonly string[], view: View) {
   return url;
 }
 
+/** A link that came with Daughter's own icon, from an address of its page (scripts/site/unfurl.js), is the site's again. */
+function back(link: HTMLLinkElement) {
+  if (!link.dataset.site) return link;
+  link.setAttribute("href", link.dataset.site);
+  if (link.dataset.site.endsWith(".ico")) { link.setAttribute("sizes", "32x32"); link.removeAttribute("type"); }
+  delete link.dataset.site;
+  return link;
+}
 /** Put up a view's flower in a kind's pigment; or, with null, give the tab its own icon back. */
 export function tabIcon(pigment: readonly string[] | null, view: View = "mlp") {
   if (!pigment) {
     mine?.remove();
-    if (theirs) document.head.append(...theirs);
+    document.head.querySelectorAll<HTMLLinkElement>("link[data-site]").forEach(back);
+    if (theirs) document.head.append(...theirs.map(back));
     mine = theirs = null;
     return;
   }
   if (!theirs) { theirs = [...document.head.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]')]; for (const link of theirs) link.remove(); }
-  // (A new link each time: some browsers don't look again at one whose address has changed.)
-  const link = Object.assign(document.createElement("link"), { rel: "icon", type: "image/png", href: flower(pigment, view) });
-  document.head.append(link);
+  const href = flower(pigment, view);
+  if (mine?.href === href) return;
+  // (A new link each time: some browsers don't look again at one whose address has changed. And the last one goes first:
+  // Chrome chooses as a link comes in, and between two alike it keeps the one it has.)
   mine?.remove();
-  mine = link;
+  mine = Object.assign(document.createElement("link"), { rel: "icon", type: "image/png", href });
+  document.head.append(mine);
 }

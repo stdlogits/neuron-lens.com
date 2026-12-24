@@ -5,18 +5,21 @@
   import { MorphText, Segmented, Tabs, ThemeButton, hideTip, reducedMotion, showTip, tips } from "@stdlogits/logprob";
   import { percent } from "../lib/data";
   import { go, href, router } from "../lib/router.svelte";
+  import { passage } from "../lib/passage.svelte";
   import { theme } from "../lib/theme";
-  import { FIRSTS, beds, find, isSide, ofLetter, placeOf, type Bed, type Side, type View } from "./beds.svelte";
+  import { FIRSTS, beds, isSide, ofLetter, placeOf, type Bed, type Side, type View } from "./beds.svelte";
   import { director } from "./director.svelte";
   import { tabIcon } from "./favicon";
   import { KINDS, tintTip } from "./kinds";
   import { reading } from "./reading.svelte";
   import { moonNow } from "./moon";
   import { gloss, neuron } from "./neurons";
+  import type { Answer } from "./search";
   import { written } from "./paint";
   import { FAMILY, LINES, REPORT, WEIGHTS } from "./words";
   import { nearest, type Seat, type Tree } from "./tree";
   import Circuit from "./Circuit.svelte";
+  import Find from "./Find.svelte";
   import Mark from "./Mark.svelte";
   import Poem from "./Poem.svelte";
   import Whole from "./Whole.svelte";
@@ -64,18 +67,24 @@
   });
   /** What the page below the tree is on. It changes with the tree, or at once when the tree is off the screen. */
   let chosen = $state.raw<{ view: View; flower: number }>({ view: "mlp", flower: 0 });
-  /** What the page's colour, the circuit and the text under it are on: the same, each a frame after the one before, so that
-   * no one frame has all of a change to do and the petals fall on through it. */
+  /** What the circuit, the page's colour and heading, and the text under it are on: the same, each a little after the one
+   * before, so that no one frame has all of a change to do and the petals fall on through it. The text is changed once the
+   * last one's words have dried away. */
   let toned = $state.raw(untrack(() => chosen)), traced = $state.raw(untrack(() => chosen)), read = $state.raw(untrack(() => chosen));
+  /** How long the words take to go (daughter.css), and a frame over. */
+  const DRY = 190;
   $effect(() => {
     const next = chosen;
     if (untrack(() => toned === next && traced === next && read === next)) return;
-    const rest = [() => { traced = next; }, () => { toned = next; }, () => {}, () => { read = next; }];
-    let frame = requestAnimationFrame(function go() {
-      rest.shift()!();
-      if (rest.length) frame = requestAnimationFrame(go);
-    });
-    return () => cancelAnimationFrame(frame);
+    const rest: [after: number, change: () => void][] = [[0, () => { traced = next; }], [0, () => { toned = next; }], [reducedMotion() ? 0 : DRY, () => { read = next; }]];
+    let frame = 0, timer = 0;
+    // (Each in a task of its own. Changed inside a frame, letters that turn would show the new text for that one first.)
+    const go = () => { frame = requestAnimationFrame(() => {
+      const [after, change] = rest.shift()!;
+      timer = window.setTimeout(() => { change(); if (rest.length) go(); }, after);
+    }); };
+    go();
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
   });
   /** The last looked at in each view, to come back to. */
   const last: Partial<Record<View, Spot>> = {};
@@ -106,7 +115,8 @@
   const role = $derived(beds.have[toned.view]!.ones[toned.flower].kind);
   $effect(() => { const of = role; untrack(() => director.colour(of)); });
   $effect(() => {
-    const pigment = director.resting ? KINDS[role].pigment : null, { view } = read;
+    // (At an address of its own there is no other page whose icon this could be.)
+    const pigment = director.resting || passage.site === "off" ? KINDS[role].pigment : null, { view } = read;
     // (A tab's icon can wait for the page.)
     const later = setTimeout(() => tabIcon(pigment, view), pigment ? 260 : 0);
     return () => clearTimeout(later);
@@ -116,11 +126,12 @@
     go(href(placeOf(view, { layer, index })), { replace });
   }
   // --- all of it at once --------------------------------------------------------------------------------------------
-  const whole = $derived(route.page === "daughter" && Boolean(route.whole));
+  const whole = $derived(route.page === "daughter" && Boolean(route.whole) && !director.plain);
   /** Whether that was opened from here, so that closing it goes back rather than on. */
   let from = false;
   let soon = $state(false);
   function widen() { hideTip(); from = true; go("/daughter/whole"); }
+  $effect(() => { if (!whole) from = false; });
   function narrow() { if (from) history.back(); else go(href(placeOf(chosen.view, one)), { replace: true }); from = false; }
   const pick = (of: Bed, f: number, replace = false) => open(of.view, of.ones[f].layer, of.ones[f].index, replace);
   const step = (by: number, replace = true) => pick(bed, (chosen.flower + by + bed.ones.length) % bed.ones.length, replace);
@@ -150,14 +161,34 @@
   // --- the tree under the pointer -----------------------------------------------------------------------------------
   let over = $state.raw<Seat | null>(null);
   let query = $state("");
+  /** The flowers that the search has found, in every bed; and the one of them that is looked at. */
+  let lit_ = $state.raw<Answer["lit"] | null>(null), peeked = $state<number | null>(null);
+  /** One chosen from the search may be on another tree, or further down than the window: it is shown once it stands there. */
+  let sought = $state.raw<Spot | null>(null);
+  function visit(view: View, layer: number, index: number) { sought = { view, layer, index }; open(view, layer, index); }
+  $effect(() => {
+    const to = sought, at = seat;
+    if (!to || !at || director.sweeping || chosen.view !== to.view || one.layer !== to.layer || one.index !== to.index) return;
+    untrack(() => {
+      sought = null;
+      const y = hero.getBoundingClientRect().top + at.y;
+      if (y < 90 || y > innerHeight - 110) scrollBy({ top: y - innerHeight * 0.42, behavior: reducedMotion() ? "instant" : "smooth" });
+    });
+  });
+  /** Find what has to do with a character in the tree, which may be off the screen by now. */
+  function seek(letter: string) {
+    query = letter;
+    const box = field?.getBoundingClientRect();
+    if (box && (box.bottom < 0 || box.top > innerHeight)) field!.scrollIntoView({ block: "center", behavior: reducedMotion() ? "instant" : "smooth" });
+  }
   /** One kind of neuron asked for, from the key under the tree. */
   let kind = $state<number | null>(null);
   const found = $derived.by(() => {
-    const hits = find(director.bed, query);
+    const hits = lit_ ? lit_[director.view] ?? new Set<number>() : null;
     if (kind === null) return hits;
     return new Set(director.bed.ones.flatMap((of, f) => (of.kind === kind && (!hits || hits.has(f)) ? [f] : [])));
   });
-  const lifted = $derived(new Set([...(reading.letter ? ofLetter(director.bed, reading.letter) : []), ...(over ? [over.f] : [])]));
+  const lifted = $derived(new Set([...(reading.letter ? ofLetter(director.bed, reading.letter) : []), ...(over ? [over.f] : []), ...(peeked === null ? [] : [peeked])]));
   const tally = $derived.by(() => { const { ones } = beds.have[asked.view] ?? director.bed; return KINDS.map((_, k) => ones.filter((of) => of.kind === k).length); });
   $effect(() => { const shown = found, up = lifted; if (!director.sweeping) untrack(() => director.mood(shown, up)); });
   $effect(() => { if (director.sweeping) untrack(() => { over = null; moonlit = false; hideTip(); }); });
@@ -208,11 +239,13 @@
     if (best) pick(director.bed, best.f, true);
   }
   function keys(event: KeyboardEvent) {
+    if (director.waiting) return;
     // (The site is laid out behind this page, and listens for some of the same keys.)
     if (/^[jk/r]$/.test(event.key)) event.stopPropagation();
     if (!director.resting || whole || event.metaKey || event.ctrlKey || event.altKey || (event.target as Element).closest?.("input")) return;
     const { key } = event;
-    if (key === "/") { event.preventDefault(); field?.focus(); return; }
+    // (Not from a circuit in full screen, which the search box is behind.)
+    if (key === "/") { event.preventDefault(); if (!root.querySelector('[aria-modal="true"]')) field?.focus(); return; }
     const by = key === "ArrowRight" || key === "j" ? 1 : key === "ArrowLeft" || key === "k" ? -1 : 0, on = Boolean((event.target as Element).closest?.(".blossoms"));
     if (on && key.startsWith("Arrow")) { event.preventDefault(); toward(key === "ArrowRight" ? 1 : key === "ArrowLeft" ? -1 : 0, key === "ArrowDown" ? 1 : key === "ArrowUp" ? -1 : 0); }
     else if (by && (on || key === "j" || key === "k" || !(event.target as Element).closest?.("button"))) { event.preventDefault(); step(by); }
@@ -227,7 +260,8 @@
     const on = event.target as Element, at = on.closest?.<HTMLElement>("[data-zi]") ?? null;
     // Only a flower's card takes its colour.
     if (on.closest?.("button, [data-tip], [data-zi]") && !on.closest(".node, .blossoms")) tintTip(null);
-    if (at === lit) return;
+    // (A tap tells of it once more, the tips having put away whatever showed as the finger came down.)
+    if (at === lit && event.type !== "click") return;
     if (lit && !at) hideTip();
     lit = at;
     reading.letter = at?.dataset.zi ?? "";
@@ -269,32 +303,34 @@
       director.resized();
     };
     addEventListener("resize", refit);
-    // The page moves under the hover card: it fades, and comes back when the pointer next moves.
-    const scrolled = () => { if (over || moonlit) { over = null; moonlit = false; hideTip(); } };
+    // The page moves under the hover card: it fades, and comes back when the pointer next moves. (A finger's stays until
+    // then, since lifting it is not leaving.)
+    const scrolled = () => { letterGone(); if (over || moonlit) { over = null; moonlit = false; hideTip(); } };
     addEventListener("scroll", scrolled, { passive: true });
-    return () => { director.hold(null); director.onframe = null; watch.disconnect(); seen.disconnect(); removeEventListener("resize", refit); removeEventListener("scroll", scrolled); hideTip(); tabIcon(null); };
+    // (Left at once, the name would still have the other page made ready: which is by then this one, behind the site.)
+    return () => { clearTimeout(lingers); director.hold(null); director.onframe = null; watch.disconnect(); seen.disconnect(); removeEventListener("resize", refit); removeEventListener("scroll", scrolled); hideTip(); tabIcon(null); };
   });
 
   // The page's title while it is up. (The site behind it has set its own, and it is given back.)
   $effect(() => {
     if (!director.resting) return;
-    const before = document.title, mine = (document.title = `${bed.view === "tokens" ? written(one.token) : one.id}, ${one.title} · Daughter · Neuron Lens`);
+    const before = document.title, mine = (document.title = `${whole ? "The whole model" : `${bed.view === "tokens" ? written(one.token) : one.id}, ${one.title}`} · Daughter · Neuron Lens`);
     return () => { if (document.title === mine) document.title = before; };
   });
 </script>
 
 <svelte:window onkeydowncapture={keys} />
 
-<!-- svelte-ignore a11y_no_static_element_interactions, a11y_mouse_events_have_key_events -->
-<div class="daughter" class:over={director.over} class:resting={director.resting} class:sweeping={director.sweeping} class:english={reading.english} inert={!director.resting && director.over ? true : undefined} style:--by-day={KINDS[role].ink[0]} style:--by-night={KINDS[role].ink[1]} bind:this={root} onpointerover={letterAt} onfocusin={letterAt} onpointerleave={letterGone}>
+<!-- svelte-ignore a11y_no_static_element_interactions, a11y_mouse_events_have_key_events, a11y_click_events_have_key_events -->
+<div class="daughter" class:over={director.over} class:resting={director.resting} class:sweeping={director.sweeping} class:english={reading.english} inert={!director.resting && director.over ? true : undefined} style:--by-day={KINDS[role].ink[0]} style:--by-night={KINDS[role].ink[1]} bind:this={root} onpointerover={letterAt} onfocusin={letterAt} onclick={(event) => { if (matchMedia("(hover: none)").matches) letterAt(event); }} onpointerleave={(event) => { if (event.pointerType !== "touch") letterGone(); }}>
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <section class="hero" data-leaf bind:this={hero} onpointermove={hover} onpointerleave={() => { over = null; moonlit = false; hideTip(); }} onclick={press}>
     <header use:tips>
-      <a class="mark" href="/" bind:this={mark} data-tip="Back to Neuron Lens" onpointerenter={() => { lingers = window.setTimeout(() => director.ready(), 140); }} onpointerleave={() => clearTimeout(lingers)} onfocus={() => director.ready()}>Neuron Lens</a>
+      <a class="mark" href="/" bind:this={mark} onpointerenter={() => { lingers = window.setTimeout(() => director.ready(), 140); }} onpointerleave={() => clearTimeout(lingers)} onfocus={() => director.ready()}>Neuron Lens</a>
       <div class="tools" data-in bind:this={tools}><ThemeButton theme={director.light} /></div>
     </header>
 
-    <div class="words" bind:this={words}>
+    <div class="words" bind:this={words} use:tips>
       <h1><span data-in>Daughter</span> <span class="seal" lang="zh" data-in="0.5">神镜</span></h1>
       <p class="lead" data-in>A very small language model that seventeen AI agents trained on their own Chinese poetry.</p>
       <p class="lead bears" data-in>{#each SAYS as [view, text] (view)}<span class:off={view !== asked.view} aria-hidden={view !== asked.view}>{text}</span>{/each}</p>
@@ -302,12 +338,8 @@
         <Segmented options={GROUPS} value={group} onchange={(to: "mlp" | "attention" | "tokens") => turnTo(to === "attention" ? lastSide : to)} label="What the tree shows" />
         <div class="sides" class:off={group !== "attention"} inert={group !== "attention"}><Tabs options={SIDE_TABS} value={lastSide} onchange={(to: Side) => turnTo(to)} label="Kind of attention neuron" /></div>
       </div>
-      <button type="button" class="widen" data-in onpointerenter={() => { soon = true; }} onfocus={() => { soon = true; }} onclick={widen}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6.5 7.200C9 11.500 15 11.500 18.200 8M5.200 14C9.500 12 13 13.500 16.800 18M12 4.500C11 9 13.500 14 9.500 19" />{#each [0, 1, 2, 3, 4, 5, 6, 7, 8] as k (k)}<circle cx={12 + 9 * Math.cos(k * 0.698)} cy={12 + 9 * Math.sin(k * 0.698)} r={k % 3 ? 2 : 2.7} />{/each}</svg>See the whole model</button>
-      <label class="find" data-in>
-        <span class="hidden">Find it in the tree</span>
-        <input type="search" bind:this={field} bind:value={query} placeholder="Find a word, a character or an ID" autocomplete="off" spellcheck="false" onkeydown={(event) => { if (event.key === "Enter" && found?.size) { const [first] = found; pick(director.bed, first); } else if (event.key === "Escape") query = ""; }} />
-        <span class="count" role="status">{found ? `${found.size} ${WHAT[director.view][found.size === 1 ? 0 : 1]}` : ""}</span>
-      </label>
+      {#if !director.plain}<button type="button" class="widen" data-in onpointerenter={() => { soon = true; }} onfocus={() => { soon = true; }} onclick={widen}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6.5 7.200C9 11.500 15 11.500 18.200 8M5.200 14C9.500 12 13 13.500 16.800 18M12 4.500C11 9 13.500 14 9.500 19" />{#each [0, 1, 2, 3, 4, 5, 6, 7, 8] as k (k)}<circle cx={12 + 9 * Math.cos(k * 0.698)} cy={12 + 9 * Math.sin(k * 0.698)} r={k % 3 ? 2 : 2.7} />{/each}</svg>See the whole model</button>{/if}
+      <Find bind:query bind:lit={lit_} bind:field peek={(hit) => { peeked = hit && hit.view === director.view ? hit.f : null; }} {visit} tally={found ? `${found.size} ${WHAT[director.view][found.size === 1 ? 0 : 1]}` : ""} />
     </div>
 
     {#if tree}
@@ -336,7 +368,7 @@
 
   <main id="daughter-reading" tabindex="-1" bind:this={below} use:tips>
     <Circuit view={traced.view} flower={traced.flower} {open} />
-    <UnitView view={read.view} flower={read.flower} seek={(letter) => { query = letter; }} />
+    <UnitView view={read.view} flower={read.flower} to={toned} {seek} />
   </main>
 
   <footer class="colophon" data-leaf use:tips>
@@ -345,7 +377,7 @@
       <p class="signed">– Daughter</p>
     </div>
     <div class="family">
-      <h2>Its family</h2>
+      <h2>Her family</h2>
       <p>Seventeen agents, a lead and sixteen it called on, each took a one-character name and raised Daughter together. It was born on December 18, 2026.</p>
       <ul class="seals">
         {#each FAMILY as [name, meaning, given], i (name)}<li><button type="button" class="chop" style:--i={i} lang="zh-Hant" data-tip-title={meaning} data-tip={given} aria-label="{name}, {meaning}: {given}">{name}</button></li>{/each}
@@ -360,7 +392,7 @@
   </footer>
 
   {#if director.resting && away}
-    <a class="slip" href="#daughter-reading" onclick={(event) => { event.preventDefault(); below.scrollIntoView({ behavior: "smooth", block: "start" }); }}>
+    <a class="slip" href="#daughter-reading" onclick={(event) => { event.preventDefault(); below.focus({ preventScroll: true }); below.scrollIntoView({ behavior: reducedMotion() ? "instant" : "smooth", block: "start" }); }}>
       <span class="slip-letter" lang="zh-Hant">{written(one.token)}</span><span class="slip-label">{one.title}</span><span class="id">{chosen.view === "tokens" ? "" : one.id}</span>
     </a>
   {/if}

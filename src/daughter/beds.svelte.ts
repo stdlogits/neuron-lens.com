@@ -118,30 +118,6 @@ export const placeOf = (view: View, { layer, index }: Pick<One, "layer" | "index
 /** The one each view opens on: mother, sisters, daughters (娘); 愛, carried on from the character after it; 月; 愛; 月. */
 export const FIRSTS: Record<View, { layer: number; index: number }> = { mlp: { layer: 1, index: 82 }, ov: { layer: 1, index: 56 }, q: { layer: 1, index: 144 }, k: { layer: 0, index: 13 }, tokens: { layer: 0, index: 15 } };
 
-/** The flowers of a bed that a search finds, or null for an empty one: an ID, a character, or words of a label. */
-export function find(bed: Bed, query: string): Set<number> | null {
-  const asked = query.trim().toLowerCase();
-  if (!asked) return null;
-  const { view } = bed, found = new Set<number>(), chinese = /[\u3400-\u9fff]/.test(asked);
-  const id = view === "tokens" ? null : asked.match(/^(?:l([01]))?\s*\/?\s*(?:n|mlp|ov|q|k)?\s*(\d{1,3})?$/);
-  bed.ones.forEach((one, f) => {
-    let hit: boolean;
-    if (id) hit = (id[1] === undefined || one.layer === Number(id[1])) && (id[2] === undefined || one.index === Number(id[2]));
-    else if (view === "tokens") hit = chinese ? asked.includes(one.token) : (gloss(one.token)?.slice(0, 3).join(" ") ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(asked.normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
-    else if (chinese) hit = [...asked].filter((letter) => letter.trim()).every((letter) => meets(bed, f, letter) || said(bed, f).includes(letter));
-    else hit = said(bed, f).toLowerCase().includes(asked);
-    if (hit) found.add(f);
-  });
-  return found;
-}
-/** All a neuron's label says. */
-function said(bed: Bed, f: number) {
-  const { layer, index } = bed.ones[f];
-  if (bed.view === "mlp") { const { label } = neurons[layer][index]; return `${label.fires} ${label.writes}`; }
-  if (bed.view === "tokens") return "";
-  const label = beds.unit(bed.view, layer, index)?.label;
-  return label ? `${label.fires} ${label.meets} ${label.writes ?? ""}` : "";
-}
 /** Whether a flower is one of a character's: an MLP neuron that fires on it, an OV neuron that carries it, a Q or K neuron on it, or its petal. */
 function meets(bed: Bed, f: number, letter: string) {
   const one = bed.ones[f];

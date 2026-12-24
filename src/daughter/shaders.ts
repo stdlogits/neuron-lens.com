@@ -539,6 +539,7 @@ in vec2 vAt;
 in vec2 vOff;
 uniform vec4 uSpot;
 uniform vec2 uStain;          // how far it has spread (0 to 1), and how much of it is left
+uniform vec4 uText;           // where the page's words are (left, top, right, bottom), which the paint keeps clear of
 uniform float uSeed;
 uniform vec3 uPigment[2];     // its flower's: the middle of a petal, and its rim
 ${LIGHT}
@@ -549,7 +550,10 @@ void main() {
   // at its edge.
   vec2 at = vOff * 1.25 + uSeed * 7.3;
   float slow = clouds(at), fine = clouds(at * 3.7 + 9.0), d = length(vOff * vec2(0.96, 1.06));
-  float edge = uStain.x * (0.80 + 0.52 * (slow - 0.5)) + (fine - 0.5) * 0.09, inside = edge - d;
+  float edge = uStain.x * (0.80 + 0.52 * (slow - 0.5)) + (fine - 0.5) * 0.09;
+  vec2 past = max(uText.xy - vAt, vAt - uText.zw);
+  float off = length(max(past, 0.0)) + min(max(past.x, past.y), 0.0);
+  float inside = min(edge - d, (off - 7.0) / uSpot.z - 0.24 * slow - 0.08 * fine);
   float wet = smoothstep(0.0, 0.05 + 0.10 * (1.0 - uStain.x), inside);
   float rim = wet * exp(-max(inside, 0.0) * 17.0) * smoothstep(0.35, 0.65, fine), pool = smoothstep(0.35, 0.75, slow * 0.55 + fine * 0.45);
   float n = uNight, a = wet * (0.20 + 0.26 * pool + 0.34 * rim) * uStain.y * mix(1.0, 1.15, n);

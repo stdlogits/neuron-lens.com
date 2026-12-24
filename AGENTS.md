@@ -370,8 +370,25 @@ indexed (`daughterWords` in `scripts/site/unfurl.js`); keep it out of the sitema
   turned round or sent on elsewhere half way.
 - A flower's colour is its neuron's kind (`kinds.ts`), and so are the pointer's, the hover card's and the accents' below the
   tree. Its rules are under `.daughter` or `:root[data-daughter]`, so none reaches the rest of the site.
+- The pointer there is a leaf (`cursor.ts`). The wind takes the visitor's own arrow off the page and sweeps it home on the
+  way back, as a likeness drawn in a canvas. The last 9 px home are flown by the real pointer, in cursor pictures that close
+  in on its point, because changing a likeness for the real one as it lands shows as a jump (Luna, 2026-12-24).
 - By night the moon is the real one, worked out from the reader's date (`moon.ts`). The tab's icon is a flower of the
-  chosen unit's sort, in its kind's colour (`favicon.ts`), and the site's own icons are put back on the way out.
+  chosen unit's sort, in its kind's colour (`favicon.ts`), and the site's own icons are put back on the way out. The last
+  icon's link is taken out before the next is put in: Chrome chooses as a link comes in, and would keep the old one. Until
+  the page draws its own, an address of Daughter's arrives with a blossom (`public/daughter.svg`; the worker writes it in).
+- Its colour is the chosen neuron's kind everywhere at rest, the site's name and the seal at the top too; both go back to
+  red for the passage. The leaf changes colour by the new one soaking up it from the tip, with no shade between the two,
+  which could be taken for a third kind's. Each part of the page has its own copy of the leaf (`give` in `cursor.ts`).
+- A fast hand leaves three fine lines of wind behind the leaf (`breath.ts`), and an ordinary one nothing.
+- When another neuron is chosen the old words dry away before the new ones soak in, the big flower closes and opens in its
+  new colour, and headings glide to their new places (`Unit.svelte`). State that a `MorphText` shows is changed in a task,
+  not inside an animation frame, or the new text shows for a frame before its letters turn.
+- The search (`Find.svelte`, `search.ts`) works as the site's own does, in all five beds at once. It opens into frosted glass
+  over the tree, each result shown by its own flower and washed in its kind's colour when looked at. A character can be
+  typed in its simplified form.
+- What a Q or K neuron "steers" is measured from its own side: each OV neuron's share of all that it steers (`links.feeds`).
+  It is not a share of that OV neuron's firing, which is what "Steered by" gives; the two are never mixed in a list.
 - In a circuit each sort of unit has a flower of its own: an open blossom for an MLP neuron, a hanging pea flower for OV, a
   cup for Q and a bell for K. A leaf is a whole head, and is drawn only where none of its own neurons is listed in its place
   (`sources` and `targets` in `circuit.ts`).
@@ -382,6 +399,8 @@ indexed (`daughterWords` in `scripts/site/unfurl.js`); keep it out of the sitema
   of its own, which borrows the tree's flowers for the way in and out (`director.lend`). All that takes long is spread over
   frames (`breath`), and is begun when the button is pointed at. Under 700 px the faintest 45% of the vines are drawn only
   for a chosen flower. A flower lights only under a pointer or by a press, never by itself (Luna, 2026-12-23).
+- Its specs (`e2e/daughter.spec.ts`) run without WebGL, which is slow on a machine with no graphics card. They wait for
+  `.daughter.resting` first: until then the page takes no key and no press.
 - `daughter.css` puts each accent's easing on the element that shows it. An inherited custom property that eases restyles
   the page on every frame.
 - Its links carry a card of their own (`public/card-daughter.webp`), which `node scripts/daughter/card.mjs <dev server>`

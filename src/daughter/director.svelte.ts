@@ -23,7 +23,7 @@ import { router } from "../lib/router.svelte";
 /** Petals that only pass through. */
 const SPARE = 220;
 /** The way back runs a little quicker than the way there. */
-const BACK = 1.55;
+const BACK = 1.48;
 /** What each click from the third on does: how far the red has spread in the name (px), how hard the name beats, how far
  * its ring goes (a share of the screen's diagonal), how far the page is pushed (px), and the petals shaken loose. */
 const BEATS: Record<number, { seep: number; beat: number; ring: number; push: number; petals: number }> = {
@@ -58,7 +58,7 @@ export interface Set_ {
   tools: HTMLElement;
   lamp: () => HTMLElement | null;
 }
-export interface Portrait { canvas: HTMLCanvasElement; size: number; view: View; flower: number; open: number }
+export interface Portrait { canvas: HTMLCanvasElement; size: number; view: View; flower: number; open: number; /** The last one's picture, and how much of it still shows. */ under?: [HTMLCanvasElement, number] }
 /** How large a circuit's flowers are painted, in px, and their radius in that. */
 export const BLOOM = { size: 128, r: 54 };
 
@@ -128,6 +128,8 @@ class Director {
   private grove = new Map<View, Promise<Tree | null>>();
   private phase = phaseOf(new Date());
   private stains: { x: number; y: number; kind: number; seed: number; spread: number; left: number }[] = [];
+  /** Where the page's words are, in its first part. */
+  private text: [number, number, number, number] = [-9, -9, -9, -9];
   private entrances: Animation[] = [];
   /** How far down the page the window is: kept, since asking for it in a frame has the page laid out there and then. */
   private down = 0;
@@ -233,6 +235,7 @@ class Director {
         const stage = (this.stage = new Stage(sheet, glyphs));
         this.painted = { sheet, glyphs };
         while (!stage.ready()) await pause(16);
+        this.plain = false;
       } catch (error) {
         console.warn("Daughter's tree is drawn plainly here:", error);
         this.stage = null;
@@ -242,23 +245,43 @@ class Director {
       const { canvas } = this.stage;
       canvas.setAttribute("aria-hidden", "true");
       canvas.style.cssText = "position:absolute;left:0;top:0;z-index:4;pointer-events:none";
-      canvas.addEventListener("webglcontextlost", () => { canvas.remove(); this.stage = null; this.readying = null; this.plain = true; });
+      canvas.addEventListener("webglcontextlost", () => this.lose());
       this.size(innerHeight);
       document.body.append(canvas);
+      // (Her page sees to it while it is up. Left at an old size on the site, it would have the site scroll sideways.)
+      addEventListener("resize", () => { if (!this.tree) this.size(innerHeight); });
+      const denser = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => { this.size(this.sweep || this.move ? 0 : this.tree?.height ?? 0); this.run(); denser(); }, { once: true });
+      denser();
       new MutationObserver(() => this.run()).observe(document.documentElement, { attributeFilter: ["data-theme"] });
       matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => this.run());
       document.addEventListener("visibilitychange", () => { if (!document.hidden) this.run(); });
     })());
   }
 
+  /** The graphics are gone: go on without them, from wherever this was. */
+  private lose() {
+    const { move } = this;
+    this.stage?.canvas.remove();
+    this.stage = this.readying = this.album = this.sweep = this.move = null;
+    this.sweeping = this.moving = false;
+    for (const { canvas, bed, flower, bare, done } of this.unpainted.splice(0)) if (!bare) { plainly(canvas, bed, flower); done(); }
+    this.plain = true;
+    if (this.way) this.settle();
+    else if (this.asked !== this.view) void this.change();
+    if (move) void this.refit();
+  }
+
   private size(height: number) { this.stage?.resize(document.documentElement.clientWidth, Math.max(innerHeight, height)); }
 
   /** Put her page in, unseen, and grow its tree, for no more than `slice` ms at a stretch. */
   private mounting: Promise<void> | null = null;
+  private round = 0;
   private mount(slice: number) {
     return (this.mounting ??= (async () => {
-      const { route } = router;
-      await Promise.all([this.prepare(), route.page === "daughter" ? beds.load((this.asked = route.view)) : (this.asked = "mlp")]);
+      const { route } = router, round = ++this.round;
+      await Promise.all([this.prepare(), route.page === "daughter" ? beds.load((this.asked = route.view)).catch(() => { this.asked = "mlp"; }) : (this.asked = "mlp")]);
+      // (Given up meanwhile: there is no page to put in.)
+      if (round !== this.round) return;
       this.view = this.asked;
       this.bed = beds.have[this.view]!;
       await nextFrame();
@@ -266,11 +289,13 @@ class Director {
       await tick();
       await document.fonts.ready;
       await breath();
+      if (round !== this.round) return;
       const first = await this.lay(slice);
       await breath();
+      if (round !== this.round) return;
       if (this.stage && this.tree) this.stage.plant(this.tree, this.bed);
-      if (this.stage && first) { await breath(); if (!this.way && !this.resting) this.stage.warm(); }
-    })());
+      if (this.stage && first) { await breath(); if (!this.way && !this.resting) this.stage?.warm(); }
+    })().catch((error) => { this.mounting = null; throw error; }));
   }
   /** Take her page's things away with it. */
   private drop() {
@@ -286,6 +311,7 @@ class Director {
     this.stretch(1);
     clearTimeout(this.settling);
     this.mounting = null;
+    this.round += 1;
     this.stains = [];
     this.chosen = null;
     this.puffs = [];
@@ -314,13 +340,15 @@ class Director {
     const { set } = this;
     if (!set) return null;
     // (On a small screen the tree says how tall its part of the page is. Measured here without what it last said.)
-    const { style } = set.hero, tall = style.height;
+    const { style } = set.hero, tall = style.height, down = scrollY;
     style.transition = "none";
     style.height = "";
     const base = set.hero.getBoundingClientRect(), box = set.words.getBoundingClientRect(), tools = set.tools.getBoundingClientRect();
     style.height = tall;
     void set.hero.offsetHeight;
     style.transition = "";
+    // (A page that is shorter for a moment can't stay scrolled so far down.)
+    if (scrollY !== down) scrollTo({ top: down, behavior: "instant" });
     const within = ({ left, top, right, bottom }: DOMRect) => ({ left: left - base.left, top: top - base.top, right: right - base.left, bottom: bottom - base.top });
     const bed = await beds.load(view), grown = await grow(slice, GROWS[view](bed, base.width, base.height, within(box), within(tools)));
     return this.set === set ? grown : null;
@@ -374,7 +402,8 @@ class Director {
   private async change() {
     const view = this.asked;
     if (view === this.view || !this.set) return;
-    const tree = await this.treeFor(view, 14).catch(() => null), { stage, set } = this;
+    // (If it can't be loaded, the view is left as it was, and may be asked for again.)
+    const tree = await this.treeFor(view, 14).catch(() => { if (this.asked === view) this.asked = this.view; return null; }), { stage, set } = this;
     // (Asked for another by now, or being resized, or left: whatever comes next sees to it.)
     if (!tree || !set || this.asked !== view || this.sweep || this.move || !this.resting || this.stale) return;
     const to = { view, bed: beds.have[view]!, tree }, box = set.hero.getBoundingClientRect();
@@ -429,10 +458,12 @@ class Director {
   }
   /** The window is changing size. The tree stretches with it, and grows again to fit once it has stopped. */
   resized() {
-    if (!this.set || !this.tree) return;
+    if (!this.set) return;
+    if (!this.tree) { this.stale = true; return; }
     // Made ready and not on yet: put away, to be made again at the new size.
-    if (!this.there && !this.way) { this.drop(); show("on", null); return; }
+    if (!this.there && !this.way) { this.drop(); this.size(innerHeight); show("on", null); return; }
     this.stale = true;
+    this.reread();
     this.grove.clear();
     this.fitting += 1;
     // (Between two beds: be done with that at once.)
@@ -447,14 +478,15 @@ class Director {
    * branches grow back out to them. */
   private async refit() {
     if (!this.set || !this.resting) return;
-    this.stale = false;
     const turn = ++this.fitting, view = this.view, grown = await this.grown(8, view);
     if (!grown || turn !== this.fitting || !this.resting) return;
+    this.stale = false;
     const { stage } = this;
     if (!stage || still()) {
       this.take(grown);
       if (stage) this.replant(grown);
       this.ahead();
+      if (this.asked !== this.view) void this.change();
       return;
     }
     const wide = document.documentElement.clientWidth;
@@ -525,6 +557,8 @@ class Director {
     const turn = ++this.turn;
     // Under way already: turn it round where it is.
     if (this.way) { this.way = there ? 1 : -1; this.resting = false; if (!there) this.cover(false); this.run(); return; }
+    // On its way back, but still whole.
+    if (there && this.film === END) return this.settle();
     void (there ? this.arrive(how, turn) : this.leave(how, turn));
   }
 
@@ -532,6 +566,7 @@ class Director {
     const film = how === "film";
     if (!film) show(passage.site === "off" ? "off" : "under", passage.Hers);
     await this.mount(film ? 8 : 14);
+    if (turn !== this.turn) return;
     hold(film);
     if (scrollY) { if (film) await glide(); else scrollTo({ top: 0, behavior: "instant" }); }
     if (turn !== this.turn) return;
@@ -576,6 +611,7 @@ class Director {
 
   /** The site's name, as red as hers, where the wash will leave it. */
   private redden() {
+    this.blush?.remove();
     const mark = document.querySelector<HTMLElement>(".site .mark");
     if (!mark) return;
     const box = mark.getBoundingClientRect();
@@ -600,6 +636,9 @@ class Director {
     this.blush = null;
     void blush?.animate({ opacity: [1, 0] }, { duration: 2600, easing: "cubic-bezier(.45,.05,.55,1)", fill: "forwards" }).finished.finally(() => blush.remove());
   }
+
+  /** Whether her page is only made ready, and the site is on. */
+  get waiting() { return this.over && !this.there && !this.way; }
 
   private begin(way: 1 | -1) {
     this.way = way;
@@ -642,7 +681,7 @@ class Director {
     set.root.style.clipPath = this.blown ? "none" : `circle(${whole ? 1e5 : clear}px at ${this.origin[0]}px ${this.origin[1]}px)`;
     document.documentElement.toggleAttribute("data-daughter", this.blown || this.film >= COVERED);
     for (const one of this.entrances) one.currentTime = this.film * 1000;
-    if (this.blown) this.cursor.is("leaf"); else this.cursor.drift(this.film, set.mark.getBoundingClientRect(), this.stage!.spine);
+    if (this.blown) this.cursor.is("leaf"); else this.cursor.drift(this.film, this.stage!.spine);
   }
 
   /** Her page alone, at rest. */
@@ -692,10 +731,16 @@ class Director {
   /** A blossom is chosen: a stain of its colour spreads through the paper behind it, and the last one's dries away. */
   choose(seat: Seat) {
     this.chosen = seat;
+    this.reread();
     const kept = this.stains.at(-1), flower = seat.f;
     if (kept && kept.x === seat.x && kept.y === seat.y) return;
     this.stains = [...this.stains.slice(-2), { x: seat.x, y: seat.y, kind: this.bed.ones[flower].kind, seed: flower % 61, spread: 0, left: 1 }];
     this.run();
+  }
+  private reread() {
+    if (!this.set) return;
+    const base = this.set.hero.getBoundingClientRect(), { left, top, right, bottom } = this.set.words.getBoundingClientRect();
+    this.text = [left - base.left, top - base.top, right - base.left, bottom - base.top];
   }
   /** Which blossoms are out (null for all of them), and which are lifted. */
   mood(shown: Set<number> | null, lifted: Set<number>) {
@@ -769,7 +814,12 @@ class Director {
   bloom(bed: Bed, flower: number, done: () => void): HTMLCanvasElement {
     const night = theme.mode === "dark" ? 1 : 0, key = `${bed.view} ${flower} ${night}`;
     let canvas = this.blooms.get(key);
-    if (canvas) return canvas;
+    if (canvas) {
+      // (Asked for by another part of the page a moment ago, and not painted yet.)
+      const due = this.unpainted.find((one) => one.canvas === canvas), first = due?.done;
+      if (due) due.done = () => { first!(); done(); };
+      return canvas;
+    }
     canvas = document.createElement("canvas");
     canvas.width = canvas.height = BLOOM.size * 2;
     this.blooms.set(key, canvas);
@@ -819,7 +869,7 @@ class Director {
       this.run();
       await Promise.all(waits);
       return sheet;
-    })());
+    })().catch((error) => { this.album = null; throw error; }));
   }
 
   clear() { this.stage?.canvas.remove(); }
@@ -871,16 +921,18 @@ class Director {
   private run() {
     if (this.running || !this.stage) return;
     this.last = performance.now();
-    this.running = requestAnimationFrame((now) => this.frame(now));
+    this.next();
   }
+  /** On to the next frame. (The clock runs on from the start of this one, so the time it took to draw isn't lost.) */
+  private next() { this.running = requestAnimationFrame((now) => this.frame(now)); }
 
   private look(on = true) {
     return {
-      film: this.film, time: this.time, front: this.blown || this.film >= END ? -1 : front(this.film, this.far), grow: (this.move ? this.wood : on ? growth(this.film) : 0) * (1 - this.lent.wood),
+      film: this.film, time: this.time, front: this.blown || this.film >= END ? -1 : front(this.film, this.far), moon: this.film >= END ? -1 : Math.max(0, front(this.film, this.far)), grow: (this.move ? this.wood : on ? growth(this.film) : 0) * (1 - this.lent.wood),
       rings: this.rings.map(({ born, reach, strength, width }) => { const t = (this.time - born) / 0.95; return { radius: reach * (1 - (1 - Math.min(1, t)) ** 1.8), strength: strength * (1 - t) ** 1.4, width: width * (1 + t) }; }),
       night: this.night,
       stains: this.stains.map((stain) => ({ ...stain, left: stain.left * smooth(2.8, END, this.film) * (this.sweep ? 1 - smooth(0, 0.5, this.sweep.t) : 1) * (1 - this.lent.flowers) })),
-      sweep: this.sweep ? this.sweep.t : -1, calm: this.calm, phase: this.phase,
+      text: this.text, sweep: this.sweep ? this.sweep.t : -1, calm: still() ? 0 : this.calm, phase: this.phase,
     };
   }
 
@@ -890,7 +942,7 @@ class Director {
     if (!stage || document.hidden) return;
     const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
     this.last = now;
-    this.time += dt;
+    if (!still()) this.time += dt;
     this.night = ease(this.night, theme.mode === "dark" ? 1 : 0, dt, 0.7);
     this.rings = this.rings.filter(({ born }) => this.time - born < 0.95);
     if (this.way) {
@@ -909,7 +961,7 @@ class Director {
     const seen = this.down < stage.height + 40, sitter = this.portrait?.get();
     if (sitter && this.portrait && performance.now() - this.portrait.seen > 0 && (this.portrait.seen === 0 || this.night > 0 && this.night < 1)) {
       const ctx = sitter.canvas.getContext("2d");
-      if (ctx) stage.portrait(ctx, sitter.size, { bed: beds.have[sitter.view]!, flower: sitter.flower }, { r: sitter.size * (sitter.view === "mlp" || sitter.view === "tokens" ? 0.47 : 0.41), open: sitter.open, big: true, night: this.night });
+      if (ctx && stage.portrait(ctx, sitter.size, { bed: beds.have[sitter.view]!, flower: sitter.flower }, { r: sitter.size * (sitter.view === "mlp" || sitter.view === "tokens" ? 0.47 : 0.41), open: sitter.open, big: true, night: this.night }) && sitter.under) blend(ctx, ...sitter.under);
       this.portrait.seen = 1;
     }
     for (const { canvas, bed, flower, night, bare, done } of this.unpainted.splice(0, 8)) {
@@ -926,7 +978,7 @@ class Director {
     }
     if (once) return;
     if (this.way > 0 && this.film >= END || this.way < 0 && this.film <= 0) { if (this.way > 0) this.settle(); else this.away(); }
-    if (this.way || this.move || this.sweep || this.rings.length || this.unpainted.length || (this.resting && seen && this.lent.wood < 1) || this.time < this.falling) this.run();
+    if (!this.running && this.stage && (this.way || this.move || this.sweep || this.rings.length || this.unpainted.length || (this.resting && seen && this.lent.wood < 1) || this.time < this.falling)) this.next();
   }
   /** The tree is on screen again. */
   wake() { this.run(); }
@@ -938,6 +990,19 @@ export { PAPER };
 
 /** A small screen's tree says how tall its part of the page is; on a large one the window does. */
 function hero(of: HTMLElement, tree: Tree) { of.style.height = tree.groups.length ? `${tree.height}px` : ""; }
+
+/** Lay a picture back over a canvas, `left` of it, and the rest of what is there now. */
+function blend(ctx: CanvasRenderingContext2D, was: HTMLCanvasElement, left: number) {
+  const { width, height } = ctx.canvas;
+  ctx.save();
+  ctx.globalAlpha = 1 - left;
+  ctx.globalCompositeOperation = "destination-in";
+  ctx.fillRect(0, 0, width, height);
+  ctx.globalAlpha = left;
+  ctx.globalCompositeOperation = "lighter";
+  ctx.drawImage(was, 0, 0, width, height);
+  ctx.restore();
+}
 
 /** A flower without WebGL: five round petals and the character. */
 function plainly(canvas: HTMLCanvasElement, bed: Bed, flower: number) {

@@ -39,7 +39,7 @@
 
 <span class="verse" class:on>
   <span class="side" lang="zh-Hant" aria-hidden={on} bind:this={line}>
-    {#each chinese as piece, i (i)}<span class="piece" class:hit={piece.hit} class:to={piece.to} class:same={reading.letter && piece.text === reading.letter} style:--i={i} data-zi={gloss(piece.text) && !/[~⏎]/.test(piece.text) ? piece.text : undefined}>{shown(piece.text)}</span>{/each}
+    {#each chinese as piece, i (i)}<span class="piece" class:hit={piece.hit} class:to={piece.to} class:same={reading.letter && piece.text === reading.letter} style:--i={i} data-zi={gloss(piece.text) && !/[~⏎ ]/.test(piece.text) ? piece.text : undefined}>{shown(piece.text)}</span>{/each}
     {#if thread}<svg class="thread" aria-hidden="true"><path pathLength="1" d={thread} /></svg>{/if}
   </span>
   <span class="side english" aria-hidden={!on}>

@@ -43,12 +43,16 @@ export interface Look {
   time: number;
   /** The wash's edge, px from the mark, or under 0 for none. */
   front: number;
+  /** The same for the moon, which comes in behind it with no wash as well (under 0: it is out). */
+  moon: number;
   grow: number;
   rings: readonly { radius: number; strength: number; width: number }[];
   /** Day (0) or night (1). */
   night: number;
   /** The stains behind the chosen blossom and the one chosen before it: where, of which kind, how far spread and how much is left. */
   stains: readonly { x: number; y: number; kind: number; seed: number; spread: number; left: number }[];
+  /** Where the page's words are (left, top, right, bottom): no stain runs under them. */
+  text: readonly [number, number, number, number];
   /** How far the change to the next bed has gone (0 to SWEEP), or under 0 for none. */
   sweep: number;
   /** How many petals drift: all (1), or none while the beds change. */
@@ -119,6 +123,8 @@ export class Stage {
   private sheet: WebGLTexture;
   private glyphs: WebGLTexture;
   private grain: WebGLTexture;
+  /** The tallest canvas this computer can draw, in its own pixels. */
+  private most: number;
   private grained = "";
   private about = [new Float32Array(PLACES * ROWS * 4), new Float32Array(PLACES * ROWS * 4)];
   private rows = new Float32Array(0);
@@ -135,6 +141,7 @@ export class Stage {
     const gl = this.canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: true, depth: false, stencil: false });
     if (!gl) throw new Error("No WebGL 2");
     this.gl = gl;
+    this.most = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), ...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
     const make = (vertex: string, fragment: string) => { const made = program(gl, vertex, fragment); return { program: made, at: uniforms(gl, made) }; };
     this.made = { wood: make(WOOD_VERTEX, WOOD_FRAGMENT), petal: make(PETAL_VERTEX, PETAL_FRAGMENT), wash: make(WASH_VERTEX, WASH_FRAGMENT), moon: make(SPOT_VERTEX, MOON_FRAGMENT), stain: make(SPOT_VERTEX, STAIN_FRAGMENT), grain: make(WASH_VERTEX, GRAIN_FRAGMENT) };
 
@@ -237,7 +244,7 @@ export class Stage {
 
   /** The canvas's size in px, and how many device pixels it draws to each (at most two, and at most nine million in all). */
   resize(width: number, height: number) {
-    const sharp = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(9e6 / (width * height)));
+    const sharp = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(9e6 / (width * height)), this.most / Math.max(width, height));
     if (width === this.width && height === this.height && sharp === this.sharp) return;
     [this.width, this.height, this.sharp] = [width, height, sharp];
     this.canvas.width = Math.round(width * sharp);
@@ -270,7 +277,7 @@ export class Stage {
 
   /** Draw everything once and wipe it, so that nothing is left for the first real frame to compile. */
   warm() {
-    const { stains, ...rest } = { film: END - 1, time: 0, front: 200, grow: 1, night: 0.5, rings: [{ radius: 100, strength: 0.1, width: 20 }], stains: [{ x: 0, y: 0, kind: 0, seed: 0, spread: 1, left: 1 }], sweep: -1, calm: 1, phase: [-1, 1, 1] as const };
+    const { stains, ...rest } = { film: END - 1, time: 0, front: 200, moon: 200, grow: 1, night: 0.5, rings: [{ radius: 100, strength: 0.1, width: 20 }], stains: [{ x: 0, y: 0, kind: 0, seed: 0, spread: 1, left: 1 }], text: [-9, -9, -9, -9] as const, sweep: -1, calm: 1, phase: [-1, 1, 1] as const };
     this.draw({ ...rest, stains });
     this.gl.finish();
     this.clear();
@@ -603,7 +610,7 @@ export class Stage {
         gl.uniform1f(at("uTime"), look.time);
         gl.uniform4f(at("uSpot"), x * this.across, y, r, 4);
         gl.uniform2f(at("uOrigin"), ...this.origin);
-        gl.uniform1f(at("uFront"), look.film < END ? Math.max(0, look.front) : -1);
+        gl.uniform1f(at("uFront"), look.moon);
         gl.bindVertexArray(this.square);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
@@ -612,6 +619,7 @@ export class Stage {
         const at = use(made.stain);
         gl.uniform4f(at("uSpot"), stain.x * this.across, stain.y, tree.gap * 2.5, 1.25);
         gl.uniform2f(at("uStain"), stain.spread, stain.left);
+        gl.uniform4f(at("uText"), ...look.text);
         gl.uniform1f(at("uSeed"), stain.seed);
         gl.uniform3fv(at("uPigment"), new Float32Array(PIGMENT[stain.kind].slice(1).flat()));
         gl.bindVertexArray(this.square);

@@ -298,7 +298,7 @@ function unfurlWorker(card: string[]): string {
   const tools = AGENT_TOOLS.filter((tool) => !tool.page).map(({ name, title, description, inputSchema, outputSchema }) => ({ name, title, description, inputSchema, ...(outputSchema ? { outputSchema } : {}) }));
   const site = {
     name: SITE_NAME, title: HOME_TITLE, description: DESCRIPTION, snippet: SNIPPET, origin: ORIGIN, picture: CARD.url, pictureAlt: CARD.alt, catalog: catalog.origin,
-    daughter: { ...DAUGHTER, picture: HER_CARD.url, pictureAlt: HER_CARD.alt },
+    daughter: { ...DAUGHTER, picture: HER_CARD.url, pictureAlt: HER_CARD.alt, icon: "/daughter.png", iconSvg: "/daughter.svg", iconTouch: "/daughter-touch.png" },
     defaultModel: DEFAULT_MODEL, order: MODEL_ORDER, builds, models, card,
     source: SOURCE, mcpName: MCP_NAME, mcpVersion: MCP_VERSION, instructions: AGENT_INSTRUCTIONS, tools,
   };

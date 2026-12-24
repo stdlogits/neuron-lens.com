@@ -1,5 +1,6 @@
 // What Daughter's neurons are for, as kinds of character: her 382 characters and marks, each sorted once by its main use
 // in her verse. A blossom takes the colour of the kind its neuron fires on most.
+import { showTip } from "@stdlogits/logprob";
 import type { Neuron } from "./neurons";
 
 export interface Kind {
@@ -42,10 +43,16 @@ export function mixOf({ peaks, drivers }: Pick<Neuron, "peaks" | "drivers">): nu
   }
   return share;
 }
-/** Tint the hover card like the petals of a kind; null takes the tint out again. */
+let tint: number | null = null, card: HTMLElement | null = null;
+/** Tint the hover card like the petals of a kind; null takes the tint out again. It changes with the card's words, so one
+ * that is still fading away keeps its own. */
 export function tintTip(kind: number | null) {
-  const { style } = document.documentElement;
-  if (kind === null) style.removeProperty("--petal"); else style.setProperty("--petal", KINDS[kind].pigment[1]);
+  tint = kind;
+  if (card?.isConnected) return;
+  // (There is no card until the first tip. An empty one makes it, and shows nothing.)
+  if (!document.getElementById("tip")) showTip(new DOMRect(), {});
+  const made = (card = document.getElementById("tip")!);
+  new MutationObserver(() => { if (tint === null) made.style.removeProperty("--petal"); else made.style.setProperty("--petal", KINDS[tint].pigment[1]); }).observe(made, { childList: true });
 }
 /** The kind a neuron is of, by its place in KINDS. */
 export const kindOfNeuron = (neuron: Pick<Neuron, "peaks" | "drivers">) => { const mix = mixOf(neuron); return mix.indexOf(Math.max(...mix)); };

@@ -164,7 +164,7 @@ function daughterWords({ view, name, path }) {
   const said = "Daughter is a very small language model that seventeen AI agents trained on their own Chinese poetry. See what each of its neurons fires on and writes.", of = name ?? HER_VIEWS[view];
   return {
     title: `${of ? `${of} · ` : ""}Daughter · ${SITE.name}`, heading: of ? `${of} · Daughter` : "Daughter", summary: said, description: said, alt: SITE.daughter.pictureAlt,
-    canonical: `${SITE.origin}${path}`, indexed: false, accent: "#a43b2c", page: `<h1>${of ?? "Daughter"}</h1>\n<p>${said}</p>`,
+    canonical: `${SITE.origin}${path}`, indexed: false, accent: "#a43b2c", icons: true, page: `<h1>${of ?? "Daughter"}</h1>\n<p>${said}</p>`,
   };
 }
 
@@ -628,6 +628,11 @@ function rewrite(page, words, card, circuit, origin) {
     .on("head", { element(element) { element.append(`<link rel="canonical" href="${esc(words.canonical)}">`, { html: true }); } });
   // Discord takes the page's last theme-color; the two with a media query are the browser's.
   if (words.accent) rewriter.on('meta[name="theme-color"]', { element(element) { if (!element.getAttribute("media")) element.setAttribute("content", words.accent); } });
+  // Its own icons, and what they stand in for, which the page puts back when it is left for the site (src/daughter/favicon.ts).
+  if (words.icons) {
+    const icon = (href, more = {}) => ({ element(element) { element.setAttribute("data-site", element.getAttribute("href")); element.setAttribute("href", href); for (const [name, value] of Object.entries(more)) element.setAttribute(name, value); } });
+    rewriter.on('link[rel="icon"][sizes]', icon(SITE.daughter.icon, { sizes: "64x64", type: "image/png" })).on('link[rel="icon"][type="image/svg+xml"]', icon(SITE.daughter.iconSvg)).on('link[rel="apple-touch-icon"]', icon(SITE.daughter.iconTouch));
+  }
   // The unit's card is the size and kind of the site's, so the tags that say those stand.
   if (card) rewriter.on('meta[property="og:image"]', content(card)).on('meta[property="og:image:alt"]', content(words.alt)).on('meta[name="twitter:image:alt"]', content(words.alt));
   // A data block, which no browser runs (so the page's CSP has nothing to say about it), in the head, where Discord looks.

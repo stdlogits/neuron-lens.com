@@ -1,5 +1,6 @@
 {
 "~":["", "new line", "poem start marker"],
+" ":["", "space", "space between phrases"],
 "＊":["", "unknown", "unknown, OOV marker"],
 "。":["", "stop", "period (sentence end)"],
 "我":["wǒ", "I", "I, me"],

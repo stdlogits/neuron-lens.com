@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-32 -32 64 64">
+  <!-- Daughter's tab icon until its page draws the chosen neuron's (src/daughter/favicon.ts): the blossom the page opens on. -->
+  <defs>
+    <radialGradient id="wash" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="32"><stop offset=".12" stop-color="#8a1c2a"/><stop offset=".55" stop-color="#c63f4b"/><stop offset="1" stop-color="#eda79f"/></radialGradient>
+    <path id="petal" d="M0-3.4C-15-8.500-12.500-31.400 0-31.400C12.500-31.400 15-8.500 0-3.400Z"/>
+    <g id="round"><use xlink:href="#petal"/><use xlink:href="#petal" transform="rotate(72)"/><use xlink:href="#petal" transform="rotate(144)"/><use xlink:href="#petal" transform="rotate(216)"/><use xlink:href="#petal" transform="rotate(288)"/></g>
+  </defs>
+  <g transform="translate(0 1.5) scale(.96)">
+    <use xlink:href="#round" fill="none" stroke="#8a1c2a" stroke-width="3" stroke-linejoin="round"/>
+    <use xlink:href="#round" fill="url(#wash)"/>
+    <circle r="6.400" fill="#fff3dc"/><circle r="3.200" fill="#8a1c2a"/>
+  </g>
+</svg>

@@ -3,8 +3,8 @@
   // fires on, meets and writes, the lines it fires in, and how often and how hard it does. A neuron of Daughter's attention
   // keeps the site's names for its parts (explorer/unit/KQUnit.svelte); a character, those of the site's token
   // (explorer/TokenView.svelte).
-  import { onMount, untrack } from "svelte";
-  import { IconButton, MorphText, Switch } from "@stdlogits/logprob";
+  import { onMount, tick, untrack } from "svelte";
+  import { IconButton, MorphText, Switch, reducedMotion } from "@stdlogits/logprob";
   import { percent } from "../lib/data";
   import { href } from "../lib/router.svelte";
   import { beds, isSide, ofLetter, placeOf, type View } from "./beds.svelte";
@@ -17,16 +17,20 @@
   import Mark from "./Mark.svelte";
   import Verse from "./Verse.svelte";
 
-  let { view, flower, seek }: { view: View; flower: number; seek: (letter: string) => void } = $props();
-  const bed = $derived(beds.have[view]!);
-  const here = $derived(bed.ones[flower]);
-  const mlp = $derived(view === "mlp" ? neuron(here.layer, here.index) : null);
-  const unit = $derived(isSide(view) ? beds.unit(view, here.layer, here.index)! : null);
-  const letter = $derived(view === "tokens" ? beds.letters!.find(({ id }) => id === here.index)! : null);
-  const one = $derived(mlp ?? unit);
+  interface Which { view: View; flower: number }
+  /** What is read here; and what is chosen, which the heading is on at once. While they differ the last one's words dry
+   * away, and its flower closes. */
+  let { view, flower, to, seek }: Which & { to: Which; seek: (letter: string) => void } = $props();
+  const going = $derived(to.view !== view || to.flower !== flower);
+  function all(view: View, flower: number) {
+    const bed = beds.have[view]!, here = bed.ones[flower], mlp = view === "mlp" ? neuron(here.layer, here.index) : null, unit = isSide(view) ? beds.unit(view, here.layer, here.index)! : null;
+    return { bed, here, mlp, unit, one: mlp ?? unit, letter: view === "tokens" ? beds.letters!.find(({ id }) => id === here.index)! : null };
+  }
+  const { bed, here, mlp, unit, one, letter } = $derived(all(view, flower));
+  const top = $derived(all(to.view, to.flower));
   const lines = $derived(mlp ? mlp.contexts : isSide(view) ? beds.lines?.[view][here.layer][here.index] ?? null : null);
   $effect(() => { if (isSide(view)) void beds.read().catch(() => {}); });
-  const beside = (by: number) => href(placeOf(view, bed.ones[(flower + by + bed.ones.length) % bed.ones.length]));
+  const beside = (by: number) => href(placeOf(to.view, top.bed.ones[(to.flower + by + top.bed.ones.length) % top.bed.ones.length]));
 
   /** Whether an OV neuron of layer 1 looks at one character for another that layer 0 has already carried there. */
   const brought = $derived(view === "ov" && here.layer === 1 && unit !== null && unit.meets[0]?.[0] !== here.token);
@@ -50,22 +54,50 @@
   };
   let picture = $state<HTMLCanvasElement>(), size = $state(280);
   const SHARP = typeof devicePixelRatio === "number" ? Math.min(2, devicePixelRatio) : 1;
-  // It closes a little and opens again as the neuron changes.
-  let opened = 0, opening = 0;
+  // It closes as the last one's words dry away, and opens as the next one, whose colours come up through it.
+  let opened = 0, opening = 0, was: HTMLCanvasElement | null = null, left = 0, drawn = "";
   $effect(() => {
-    const goal = 0.72 + 0.28 * here.open;
+    const name = `${view} ${flower}`, goal = going ? 0.42 : 0.72 + 0.28 * here.open;
     cancelAnimationFrame(opening);
-    const from = untrack(() => opened), began = performance.now();
+    if (drawn && drawn !== name && picture) {
+      was = document.createElement("canvas");
+      [was.width, was.height] = [picture.width, picture.height];
+      was.getContext("2d")!.drawImage(picture, 0, 0);
+      left = 1;
+    }
+    drawn = name;
+    if (reducedMotion()) { [opened, left] = [goal, 0]; director.redraw(); return; }
+    const from = opened, held = left, began = performance.now(), takes = going ? 180 : 640;
     const move = (now: number) => {
-      const t = Math.min(1, (now - began) / 760), dip = Math.min(from, 0.42);
-      opened = t < 0.32 ? from + (dip - from) * Math.sin((t / 0.32) * (Math.PI / 2)) : dip + (goal - dip) * (1 - (1 - (t - 0.32) / 0.68) ** 3);
+      const t = Math.max(0, Math.min(1, (now - began) / takes)), eased = going ? 1 - (1 - t) ** 2 : t * t * (3 - 2 * t);
+      opened = from + ((going ? Math.min(goal, from) : goal) - from) * eased;
+      left = Math.max(0, held - Math.max(0, now - began) / 210);
       director.redraw();
-      if (t < 1) opening = requestAnimationFrame(move);
+      if (t < 1 || left > 0) opening = requestAnimationFrame(move);
     };
     opening = requestAnimationFrame(move);
     return () => cancelAnimationFrame(opening);
   });
-  onMount(() => director.sit(() => (picture && size ? { canvas: picture, size, view, flower, open: opened } : null)));
+  // (A new size empties its canvas.)
+  $effect(() => { void size; director.redraw(); });
+  onMount(() => director.sit(() => (picture && size ? { canvas: picture, size, view, flower, open: opened, under: was && left > 0 ? [was, left] : undefined } : null)));
+
+  // What stays from one to the next, its headings and its figures, glides to where the new words leave it.
+  let article = $state<HTMLElement>();
+  const stays = () => new Map([...article?.querySelectorAll<HTMLElement>("[data-stays]") ?? []].map((one) => [one.dataset.stays!, one]));
+  $effect.pre(() => {
+    void [view, flower];
+    untrack(() => {
+      if (!article || reducedMotion()) return;
+      const before = new Map([...stays()].map(([name, one]) => [name, one.getBoundingClientRect().top]));
+      void tick().then(() => {
+        for (const [name, one] of stays()) {
+          const by = (before.get(name) ?? one.getBoundingClientRect().top) - one.getBoundingClientRect().top;
+          if (Math.abs(by) > 0.5) one.animate({ translate: [`0 ${by}px`, "0 0"] }, { duration: 420, easing: "cubic-bezier(.2,.5,.3,1)" });
+        }
+      });
+    });
+  });
 
   // --- lines turned over one at a time ------------------------------------------------------------------------------
   let turned = $state.raw<ReadonlySet<string>>(new Set());
@@ -82,7 +114,7 @@
 
   let copied = $state(false);
   async function copy() {
-    try { await navigator.clipboard.writeText(location.origin + href(placeOf(view, here))); copied = true; setTimeout(() => { copied = false; }, 1600); } catch { /* clipboard blocked: the address bar still has the link */ }
+    try { await navigator.clipboard.writeText(location.origin + href(placeOf(to.view, top.here))); copied = true; setTimeout(() => { copied = false; }, 1600); } catch { /* clipboard blocked: the address bar still has the link */ }
   }
 </script>
 
@@ -90,10 +122,10 @@
   <span class="face" class:off={reading.english} lang="zh-Hant">{written(token)}</span><span class="face word" class:off={!reading.english}>{gloss(token)?.[1] ?? written(token)}</span>
 {/snippet}
 
-{#snippet letters(list: [string, number][], top: number, share: boolean)}
-  <span class="letters">
+{#snippet letters(list: [string, number][], most: number, share: boolean, n = 0)}
+  <span class="letters soak" style:--n={n}>
     {#each list as [token, value], i (token + i)}
-      <button type="button" class="letter" class:same={token === reading.letter} data-zi={token} style:--much={Math.max(0.12, value / top)} aria-label="{written(token)}{gloss(token) ? `, ${gloss(token)![1]}` : ''}{share ? `, ${percent(value / 64)} of its strongest firings` : ''}" onclick={() => seek(token)}>
+      <button type="button" class="letter" class:same={token === reading.letter} data-zi={token} style:--much={Math.max(0.12, value / most)} aria-label="{written(token)}{gloss(token) ? `, ${gloss(token)![1]}` : ''}{share ? `, ${percent(value / 64)} of its strongest firings` : ''}" onclick={() => seek(token)}>
         {@render faces(token)}{#if share}<span class="share">{percent(value / 64)}</span>{/if}
       </button>
     {/each}
@@ -113,64 +145,66 @@
   </ol>
 {/snippet}
 
-<article class="unit" data-leaf>
+<article class="unit" class:going data-leaf bind:this={article}>
   <header>
     <div class="name">
-      <h2>{#if letter}<span lang="zh-Hant" class="token">{written(letter.token)}</span>{#if gloss(letter.token)?.[0]}<span class="roman">{gloss(letter.token)![0]}</span>{/if}{:else}<MorphText text={here.id} />{/if}</h2>
+      <h2>{#if top.letter}<span lang="zh-Hant" class="token">{written(top.letter.token)}</span>{#if gloss(top.letter.token)?.[0]}<span class="roman">{gloss(top.letter.token)![0]}</span>{/if}{:else}<MorphText text={top.here.id} />{/if}</h2>
       <p class="tags">
-        <span data-tip={KINDS[here.kind].note}><Mark kind={here.kind} view={bed.view} />{KINDS[here.kind].name}</span>
-        {#if letter}
-          <span>Token <MorphText text={String(letter.id)} /></span><span data-tip="In all its verse">Seen <MorphText text={count(letter.count)} /> times</span>
-        {:else if one}
-          {#if unit}<span data-tip={head(here.layer, here.head).attends}><Mark />Head L{here.layer}H{here.head}</span>{/if}
-          <span data-tip="Past a quarter of its typical peak">Fires on <MorphText text={percent(one.act.rate, 1)} /> of characters</span>
+        <span data-tip={KINDS[top.here.kind].note}><Mark kind={top.here.kind} view={top.bed.view} />{KINDS[top.here.kind].name}</span>
+        {#if top.letter}
+          <span>Token <MorphText text={String(top.letter.id)} /></span><span data-tip="In all its verse">Seen <MorphText text={count(top.letter.count)} /> times</span>
+        {:else if top.one}
+          {#if top.unit}<span data-tip={head(top.here.layer, top.here.head).attends}><Mark />Head L{top.here.layer}H{top.here.head}</span>{/if}
+          <span data-tip="Past a quarter of its typical peak">Fires on <MorphText text={percent(top.one.act.rate, 1)} /> of characters</span>
         {/if}
       </p>
     </div>
     <div class="tools">
-      {#if letter}<Switch checked={reading.distinctive} onchange={() => { reading.distinctive = !reading.distinctive; }} label="Distinctive" hint="Against every character" />{/if}
+      {#if top.letter}<Switch checked={reading.distinctive} onchange={() => { reading.distinctive = !reading.distinctive; }} label="Distinctive" hint="Against every character" />{/if}
       <Switch checked={reading.english} onchange={() => reading.translate()} label="English" hint="Translate the Chinese" />
       <div class="steps">
-        <span class="where"><MorphText text={`${flower + 1} / ${bed.ones.length}`} /></span>
-        <IconButton icon="up" label={letter ? "Seen more often" : "Previous neuron"} href={beside(-1)} replace />
-        <IconButton icon="down" label={letter ? "Seen less often" : "Next neuron"} href={beside(1)} replace />
+        <span class="where"><MorphText text={`${to.flower + 1} / ${top.bed.ones.length}`} /></span>
+        <IconButton icon="up" label={top.letter ? "Seen more often" : "Previous neuron"} href={beside(-1)} replace />
+        <IconButton icon="down" label={top.letter ? "Seen less often" : "Next neuron"} href={beside(1)} replace />
         <IconButton icon={copied ? "check" : "link"} label={copied ? "Link copied" : "Copy link"} onclick={copy} />
       </div>
     </div>
   </header>
 
   <div class="faces">
-    <figure bind:clientWidth={size} class:lone={bed.petals === 1}>
+    <figure bind:clientWidth={size} class:lone={bed.petals === 1} data-stays="flower">
       <canvas bind:this={picture} width={Math.round(size * SHARP)} height={Math.round(size * SHARP)} aria-hidden="true"></canvas>
-      {#key `${view} ${flower}`}
+      <div class="dries">{#key `${view} ${flower}`}
         {#each petals as token, i (i)}
           {@const [x, y] = spot(i)}
           <button type="button" class="petal" class:same={token === reading.letter} data-zi={token} style:left="{x}%" style:top="{y}%" style:--i={i} style:--much={onto(token) / 64} aria-label="{written(token)}, {gloss(token)?.[1] ?? ''}: find it in the tree" onclick={() => seek(token)}>{@render faces(token)}</button>
         {/each}
-      {/key}
+      {/key}</div>
     </figure>
     {#key `${view} ${flower}`}
       <div class="words">
         {#if letter}
-          <p class="label soak meaning">{gloss(letter.token)?.[2] ?? ""}</p>
+          <div class="dries"><p class="label soak meaning">{gloss(letter.token)?.[2] ?? ""}</p></div>
           <section>
-            <h3 data-tip="Its embedding row, read forward">Leads Daughter to say</h3>
-            {@render drift(reading.distinctive ? letter.leadsMost : letter.leads)}
+            <h3 data-tip="Its embedding row, read forward" data-stays="leads">Leads Daughter to say</h3>
+            <div class="dries">{@render drift(reading.distinctive ? letter.leadsMost : letter.leads)}</div>
           </section>
           <section>
-            <h3 data-tip="Its unembedding row, read back">Said after</h3>
-            {@render drift(reading.distinctive ? letter.afterMost : letter.after)}
+            <h3 data-tip="Its unembedding row, read back" data-stays="after">Said after</h3>
+            <div class="dries">{@render drift(reading.distinctive ? letter.afterMost : letter.after)}</div>
           </section>
         {:else}
           {#each says as { title, tip, text, sure, letters: list, share }, i (title)}
             <section>
-              <h3 data-tip={tip}>{title} <span class="sure" data-tip="How sure the label is">{percent(sure)}</span></h3>
-              <p class="label soak" style:--n={i}><Label {text} /></p>
-              {#if list?.length}{@render letters(list, list[0][1], share ?? false)}{/if}
-              {#if brought && !i}<p class="by">Layer 0 has already brought {written(here.token)} to them.</p>{/if}
+              <h3 data-tip={tip} data-stays={title}>{title} <span class="sure dries" data-tip="How sure the label is"><span class="soak">{percent(sure)}</span></span></h3>
+              <div class="dries">
+                <p class="label soak" style:--n={i}><Label {text} /></p>
+                {#if list?.length}{@render letters(list, list[0][1], share ?? false, i + 1)}{/if}
+                {#if brought && !i}<p class="by soak" style:--n="2">Layer 0 has already brought {written(here.token)} to them.</p>{/if}
+              </div>
             </section>
           {/each}
-          <p class="by">Labels by Gemini 4 Neon</p>
+          <p class="by" data-stays="labels">Labels by Gemini 4 Neon</p>
         {/if}
       </div>
     {/key}
@@ -178,7 +212,8 @@
 
   {#if one}
     <section>
-      <h3 data-tip="Its strongest firings, each over its hardest">In its poems</h3>
+      <h3 data-tip="Its strongest firings, each over its hardest" data-stays="poems">In its poems</h3>
+      <div class="dries">
       {#key `${view} ${flower} ${lines !== null}`}
         <ol class="lines" style:min-height={lines ? undefined : "194px"}>
           {#each lines ?? [] as [line, english, much], i (line)}
@@ -191,26 +226,27 @@
         </ol>
       {/key}
       {#if unit}<p class="by marks"><span class="on">Circled</span>, where it fires. <span class="to">Underlined</span>, {view === "k" ? "what finds it" : "what it looks at"}.{#if unit.shifted}{" "}<span data-tip="Half of each key is taken one character back" class="aside">{view === "q" ? "It lands one character past its match." : "It marks the character after the one it fires on."}</span>{/if}</p>{/if}
+      </div>
     </section>
 
     <div class="facts">
       {#key `${view} ${flower}`}
         <section>
-          <h3 data-tip="The characters its 64 strongest firings are on">Peaks on</h3>
-          {@render letters(one.peaks.slice(0, 5), one.peaks[0][1], true)}
+          <h3 data-tip="The characters its 64 strongest firings are on" data-stays="peaks">Peaks on</h3>
+          <div class="dries">{@render letters(one.peaks.slice(0, 5), one.peaks[0][1], true, 2)}</div>
         </section>
         <section>
-          <h3 data-tip="The characters after its 64 strongest firings">Comes next</h3>
-          {@render letters(one.next.slice(0, 5), one.next[0][1], true)}
+          <h3 data-tip="The characters after its 64 strongest firings" data-stays="next">Comes next</h3>
+          <div class="dries">{@render letters(one.next.slice(0, 5), one.next[0][1], true, 3)}</div>
         </section>
       {/key}
       <section>
-        <h3 data-tip="Share of characters past a quarter of its typical peak">How often</h3>
-        <dl class="bars">{#each often as [name, rate] (name)}<div><dt>{name}</dt><dd><i style:--much={rate / most}></i><MorphText text={percent(rate, 1)} /></dd></div>{/each}</dl>
+        <h3 data-tip="Share of characters past a quarter of its typical peak" data-stays="often">How often</h3>
+        <dl class="bars" data-stays="rates">{#each often as [name, rate] (name)}<div><dt>{name}</dt><dd><i style:--much={rate / most}></i><MorphText text={percent(rate, 1)} /></dd></div>{/each}</dl>
       </section>
       <section>
-        <h3>How hard</h3>
-        <dl>
+        <h3 data-stays="hard">How hard</h3>
+        <dl data-stays="peaks of it">
           <div data-tip="At its top firings"><dt>Typical peak</dt><dd><MorphText text={one.act.top.toFixed(2)} /></dd></div>
           <div data-tip="Largest seen"><dt>Top</dt><dd><MorphText text={one.act.max.toFixed(2)} /></dd></div>
           <div data-tip={HEARD[view]}><dt>Share its {written(petals[0])}</dt><dd><MorphText text={`${near} of ${bed.ones.length}`} /></dd></div>

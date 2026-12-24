@@ -8,8 +8,10 @@ import { neurons } from "./neurons";
 import { clamp, seeded } from "./tree";
 
 export interface Bloom { unit: Unit; view: View; /** Its place in its own bed. */ f: number; layer: number; head: number; kind: number; token: string; open: number; /** What all its vines carry, in and out. */ load: number }
-/** A link: `a` drives `b` by `value`, a share of its firing (or, from a Q or K neuron, of where it looks). `step` is when in the model's run it is. */
-export interface Vine { a: number; b: number; value: number; step: 0 | 1 | 2 | 3 }
+/** A link: `a` drives `b` by `value`, a share of its firing. `step` is when in the model's run it is. From a Q or K neuron
+ * there is another measure too: `steers`, how much of all that it steers is in `b`. A link known by that alone (`own`) is
+ * drawn by it. */
+export interface Vine { a: number; b: number; value: number; step: 0 | 1 | 2 | 3; steers?: number; own?: boolean }
 export interface Whole { blooms: Bloom[]; vines: Vine[]; at: Map<string, number>; /** The vines that end at each. */ ends: number[][] }
 
 let whole: Whole | null = null;
@@ -28,11 +30,11 @@ export async function gather(): Promise<Whole> {
   for (const layer of [0, 1]) { for (const head of [0, 1]) for (const view of ["k", "q", "ov"] as const) put(view, layer, head); put("mlp", layer, -1); }
 
   const found = new Map<string, Vine>();
-  const tie = (from: string, to: string, value: number, step: Vine["step"], over = true) => {
+  const tie = (from: string, to: string, value: number, step: Vine["step"]) => {
     const a = at.get(from), b = at.get(to), key = `${a}>${b}`;
     if (a === undefined || b === undefined) return;
     const had = found.get(key);
-    if (!had || over && Math.abs(value) > Math.abs(had.value)) found.set(key, { a, b, value, step });
+    if (!had || Math.abs(value) > Math.abs(had.value)) found.set(key, { a, b, value, step });
   };
   neurons[1].forEach((one, n) => {
     for (const [index, value] of one.from ?? []) tie(`neuron0.${index}`, `neuron1.${n}`, value, 3);
@@ -45,8 +47,14 @@ export async function gather(): Promise<Whole> {
     each(links.ov, (from, value) => tie(from, me, value, 1), "ov");
     if (side === "ov") for (const kind of ["q", "k"] as const) each(links[kind], (from, value) => tie(from, me, value, layer ? 2 : 0), kind);
   } });
-  // (What a Q or K neuron is known to steer from its own side alone.)
-  for (const side of ["q", "k"] as const) all[side].forEach((units, layer) => { for (const { n, links } of units) each(links.feeds, (to, value) => tie(`${side}${layer}.${n}`, to, value, layer ? 2 : 0, false), "ov"); });
+  // And what a Q or K neuron steers, from its own side.
+  for (const side of ["q", "k"] as const) all[side].forEach((units, layer) => { for (const { n, links } of units) each(links.feeds, (to, steers) => {
+    const a = at.get(`${side}${layer}.${n}`)!, b = at.get(to);
+    if (b === undefined) return;
+    const key = `${a}>${b}`, had = found.get(key);
+    if (!had) found.set(key, { a, b, value: steers, step: layer ? 2 : 0, steers, own: true });
+    else if (Math.abs(steers) > Math.abs(had.steers ?? 0)) { had.steers = steers; if (had.own) had.value = steers; }
+  }, "ov"); });
 
   // (The faint first, so that the strong lie over them.)
   const vines = [...found.values()].sort((p, q) => Math.abs(p.value) - Math.abs(q.value)), ends = blooms.map((): number[] => []);

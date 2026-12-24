@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Draws the icons made from the mark (public/favicon.svg) into public/: favicon.ico, apple-touch-icon.png and the
-// manifest's icons. Run this when the mark changes. The social card (public/card.webp) is a picture kept as it is
-// (AGENTS.md), so this leaves it alone.
+// manifest's icons; and those of Daughter's page from its blossom (public/daughter.svg). Run this when either changes. The
+// social card (public/card.webp) is a picture kept as it is (AGENTS.md), so this leaves it alone.
 //
 //   node scripts/site/render.mjs
 
@@ -51,6 +51,16 @@ try {
   const small = [];
   for (const size of [16, 32, 48]) small.push({ size, data: await draw(size, false) });
   await writeFile(at("public/favicon.ico"), ico(small));
+
+  // Daughter's: the blossom as it is, and on its page's paper for a home screen.
+  const blossom = await readFile(at("public/daughter.svg"), "utf8");
+  async function bloom(size, paper) {
+    await icon.setViewportSize({ width: size, height: size });
+    await icon.setContent(`<style>*{margin:0}body{background:${paper ?? "none"}}svg{display:block;box-sizing:border-box;width:${size}px;height:${size}px;padding:${paper ? size * 0.12 : 0}px}</style>${blossom}`);
+    return icon.screenshot({ type: "png", omitBackground: true });
+  }
+  await writeFile(at("public/daughter.png"), await bloom(64));
+  await writeFile(at("public/daughter-touch.png"), await bloom(180, "#f8f6f0"));
 } finally {
   await browser.close();
 }
