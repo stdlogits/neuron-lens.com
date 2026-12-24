@@ -654,11 +654,18 @@ function options(argv) {
 
 async function waitForBuild(origin, buildDir, seconds = 120) {
   const local = assetRefs(await readFile(resolve(buildDir, "index.html"), "utf8")).join(" ");
-  for (let waited = 0; waited < seconds; waited += 5) {
-    const response = await get(origin, "/").catch(() => null);
-    if (response?.ok && assetRefs(await response.text()).join(" ") === local) return;
-    if (waited === 0) console.log(`waiting up to ${seconds} s for ${origin} to serve ${buildDir}`);
-    await new Promise((done) => setTimeout(done, 5_000));
+  const served = async (path) => {
+    const response = await get(origin, path).catch(() => null);
+    return Boolean(response?.ok) && assetRefs(await response.text()).join(" ") === local;
+  };
+  // Cloudflare's servers change over one by one: a page may come from this build and, a second later, from the last one.
+  const until = Date.now() + seconds * 1_000;
+  let inRow = 0, said = false;
+  while (inRow < 6 && Date.now() < until) {
+    const all = (await Promise.all(["/", UNIT, "/about"].map(served))).every(Boolean);
+    inRow = all ? inRow + 1 : 0;
+    if (!all && !said) { said = true; console.log(`waiting up to ${seconds} s for ${origin} to serve ${buildDir}`); }
+    await new Promise((done) => setTimeout(done, 1_000));
   }
 }
 
