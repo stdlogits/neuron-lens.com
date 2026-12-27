@@ -59,8 +59,8 @@ It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redire
 - `e2e/`: Playwright specs on a mock catalog (`e2e/fixtures/catalog`, committed: a few units cut from
   `catalog/` by `e2e/fixtures/build.mjs`, ~0.5 MB); `agents.spec.ts` runs the page's WebMCP tools.
 - `CONTRIBUTING.md`, `SECURITY.md`, `.github/` (CI, the issue forms, Dependabot for CI's actions): what
-  the repository tells people outside it. CONTRIBUTING repeats this file's rules that CI can't check,
-  so change it with them. Security reports go through private advisories only, with no email. The
+  the repository tells people outside it. CONTRIBUTING repeats this file's conventions that CI can't
+  check, so the two drift apart unless a change to one reaches the other. Security reports go through private advisories only, with no email. The
   issue forms send the analysis to `stdlogits/neuron-lens` and the design to `stdlogits/logprob`.
 
 Addresses: `/`, `/<model>`, `/<model>/L<layer>`, `/<model>/L<layer>/n<neuron>`, `/<model>/heads`,
@@ -89,10 +89,11 @@ The site is drawn in Logprob, the design language of every Standard Logits produ
 `package.json` to a tag. Its `DESIGN.md` (`node_modules/@stdlogits/logprob/DESIGN.md` at the pinned
 version) is the design, and its tokens, faces, motion, tip, theme and pieces are the only ones the site
 uses. A change to Logprob lands in that repository first, as a new tag, and reaches the site as a pin
-bump; never copy a piece into the site to change it. This repository's `DESIGN.md` lists what the site
+bump; a piece copied into the site to change it would split the site from every other Standard Logits
+surface. This repository's `DESIGN.md` lists what the site
 draws for itself.
 
-Follow Logprob exactly: flat and borderless, the depth tint as the one accent and only as fill, Wix
+The site follows Logprob exactly: flat and borderless, the depth tint as the one accent and only as fill, Wix
 Madefor only with tabular numbers, motion on one curve through its actions and `Swap`/`MorphText`, show
 rather than tell (no explanatory paragraphs or provenance in the explorer; tips and the About page
 hold the words). The only credit in the explorer is "Labels by Claude Haiku 5.5" (on a borrower, "…, written for
@@ -166,9 +167,9 @@ Spacing between blocks takes one of the site's three steps (`src/styles/site.css
 (Luna's call, 2026-12-01): `--space-group` between a group's rows (a picker's, a field and its hint, a label and its
 tokens), `--space-item` between the things in a section, `--space-section` between sections (the header and a page's
 title, the explorer's intro, atlas and unit, a unit's baskets and the columns they stack into on a phone, a page's
-parts). Phones take the smaller steps on their own. A new block takes one of the three, never a raw `--sN` and never a
-breakpoint of its own for its gaps; Logprob's raw steps stay for gutters between columns side by side, a control's own
-padding and spacing within a line.
+parts). Phones take the smaller steps on their own. A new block takes one of the three, rather than a raw `--sN` or a
+breakpoint of its own for its gaps, which is what keeps every page's rhythm the same; Logprob's raw steps stay for
+gutters between columns side by side, a control's own padding and spacing within a line.
 Keys are named only where there are keys: a hint or tip that names a shortcut shows only while `keys.on`
 (`src/lib/keys.svelte.ts`: a fine pointer, or a key pressed outside a text field).
 The unit and its rail are laid out by the width the explorer has (container queries in `Explorer.svelte`'s panes, not
@@ -214,8 +215,8 @@ model's page, a labelled model's layers, its most legible MLP neurons and its he
 be (`noindex, follow`), and are still followed. `/sitemap.xml` is an index of `sitemap-pages.xml` (the home page,
 About, the Guide, Credits, every model's page and heads page) and a `sitemap-<model>.xml` for each model labelled
 with its own labels (its layers and the units that ask to be indexed), whose units come from
-`scripts/site/sitemap.json`: `node scripts/site/sitemap.mjs` writes it from the builds on R2, so rerun it when a
-labelled model's build changes. `robots.txt` welcomes every crawler, and its `Content-Signal` line
+`scripts/site/sitemap.json`: `node scripts/site/sitemap.mjs` writes it from the builds on R2, so it needs a rerun
+when a labelled model's build changes. `robots.txt` welcomes every crawler, and its `Content-Signal` line
 (contentsignals.org) says search, AI answers and AI training may all use the pages (Luna's call, 2026-12-01). ClaudeBot
 has a group of its own with `Crawl-delay: 2` (Luna's call, 2026-12-01): its first crawl came at some 40,000 pages an
 hour, each a worker request against the free plan's 100,000 a day, and Anthropic documents that it keeps to the delay.
@@ -279,7 +280,7 @@ answers it. The first request from a link preview has Cloudflare's hosted browse
 binding) photograph the card page at 2× as a WebP at quality 75 (70 to 115 kB), sends that, and keeps it
 in Workers KV for 60 days; every later request is served what was kept, and the zone's edge caches that
 answer, so a unit costs the browser's time once. The version is the card's look (`DRAWN` in `unfurl.js`:
-raise it when `LinkCard.svelte` or the photograph's settings change) and the builds the card reads, so a
+it goes up when `LinkCard.svelte` or the photograph's settings change) and the builds the card reads, so a
 new look or build is a new address and a new key; a picture not kept yet is named with `-new` after its
 version, so whatever a preview fetched under that address never stands in the kept card's way. Only a link preview's
 fetcher has KV asked whether the picture is kept, and only Discord's whether its connections' card is. Anyone else is
@@ -338,11 +339,11 @@ or to a site with an origin trial token (`WEBMCP_ORIGIN_TRIAL` in `src/lib/site.
 writes it into every page, and none is set yet). A change to a tool changes both sides and raises `MCP_VERSION`.
 
 `node scripts/site/render.mjs` draws the mark's images into `public/`: from `favicon.svg`, `favicon.ico`,
-`apple-touch-icon.png` and the manifest's icons. Rerun it when the mark changes. The social card (`card.webp`: WebP at
+`apple-touch-icon.png` and the manifest's icons, so they follow the mark only when it is rerun. The social card (`card.webp`: WebP at
 quality 92, as a9l.im's cards are) is a picture kept as it is, which `render.mjs` leaves alone: a still from the title
 slide of a Standard Logits talk, every one of Qwen3.5-2B's 233,472 neurons as a light on Logprob's dark paper,
-placed along a river by its layer and coloured by the depth ramp, with the name over it and nothing else. Change the
-card's alt text (`scripts/site/meta.ts`) with what it shows. `scripts/site/card.html` and `scripts/site/card/` drew
+placed along a river by its layer and coloured by the depth ramp, with the name over it and nothing else. The card's
+alt text (`scripts/site/meta.ts`) describes it, so it changes with the picture. `scripts/site/card.html` and `scripts/site/card/` drew
 the card before it (six of Qwen3-8B's MLP neurons as figures of what they fire on, drawn in dots, each threaded down to
 its layer in the model's atlas; `card/figures.py` made the figures in Blender and `card/atlas.mjs` took the atlas from
 the site), and `scripts/site/paint/lens.py` painted the one before that (a lens held up to the atlas, an owl through
@@ -355,7 +356,8 @@ colours (Luna, 2026-12-23). It has five views, each with its units at addresses 
 (`/daughter`, `/daughter/L<0-1>/n<k>`), the OV, Q and K neurons of its attention (`/daughter/ov`, `/daughter/L0/ov41`) and
 the characters it knows (`/daughter/tokens`, `/daughter/tokens/15`). `/daughter/whole` shows all of it at once. Eight clicks in a row on the site's name on the home page open it, and a
 click on the name there goes back (`src/lib/passage.svelte.ts`). Nothing on the site links to it, and it asks not to be
-indexed (`daughterWords` in `scripts/site/unfurl.js`); keep it out of the sitemap, `llms.txt` and `PAGES`.
+indexed (`daughterWords` in `scripts/site/unfurl.js`). It is kept out of the sitemap, `llms.txt` and `PAGES` too, since
+any of them would point readers and crawlers at what is meant to be found.
 
 - Its code and data are one chunk, fetched on the second click or at its own address, and in no other visit.
   `neurons.json` and `heads.json` are written by `scripts/daughter/neurons.py` from the Hub's dataset, and
@@ -364,7 +366,7 @@ indexed (`daughterWords` in `scripts/site/unfurl.js`); keep it out of the sitema
 - Its Chinese is set in the device's own Song face. One that has none, as an iPhone, or only SimSun, which comes in one
   weight, as Windows, is sent `song.woff2` (140 kB): Noto Serif TC cut to the page's characters by `scripts/daughter/song.py`, which also matches its weights and
   height to the Mac's Songti. It is fetched with the page and waited for (`lettered`), since a canvas writes with whatever
-  is there. After new labels, run the specs: one names the characters that the face lacks.
+  is there. After new labels, the specs are what catch a character the face lacks: one names them.
 - `director.svelte.ts` runs the passage and the page's motion. Everything drawn is a function of `film` (0 at the site, 4 at
   the page), so it can turn round at any point; `stage.ts` draws it in one WebGL canvas, and without WebGL or with reduced
   motion the page changes plainly.
@@ -416,8 +418,8 @@ indexed (`daughterWords` in `scripts/site/unfurl.js`); keep it out of the sitema
 - `daughter.css` puts each accent's easing on the element that shows it. An inherited custom property that eases restyles
   the page on every frame.
 - Its links carry a card of their own (`public/card-daughter.webp`), which `node scripts/daughter/card.mjs <dev server>`
-  draws with the page's own petals: a river of them, where the site's card has its river of neurons. Change its alt text
-  (`HER_CARD` in `scripts/site/meta.ts`) with what it shows.
+  draws with the page's own petals: a river of them, where the site's card has its river of neurons. Its alt text
+  (`HER_CARD` in `scripts/site/meta.ts`) describes it, so it changes with the picture.
 
 ## The missing page
 
@@ -464,7 +466,7 @@ script's docstring has the full invocation):
    model's OV neuron and QK neuron contexts and label terms (`--units attn,query`, now `ov,qk`), Olmo Hybrid's MLP
    neurons and heads (`--units neurons,heads`, now `mlp,heads`; its first run), and every context an earlier run answered unusably
    (`--parts again`: 461,000, mostly Haiku's echoes, of which the pilot got 90% back usable): 1.81 million contexts and
-   11,500 terms, $28.64 with its `fill`, 1.44 million of the contexts usable. Rerun it only when a catalog's vocabulary, labels or contexts change. A model
+   11,500 terms, $28.64 with its `fill`, 1.44 million of the contexts usable. A rerun costs money and finds new work only when a catalog's vocabulary, labels or contexts change. A model
    appended to 3.0 later gets a run of its own, `.neuron-lens/3.0-<model>`, collected the same way (with `3.0`'s items
    among the known): Qwen3-14B-Base's contexts were 608,000, of which 58,000 no earlier run had sent.
    A pilot is a sanity check of the prompt and the parse, and one a model family is enough: a model's requests
@@ -475,7 +477,7 @@ script's docstring has the full invocation):
    sounds of the collections whose licences allow showing them (its `ALLOWED` table), matched to the
    catalog by SHA-1, and their credits. The synthetic images come from the catalog folder's `media/image_synth.parquet`,
    which the Hub release leaves out. Others are linked, never hosted. `hosted.json` is keyed by document number,
-   so rerun this whenever a catalog's `media/*_docs.parquet` change. The builder (3) reads it from its output
+   so it goes stale whenever a catalog's `media/*_docs.parquet` change. The builder (3) reads it from its output
    folder, so a build into a fresh folder needs `media.py`'s output (`media/credits.json`, `media/<modality>/hosted.json`
    and the packs) there first, or its media documents list nothing as shown.
 3. `scripts/neurons/build-neuron-catalog.py <catalog> <tokenizer.json> catalog
@@ -485,8 +487,8 @@ script's docstring has the full invocation):
    means rebuilding every model). The
    model's profile (geometry, the reads that fail on it, its QK switch) sits at the top of the builder, and
    its reading plan and bands in `src/lib/depth.json`, which `scripts/neurons/bands.py <neuron-lens data/summary>
-   [<model>]` copies from neuron-lens's `depth.json` (rerun `python -m neuron_lens.arch` there first if its plans
-   changed) for every model with a build, with the spans of the census's and steering's numbers each band's words
+   [<model>]` copies from neuron-lens's `depth.json` (which follows changed plans only after `python -m neuron_lens.arch`
+   reruns there) for every model with a build, with the spans of the census's and steering's numbers each band's words
    cite in `models.ts`. Every model but Qwen3-8B and Gemma 4 12B takes the rest of its profile from `ladder.json`, which the same
    run writes (its QK switch is the 8B's at the same relative depth), after neuron-lens's catalog queue has run its
    reads-at-firings and steering checks. A change to a plan changes which reads are lit, so every build it covers
@@ -498,8 +500,8 @@ script's docstring has the full invocation):
    its Hub id (`model_identity` in `bands.py`); the picker's third row reads them (`kindOf` in `models.ts`). Where gated
    layers differ in width (Olmicro's attention layers have half the channels of its DeltaNet layers; Olmo Hybrid's softmax
    layers, ungated, have none), `attnLayers` lists
-   each layer's OV neurons, counted from the fetched `ov_neurons/acts`, and `attn` is the widest; read a
-   layer's count with `attnAt` and the model's with `attnTotal` (`models.ts`), never `attn` times the layers.
+   each layer's OV neurons, counted from the fetched `ov_neurons/acts`, and `attn` is the widest. A layer's count
+   comes from `attnAt` and the model's from `attnTotal` (`models.ts`); `attn` times the layers overcounts there.
    `NEURON_LAYERS=8,21` builds a subset for development.
 4. `scripts/catalog/upload.sh <model>` puts the build on R2 and names it in `src/lib/catalog.json`;
    commit that, deploy, then prune the build it replaced (below, "On R2"). A build too big for this machine (the mixtures of
@@ -584,8 +586,8 @@ row opens its address), and `L24 n17` in a sparse layer MLP neuron 17 and expert
 the old QK neuron in a DeltaNet layer, `h<k>` a head either way and `e<k>` an expert; `k` reads as nothing. The graph's
 Find reads IDs the same way.
 
-The types in `src/lib/data.ts` mirror the builder's output. Change both together, then regenerate the
-e2e mock catalog (`node e2e/fixtures/build.mjs`) so the specs see the new shape.
+The types in `src/lib/data.ts` mirror the builder's output, so a change to one is a change to both, and the e2e mock
+catalog (`node e2e/fixtures/build.mjs`) needs regenerating after it, or the specs go on testing the old shape.
 
 A build's folders name the kinds as the addresses do: `mlp/`, `ov/` (and `ov/scores.json`) and `qk/` (and
 `qk/scores.json`), with `heads/`, `experts/`, `tokens/` and `search/` beside them, and the lineage build's
@@ -831,17 +833,18 @@ until `node scripts/catalog/prune.mjs --apply` deletes them. It keeps every buil
 (but Dependabot's, which name whatever main did when they opened) or in a worktree, every build the live site's bundle names, and every build put after all its model's named builds (an
 upload from another clone, waiting for the deploy that names it); everything else goes at once, a build older than its
 model's newest named build being superseded however new it is. Without `--apply` it only lists what would go
-(`catalog/.uploads/prune.tsv`); run it after a deploy that moves a model to a new build. An upload in flight elsewhere
+(`catalog/.uploads/prune.tsv`); it has something to do after a deploy that moves a model to a new build. An upload in flight elsewhere
 loses the objects it has sent, which `upload.sh`'s check before the manifest catches (it stops; a rerun sends them). Storage is billed at R2's price (10 GB free, then $0.015/GB-month; reads past 10 million a
 month $0.36 a million; no egress fees), and the catalog is well past the free 10 GB. The catalog is public, so any page may read it: the bucket's CORS
 rules (`scripts/catalog/cors.json`) allow any origin, with ranges. They must stay `*`. The edge caches a
 file with the headers of the answer that filled it, and only with `*` does R2 put
 `Access-Control-Allow-Origin` on every answer (with a list of origins it echoes the asker's, or sends
 none to a request without an Origin, which then poisons the cached copy). A Transform Rule can't set
-that header. After any change to the CORS rules, purge the hostname's cache. Its robots.txt lets only Googlebot and
+that header. A change to the CORS rules reaches cached files only once the hostname's cache is purged. Its robots.txt lets only Googlebot and
 bingbot in, and a Transform Rule marks every answer `noindex` (above, "What the site says about itself"). Both
 `upload.sh` and `deploy.sh` put `scripts/catalog/robots.txt` there, so an upload from a checkout older than that file
-puts the old one back (it did on 2026-12-01, shutting Google out of the catalog): upload from an up-to-date `main`. Cloudflare's edge caches the `.bin` files (ranges cut from its copy); JSON goes to R2 each time
+puts the old one back (it did on 2026-12-01, shutting Google out of the catalog), which is why uploads go from an
+up-to-date `main`. Cloudflare's edge caches the `.bin` files (ranges cut from its copy); JSON goes to R2 each time
 unless a cache rule for the hostname says otherwise. There must be no top-level `404.html`: Pages
 serves `index.html` for every path without a file only while there isn't one.
 
@@ -869,9 +872,9 @@ e2e specs on every push to `main` and every pull request to it, with its actions
   `scores.json`, answers range requests and blanks the `graph.bin` records of units the mock doesn't keep, and refuses
   as R2 does a record past a file's end, with a 416, and a layer a model hasn't, with a 404). The mock's media bytes are made up, not the collections'.
   Specs test the address and the shell through roles and names. A local `.env.local` with `VITE_CATALOG=live` (for
-  developing against R2 without a local catalog) would point the spec server at R2 too: run them with
-  `VITE_CATALOG=local npm run test:e2e`, which overrides it, rather than moving the file, since a dev server already
-  running restarts when it changes and its rebuild of Vite's dependency cache takes the spec server down mid-run.
+  developing against R2 without a local catalog) would point the spec server at R2 too. `VITE_CATALOG=local npm run
+  test:e2e` overrides it; moving the file instead restarts a dev server already running, and its rebuild of Vite's
+  dependency cache takes the spec server down mid-run.
   `e2e/agents.spec.ts` runs the page's WebMCP tools in a Chromium started with `--enable-features=WebMCPTesting`
   (Playwright's Chromium takes a tool's input as JSON text, where Chrome takes an object).
 - The worker and the MCP server run on Pages alone: neither the dev server nor the specs run them. Try them with
@@ -903,8 +906,8 @@ so `scripts/wrangler.sh` (which `deploy.sh` and `scripts/catalog/upload.sh` sour
 call to `CLOUDFLARE_ACCOUNT_ID`, which it requires (from the environment or
 `~/.config/cloudflare/neuron-lens.env`, outside the repo). It signs in with `CLOUDFLARE_API_TOKEN` when
 set (then Wrangler gets an empty home), else with the machine's `wrangler login`, and passes Wrangler no
-other credential variable and an empty `.env`. Never run a Wrangler command for this site without that
-account ID.
+other credential variable and an empty `.env`. A Wrangler command for this site without that account ID can land
+in drowse.ai's account instead.
 
 It refuses a dirty tree, a HEAD not on `origin/main`, or a `catalog.json` build that isn't on R2; runs `npm ci`, `check` and
 `build`; checks `dist` against Pages' file limits; uploads with the pinned Wrangler
@@ -915,8 +918,8 @@ takes with the files. The binding, variable and secret the pictures need (same s
 dashboard, not by a deploy, and a change to them waits for the next one.
 `--dry-run` stops before the upload. The Pages project and the custom domain must exist in that
 account first. Cloudflare Web Analytics is on (a9's choice): the CSP allows its beacon from
-`static.cloudflareinsights.com` and its reports to `cloudflareinsights.com`. Keep Rocket Loader and
-email obfuscation off: they add inline scripts the CSP blocks. Speed Brain and Early Hints are off too (Luna's call,
+`static.cloudflareinsights.com` and its reports to `cloudflareinsights.com`. Rocket Loader and email
+obfuscation are off, since they add inline scripts the CSP blocks. Speed Brain and Early Hints are off too (Luna's call,
 2026-11-23): Speed Brain's speculation kept every unit's detached page alive in Chrome, and Early Hints would send a
 page's preloads to everyone who opens it. The zone's security-headers transform
 sets `Referrer-Policy: same-origin` and `X-Frame-Options: SAMEORIGIN`, so `_headers` says the same
