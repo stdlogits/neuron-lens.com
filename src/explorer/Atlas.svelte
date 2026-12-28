@@ -42,12 +42,14 @@
   const indexReady = $derived(lens.index?.id === lens.modelId);
   const heads = $derived(lens.blockRows("head"));
   const experts = $derived(lens.blockRows("expert"));
-  /** Each kind of neuron the tab draws, once its scores are in: every layer's bytes, and what a byte draws as. */
+  /** Each kind of neuron the tab draws, once its scores are in: every layer's bytes, and what a byte draws as. One of
+   * attention's kinds whose scores don't load stays a wash, and the others draw beside it. */
   const shades = $derived.by(() => {
     const out: Partial<Record<NeuronSite, { layers: Uint8Array[]; table: Float32Array }>> = {};
     for (const site of lens.fields) {
       const scores = lens.scoresOf(site);
       if (scores) out[site] = { layers: scores.layers, table: byteStrengths(lens.model, site, scores) };
+      else if (lens.tab === "attention" && lens.scoresLost(site)) out[site] = { layers: [], table: new Float32Array(256) };
     }
     return out;
   });
