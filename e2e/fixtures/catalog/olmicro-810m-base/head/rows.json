@@ -1,0 +1,1 @@
+{"rows":[{"layer":4,"unit":3,"labels":{"fires":["repeated code identifiers and tokens seen earlier in the text",0.6],"attends":["the token that followed the earlier copy of the current token",0.8],"writes":["copies gendered pronouns and nouns, suppresses code tokens",0.5]},"score":1.167,"kv":1,"roles":1,"pattern":[0.081,0.032,0.139,0.906,0.006]}]}

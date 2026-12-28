@@ -48,7 +48,7 @@ test("an agent reads a unit and moves the explorer", async ({ page }) => {
   expect(unit.sides[0].firesOn).toBeTruthy();
   expect(await run(page, "get_unit", { model: "qwen3-8b", layer: 99, index: 1 })).toEqual({ error: "Qwen3-8B has layers 0 to 35." });
   // A kind the tools don't take (as they were first named, say) is refused, naming the kinds they do.
-  expect(await run(page, "get_unit", { model: "qwen3-8b", layer: 8, kind: "neuron", index: 344 })).toEqual({ error: 'No kind "neuron": kind is one of "mlp_neuron", "head", "ov_neuron", "qk_neuron".' });
+  expect(await run(page, "get_unit", { model: "qwen3-8b", layer: 8, kind: "neuron", index: 344 })).toEqual({ error: 'No kind "neuron": kind is one of "mlp_neuron", "head", "ov_neuron", "k_neuron", "q_neuron", "qk_neuron", "expert".' });
   // An id as it was first written finds the unit under its name now.
   expect((await run(page, "search_units", { model: "qwen3-8b", query: "L8n344" })).results[0]).toMatchObject({ id: "L8n344", kind: "mlp_neuron", address: "https://neuron-lens.com/qwen3-8b/L8/n344" });
   expect((await run(page, "search_units", { model: "qwen3-8b", query: "L8mlp344" })).results[0]).toMatchObject({ id: "L8n344", kind: "mlp_neuron", address: "https://neuron-lens.com/qwen3-8b/L8/n344" });
@@ -60,6 +60,13 @@ test("an agent reads a unit and moves the explorer", async ({ page }) => {
   const models = (await run(page, "list_models", {})).models;
   expect(models.map((m: { id: string }) => m.id)).toContain("gemma-4-12b");
   expect(models.find((m: { id: string }) => m.id === "qwen3-8b")).toMatchObject({ mlpNeuronsPerLayer: 12288, mlpNeurons: 36 * 12288 });
+});
+
+test("an agent is told which neurons are synthetic, and what a K neuron matches", async ({ page }) => {
+  await page.goto("/olmicro-810m-base/L4/k300");
+  expect(await run(page, "get_current_view", {})).toMatchObject({ kind: "k_neuron", layer: 4, index: 300, id: "L4k300" });
+  expect(await run(page, "get_unit", { model: "olmicro-810m-base", layer: 4, kind: "k_neuron", index: 300 })).toMatchObject({ id: "L4k300", synthetic: true });
+  expect(await run(page, "get_unit", { model: "olmicro-810m-base", layer: 4, kind: "ov_neuron", index: 300 })).not.toHaveProperty("synthetic");
 });
 
 // (Without WebMCP the tools' code isn't loaded at all: site.spec.ts.)

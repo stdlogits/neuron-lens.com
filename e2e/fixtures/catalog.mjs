@@ -1,5 +1,5 @@
 // Serves the mock catalog (e2e/fixtures/catalog, cut by build.mjs) in place of the dev server's /data,
-// the way R2 serves the real one: JSON by path, graph records and packs by HTTP range (206), anything else 404.
+// the way R2 serves the real one: JSON by path, records and packs by HTTP range (206), anything else 404.
 // JavaScript rather than TypeScript: the project has no Node types, and this reads files.
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -16,105 +16,76 @@ export async function fixture(path) {
   return JSON.parse(await readFile(resolve(CATALOG, path), "utf8"));
 }
 
-// scores.json is one byte per neuron (~1 MB a model), so it is made up here: a fixed pseudo-random
-// readability per neuron, in the real file's shape.
-/** @type {Map<string, Promise<string>>} */
-const scores = new Map();
-/** @param {string} model */
-function madeUpScores(model) {
-  let pending = scores.get(model);
-  if (!pending) {
-    pending = fixture(`${model}/index.json`).then((/** @type {{ layers: number, neuronsPerLayer: number }} */ { layers, neuronsPerLayer }) => {
-      const out = [];
-      for (let layer = 0; layer < layers; layer += 1) {
-        const bytes = Buffer.alloc(neuronsPerLayer);
-        let state = Math.imul(layer + 1, 2654435761) >>> 0;
-        for (let i = 0; i < bytes.length; i += 1) {
-          state = (Math.imul(state, 1103515245) + 12345) >>> 0;
-          bytes[i] = Math.min(255, (state >>> 24) * (state >>> 25) >>> 7);
-        }
-        out.push(bytes.toString("base64"));
-      }
-      return JSON.stringify({ layers: out });
-    });
-    scores.set(model, pending);
-  }
+/** What the mock reads of an index: each site's layers, as FORMAT.md has them.
+ * @typedef {{ sites: Record<string, { layers: ({ units: number, record: number, split?: true } | null)[] }> }} Index */
+
+/** @type {Map<string, Promise<any>>} */
+const made = new Map();
+/** Made once, and kept.
+ * @template T
+ * @param {string} path
+ * @param {() => Promise<T>} make
+ * @returns {Promise<T>} */
+function once(path, make) {
+  let pending = made.get(path);
+  if (!pending) made.set(path, (pending = make()));
   return pending;
 }
 
-/** A pole's or head's record when the mock doesn't keep it: no title, no detail, no links.
- * @param {number} wire
- * @returns {Buffer} */
-function blankRecord(wire) {
-  const record = Buffer.alloc(wire);
-  const firstLink = 128;
-  // Head records hold mix_q/mix_k at bytes 992..1004; leave those zeroed and fill link slots with NONE.
-  const isHead = wire === 1004 || wire === 1772;
-  const end1 = isHead ? 992 : wire;
-  for (let at = firstLink; at + 6 <= end1; at += 6) record.writeUInt32LE(0xffffffff, at);
-  if (wire === 1772) {
-    for (let at = 1004; at + 6 <= wire; at += 6) record.writeUInt32LE(0xffffffff, at);
-  }
-  return record;
+/** A site's scores.json: a byte per unit (~1 MB a model's MLP neurons), so made up here, a fixed pseudo-random
+ * readability each, on the scale the mock keeps.
+ * @param {string} model
+ * @param {string} site */
+async function scoresOf(model, site) {
+  const [{ sites }, scale] = await Promise.all([/** @type {Promise<Index>} */ (fixture(`${model}/index.json`)), fixture(`${model}/${site}/scores.json`)]);
+  return JSON.stringify({ ...scale, layers: sites[site].layers.map((of, layer) => {
+    const bytes = Buffer.alloc(of?.units ?? 0);
+    let state = Math.imul(layer + 1, 2654435761) >>> 0;
+    for (let i = 0; i < bytes.length; i += 1) {
+      state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+      bytes[i] = Math.min(255, (state >>> 24) * (state >>> 25) >>> 7);
+    }
+    return bytes.toString("base64");
+  }) });
 }
 
-/** The records the mock keeps of one graph.bin: none, for a layer it doesn't keep.
- * @type {Map<string, Promise<Record<string, string>>>} */
-const graphs = new Map();
-/** @param {string} path */
-function keptRecords(path) {
-  let pending = graphs.get(path);
-  if (!pending) {
-    pending = fixture(path.replace(/graph\.bin$/, "graph.json")).then((/** @type {{ records: Record<string, string> }} */ file) => file.records, () => ({}));
-    graphs.set(path, pending);
-  }
-  return pending;
+/** A layer of a site, in the index: null for one the model hasn't, whose files don't exist.
+ * @param {string} model
+ * @param {string} site
+ * @param {string} folder */
+const layerOf = async (model, site, folder) =>
+  (await /** @type {Promise<Index>} */ (fixture(`${model}/index.json`)).catch(() => null))?.sites[site]?.layers[Number(folder.slice(1))] ?? null;
+
+/** A layer's rows.json: the rows the mock keeps, by unit, and a blank one for every other.
+ * @param {string} model
+ * @param {string} site
+ * @param {string} folder */
+async function rowsOf(model, site, folder) {
+  const [layer, kept] = await Promise.all([layerOf(model, site, folder), keptOf(`${model}/${site}/${folder}/rows.json`, "rows")]);
+  if (!layer) throw new Error("no such layer");
+  return JSON.stringify({ rows: Array.from({ length: layer.units }, (_, unit) => kept[unit] ?? ["", "", 0, 0, 0, 0]) });
 }
 
-/** How many records a model's heads/graph.bin or a layer's MLP neurons' mlp/L<l>/graph.bin holds in the real catalog (a
- * head per layer and slot, as wide as its widest layer; an MLP neuron's two poles, or one where the layer is split by sign), from
- * its index: -1 for a layer the model hasn't, whose file doesn't exist; null for a file the mock doesn't size.
- * @param {string} path */
-async function recordsIn(path) {
-  const [model, kind, layer] = path.split("/");
-  const index = await fixture(`${model}/index.json`).catch(() => null);
-  if (!index) return null;
-  if (kind === "heads") return index.layers * index.headsPerLayer;
-  if (kind === "mlp") return Number(layer.slice(1)) >= index.layers ? -1 : index.neuronsPerLayer * (index.graphParts === 2 ? 1 : 2);
-  return null;
-}
+/** What a file keeps by number: nothing, where the mock hasn't got it.
+ * @param {string} path
+ * @param {"rows" | "records"} key
+ * @returns {Promise<Record<string, any>>} */
+const keptOf = (path, key) => once(path, () => fixture(path).then((/** @type {any} */ file) => file[key], () => ({})));
 
-/** A graph.bin record: the one graph.json keeps, or a blank; past the file's end a 416, as R2 answers.
+const MISSING = { status: 404, contentType: "text/html", body: "<!doctype html><title>Not in the catalog</title>" };
+
+/** A record by range: the one the mock keeps, or zeros, which read as a unit with no title, no detail and no links (and
+ * in a lineage file as no counterpart); past the file's end a 416, as R2 answers.
  * @param {import("@playwright/test").Route} route
- * @param {string} path */
-async function answerGraph(route, path) {
+ * @param {string} path the file of the records kept
+ * @param {number} [first] the first record's number there
+ * @param {number} [count] how many the real file holds */
+async function answerRecord(route, path, first = 0, count = Infinity) {
   const range = /^bytes=(\d+)-(\d+)$/.exec(route.request().headers()["range"] ?? "");
   if (!range) return route.fulfill({ status: 400 });
-  const [start, end] = [Number(range[1]), Number(range[2])];
-  const wire = end - start + 1;
-  const count = await recordsIn(path);
-  if (count === -1) return route.fulfill({ status: 404, contentType: "text/html", body: "<!doctype html><title>Not in the catalog</title>" });
-  if (count !== null && Math.floor(start / wire) >= count) return route.fulfill({ status: 416, headers: { "content-range": `bytes */${count * wire}` } });
-  const records = await keptRecords(path);
-  const kept = records[Math.floor(start / wire)];
-  return route.fulfill({
-    status: 206,
-    contentType: "application/octet-stream",
-    headers: { "content-range": `bytes ${start}-${end}/*`, "accept-ranges": "bytes" },
-    body: kept ? Buffer.from(kept, "base64") : blankRecord(wire),
-  });
-}
-
-/** A lineage record (scripts/neurons/lineage.py): the one lineage/<file>.json keeps, or zeros, which read as no counterpart.
- * @param {import("@playwright/test").Route} route
- * @param {string} path */
-async function answerLineage(route, path) {
-  const range = /^bytes=(\d+)-(\d+)$/.exec(route.request().headers()["range"] ?? "");
-  if (!range) return route.fulfill({ status: 400 });
-  const [start, end] = [Number(range[1]), Number(range[2])];
-  const size = end - start + 1;
-  const records = await fixture(path.replace(/\.bin$/, ".json")).then((/** @type {{ records: Record<string, string> }} */ file) => file.records, () => ({}));
-  const kept = records[Math.floor(start / size)];
+  const [start, end] = [Number(range[1]), Number(range[2])], size = end - start + 1, at = Math.floor(start / size);
+  if (at >= count) return route.fulfill({ status: 416, headers: { "content-range": `bytes */${count * size}` } });
+  const kept = (await keptOf(path, "records"))[first + at];
   return route.fulfill({
     status: 206,
     contentType: "application/octet-stream",
@@ -123,26 +94,36 @@ async function answerLineage(route, path) {
   });
 }
 
+/** A layer's links.bin (or links-1.bin, its − signs' own): a record per sign, the + signs first.
+ * @param {import("@playwright/test").Route} route
+ * @param {[model: string, site: string, folder: string, file: string]} path */
+async function answerLinks(route, [model, site, folder, file]) {
+  const layer = await layerOf(model, site, folder);
+  if (!layer) return route.fulfill(MISSING);
+  const signs = site === "head" || site === "expert" || layer.split ? 1 : 2;
+  return answerRecord(route, `${model}/${site}/${folder}/links.json`, file === "links-1.bin" ? layer.units : 0, signs * layer.units);
+}
+
 /** @param {import("@playwright/test").Route} route */
 async function answer(route) {
   const url = new URL(route.request().url());
   const path = decodeURIComponent(url.pathname.slice("/data/".length));
   if (path.includes("..")) return route.fulfill({ status: 400 });
-  const [model, ...rest] = path.split("/");
-  // A model the mock doesn't hold (Gemma 4 12B IT) has no scores to make up: it reads as missing, as its other files do.
-  if (rest.join("/") === "scores.json") {
-    const scores = await madeUpScores(model).catch(() => null);
-    return scores === null ? route.fulfill({ status: 404 }) : route.fulfill({ status: 200, contentType: "application/json", body: scores });
+  const [model, site, folder, file] = path.split("/");
+  if (model === "lineage" && path.endsWith(".bin")) return answerRecord(route, path.replace(/\.bin$/, ".json"));
+  if (/^links(-1)?\.bin$/.test(file)) return answerLinks(route, [model, site, folder, file]);
+  // (A model the mock doesn't hold, Gemma 4 12B IT, has none to make up: they read as missing, as its other files do.)
+  const making = folder === "scores.json" ? () => scoresOf(model, site) : file === "rows.json" ? () => rowsOf(model, site, folder) : null;
+  if (making) {
+    const body = await once(`made:${path}`, making).catch(() => null);
+    return route.fulfill(body === null ? MISSING : { status: 200, contentType: "application/json", body });
   }
-
-  if (path.endsWith("/graph.bin")) return answerGraph(route, path);
-  if (model === "lineage" && path.endsWith(".bin")) return answerLineage(route, path);
 
   let body;
   try {
     body = await readFile(resolve(CATALOG, path));
   } catch {
-    return route.fulfill({ status: 404, contentType: "text/html", body: "<!doctype html><title>Not in the catalog</title>" });
+    return route.fulfill(MISSING);
   }
   if (path.endsWith(".json")) return route.fulfill({ status: 200, contentType: "application/json", body });
 

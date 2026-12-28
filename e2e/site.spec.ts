@@ -47,7 +47,8 @@ for (const [path, heading, way, to] of [
   ["/gemma-4-12b/L8/mlp99999", "There is no MLP neuron 99,999", "Open L8n15359", "/gemma-4-12b/L8/n15359"],
   ["/qwen3-8b/L20/Q40", "There is no Q head 40", "Open L20Q31", "/qwen3-8b/L20/Q31"],
   ["/qwen3-8b/L20/h40", "There is no Q head 40", "Open L20Q31", "/qwen3-8b/L20/Q31"],
-  ["/qwen3-8b/L20/q17", "Nothing fires here", "Did you mean L20Q17?", "/qwen3-8b/L20/Q17"],
+  ["/qwen3-8b/L20/q9999", "There is no Q neuron 9,999", "Open L20q4095", "/qwen3-8b/L20/q4095"],
+  ["/qwen3.5-9b/L7/qk17", "Nothing fires here", "Did you mean layer 7 of Qwen3.5-9B?", "/qwen3.5-9b/L7"],
 ] as const) {
   test(`the missing page says what is wrong with ${path}`, async ({ page }) => {
     await page.goto(path);
