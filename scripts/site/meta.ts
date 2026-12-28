@@ -12,9 +12,11 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { createServer, type HtmlTagDescriptor, type Plugin, type ResolvedConfig } from "vite";
+import { fileURLToPath } from "node:url";
+import { build, createServer, type HtmlTagDescriptor, type Plugin, type ResolvedConfig } from "vite";
 import catalog from "../../src/lib/catalog.json" with { type: "json" };
-import { COVERAGE, COVERED, DAUGHTER, DEFAULT_MODEL, MODELS, MODEL_ORDER, bandRange, headLetter, hubHomes, type ModelId } from "../../src/lib/models.ts";
+import { COVERAGE, COVERED, DAUGHTER, DEFAULT_MODEL, MODELS, MODEL_ORDER, bandRange, hubHomes, type ModelId } from "../../src/lib/models.ts";
+import { blocksAt, headLetter, totalOf } from "../../src/lib/units.ts";
 import { HOME_TITLE, ORIGIN, SITE_NAME, WEBMCP_ORIGIN_TRIAL } from "../../src/lib/site.ts";
 import units from "./sitemap.json" with { type: "json" };
 import { AGENT_INSTRUCTIONS, AGENT_TOOLS } from "../../src/lib/agent-tools.ts";
@@ -49,8 +51,12 @@ const HER_CARD = {
 const count = (n: number) => n.toLocaleString("en-US");
 /** Gemma 4 12B's images and sounds, where its build has them (models.ts media). */
 const MEDIA = (MODELS["gemma-4-12b"]?.media.length ?? 0) > 0;
-const neurons = (id: ModelId) => MODELS[id].layers * MODELS[id].mlp;
-const heads = (id: ModelId) => MODELS[id].totalHeads ?? MODELS[id].layers * MODELS[id].heads;
+const neurons = (id: ModelId) => totalOf(MODELS[id], "mlp");
+const heads = (id: ModelId) => totalOf(MODELS[id], "head");
+/** Every neuron of its attention: OV, K and Q, and QK. */
+const attention = (id: ModelId) => (["ov", "k", "q", "qk"] as const).reduce((sum, site) => sum + totalOf(MODELS[id], site), 0);
+/** "32", or "16 or 32" where its layers differ. */
+const headsIn = (id: ModelId) => [...new Set(MODELS[id].shape.map((_, layer) => blocksAt(MODELS[id], "ov", layer)))].sort((a, b) => a - b).join(" or ");
 
 // ---------- JSON-LD
 
@@ -103,7 +109,7 @@ function jsonLd() {
         name: "neuron-lens",
         alternateName: "The Neuron Lens catalog",
         // The labelled models (one shown with a sibling's labels among them).
-        description: `Every MLP neuron and attention head of ${models.filter((m) => m.labelled).map((m) => `${m.name} (${count(neurons(m.id))} MLP neurons, ${count(heads(m.id))} heads)`).join(" and ")}, read three ways: from the weights through the R-lens and S-lens, from activations over 15M tokens of web, Chinese, Python and chat text, and from the exact tokens that drive each unit; and where a model's attention is gated, every OV neuron (a channel of a head's gated output), and where it has Gated DeltaNet layers, every QK neuron (a slot of the layer's memory).${MEDIA ? " Gemma 4 12B's MLP neurons are also read through 49,694 images and 49,703 sounds." : ""} Every neuron pole and head has labels in words by Claude Haiku 5.5.`,
+        description: `Every MLP neuron, attention neuron and head of ${models.filter((m) => m.labelled).map((m) => `${m.name} (${count(neurons(m.id))} MLP neurons, ${count(heads(m.id))} heads)`).join(" and ")}, read three ways: from the weights through the R-lens and S-lens, from activations over 15M tokens of web, Chinese, Python and chat text, and from the exact tokens that drive each unit. Attention's neurons are its heads' own channels where the model has them (a gated head's OV neurons, a Gated DeltaNet layer's QK neurons, the slots of its memory) and directions fitted to its activations where it has none (OV, K and Q neurons of softmax attention).${MEDIA ? " Gemma 4 12B's MLP neurons are also read through 49,694 images and 49,703 sounds." : ""} Every neuron pole and head has labels in words by Claude Haiku 5.5.`,
         keywords: ["mechanistic interpretability", "neurons", "attention heads", "language models", "logit lens", "Jacobian lens", "R-lens", "S-lens", ...models.map((m) => m.name)],
         license: "https://creativecommons.org/licenses/by/4.0/",
         isAccessibleForFree: true,
@@ -198,9 +204,9 @@ function llms() {
   const fill: Record<string, string> = {
     description: DESCRIPTION,
     models: [
-      "| model | layers | MLP neurons a layer | heads a layer | MLP neurons | heads |",
-      "| --- | --- | --- | --- | --- | --- |",
-      ...models.map((m) => `| [${m.name}](https://huggingface.co/${m.hub}) | ${m.layers} | ${count(m.mlp)} | ${m.heads} | ${count(neurons(m.id))} | ${count(heads(m.id))} |`),
+      "| model | layers | MLP neurons a layer | heads a layer | MLP neurons | attention neurons | heads |",
+      "| --- | --- | --- | --- | --- | --- | --- |",
+      ...models.map((m) => `| [${m.name}](https://huggingface.co/${m.hub}) | ${m.layers} | ${count(m.mlp)} | ${headsIn(m.id)} | ${count(neurons(m.id))} | ${count(attention(m.id))} | ${count(heads(m.id))} |`),
     ].join("\n"),
     ladder: [
       ...(models.some((m) => m.labelsFrom)
@@ -278,38 +284,29 @@ function manifest() {
 
 // ---------- a unit's words in a shared link (unfurl.js, which runs at Cloudflare in front of the page)
 
-/** unfurl.js with what it needs to know of the site: each model's shape, the bands' names, whose labels it shows,
- *  where its catalog is, and the card page's own files. Pages runs a _worker.js in the build's root in place of serving files directly. */
-function unfurlWorker(card: string[]): string {
-  const models = Object.fromEntries(MODEL_ORDER.map((id) => {
-    const model = MODELS[id];
-    return [id, {
-      name: model.name, hub: model.hub, catalog: hubHomes(model.family).catalog, layers: model.layers, mlp: model.mlp, heads: model.heads, totalHeads: model.totalHeads, attn: model.attn ?? 0, ...(model.attnLayers ? { attnLayers: model.attnLayers } : {}), ...(model.queryLayers ? { query: model.query, queryLayers: model.queryLayers, queryWidth: model.queryWidth } : {}), experts: model.experts ?? 0,
-      poles: model.poles, headCard: model.headCard,
-      bands: model.bands.map((band) => ({ name: band.short, full: band.name, summary: band.summary, first: band.first, last: band.last })),
-      labels: model.labelled ? model.labelsFrom ?? id : null,
-    }];
-  }));
-  const builds = Object.fromEntries(MODEL_ORDER.map((id) => [id, (catalog.builds as Record<string, string>)[id]]));
-  // The MCP server (mcp.js) is joined to it: one file, as Pages' advanced mode takes it, the server using its readers.
-  const source = `${readFileSync(new URL("./unfurl.js", import.meta.url), "utf8")}\n${readFileSync(new URL("./mcp.js", import.meta.url), "utf8")}`, slot = "/*SITE*/null";
-  if (source.split(slot).length !== 2) throw new Error(`scripts/site/unfurl.js: expected one ${slot}`);
-  // Its tools are the agents' tools that need no page (src/lib/agent-tools.ts).
-  const tools = AGENT_TOOLS.filter((tool) => !tool.page).map(({ name, title, description, inputSchema, outputSchema }) => ({ name, title, description, inputSchema, ...(outputSchema ? { outputSchema } : {}) }));
+/** The worker: unfurl.js and what it imports in one module, which Pages runs from the build's root in place of serving
+ *  files directly. `virtual:site` is what it can't import: the site's words and pictures as this build has them, and the
+ *  card page's own files. */
+async function worker(config: ResolvedConfig, card: string[]): Promise<string> {
   const site = {
-    name: SITE_NAME, title: HOME_TITLE, description: DESCRIPTION, snippet: SNIPPET, origin: ORIGIN, picture: CARD.url, pictureAlt: CARD.alt, catalog: catalog.origin,
-    daughter: { ...DAUGHTER, picture: HER_CARD.url, pictureAlt: HER_CARD.alt, icon: "/daughter.png", iconSvg: "/daughter.svg", iconTouch: "/daughter-touch.png" },
-    defaultModel: DEFAULT_MODEL, order: MODEL_ORDER, builds, models, card,
-    source: SOURCE, mcpName: MCP_NAME, mcpVersion: MCP_VERSION, instructions: AGENT_INSTRUCTIONS, tools,
+    name: SITE_NAME, title: HOME_TITLE, description: DESCRIPTION, snippet: SNIPPET, origin: ORIGIN, picture: CARD.url, pictureAlt: CARD.alt, card,
+    daughter: { picture: HER_CARD.url, pictureAlt: HER_CARD.alt, icon: "/daughter.png", iconSvg: "/daughter.svg", iconTouch: "/daughter-touch.png" },
+    source: SOURCE, mcpName: MCP_NAME, mcpVersion: MCP_VERSION,
   };
-  // (A function, so a $& or $' in the JSON stays as it is.)
-  return source.replace(slot, () => JSON.stringify(site));
+  const built = await build({
+    configFile: false, root: config.root, logLevel: "error", publicDir: false,
+    plugins: [{ name: "neuron-lens:site", resolveId: (id) => (id === "virtual:site" ? "\0site" : null), load: (id) => (id === "\0site" ? `export default ${JSON.stringify(site)};` : null) }],
+    build: { write: false, target: "es2023", minify: false, lib: { entry: fileURLToPath(new URL("./unfurl.js", import.meta.url)), formats: ["es"] } },
+  });
+  const chunks = (Array.isArray(built) ? built : [built]).flatMap((out) => ("output" in out ? out.output : []));
+  if (chunks.length !== 1 || chunks[0].type !== "chunk") throw new Error(`scripts/site/unfurl.js bundled into ${chunks.length} files, not one`);
+  return chunks[0].code;
 }
 
 /** The MCP server's name in reverse-DNS form (its Server Card's, and the MCP Registry's namespace for the domain), and
  *  its version: raise it when its tools change. */
 const MCP_NAME = "com.neuron-lens/neuron-lens";
-const MCP_VERSION = "2.2.0";
+const MCP_VERSION = "3.0.0";
 
 /** Which addresses reach unfurl.js: every one but the build's files (its assets and what sits at its root, About,
  *  the Guide and Credits among them), which are served as files and count as none of the account's Function requests.
@@ -405,11 +402,11 @@ export function siteMeta(): Plugin {
         res.end(file.make());
       });
     },
-    generateBundle(_options, bundle) {
+    async generateBundle(_options, bundle) {
       for (const [fileName, file] of Object.entries(FILES)) this.emitFile({ type: "asset", fileName, source: file.make() });
       // The card page's own chunk and style hang off a dynamic import: unfurl.js names them ahead of the page.
       const card = Object.keys(bundle).filter((name) => /^assets\/LinkCard-[^/]+\.(js|css)$/.test(name)).map((name) => `/${name}`).sort();
-      this.emitFile({ type: "asset", fileName: "_worker.js", source: unfurlWorker(card) });
+      this.emitFile({ type: "asset", fileName: "_worker.js", source: await worker(config, card) });
     },
   };
 }
