@@ -13,7 +13,7 @@
   import { waiting } from "./hold.svelte";
   import type { Detail } from "../lib/data";
   import type { ModelInfo } from "../lib/models";
-  import { SITE, type Site } from "../lib/units";
+  import { SITE, tintAt, type Site } from "../lib/units";
 
   // The chosen unit, on its kind's page. Its header stays put (the ID morphs); below it one unit gives way to
   // the next: stepping down the list it rises into place, stepping up it falls. While the next one
@@ -107,7 +107,8 @@
         <button type="button" class="retry" onclick={() => lens.retry()}>Try again</button>
       </div>
     {:else if showing === "unit" && held}
-      <div class="shown" class:faint={stale && wait.long} class:early inert={stale}>
+      <!-- In its own colour, which it keeps while the next one's record is on its way. -->
+      <div class="shown" class:faint={stale && wait.long} class:early inert={stale} style:--tint={held && tintAt(held.model, held.detail.site, held.detail.layer)}>
         {#if held}{@const Page = PAGE[held.detail.site]}<Page detail={held.detail} model={held.model} />{/if}
       </div>
     {:else}

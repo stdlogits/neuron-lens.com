@@ -8,10 +8,11 @@
   import { holdHeight, waiting } from "../hold.svelte";
   import { focusOf, inputName, inputsOf, sharedInput, trace, unitName, type Graph as GraphData, type Mode, type Reach, type Take } from "./trace";
   import { useLens } from "../lens.svelte";
-  import type { ModelInfo } from "../../lib/models";
+  import { depthColor, depthColor2, type ModelInfo } from "../../lib/models";
   import UnitMark from "../UnitMark.svelte";
+  import { accent } from "../accent";
   import { loadWire, percent, type Mix, type Wire } from "../../lib/data";
-  import { INPUT_NAME, SITE, SITES, isNeuron, type Input, type Site } from "../../lib/units";
+  import { INPUT_NAME, SITE, SITES, isNeuron, syntheticAt, type Input, type Site } from "../../lib/units";
 
   // The chosen unit among the others: its directed graph at true depth, then the strongest links on
   // each side in words, and its siblings. A choice between what feeds it in real text, what its weights
@@ -279,12 +280,23 @@
     mlp: ["MLP", "Larger is stronger"], ov: ["OV", "One channel of a head"], k: ["K", "What a position can be found by"], q: ["Q", "What a position looks for"],
     qk: ["QK", "One slot of a head's memory: its key writes it, its query reads it"], head: ["Head", "Followed through its neurons"], expert: ["Expert", "Followed through its MLP neurons"],
   };
-  /** The kinds the graph draws, for its key. */
-  const drawn = $derived(SITES.filter((kind) => kind === shownSite || graph?.nodes.some((node) => node.site === kind)));
+  /** The kinds the graph draws, for its key, each in its colours: a kind some layers have and others had fitted is
+   *  drawn in both. */
+  const drawn = $derived.by(() => {
+    const at = lens.layer, model = publishedModel, nodes = graph?.nodes ?? [];
+    return SITES.flatMap((kind) => {
+      const own = new Set(nodes.filter((node) => node.site === kind).map((node) => syntheticAt(model, kind, node.layer)));
+      if (kind === shownSite) own.add(syntheticAt(model, kind, at));
+      return [...own].sort().map((synthetic) => ({
+        kind, key: `${kind}${synthetic}`, color: (synthetic ? depthColor2 : depthColor)(model, at), tip: `${KEY[kind][1]}${synthetic ? ". Synthetic: a direction fitted to its head" : ""}`, name: `${synthetic && own.size > 1 ? "Synthetic " : ""}${KEY[kind][0]}`,
+      }));
+    });
+  });
   const showsAgainst = $derived(graph?.edges.some((edge) => edge.value < 0) ?? false);
 </script>
 
-<aside class="rail" id="connections" aria-label="Connections" aria-busy={stale} bind:this={rail} style:min-height={hold.minHeight}>
+<aside class="rail" id="connections" aria-label="Connections" aria-busy={stale} bind:this={rail} style:min-height={hold.minHeight}
+  use:accent={focusNode ? { model: publishedModel, kind: focusNode.site, layer: focusNode.layer } : { model: lens.model, kind: site, layer: lens.layer }}>
   <div class="figure" bind:this={figure}>
     <div class="tools">
       <!-- Only some units have inputs to choose between (and Fires with has none): their row opens and closes, folded
@@ -318,7 +330,7 @@
       </div>
       {#if picked}<Card {picked} close={() => (picked = null)} fixed />{/if}
       <ul class="key meta" class:faint aria-label="Key">
-        {#each drawn as kind (kind)}<li data-tip={KEY[kind][1]}><UnitMark site={kind} color="var(--tint)" /><span>{KEY[kind][0]}{#if isNeuron(kind)}<span class="noun">&nbsp;neuron</span>{/if}</span></li>{/each}
+        {#each drawn as { kind, key, color, tip, name } (key)}<li data-tip={tip}><UnitMark site={kind} {color} /><span>{name}{#if isNeuron(kind)}<span class="noun">&nbsp;neuron</span>{/if}</span></li>{/each}
         {#if mode !== "with"}
           <li data-tip="Heavier is stronger"><i class="line"></i>Pushes for</li>
           {#if showsAgainst}<li data-tip="Lowers its target"><i class="line against"></i>Pushes against</li>{/if}
@@ -352,7 +364,7 @@
 </aside>
 
 <style>
-  .rail { display: grid; align-content: start; gap: var(--space-item); min-width: 0; scroll-margin-top: var(--s5); }
+  .rail { display: grid; align-content: start; gap: var(--space-item); min-width: 0; scroll-margin-top: var(--s5); transition: --tint var(--glide) var(--ease); }
   .figure, .lists { display: grid; align-content: start; gap: var(--space-item); min-width: 0; }
   /* Beside the unit (from 736 px, Explorer.svelte's panes) it is a column of the page. Under the unit
      (narrower) it takes the row's width, and from 600 px its lists stand beside the graph rather than under it, where
@@ -398,7 +410,7 @@
   }
   .retry:active { scale: 0.97; }
   @media (hover: hover) { .retry:hover { background: var(--wash2); } }
-  .key { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: 0; padding: 0; font-weight: 400; list-style: none; }
+  .key { --mark-glide: var(--glide); display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: 0; padding: 0; font-weight: 400; list-style: none; }
   .key li { display: inline-flex; align-items: center; gap: 6px; cursor: help; }
   .key .line { flex: none; width: 18px; height: 2px; border-radius: 1px; background: var(--tint); }
   .key .against { background: repeating-linear-gradient(90deg, var(--ink3) 0 3px, transparent 3px 6px); }

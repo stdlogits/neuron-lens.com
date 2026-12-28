@@ -1,12 +1,13 @@
 <script lang="ts">
   import { LabelText, Meter, fadeIn } from "@stdlogits/logprob";
   import UnitMark from "../UnitMark.svelte";
-  import { depthColor, type ModelInfo } from "../../lib/models";
-  import { fittedAt } from "../../lib/units";
+  import type { ModelInfo } from "../../lib/models";
+  import { syntheticAt, tintAt } from "../../lib/units";
   import type { Row } from "./lists";
 
   // One connection in words: the unit at its other end, its mark and name over its title, and the link's number beside a
-  // meter against the strongest in its list. The rail lists a unit's connections so, and a page what its unit matches.
+  // meter against the strongest in its list, both in that unit's colour. The rail lists a unit's connections so, and a page
+  // what its unit matches.
   let { row, model, top, title, low = false, href, i = 0, on = false, clip = false, point }: {
     row: Row;
     model: ModelInfo;
@@ -26,10 +27,10 @@
   } = $props();
 </script>
 
-<a class="row rise" style:--i={i} class:on {href} onpointerenter={() => point?.(row.key)} onpointerleave={() => point?.(null)} onfocus={() => point?.(row.key)} onblur={() => point?.(null)}>
-  <span class="id"><UnitMark site={row.site} color={depthColor(model, row.layer)} />{row.name}{#if row.mirrored}<span class="mirror" data-tip="Other side pushes opposite">±</span>{/if}{#if row.into}<span data-tip="The inputs of it this reaches, strongest first">· {row.into}</span>{/if}</span>
+<a class="row rise" style:--i={i} style:--tint={tintAt(model, row.site, row.layer)} class:on {href} onpointerenter={() => point?.(row.key)} onpointerleave={() => point?.(null)} onfocus={() => point?.(row.key)} onblur={() => point?.(null)}>
+  <span class="id"><UnitMark site={row.site} color="var(--tint)" />{row.name}{#if row.mirrored}<span class="mirror" data-tip="Other side pushes opposite">±</span>{/if}{#if row.into}<span data-tip="The inputs of it this reaches, strongest first">· {row.into}</span>{/if}</span>
   <span class="value" data-tip={row.tip}><Meter value={Math.abs(row.value) / top} label={row.tip} />{row.shown}</span>
-  <span class="title" class:low class:clip data-tip={clip && title ? title : undefined}>{#key title}<span in:fadeIn>{#if title}<LabelText text={title} lent={!!model.labelsFrom && !fittedAt(model, row.site, row.layer)} />{:else}&nbsp;{/if}</span>{/key}</span>
+  <span class="title" class:low class:clip data-tip={clip && title ? title : undefined}>{#key title}<span in:fadeIn>{#if title}<LabelText text={title} lent={!!model.labelsFrom && !syntheticAt(model, row.site, row.layer)} />{:else}&nbsp;{/if}</span>{/key}</span>
 </a>
 
 <style>

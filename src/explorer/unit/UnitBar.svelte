@@ -8,7 +8,7 @@
   import { setTranslate, translation } from "../../lib/translate.svelte";
   import { keys } from "../../lib/keys.svelte";
   import { bandRange } from "../../lib/models";
-  import { SITE, blockName, blocksAt, deltaNetAt, fittedAt, isNeuron, nameAt, unitId } from "../../lib/units";
+  import { SITE, blockName, blocksAt, deltaNetAt, syntheticAt, isNeuron, nameAt, unitId } from "../../lib/units";
   import { flagsOf, neuronTags } from "./evidence";
 
   // The top of the unit: its ID over its depth and tags, then the tools: English, where it sits in
@@ -67,7 +67,7 @@
     const pole = detail?.poles[lens.side], lag = (n = 0) => (n === 0 ? "at its token" : `${n} back`);
     return [
       ...placeTag,
-      ...(fittedAt(model, site, layer) ? [{ label: "Fitted", tip: `A direction fitted to its head's ${site === "ov" ? "output" : site === "k" ? "keys" : "queries"}: the model has no channel of its own here` }] : []),
+      ...(syntheticAt(model, site, layer) ? [{ label: "Synthetic", tip: `A direction fitted to its head's ${site === "ov" ? "output" : site === "k" ? "keys" : "queries"}: the model has no channel of its own here` }] : []),
       // A K, Q or QK neuron's own kind says which attention it is in.
       ...(site === "ov" ? attention : attention.filter(({ label }) => label === "Global attention")),
       ...(site === "qk" && pole?.key ? [{ label: `Key ${lag(pole.key.lag)}, query ${lag(pole.lag)}`, tip: "Its convolution's largest tap, each side" }] : []),

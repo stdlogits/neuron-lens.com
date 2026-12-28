@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import { Icon, fadeIn, fadeOut, hideTip } from "@stdlogits/logprob";
-  import { bandOf, depthColor, type ModelInfo } from "../../lib/models";
+  import { bandOf, type ModelInfo } from "../../lib/models";
   import { percent } from "../../lib/data";
-  import { fittedAt, isNeuron, type Input, type Site } from "../../lib/units";
+  import { isNeuron, syntheticAt, tintAt, type Input, type Site } from "../../lib/units";
   import { Ink, OVERSCAN, type View } from "./ink";
   import { gridOf, layout, rows, spanOf, type Crop, type Layout, type Open, type Spot } from "./layout";
   import { Stage, type Look, type Seated, type Shown } from "./stage";
@@ -88,9 +88,10 @@
   const stage = new Stage(() => (shown = stage.shown()));
   onDestroy(() => stage.destroy());
 
-  /** Each node's layer, for its links' colour: kept for as long as the model is, so a link leaving still finds its ends. */
-  const layers = new Map<string, number>();
-  let layersOf = "";
+  const colorOf = (n: { site: Site; layer: number }) => tintAt(model, n.site, n.layer);
+  /** Each node's colour, for its links: kept for as long as the model is, so a link leaving still finds its ends. */
+  const colors = new Map<string, string>();
+  let colorsOf = "";
 
   let laidOut = 0;
   $effect(() => {
@@ -100,8 +101,8 @@
     void HEIGHT;
     if (across <= 0) return;
     untrack(() => {
-      if (layersOf !== model.id) { layers.clear(); layersOf = model.id; }
-      for (const n of next.nodes) layers.set(n.key, n.layer);
+      if (colorsOf !== model.id) { colors.clear(); colorsOf = model.id; }
+      for (const n of next.nodes) colors.set(n.key, colorOf(n));
       const placed = layout(next, across, HEIGHT, model, next.settled ? undefined : stage.targets(), open, cropped ?? undefined);
       const snap = laidOut > 0 && across !== laidOut && !open;
       laidOut = across;
@@ -160,7 +161,7 @@
   });
 
   /** Whether a unit's title was written for the labelled sibling's. */
-  const lentTitle = (n: { site: Site; layer: number }) => !!model.labelsFrom && !fittedAt(model, n.site, n.layer);
+  const lentTitle = (n: { site: Site; layer: number }) => !!model.labelsFrom && !syntheticAt(model, n.site, n.layer);
   const nameOf = (n: Parameters<typeof unitName>[1]) => unitName(model, n);
   /** How it stands to the unit, under its title in the tip. */
   function standing(n: Seated): string | undefined {
@@ -225,7 +226,7 @@
     if (!touch || !onpick || event.defaultPrevented) return;
     event.preventDefault();
     hideTip();
-    onpick({ key: node.key, site: node.site, name: nameOf(node), title: labelOf(node) ?? "", lent: lentTitle(node), sub: standing(node), href: href(node.site, node.layer, node.unit), color: depthColor(model, node.layer) });
+    onpick({ key: node.key, site: node.site, name: nameOf(node), title: labelOf(node) ?? "", lent: lentTitle(node), sub: standing(node), href: href(node.site, node.layer, node.unit), color: colorOf(node) });
   }
   const depth = $derived(rows(graph, HEIGHT, model, crop ?? undefined));
   /** The layer numbers down the left, every fifth; with the rail cropped, those it shows, and at its top a ^ for
@@ -259,7 +260,7 @@
     const against = edge.value < 0;
     const ends = found ? Number(found.has(edge.from)) + Number(found.has(edge.to)) : 0;
     return {
-      color: ink ? ink.color(against ? "var(--ink3)" : depthColor(model, layers.get(edge.from) ?? 0)) : "",
+      color: ink ? ink.color(against ? "var(--ink3)" : colors.get(edge.from)!) : "",
       width: 0.7 + 3.3 * strength,
       alpha: lit ? (lit.edges.has(edge.key) ? 0.95 : 0.06) : found ? [0.03, 0.12, 0.5 + 0.45 * strength][ends] : 0.28 + 0.5 * strength,
       against,
@@ -276,7 +277,7 @@
     // The navigator's canvas draws past the screen, so a pan mostly moves what is drawn.
     const made = new Ink(canvas, () => stage.restyle(false), untrack(() => (surface ? OVERSCAN : 0)));
     ink = made;
-    untrack(() => stage.draw(made, look, (key) => dim(key) || away(key), (n) => depthColor(model, n.layer)));
+    untrack(() => stage.draw(made, look, (key) => dim(key) || away(key), colorOf));
     return () => {
       made.destroy();
       if (ink === made) ink = null;
@@ -333,7 +334,7 @@
         class:q={node.site === "q"}
         style:--wave={wave ? `${wave.get(node.key) ?? 0}ms` : undefined}
         style:--ring={round % 2 ? "ring-a" : "ring-b"}
-        style:--c={depthColor(model, node.layer)}
+        style:--c={colorOf(node)}
         use:seat={node.key}
         use:hush
         href={href(node.site, node.layer, node.unit)}
@@ -351,7 +352,7 @@
         onpointerdown={pressed}
         onpointercancel={() => (touched = false)}
         onclick={(event) => clicked(event, node)}
-      ><i style:background={depthColor(model, node.layer)}></i>{#if labels?.has(node.key)}<span class="label {labels.get(node.key)}" class:lent={!!node.wire?.title && lentTitle(node)} use:titled={[node.key, labels.get(node.key)!]} in:fadeIn out:fadeOut>{node.wire?.title || nameOf(node)}</span>{/if}</a>
+      ><i style:background={colorOf(node)}></i>{#if labels?.has(node.key)}<span class="label {labels.get(node.key)}" class:lent={!!node.wire?.title && lentTitle(node)} use:titled={[node.key, labels.get(node.key)!]} in:fadeIn out:fadeOut>{node.wire?.title || nameOf(node)}</span>{/if}</a>
     {/each}
   {/if}
 </div>

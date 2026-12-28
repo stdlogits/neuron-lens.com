@@ -6,7 +6,7 @@ import { PATTERN_NAMES, linksOf, rolesOf, type BlockRow, type Labels, type LensR
 import { DEFAULT_MODEL, MODELS, MODEL_ORDER, bandOf, isModelId, type ModelId, type ModelInfo } from "./models";
 import { ORIGIN } from "./site";
 import { UNIT_KINDS, type UnitKind } from "./agent-tools";
-import { INPUT_NAME, SITE, SITES, atOf, blockId, blockOf, blocksAt, countAt, fittedAt, isNeuron, nameAt, parseRefs, totalOf, unitId, type Block, type Facet, type Site, type UnitRef } from "./units";
+import { INPUT_NAME, SITE, SITES, atOf, blockId, blockOf, blocksAt, countAt, syntheticAt, isNeuron, nameAt, parseRefs, totalOf, unitId, type Block, type Facet, type Site, type UnitRef } from "./units";
 import type { ContextLine } from "@stdlogits/logprob";
 
 export type Input = Record<string, unknown>;
@@ -165,9 +165,9 @@ export async function getUnit(input: Input, reader: AgentReader) {
   const base = {
     id: unitId(model, site, layer, unit), model: model.id, modelName: model.name, kind: KIND_OF[site], name: noun, layer, index: unit, band: band.name,
     address: addressOf(pathOf(model, site, layer, unit)),
-    labelledBy: !labelled ? null : model.labelsFrom && !fittedAt(model, site, layer) ? `${LABELLER}, written for ${MODELS[model.labelsFrom].name}` : LABELLER,
+    labelledBy: !labelled ? null : model.labelsFrom && !syntheticAt(model, site, layer) ? `${LABELLER}, written for ${MODELS[model.labelsFrom].name}` : LABELLER,
     ...(within ? { block: { id: blockId(model, SITE[site].block!, layer, within.block), kind: BLOCK_KIND[SITE[site].block!], channel: within.channel } } : {}),
-    ...(fittedAt(model, site, layer) ? { fitted: true, stability: got?.detail.fit?.stability ?? null } : {}),
+    ...(syntheticAt(model, site, layer) ? { synthetic: true, stability: got?.detail.fit?.stability ?? null } : {}),
   };
   if (!got) return { ...base, sides: [], note: `A near-silent ${noun}: it almost never fires, so the catalog keeps no detail for it.` };
   const { detail, wires, words } = got;

@@ -4,7 +4,7 @@
 // the surest first), read as the confidence all of a unit's labels would have to share to reach it, and
 // stretched over the range that runs in for its kind. The most legible neurons were picked for confidence, so they
 // draw near full. No test of a read enters a score. A kind not labelled yet draws by how far its top firings agree on a
-// token (and, fitted, how surely its direction is found again), up to half strength: its clearest units show, none as
+// token (and, for a synthetic one, how surely its direction is found again), up to half strength: its clearest units show, none as
 // strongly as one with words. All mode draws every neuron of a layer as a cell of its column, in neuron order.
 import type { Scores } from "../../lib/data";
 import type { ModelInfo } from "../../lib/models";

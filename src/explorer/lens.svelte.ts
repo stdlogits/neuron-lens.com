@@ -8,14 +8,14 @@ import {
   loadBlocks, loadBuild, loadDetail, loadIndex, loadLineage, loadRows, loadScores, loadToken, loadTokenIndex, loadVocabulary, titled,
   type BlockRow, type CatalogIndex, type Detail, type Lineage, type Row, type Scores, type TokenDetail, type TokenIndex,
 } from "../lib/data";
-import { DEFAULT_MODEL, MODELS, MODEL_ORDER, bandOf, depthColor, traced, type ModelId, type ModelInfo } from "../lib/models";
+import { DEFAULT_MODEL, MODELS, MODEL_ORDER, bandOf, traced, type ModelId, type ModelInfo } from "../lib/models";
 import { go, href, router, type ExploreRoute } from "../lib/router.svelte";
 import { setTermsModel } from "../lib/translate.svelte";
 import { HOME_TITLE, SITE_NAME } from "../lib/site";
 import { dropSnapshot, showSnapshot } from "../lib/snapshot";
 import {
   ATTENTION_SITES, SITE, SITES, blockOf, blocksAt, countAt, hasSite, isNeuron, sharedAt, standIn, totalOf, unitId, widthAt,
-  type Block, type Kind, type NeuronSite, type Site, type Tab,
+  type Block, type Kind, type NeuronSite, type Site, type Tab, tintAt,
 } from "../lib/units";
 
 /** The title the page arrived with (index.html's, or for a unit the one scripts/site/unfurl.js wrote). */
@@ -78,7 +78,8 @@ export class Lens {
   /** The unit's connections, full screen. */
   readonly graphOpen = $derived<boolean>(this.route.index !== null && this.route.graph === true);
   readonly band = $derived(bandOf(this.model, this.layer));
-  readonly tint = $derived(depthColor(this.model, this.layer));
+  /** The accent: the colour of what is shown (units.ts), a synthetic neuron's from the second ramp. */
+  readonly tint = $derived(tintAt(this.model, this.kind, this.layer));
   /** Gemma 4's every sixth layer attends globally; the rest within a window. */
   readonly globalLayer = $derived(this.model.globalLayers.includes(this.layer));
 
@@ -209,7 +210,7 @@ export class Lens {
   setSide = (side: 0 | 1) => { this.chosenSide = { key: this.unitKey, side }; };
   /** The selected unit across its model's pruning (neuron-lens findings §20): in a pruned model its parent, in a
    * parent its child, with how it is known; heads stayed one-for-one in the same layers and indices, and with them their
-   * own channels (their lineage records say how sure each is). A fitted neuron has none: each model's basis is its own. */
+   * own channels (their lineage records say how sure each is). A synthetic neuron has none: each model's basis is its own. */
   readonly lineagePlace = $derived.by(() => {
     const other = this.model.prunedFrom ?? this.model.prunedInto, { kind, layer, selected } = this;
     if (!other || !MODEL_ORDER.includes(other) || selected === null || kind === "token" || kind === "expert") return null;

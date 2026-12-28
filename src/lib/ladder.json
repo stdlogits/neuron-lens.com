@@ -3,303 +3,303 @@
   "name": "Qwen3.5-0.8B", "hub": "Qwen/Qwen3.5-0.8B", "family": "Qwen3.5", "size": "0.8B", "base": false, "labelled": true, "self": 13, "mlp": 3584, "layers": "dddsdddsdddsdddsdddsddds",
   "shapes": {
    "d": {"attention": "deltanet", "ov": [16, 128], "qk": [16, 128]},
-   "s": {"attention": "softmax", "ov": [8, 256], "k": [2, 256], "q": [8, 256], "fitted": ["k", "q"]}
+   "s": {"attention": "softmax", "ov": [8, 256], "k": [2, 256], "q": [8, 256], "synthetic": ["k", "q"]}
   }
  },
  "qwen3.5-2b": {
   "name": "Qwen3.5-2B", "hub": "Qwen/Qwen3.5-2B", "family": "Qwen3.5", "size": "2B", "base": false, "labelled": true, "self": 13, "mlp": 6144, "layers": "dddsdddsdddsdddsdddsddds",
   "shapes": {
    "d": {"attention": "deltanet", "ov": [16, 128], "qk": [16, 128]},
-   "s": {"attention": "softmax", "ov": [8, 256], "k": [2, 256], "q": [8, 256], "fitted": ["k", "q"]}
+   "s": {"attention": "softmax", "ov": [8, 256], "k": [2, 256], "q": [8, 256], "synthetic": ["k", "q"]}
   }
  },
  "qwen3.5-4b": {
   "name": "Qwen3.5-4B", "hub": "Qwen/Qwen3.5-4B", "family": "Qwen3.5", "size": "4B", "base": false, "labelled": true, "self": 18, "mlp": 9216, "layers": "dddsdddsdddsdddsdddsdddsdddsddds",
   "shapes": {
    "d": {"attention": "deltanet", "ov": [32, 128], "qk": [16, 128]},
-   "s": {"attention": "softmax", "ov": [16, 256], "k": [4, 256], "q": [16, 256], "fitted": ["k", "q"]}
+   "s": {"attention": "softmax", "ov": [16, 256], "k": [4, 256], "q": [16, 256], "synthetic": ["k", "q"]}
   }
  },
  "qwen3.5-9b": {
   "name": "Qwen3.5-9B", "hub": "Qwen/Qwen3.5-9B", "family": "Qwen3.5", "size": "9B", "base": false, "labelled": true, "self": 18, "mlp": 12288, "layers": "dddsdddsdddsdddsdddsdddsdddsddds",
   "shapes": {
    "d": {"attention": "deltanet", "ov": [32, 128], "qk": [16, 128]},
-   "s": {"attention": "softmax", "ov": [16, 256], "k": [4, 256], "q": [16, 256], "fitted": ["k", "q"]}
+   "s": {"attention": "softmax", "ov": [16, 256], "k": [4, 256], "q": [16, 256], "synthetic": ["k", "q"]}
   }
  },
  "qwen3.5-35b-a3b": {
   "name": "Qwen3.5-35B-A3B", "hub": "Qwen/Qwen3.5-35B-A3B", "family": "Qwen3.5", "size": "35B-A3B", "base": false, "labelled": false, "self": 22, "mlp": 131584, "experts": [256, 512], "layers": "dddsdddsdddsdddsdddsdddsdddsdddsdddsddds",
   "shapes": {
    "d": {"attention": "deltanet", "ov": [32, 128], "qk": [16, 128]},
-   "s": {"attention": "softmax", "ov": [16, 256], "k": [2, 256], "q": [16, 256], "fitted": ["k", "q"]}
+   "s": {"attention": "softmax", "ov": [16, 256], "k": [2, 256], "q": [16, 256], "synthetic": ["k", "q"]}
   }
  },
  "qwen3.5-0.8b-base": {
   "name": "Qwen3.5-0.8B-Base", "hub": "Qwen/Qwen3.5-0.8B-Base", "family": "Qwen3.5", "size": "0.8B", "base": true, "labelled": true, "self": 13, "mlp": 3584, "layers": "dddsdddsdddsdddsdddsddds",
   "shapes": {
    "d": {"attention": "deltanet", "ov": [16, 128], "qk": [16, 128]},
-   "s": {"attention": "softmax", "ov": [8, 256], "k": [2, 256], "q": [8, 256], "fitted": ["k", "q"]}
+   "s": {"attention": "softmax", "ov": [8, 256], "k": [2, 256], "q": [8, 256], "synthetic": ["k", "q"]}
   }
  },
  "qwen3.5-2b-base": {
   "name": "Qwen3.5-2B-Base", "hub": "Qwen/Qwen3.5-2B-Base", "family": "Qwen3.5", "size": "2B", "base": true, "labelled": true, "self": 13, "mlp": 6144, "layers": "dddsdddsdddsdddsdddsddds",
   "shapes": {
    "d": {"attention": "deltanet", "ov": [16, 128], "qk": [16, 128]},
-   "s": {"attention": "softmax", "ov": [8, 256], "k": [2, 256], "q": [8, 256], "fitted": ["k", "q"]}
+   "s": {"attention": "softmax", "ov": [8, 256], "k": [2, 256], "q": [8, 256], "synthetic": ["k", "q"]}
   }
  },
  "qwen3.5-4b-base": {
   "name": "Qwen3.5-4B-Base", "hub": "Qwen/Qwen3.5-4B-Base", "family": "Qwen3.5", "size": "4B", "base": true, "labelled": true, "self": 18, "mlp": 9216, "layers": "dddsdddsdddsdddsdddsdddsdddsddds",
   "shapes": {
    "d": {"attention": "deltanet", "ov": [32, 128], "qk": [16, 128]},
-   "s": {"attention": "softmax", "ov": [16, 256], "k": [4, 256], "q": [16, 256], "fitted": ["k", "q"]}
+   "s": {"attention": "softmax", "ov": [16, 256], "k": [4, 256], "q": [16, 256], "synthetic": ["k", "q"]}
   }
  },
  "qwen3.5-9b-base": {
   "name": "Qwen3.5-9B-Base", "hub": "Qwen/Qwen3.5-9B-Base", "family": "Qwen3.5", "size": "9B", "base": true, "labelled": false, "self": 18, "mlp": 12288, "layers": "dddsdddsdddsdddsdddsdddsdddsddds",
   "shapes": {
    "d": {"attention": "deltanet", "ov": [32, 128], "qk": [16, 128]},
-   "s": {"attention": "softmax", "ov": [16, 256], "k": [4, 256], "q": [16, 256], "fitted": ["k", "q"]}
+   "s": {"attention": "softmax", "ov": [16, 256], "k": [4, 256], "q": [16, 256], "synthetic": ["k", "q"]}
   }
  },
  "qwen3-0.6b": {
   "name": "Qwen3-0.6B", "hub": "Qwen/Qwen3-0.6B", "family": "Qwen3", "size": "0.6B", "base": false, "labelled": true, "self": 15, "mlp": 3072, "layers": "ssssssssssssssssssssssssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [16, 128], "k": [8, 128], "q": [16, 128], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [16, 128], "k": [8, 128], "q": [16, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "qwen3-1.7b": {
   "name": "Qwen3-1.7B", "hub": "Qwen/Qwen3-1.7B", "family": "Qwen3", "size": "1.7B", "base": false, "labelled": true, "self": 15, "mlp": 6144, "layers": "ssssssssssssssssssssssssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [16, 128], "k": [8, 128], "q": [16, 128], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [16, 128], "k": [8, 128], "q": [16, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "qwen3-4b": {
   "name": "Qwen3-4B", "hub": "Qwen/Qwen3-4B", "family": "Qwen3", "size": "4B", "base": false, "labelled": true, "self": 20, "mlp": 9728, "layers": "ssssssssssssssssssssssssssssssssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [32, 128], "k": [8, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [32, 128], "k": [8, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "qwen3-8b": {
   "name": "Qwen3-8B", "hub": "Qwen/Qwen3-8B", "family": "Qwen3", "size": "8B", "base": false, "labelled": true, "self": 20, "mlp": 12288, "layers": "ssssssssssssssssssssssssssssssssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [32, 128], "k": [8, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [32, 128], "k": [8, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "qwen3-14b": {
   "name": "Qwen3-14B", "hub": "Qwen/Qwen3-14B", "family": "Qwen3", "size": "14B", "base": false, "labelled": true, "self": 22, "mlp": 17408, "layers": "ssssssssssssssssssssssssssssssssssssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [40, 128], "k": [8, 128], "q": [40, 128], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [40, 128], "k": [8, 128], "q": [40, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "qwen3-30b-a3b": {
   "name": "Qwen3-30B-A3B", "hub": "Qwen/Qwen3-30B-A3B", "family": "Qwen3", "size": "30B-A3B", "base": false, "labelled": false, "self": 27, "mlp": 98304, "experts": [128, 768], "layers": "ssssssssssssssssssssssssssssssssssssssssssssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [32, 128], "k": [4, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [32, 128], "k": [4, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "qwen3-0.6b-base": {
   "name": "Qwen3-0.6B-Base", "hub": "Qwen/Qwen3-0.6B-Base", "family": "Qwen3", "size": "0.6B", "base": true, "labelled": true, "self": 15, "mlp": 3072, "layers": "ssssssssssssssssssssssssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [16, 128], "k": [8, 128], "q": [16, 128], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [16, 128], "k": [8, 128], "q": [16, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "qwen3-1.7b-base": {
   "name": "Qwen3-1.7B-Base", "hub": "Qwen/Qwen3-1.7B-Base", "family": "Qwen3", "size": "1.7B", "base": true, "labelled": true, "self": 15, "mlp": 6144, "layers": "ssssssssssssssssssssssssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [16, 128], "k": [8, 128], "q": [16, 128], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [16, 128], "k": [8, 128], "q": [16, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "qwen3-4b-base": {
   "name": "Qwen3-4B-Base", "hub": "Qwen/Qwen3-4B-Base", "family": "Qwen3", "size": "4B", "base": true, "labelled": true, "self": 20, "mlp": 9728, "layers": "ssssssssssssssssssssssssssssssssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [32, 128], "k": [8, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [32, 128], "k": [8, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "qwen3-8b-base": {
   "name": "Qwen3-8B-Base", "hub": "Qwen/Qwen3-8B-Base", "family": "Qwen3", "size": "8B", "base": true, "labelled": true, "self": 20, "mlp": 12288, "layers": "ssssssssssssssssssssssssssssssssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [32, 128], "k": [8, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [32, 128], "k": [8, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "qwen3-14b-base": {
   "name": "Qwen3-14B-Base", "hub": "Qwen/Qwen3-14B-Base", "family": "Qwen3", "size": "14B", "base": true, "labelled": false, "self": 22, "mlp": 17408, "layers": "ssssssssssssssssssssssssssssssssssssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [40, 128], "k": [8, 128], "q": [40, 128], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [40, 128], "k": [8, 128], "q": [40, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "olmicro-275m-base": {
   "name": "Olmicro 275M", "hub": "allenai/olmicro-275m-base", "family": "Olmicro", "size": "275M", "base": true, "labelled": true, "self": 5, "mlp": 5120, "layers": "ddddsdddds",
   "shapes": {
    "d": {"attention": "deltanet", "ov": [8, 256], "qk": [8, 128]},
-   "s": {"attention": "softmax", "ov": [8, 128], "k": [8, 128], "q": [8, 128], "fitted": ["k", "q"]}
+   "s": {"attention": "softmax", "ov": [8, 128], "k": [8, 128], "q": [8, 128], "synthetic": ["k", "q"]}
   }
  },
  "olmicro-450m-base": {
   "name": "Olmicro 450M", "hub": "allenai/olmicro-450m-base", "family": "Olmicro", "size": "450M", "base": true, "labelled": true, "self": 8, "mlp": 6144, "layers": "ddddsddddsdddds",
   "shapes": {
    "d": {"attention": "deltanet", "ov": [8, 256], "qk": [8, 128]},
-   "s": {"attention": "softmax", "ov": [8, 128], "k": [8, 128], "q": [8, 128], "fitted": ["k", "q"]}
+   "s": {"attention": "softmax", "ov": [8, 128], "k": [8, 128], "q": [8, 128], "synthetic": ["k", "q"]}
   }
  },
  "olmicro-810m-base": {
   "name": "Olmicro 810M", "hub": "allenai/olmicro-810m-base", "family": "Olmicro", "size": "810M", "base": true, "labelled": true, "self": 8, "mlp": 8192, "layers": "ddddsddddsdddds",
   "shapes": {
    "d": {"attention": "deltanet", "ov": [16, 256], "qk": [16, 128]},
-   "s": {"attention": "softmax", "ov": [16, 128], "k": [8, 128], "q": [16, 128], "fitted": ["k", "q"]}
+   "s": {"attention": "softmax", "ov": [16, 128], "k": [8, 128], "q": [16, 128], "synthetic": ["k", "q"]}
   }
  },
  "olmicro-1.4b-base": {
   "name": "Olmicro 1.4B", "hub": "allenai/olmicro-1.4b-base", "family": "Olmicro", "size": "1.4B", "base": true, "labelled": true, "self": 11, "mlp": 10240, "layers": "ddddsddddsddddsdddds",
   "shapes": {
    "d": {"attention": "deltanet", "ov": [16, 256], "qk": [16, 128]},
-   "s": {"attention": "softmax", "ov": [16, 128], "k": [8, 128], "q": [16, 128], "fitted": ["k", "q"]}
+   "s": {"attention": "softmax", "ov": [16, 128], "k": [8, 128], "q": [16, 128], "synthetic": ["k", "q"]}
   }
  },
  "olmicro-2.7b-base": {
   "name": "Olmicro 2.7B", "hub": "allenai/olmicro-2.7b-base", "family": "Olmicro", "size": "2.7B", "base": true, "labelled": true, "self": 17, "mlp": 12288, "layers": "ddddsddddsddddsddddsddddsdddds",
   "shapes": {
    "d": {"attention": "deltanet", "ov": [16, 256], "qk": [16, 128]},
-   "s": {"attention": "softmax", "ov": [16, 128], "k": [8, 128], "q": [16, 128], "fitted": ["k", "q"]}
+   "s": {"attention": "softmax", "ov": [16, 128], "k": [8, 128], "q": [16, 128], "synthetic": ["k", "q"]}
   }
  },
  "olmo-hybrid-instruct-sft-7b": {
   "name": "Olmo Hybrid 7B Instruct SFT", "hub": "allenai/Olmo-Hybrid-Instruct-SFT-7B", "family": "Olmo Hybrid", "size": "7B", "base": false, "stage": "Instruct SFT", "labelled": true, "self": 18, "mlp": 11008, "layers": "dddsdddsdddsdddsdddsdddsdddsddds",
   "shapes": {
    "d": {"attention": "deltanet", "ov": [30, 192], "qk": [30, 96]},
-   "s": {"attention": "softmax", "ov": [30, 128], "k": [30, 128], "q": [30, 128], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [30, 128], "k": [30, 128], "q": [30, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "olmo-hybrid-instruct-dpo-7b": {
   "name": "Olmo Hybrid 7B Instruct DPO", "hub": "allenai/Olmo-Hybrid-Instruct-DPO-7B", "family": "Olmo Hybrid", "size": "7B", "base": false, "stage": "Instruct DPO", "labelled": true, "self": 18, "mlp": 11008, "layers": "dddsdddsdddsdddsdddsdddsdddsddds",
   "shapes": {
    "d": {"attention": "deltanet", "ov": [30, 192], "qk": [30, 96]},
-   "s": {"attention": "softmax", "ov": [30, 128], "k": [30, 128], "q": [30, 128], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [30, 128], "k": [30, 128], "q": [30, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "olmo-hybrid-think-sft-7b": {
   "name": "Olmo Hybrid 7B Think SFT", "hub": "allenai/Olmo-Hybrid-Think-SFT-7B", "family": "Olmo Hybrid", "size": "7B", "base": false, "stage": "Think SFT", "labelled": true, "self": 18, "mlp": 11008, "layers": "dddsdddsdddsdddsdddsdddsdddsddds",
   "shapes": {
    "d": {"attention": "deltanet", "ov": [30, 192], "qk": [30, 96]},
-   "s": {"attention": "softmax", "ov": [30, 128], "k": [30, 128], "q": [30, 128], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [30, 128], "k": [30, 128], "q": [30, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "olmo-hybrid-7b": {
   "name": "Olmo Hybrid 7B", "hub": "allenai/Olmo-Hybrid-7B", "family": "Olmo Hybrid", "size": "7B", "base": true, "stage": "Base", "labelled": true, "self": 18, "mlp": 11008, "layers": "dddsdddsdddsdddsdddsdddsdddsddds",
   "shapes": {
    "d": {"attention": "deltanet", "ov": [30, 192], "qk": [30, 96]},
-   "s": {"attention": "softmax", "ov": [30, 128], "k": [30, 128], "q": [30, 128], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [30, 128], "k": [30, 128], "q": [30, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "olmo-3-7b-instruct-sft": {
   "name": "OLMo 3 7B Instruct SFT", "hub": "allenai/Olmo-3-7B-Instruct-SFT", "family": "OLMo 3", "size": "7B", "base": false, "stage": "Instruct SFT", "labelled": true, "self": 18, "mlp": 11008, "layers": "wwwswwwswwwswwwswwwswwwswwwswwws",
   "shapes": {
-   "w": {"attention": "softmax", "window": true, "ov": [32, 128], "k": [32, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]},
-   "s": {"attention": "softmax", "ov": [32, 128], "k": [32, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]}
+   "w": {"attention": "softmax", "window": true, "ov": [32, 128], "k": [32, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]},
+   "s": {"attention": "softmax", "ov": [32, 128], "k": [32, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "olmo-3-7b-instruct-dpo": {
   "name": "OLMo 3 7B Instruct DPO", "hub": "allenai/Olmo-3-7B-Instruct-DPO", "family": "OLMo 3", "size": "7B", "base": false, "stage": "Instruct DPO", "labelled": true, "self": 18, "mlp": 11008, "layers": "wwwswwwswwwswwwswwwswwwswwwswwws",
   "shapes": {
-   "w": {"attention": "softmax", "window": true, "ov": [32, 128], "k": [32, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]},
-   "s": {"attention": "softmax", "ov": [32, 128], "k": [32, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]}
+   "w": {"attention": "softmax", "window": true, "ov": [32, 128], "k": [32, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]},
+   "s": {"attention": "softmax", "ov": [32, 128], "k": [32, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "olmo-3-7b-instruct": {
   "name": "OLMo 3 7B Instruct", "hub": "allenai/Olmo-3-7B-Instruct", "family": "OLMo 3", "size": "7B", "base": false, "stage": "Instruct", "labelled": true, "self": 18, "mlp": 11008, "layers": "wwwswwwswwwswwwswwwswwwswwwswwws",
   "shapes": {
-   "w": {"attention": "softmax", "window": true, "ov": [32, 128], "k": [32, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]},
-   "s": {"attention": "softmax", "ov": [32, 128], "k": [32, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]}
+   "w": {"attention": "softmax", "window": true, "ov": [32, 128], "k": [32, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]},
+   "s": {"attention": "softmax", "ov": [32, 128], "k": [32, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "olmo-3-7b-think-sft": {
   "name": "OLMo 3 7B Think SFT", "hub": "allenai/Olmo-3-7B-Think-SFT", "family": "OLMo 3", "size": "7B", "base": false, "stage": "Think SFT", "labelled": true, "self": 18, "mlp": 11008, "layers": "wwwswwwswwwswwwswwwswwwswwwswwws",
   "shapes": {
-   "w": {"attention": "softmax", "window": true, "ov": [32, 128], "k": [32, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]},
-   "s": {"attention": "softmax", "ov": [32, 128], "k": [32, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]}
+   "w": {"attention": "softmax", "window": true, "ov": [32, 128], "k": [32, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]},
+   "s": {"attention": "softmax", "ov": [32, 128], "k": [32, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "olmo-3-7b-think-dpo": {
   "name": "OLMo 3 7B Think DPO", "hub": "allenai/Olmo-3-7B-Think-DPO", "family": "OLMo 3", "size": "7B", "base": false, "stage": "Think DPO", "labelled": true, "self": 18, "mlp": 11008, "layers": "wwwswwwswwwswwwswwwswwwswwwswwws",
   "shapes": {
-   "w": {"attention": "softmax", "window": true, "ov": [32, 128], "k": [32, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]},
-   "s": {"attention": "softmax", "ov": [32, 128], "k": [32, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]}
+   "w": {"attention": "softmax", "window": true, "ov": [32, 128], "k": [32, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]},
+   "s": {"attention": "softmax", "ov": [32, 128], "k": [32, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "olmo-3-7b-think": {
   "name": "OLMo 3 7B Think", "hub": "allenai/Olmo-3-7B-Think", "family": "OLMo 3", "size": "7B", "base": false, "stage": "Think", "labelled": true, "self": 18, "mlp": 11008, "layers": "wwwswwwswwwswwwswwwswwwswwwswwws",
   "shapes": {
-   "w": {"attention": "softmax", "window": true, "ov": [32, 128], "k": [32, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]},
-   "s": {"attention": "softmax", "ov": [32, 128], "k": [32, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]}
+   "w": {"attention": "softmax", "window": true, "ov": [32, 128], "k": [32, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]},
+   "s": {"attention": "softmax", "ov": [32, 128], "k": [32, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "olmo-3-1025-7b": {
   "name": "OLMo 3 7B", "hub": "allenai/Olmo-3-1025-7B", "family": "OLMo 3", "size": "7B", "base": true, "stage": "Base", "labelled": true, "self": 18, "mlp": 11008, "layers": "wwwswwwswwwswwwswwwswwwswwwswwws",
   "shapes": {
-   "w": {"attention": "softmax", "window": true, "ov": [32, 128], "k": [32, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]},
-   "s": {"attention": "softmax", "ov": [32, 128], "k": [32, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]}
+   "w": {"attention": "softmax", "window": true, "ov": [32, 128], "k": [32, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]},
+   "s": {"attention": "softmax", "ov": [32, 128], "k": [32, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "gemma-4-12b-it": {
   "name": "Gemma 4 12B IT", "hub": "google/gemma-4-12B-it", "family": "Gemma 4", "size": "12B", "base": false, "labelled": true, "self": 27, "mlp": 15360, "layers": "wwwwwswwwwwswwwwwswwwwwswwwwwswwwwwswwwwwswwwwws",
   "shapes": {
-   "w": {"attention": "softmax", "window": true, "ov": [16, 256], "k": [8, 256], "q": [16, 256], "fitted": ["ov", "k", "q"]},
-   "s": {"attention": "softmax", "ov": [16, 512], "k": [1, 512], "q": [16, 512], "fitted": ["ov", "k", "q"]}
+   "w": {"attention": "softmax", "window": true, "ov": [16, 256], "k": [8, 256], "q": [16, 256], "synthetic": ["ov", "k", "q"]},
+   "s": {"attention": "softmax", "ov": [16, 512], "k": [1, 512], "q": [16, 512], "synthetic": ["ov", "k", "q"]}
   }
  },
  "gemma-4-12b": {
   "name": "Gemma 4 12B", "hub": "google/gemma-4-12B", "family": "Gemma 4", "size": "12B", "base": true, "labelled": true, "self": 27, "mlp": 15360, "media": ["image", "audio"], "layers": "wwwwwswwwwwswwwwwswwwwwswwwwwswwwwwswwwwwswwwwws",
   "shapes": {
-   "w": {"attention": "softmax", "window": true, "ov": [16, 256], "k": [8, 256], "q": [16, 256], "fitted": ["ov", "k", "q"]},
-   "s": {"attention": "softmax", "ov": [16, 512], "k": [1, 512], "q": [16, 512], "fitted": ["ov", "k", "q"]}
+   "w": {"attention": "softmax", "window": true, "ov": [16, 256], "k": [8, 256], "q": [16, 256], "synthetic": ["ov", "k", "q"]},
+   "s": {"attention": "softmax", "ov": [16, 512], "k": [1, 512], "q": [16, 512], "synthetic": ["ov", "k", "q"]}
   }
  },
  "pythia-14m": {
   "name": "Pythia 14M", "hub": "EleutherAI/pythia-14m", "family": "Pythia", "size": "14M", "base": true, "labelled": false, "self": 3, "mlp": 512, "poles": 1, "layers": "ssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [4, 32], "k": [4, 32], "q": [4, 32], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [4, 32], "k": [4, 32], "q": [4, 32], "synthetic": ["ov", "k", "q"]}
   }
  },
  "pythia-70m": {
   "name": "Pythia 70M", "hub": "EleutherAI/pythia-70m", "family": "Pythia", "size": "70M", "base": true, "labelled": false, "self": 3, "mlp": 2048, "poles": 1, "layers": "ssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [8, 64], "k": [8, 64], "q": [8, 64], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [8, 64], "k": [8, 64], "q": [8, 64], "synthetic": ["ov", "k", "q"]}
   }
  },
  "pythia-160m": {
   "name": "Pythia 160M", "hub": "EleutherAI/pythia-160m", "family": "Pythia", "size": "160M", "base": true, "labelled": false, "self": 6, "mlp": 3072, "poles": 1, "layers": "ssssssssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [12, 64], "k": [12, 64], "q": [12, 64], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [12, 64], "k": [12, 64], "q": [12, 64], "synthetic": ["ov", "k", "q"]}
   }
  },
  "pythia-410m": {
   "name": "Pythia 410M", "hub": "EleutherAI/pythia-410m", "family": "Pythia", "size": "410M", "base": true, "labelled": false, "self": 13, "mlp": 4096, "poles": 1, "layers": "ssssssssssssssssssssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [16, 64], "k": [16, 64], "q": [16, 64], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [16, 64], "k": [16, 64], "q": [16, 64], "synthetic": ["ov", "k", "q"]}
   }
  },
  "pythia-1b": {
   "name": "Pythia 1B", "hub": "EleutherAI/pythia-1b", "family": "Pythia", "size": "1B", "base": true, "labelled": false, "self": 9, "mlp": 8192, "poles": 1, "layers": "ssssssssssssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [8, 256], "k": [8, 256], "q": [8, 256], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [8, 256], "k": [8, 256], "q": [8, 256], "synthetic": ["ov", "k", "q"]}
   }
  },
  "pythia-1.4b": {
   "name": "Pythia 1.4B", "hub": "EleutherAI/pythia-1.4b", "family": "Pythia", "size": "1.4B", "base": true, "labelled": false, "self": 13, "mlp": 8192, "poles": 1, "layers": "ssssssssssssssssssssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [16, 128], "k": [16, 128], "q": [16, 128], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [16, 128], "k": [16, 128], "q": [16, 128], "synthetic": ["ov", "k", "q"]}
   }
  },
  "pythia-2.8b": {
   "name": "Pythia 2.8B", "hub": "EleutherAI/pythia-2.8b", "family": "Pythia", "size": "2.8B", "base": true, "labelled": false, "self": 18, "mlp": 10240, "poles": 1, "layers": "ssssssssssssssssssssssssssssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [32, 80], "k": [32, 80], "q": [32, 80], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [32, 80], "k": [32, 80], "q": [32, 80], "synthetic": ["ov", "k", "q"]}
   }
  },
  "pythia-6.9b": {
   "name": "Pythia 6.9B", "hub": "EleutherAI/pythia-6.9b", "family": "Pythia", "size": "6.9B", "base": true, "labelled": false, "self": 18, "mlp": 16384, "poles": 1, "layers": "ssssssssssssssssssssssssssssssss",
   "shapes": {
-   "s": {"attention": "softmax", "ov": [32, 128], "k": [32, 128], "q": [32, 128], "fitted": ["ov", "k", "q"]}
+   "s": {"attention": "softmax", "ov": [32, 128], "k": [32, 128], "q": [32, 128], "synthetic": ["ov", "k", "q"]}
   }
  }
 }

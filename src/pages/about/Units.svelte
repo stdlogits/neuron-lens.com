@@ -3,7 +3,7 @@
   import UnitLink from "./UnitLink.svelte";
   import { Token } from "@stdlogits/logprob";
   import { headline, loadLabels, type Labels, type LensToken } from "../../lib/data";
-  import { MODELS, MODEL_ORDER, depthColor } from "../../lib/models";
+  import { MODELS, MODEL_ORDER, depthColor, depthColor2 } from "../../lib/models";
   import { ATTENTION_SITES, SITE, hasSite, unitId, type NeuronSite } from "../../lib/units";
   import { oneOfEach, readsFrom } from "../../explorer/unit/evidence";
   import Mark from "../../explorer/UnitMark.svelte";
@@ -36,17 +36,18 @@
   // the specimens' model, read without the vocabulary their reads need.
   const listed = MODEL_ORDER.map((id) => MODELS[id]);
   const FINER: Partial<Record<NeuronSite, string>> = {
-    q: "what a token looks for",
     k: "what a token can be found by",
-    qk: "a slot of a memory: one token's key writes it, a later token's query reads it",
+    q: "what a token looks for",
+    qk: "both halves in one, a slot of a memory: one token's key writes it, a later token's query reads it",
     ov: "what is carried from there, and what it writes",
   };
-  const finer = (["q", "k", "qk", "ov"] as const).filter((site) => ATTENTION_SITES.includes(site) && listed.some((m) => hasSite(m, site)));
+  const finer = ATTENTION_SITES.filter((site) => listed.some((m) => hasSite(m, site)));
+  const synthetic = (site: NeuronSite) => !listed.some((m) => m.shape.some((layer) => layer.units[site] > 0 && !layer.synthetic.includes(site)));
   const own = MODELS[MATHS.model];
   const specimens = MODEL_ORDER.includes(MATHS.model) && hasSite(own, "qk");
   const named = (has: (m: (typeof listed)[number]) => boolean) => new Intl.ListFormat("en").format([...new Set(listed.filter(has).map((m) => m.family))]);
   const memories = named((m) => hasSite(m, "qk"));
-  const gated = named((m) => m.shape.some((layer) => layer.units.ov > 0 && !layer.fitted.includes("ov")));
+  const gated = named((m) => m.shape.some((layer) => layer.units.ov > 0 && !layer.synthetic.includes("ov")));
   let gate = $state<Labels | null>(null);
   let slot = $state<Labels | null>(null);
 
@@ -151,7 +152,7 @@
     {#if pruned.length}<p>{new Intl.ListFormat("en").format(pruned.map(([child, parent]) => `${child.name} was cut down from ${parent.name}`))}, keeping every head and some of the MLP neurons, the quietest cut first. A neuron's page names the one it came from, or what became of it, and switching between the two models goes there.</p>{/if}
     <p>This is an illustration of both of them on five tokens. This is just an example: the MLP neuron is from {qwen.name} and the head is from {gemma.name}.</p>
     <p>Attention has neurons too, inside its heads. A <b>Q neuron</b> is something a token looks for and a <b>K neuron</b> something a token can be found by: a head looks where the two match. An <b>OV neuron</b> is something it carries from there.{#if memories}{" "}Most layers of {memories} keep a memory in attention's place (a Gated DeltaNet), whose slots are its <b>QK neurons</b>.{/if}</p>
-    <p>{#if gated}The heads of {gated} gate their output channel by channel, so each channel is an OV neuron as it stands.{" "}{/if}Elsewhere attention mixes its channels freely, so no one channel means anything: we fitted the directions its activations prefer, and a neuron found that way is marked <b>Fitted</b>.</p>
+    <p>{#if gated}The heads of {gated} gate their output channel by channel, so each channel is an OV neuron as it stands.{" "}{/if}Elsewhere attention mixes its channels freely, so no one channel means anything: we fitted the directions its activations prefer, and a neuron found that way is <b>synthetic</b>, drawn in yellow.</p>
   {/snippet}
   <div class="spec">
     <figure
@@ -262,7 +263,7 @@
       <h3>A head's own neurons</h3>
       <dl>
         {#each finer as site (site)}
-          <div class="term"><dt><Mark {site} color={headTint} />{SITE[site].name}</dt><dd>{FINER[site]}</dd></div>
+          <div class="term"><dt><Mark {site} color={synthetic(site) ? depthColor2(gemma, GROUPS.layer) : headTint} />{SITE[site].name}</dt><dd>{FINER[site]}</dd></div>
         {/each}
       </dl>
     </div>

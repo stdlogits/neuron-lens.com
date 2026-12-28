@@ -16,7 +16,7 @@
 // into one ends there, as one into a head's query or key does.
 import { dropAhead, linksOf, loadWire, type Link, type Relation, type Wire } from "../../lib/data";
 import type { ModelInfo } from "../../lib/models";
-import { INPUT_NAME, SITE, atOf, countAt, fittedAt, idOf, isNeuron, unitId, type Input, type Site } from "../../lib/units";
+import { INPUT_NAME, SITE, atOf, countAt, syntheticAt, idOf, isNeuron, unitId, type Input, type Site } from "../../lib/units";
 
 /** The three relations on every unit: in context (driven by / drives), in the weights (wired from / wired to), or fires with. */
 export type Mode = "context" | "weights" | "with";
@@ -82,7 +82,7 @@ export const unitName = (model: ModelInfo, n: { site: Site; layer: number; unit:
 
 /** The inputs a view of a unit can be of: a head's value, query or key, an OV neuron's value or its gate (which only a
  * gated head has), a QK neuron's key or query, an expert's output or its router. */
-export const inputsOf = (model: ModelInfo, site: Site, layer: number): readonly Input[] => (site === "ov" && fittedAt(model, site, layer) ? ["v"] : SITE[site].inputs);
+export const inputsOf = (model: ModelInfo, site: Site, layer: number): readonly Input[] => (site === "ov" && syntheticAt(model, site, layer) ? ["v"] : SITE[site].inputs);
 /** What a share of a unit's input is of, in words: `whose` "its", "that head's" and so on. */
 export function sharedInput(site: Site, input: Input, whose = "its"): string {
   const who = whose === "its" ? "it" : whose.replace(/’s$|'s$/, "");

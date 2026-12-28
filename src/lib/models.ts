@@ -39,9 +39,9 @@ export interface LayerShape {
   window: boolean;
   units: Record<Site, number>;
   blocks: Record<Site, number>;
-  /** Neurons that are directions fitted to its activations (an ICA basis), where the model has no channels of its own:
+  /** Synthetic neurons, directions fitted to its activations (an ICA basis) where the model has no channels of its own:
    * every K and Q neuron, and an ungated head's OV neurons. */
-  fitted: readonly NeuronSite[];
+  synthetic: readonly NeuronSite[];
 }
 
 export interface ModelInfo {
@@ -155,7 +155,7 @@ const bandsOf = (id: ModelId): BandInfo[] => DEPTH[id].bands.map((b) => ({ key: 
 
 /** A model's profile in ladder.json (bands.py): `layers` a letter a layer, and `shapes` what each letter stands for, a
  * kind's blocks and the units each holds. */
-interface Shape { attention: LayerShape["attention"]; window?: true; ov: number[]; qk?: number[]; k?: number[]; q?: number[]; fitted?: NeuronSite[] }
+interface Shape { attention: LayerShape["attention"]; window?: true; ov: number[]; qk?: number[]; k?: number[]; q?: number[]; synthetic?: NeuronSite[] }
 interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size: string; base: boolean; stage?: string; labelled: boolean; self: number; mlp: number; poles?: 1; experts?: number[]; media?: Modality[]; layers: string; shapes: Record<string, Shape> }
 
 function shapeOf(m: Ladder): LayerShape[] {
@@ -165,7 +165,7 @@ function shapeOf(m: Ladder): LayerShape[] {
     // A sparse layer's neurons past its routed experts' are one more block's, the shared expert.
     const blocks = { mlp: experts && experts + Number(m.mlp > experts * width), ov: 0, qk: 0, k: 0, q: 0, head: 0, expert: 0 };
     for (const site of ["ov", "qk", "k", "q"] as const) { const [n, w] = shape[site] ?? [0, 0]; blocks[site] = n; units[site] = n * w; }
-    return [letter, { attention: shape.attention, window: !!shape.window, units, blocks, fitted: shape.fitted ?? [] }];
+    return [letter, { attention: shape.attention, window: !!shape.window, units, blocks, synthetic: shape.synthetic ?? [] }];
   }));
   return [...m.layers].map((letter) => byLetter[letter]);
 }
@@ -285,6 +285,8 @@ export const bandRange = (band: BandInfo) => (band.first === band.last ? `L${ban
 export const depthShare = (model: ModelInfo, layer: number) => Math.round(100 - (layer / (model.layers - 1)) * 100);
 /** Layer colour on the violet → cyan depth ramp: the site's one accent. */
 export const depthColor = (model: ModelInfo, layer: number) => `color-mix(in oklch, var(--deep) ${depthShare(model, layer)}%, var(--late))`;
+/** The same depth on Logprob's second ramp, brass → pale gold: a synthetic neuron's (units.ts, tintAt). */
+export const depthColor2 = (model: ModelInfo, layer: number) => `color-mix(in oklch, var(--deep2) ${depthShare(model, layer)}%, var(--late2))`;
 
 export const MODALITY_NAMES: Record<Modality, { noun: string; plural: string; title: string }> = {
   image: { noun: "image", plural: "images", title: "In images" },

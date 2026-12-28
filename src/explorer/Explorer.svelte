@@ -10,6 +10,7 @@
   import UnitView from "./UnitView.svelte";
   import TokenMap from "./TokenMap.svelte";
   import TokenView from "./TokenView.svelte";
+  import { accent } from "./accent";
   import { Lens, provideLens, type Scope } from "./lens.svelte";
   import { formatCount } from "../lib/data";
   import type { Tab } from "../lib/units";
@@ -171,7 +172,7 @@
   });
 </script>
 
-<div class="explorer" style:--tint={lens.tint}>
+<div class="explorer" use:accent={{ model: lens.model, kind: lens.kind, layer: lens.layer }}>
   <section class="intro" aria-labelledby="title">
     <h1 id="title" class="rise">Explorer</h1>
     <div class="pick rise" style:--i="1"><ModelPicker /></div>

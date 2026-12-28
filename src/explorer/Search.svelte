@@ -8,7 +8,7 @@
   import { loadDetail, loadRows, loadTokenIndex, loadVocabulary, loadWire, loadWords, type TokenIndex, type Words } from "../lib/data";
   import { bandOf, depthColor } from "../lib/models";
   import UnitMark from "./UnitMark.svelte";
-  import { SITE, SITES, blockId, blockName, fittedAt, idOf, isNeuron, parseRefs, unitId, widthAt, type Kind } from "../lib/units";
+  import { SITE, SITES, blockId, blockName, idOf, isNeuron, parseRefs, syntheticAt, tintAt, unitId, widthAt, type Kind } from "../lib/units";
   import { ensureTerms, termFor, translation } from "../lib/translate.svelte";
   import { keys } from "../lib/keys.svelte";
 
@@ -564,7 +564,7 @@
                   aria-selected={i === active}
                   tabindex="-1"
                   style:--i={i % SHOWN}
-                  style:--c={row.kind === "unit" ? (row.r.kind === "token" ? "var(--tint)" : depthColor(lens.model, row.r.layer)) : row.kind === "layer" ? depthColor(lens.model, row.layer) : undefined}
+                  style:--c={row.kind === "unit" ? tintAt(lens.model, row.r.kind, row.r.kind === "token" ? lens.layer : row.r.layer) : row.kind === "layer" ? depthColor(lens.model, row.layer) : undefined}
                   onmousedown={(event) => event.preventDefault()}
                   onpointermove={() => (active = i)}
                   onclick={(event) => pick(row, event)}
@@ -588,7 +588,7 @@
                       <span class="match"></span>
                       <span class="depth none" aria-hidden="true"></span>
                     {:else}
-                      <span class="title" class:dim={!title}>{#if title}<LabelText text={title} lent={!!lens.model.labelsFrom && !fittedAt(lens.model, r.kind, r.layer)} />{:else if r.block}{blockName(lens.model, r.block, r.layer)}{:else if r.kind === "head" || titleKey(r) in titles}Open{:else}&nbsp;{/if}</span>
+                      <span class="title" class:dim={!title}>{#if title}<LabelText text={title} lent={!!lens.model.labelsFrom && !syntheticAt(lens.model, r.kind, r.layer)} />{:else if r.block}{blockName(lens.model, r.block, r.layer)}{:else if r.kind === "head" || titleKey(r) in titles}Open{:else}&nbsp;{/if}</span>
                       <span class="match" class:fuzzy={r.fuzzy} lang={matchLang(r.matched)}>{#if r.matched}{r.fuzzy ? "≈ " : ""}{r.matched}{/if}</span>
                       <span class="depth" aria-hidden="true" style:--at={r.layer / Math.max(1, last)}><i></i></span>
                     {/if}

@@ -6,7 +6,7 @@
   import { FAST, GLIDE, IN, TIP_DELAY, ease, fadeOut, glide, hideTip, reducedMotion, showTip, type TipContent } from "@stdlogits/logprob";
   import { formatCount, loadRows, loadWire, percent, type BlockRow, type Row } from "../lib/data";
   import { depthColor, type ModelId, type ModelInfo } from "../lib/models";
-  import { NEURON_SITES, SITE, attentionAt, blockId, blockOf, countAt, idOf, isNeuron, polesOf, unitId, type Kind, type NeuronSite, type Site } from "../lib/units";
+  import { NEURON_SITES, SITE, attentionAt, blockId, blockOf, countAt, idOf, isNeuron, polesOf, tintAt, unitId, type Kind, type NeuronSite, type Site } from "../lib/units";
   import { theme } from "../lib/theme";
 
   // The map of every layer, a column a layer. All draws every neuron of a layer as a field of cells in index order on a
@@ -337,11 +337,10 @@
     // them, and blur its cells), else on the screen's own.
     const grain = Number.isInteger(scale) ? scale : 1;
     for (const L of layers) {
-      const color = rgb(depthColor(model, L));
       const start = Math.floor((left(L) * scale) / grain) * grain;
       const xs = Array.from({ length: g + 1 }, (_, cx) => Math.floor((left(L) + cx * cw) * scale) - start);
       const image = new ImageData(Math.ceil(Math.max(xs[g], xs[g - 1] + 1) / grain) * grain, H);
-      for (const { site, y } of bands[L]) paint(image, cellsOf(site, L), xs, PAD + y, color);
+      for (const { site, y } of bands[L]) paint(image, cellsOf(site, L), xs, PAD + y, rgb(tintAt(model, site, L)));
       const canvas = sheet.children[L] as HTMLCanvasElement;
       canvas.width = image.width;
       canvas.height = H;

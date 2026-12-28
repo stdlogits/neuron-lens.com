@@ -11,7 +11,7 @@
   import { unitName, type Graph as GraphData, type GraphNode, type Mode, type Reach } from "./trace";
   import { MODELS, bandOf, type ModelInfo } from "../../lib/models";
   import { loadWords, type Words } from "../../lib/data";
-  import { fittedAt, type Input, type Site } from "../../lib/units";
+  import { syntheticAt, type Input, type Site } from "../../lib/units";
   import { findWords } from "../search/engine";
   import type { Matches } from "../lens.svelte";
 
@@ -84,9 +84,9 @@
   }
   const nameOf = (n: GraphNode) => unitName(model, n);
   const titleOf = (n: GraphNode) => n.wire?.title || nameOf(n);
-  const lentTitle = (n: GraphNode) => !!model.labelsFrom && !fittedAt(model, n.site, n.layer) && !!n.wire?.title;
+  const lentTitle = (n: GraphNode) => !!model.labelsFrom && !syntheticAt(model, n.site, n.layer) && !!n.wire?.title;
   /** Whether the unit's own title, over the graph, was. */
-  const lentName = $derived.by(() => { const at = graph.nodes.find((n) => n.side === "focus"); return !!at && !!model.labelsFrom && !fittedAt(model, at.site, at.layer); });
+  const lentName = $derived.by(() => { const at = graph.nodes.find((n) => n.side === "focus"); return !!at && !!model.labelsFrom && !syntheticAt(model, at.site, at.layer); });
   /** The zoom it opens at: the marks larger than in the rail, the titles at their own size. */
   const HOME = 1.5;
   /** A title's box on screen, padding and backing included (Graph.svelte's .label): as wide as its text on one line, the whole LABEL once it wraps. */

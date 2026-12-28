@@ -6,9 +6,9 @@
   import { useLens, type Group } from "./lens.svelte";
   import { waiting } from "./hold.svelte";
   import { go } from "../lib/router.svelte";
-  import { depthColor, type ModelInfo } from "../lib/models";
+  import type { ModelInfo } from "../lib/models";
   import { formatCount, loadRows, type Row } from "../lib/data";
-  import { blockId, nounOf, unitId } from "../lib/units";
+  import { blockId, nounOf, tintAt, unitId } from "../lib/units";
   import Mark from "./UnitMark.svelte";
 
   // The level under a head or an expert, opened beneath the atlas when one is chosen: its units as a field of cells in
@@ -52,6 +52,7 @@
   const groupId = $derived(shared ? `L${group.layer}'s shared expert` : blockId(model, group.block, group.layer, group.index));
   const up = $derived(group.member === null || shared || (group.block !== "head" && group.block !== "expert") ? null : lens.blockHref(group.block, group.layer, group.index));
   const noun = $derived(nounOf(group.site, group.count));
+  const tint = $derived(tintAt(model, group.site, group.layer));
   // The heads reading a KV or QK head: one in Olmicro's DeltaNet layers, two in its softmax ones, four in Qwen3-8B.
   const readers = $derived(group.readers ?? []);
   /** The head these strips stand under, named already by its own: it is no link among the readers. */
@@ -79,7 +80,7 @@
     <!-- Its name beside the mark of the units it holds, as close as a name sits to its mark in the rail's lists; a
          head or an expert whose member is shown links back up to it. -->
     <span class="name">
-      <Mark site={group.site} color={depthColor(model, group.layer)} />
+      <Mark site={group.site} color={tint} />
       {#if up}<a href={up}>{groupId}</a>{:else}<b>{groupId}</b>{/if}
     </span>
     <span>{group.member === null ? `${formatCount(group.count)} ${noun}` : `${nounOf(group.site, 1)}, channel ${formatCount(group.member - group.first)} of ${formatCount(group.count)}`}</span>
@@ -89,7 +90,7 @@
     {#if loaded && !loaded.rows}<span>· not in this build</span>{/if}
   </p>
   {#if cells}
-    <PixelField n={cells.length} strength={shade} color={depthColor(model, group.layer)} selected={group.member === null ? null : group.member - group.first}
+    <PixelField n={cells.length} strength={shade} color={tint} selected={group.member === null ? null : group.member - group.first}
       {tall} {columns} {tip} {open} label={`${groupId}'s ${noun}`} />
   {:else if !loaded}
     <div class="waiting" style:height="{tall}px" aria-hidden="true"></div>

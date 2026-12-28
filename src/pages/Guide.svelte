@@ -56,7 +56,7 @@ python scripts/pipeline/fit_lenses.py --lens S --model Qwen/Qwen3-8B --docs 1000
       <li>Note its depth band, beside its number. It says which read to trust at that depth; <a class="prose-link" href="/about">About</a> explains each.</li>
     </ol>
     <p>A neuron in these models has two sides, + and −, which often mean different things. The explorer opens the clearer one.</p>
-    <p>Attention has neurons of its own. A Q neuron is something a token looks for, a K neuron something a token can be found by, and an OV neuron what a head carries back; each page lists the K neurons a Q neuron matches, or the other way round, and the OV neurons read through them. Those marked <b>Fitted</b> are directions found in the head's activations, since its own channels mean nothing one at a time. Check its Stability before relying on one: how well a fit to only half of the text finds the same direction.</p>
+    <p>Attention has neurons of its own. A Q neuron is something a token looks for, a K neuron something a token can be found by, and an OV neuron what a head carries back; each page lists the K neurons a Q neuron matches, or the other way round, and the OV neurons read through them. Those in yellow are <b>synthetic</b>: directions found in the head's activations, since its own channels mean nothing one at a time. Check its Stability before relying on one: how well a fit to only half of the text finds the same direction.</p>
   </Part>
 
   <Part id="search" title="Find the units behind an idea">

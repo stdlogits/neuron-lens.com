@@ -12,7 +12,7 @@ import type { ContextLine } from "@stdlogits/logprob";
 import catalog from "./catalog.json";
 import { lensOf, type LensInfo, type Trust } from "./lenses";
 import { MODELS, lineageFile, type ModelId, type ModelInfo, type Modality } from "./models";
-import { atOf, countAt, fittedAt, idOf, polesOf, type Facet, type Input, type NeuronSite, type Site } from "./units";
+import { atOf, countAt, syntheticAt, idOf, polesOf, type Facet, type Input, type NeuronSite, type Site } from "./units";
 
 /** Where a model's catalog files are. `VITE_CATALOG=live npm run dev` reads the live builds on R2 instead of a local copy. */
 const local = import.meta.env.DEV && import.meta.env.VITE_CATALOG !== "live";
@@ -113,8 +113,8 @@ export interface Pole extends Side {
   /** Gemma 4: what the pole responds to in images and sound. */
   media?: Partial<Record<Modality, PoleMedia>>;
 }
-/** A fitted unit's direction: whether it carries anything (the last few of a head's may not), how alike the two halves of
- * the data fitted it (0 to 1), how heavy its tails are, and whether position turns it (a rotary dimension). */
+/** A synthetic unit's direction: whether it carries anything (the last few of a head's may not), how well a fit to half of the
+ * data finds it again (0 to 1), how heavy its tails are, and whether position turns it (a rotary dimension). */
 export interface Fit { live: boolean; stability: number | null; kurtosis: number | null; rotary?: boolean }
 export interface HeadFacts {
   /** The KV or QK head it reads through. */
@@ -352,8 +352,8 @@ const lender = (model: ModelId) => MODELS[model]?.labelsFrom ?? null;
 /** Where what follows the labels is read from: the lender's build, or the model's own. */
 const labelled = (model: ModelId) => lender(model) ?? model;
 /** Whose labels a layer's units of a kind show, when not their own. Post-training keeps every unit's index, so a base
- * model's are its post-trained model's, unit for unit; a fitted unit's index is its own model's fit, and lends to none. */
-export const lenderOf = (model: ModelId, site: Site, layer: number) => (fittedAt(MODELS[model], site, layer) ? null : lender(model));
+ * model's are its post-trained model's, unit for unit; a synthetic unit's index is its own model's fit, and lends to none. */
+export const lenderOf = (model: ModelId, site: Site, layer: number) => (syntheticAt(MODELS[model], site, layer) ? null : lender(model));
 
 const ownIndex = (model: ModelId) => load<CatalogIndex>(model, "index.json");
 /** The model's index; a borrower's with the lender's easiest and its layers' label confidence. */
@@ -549,10 +549,10 @@ const LINEAGE_RECORD = 4;
 
 /** A neuron's counterpart across its model's pruning, or null where the model has none (or the lineage build holds no
  * file for its kind): its record, by range. OV and QK neurons keep their indices (heads and channels kept whole and in
- * order), so their records add how sure that is; a fitted unit is its own model's and has none. */
+ * order), so their records add how sure that is; a synthetic unit is its own model's and has none. */
 export async function loadLineage(model: ModelId, site: NeuronSite, layer: number, unit: number): Promise<Lineage | null> {
   const info = MODELS[model];
-  if (!(local || "lineage" in builds) || !(info.prunedFrom || info.prunedInto) || fittedAt(info, site, layer)) return null;
+  if (!(local || "lineage" in builds) || !(info.prunedFrom || info.prunedInto) || syntheticAt(info, site, layer)) return null;
   const url = await dataUrl("lineage", `${lineageFile(model)}/${site}.bin`).catch(() => null);
   if (!url) return null;
   let at = unit;

@@ -3,7 +3,7 @@
 // Five are neurons, each with two signs: an MLP neuron, and in attention an OV neuron (what a head carries) with either
 // the K and Q neurons of a softmax layer (what it is found by, what it looks for) or the QK neurons of a DeltaNet layer
 // (its memory's slots, a key and a query each). Two are the blocks that hold them: a head, and a sparse layer's expert.
-import { MODELS, type ModelId, type ModelInfo } from "./models";
+import { MODELS, depthColor, depthColor2, type ModelId, type ModelInfo } from "./models";
 
 export type Site = "mlp" | "ov" | "qk" | "k" | "q" | "head" | "expert";
 /** The kinds whose units are neurons, and so have two signs (one in an ungated MLP). */
@@ -64,9 +64,12 @@ export const widthAt = (model: ModelInfo, site: Site, layer: number) => {
 export const totalOf = (model: ModelInfo, site: Site) => model.shape.reduce((sum, layer) => sum + layer.units[site], 0);
 export const hasSite = (model: ModelInfo, site: Site) => model.shape.some((layer) => layer.units[site] > 0);
 export const polesOf = (model: ModelInfo, site: Site): 1 | 2 => (site === "mlp" ? model.poles : isNeuron(site) ? 2 : 1);
-/** Whether a layer's units of a kind are directions fitted to its activations, the model having no channels of its own
- * there: an ungated head's OV neurons, and K and Q neurons. */
-export const fittedAt = (model: ModelInfo, site: Site, layer: number) => isNeuron(site) && (model.shape[layer]?.fitted.includes(site) ?? false);
+/** Whether a layer's units of a kind are synthetic: directions fitted to its activations, the model having no channels of
+ * its own there (an ungated head's OV neurons, and K and Q neurons). */
+export const syntheticAt = (model: ModelInfo, site: Site, layer: number) => isNeuron(site) && (model.shape[layer]?.synthetic.includes(site) ?? false);
+/** A unit's colour, wherever it is drawn: which ramp says whether the model has it or it was fitted (yellow is
+ * synthetic, Logprob's second ramp for a second kind), and its place there how deep it is. */
+export const tintAt = (model: ModelInfo, kind: Kind, layer: number) => (kind !== "token" && syntheticAt(model, kind, layer) ? depthColor2 : depthColor)(model, layer);
 /** Attention's neurons at a layer, top to bottom as the atlas stacks them. */
 export const attentionAt = (model: ModelInfo, layer: number) => ATTENTION_SITES.filter((site) => countAt(model, site, layer) > 0);
 /** The kind a layer shows where it lacks the one asked for: its QK neurons for K or Q neurons and the other way about
