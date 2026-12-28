@@ -552,7 +552,7 @@
             <p class="none">Loading the search…</p>
           {:else if rows.length}
             <div class="list" role="listbox" id={listId} aria-label={recentShown ? "Recent searches" : "Matches"} bind:this={list} use:glide>
-              {#each rows as row, i (row.kind === "unit" ? `${row.r.block ?? row.r.kind}:${row.r.layer}:${row.r.index}` : row.kind === "layer" ? `layer:${row.layer}` : `recent:${row.text}`)}
+              {#each rows as row, i (row.kind === "unit" ? `${row.r.block ? `${row.r.block} head` : row.r.kind}:${row.r.layer}:${row.r.index}` : row.kind === "layer" ? `layer:${row.layer}` : `recent:${row.text}`)}
                 <!-- Keys reach an option through the field (aria-activedescendant), never by focusing it. -->
                 <!-- svelte-ignore a11y_click_events_have_key_events -->
                 <div

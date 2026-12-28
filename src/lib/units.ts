@@ -200,7 +200,7 @@ export function parseRefs(query: string, model: ModelInfo): UnitRef[] {
     ?? text.match(/^l\s*(\d{1,2})\s*[\s./·:,_-]\s*()(\d{1,6})$/i);
   if (!typed) return [];
   const layer = Number(typed[1]), letters = typed[2] || "n", index = Number(typed[3]), low = letters.toLowerCase();
-  const other = low === "mlp" ? ["MLP"] : low === "n" ? ["N"] : low === "qk" ? ["QK"] : low === "kv" ? ["KV"] : low === "q" ? ["Q"] : low === "v" ? ["V"] : [];
+  const other = !typed[2] ? [] : low === "mlp" ? ["MLP"] : low === "n" ? ["N"] : low === "qk" ? ["QK"] : low === "kv" ? ["KV"] : low === "q" ? ["Q"] : low === "v" ? ["V"] : [];
   const readings = letters === low ? [low, ...other] : [...other, low];
   const refs = readings.map((as) => refAt(model, layer, as, index)).filter((ref): ref is UnitRef => ref !== null);
   return refs.filter((ref, i) => refs.findIndex((r) => r.site === ref.site && r.block === ref.block) === i);
