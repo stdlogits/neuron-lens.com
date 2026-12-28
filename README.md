@@ -4,11 +4,13 @@
 language models (Qwen3 from 0.6B to 14B, post-trained and base, and Qwen3-30B-A3B; Qwen3.5 from 0.8B to 9B, post-trained
 and base, and Qwen3.5-35B-A3B; Gemma 4 12B, post-trained and base; OLMo 3 7B at seven stages of its training; Olmo Hybrid 7B at four; Olmicro from 275M to 2.7B, base; and Pythia from 14M to 6.9B)
 responds to and what it makes the model say: the words and ideas that set it off, the examples where it fired hardest,
-and what pushing it promotes. Besides the MLP neurons and the heads, where attention is gated (Qwen3.5, Olmicro, Olmo
-Hybrid's DeltaNet layers) each head's output channels are units too, OV neurons, and a Gated DeltaNet's memory slots are
-QK neurons. Every unit has an address (`/qwen3-8b/L8/n344`, `/gemma-4-12b/L35/Q14`, `/qwen3.5-2b/L10/ov371`,
-`/qwen3.5-2b/L8/qk100`): an MLP neuron is `n`, and blocks are in capitals (a sparse model's experts as `N17`, and heads
-by the weights they own: a softmax layer's Q heads, a Gated DeltaNet's V heads and QK heads). Earlier addresses
+and what pushing it promotes. Besides the MLP neurons and the heads, attention has neurons of its own: what a head carries
+(OV neurons), what a position looks for (Q neurons) and can be found by (K neurons), and in a Gated DeltaNet the slots of its
+memory (QK neurons). Where a model has no channels of its own for these they are synthetic, directions fitted to its
+activations, and shown in yellow. Every unit has an address (`/qwen3-8b/L8/n344`, `/gemma-4-12b/L35/Q14`,
+`/qwen3.5-2b/L10/ov371`, `/qwen3-8b/L20/k300`, `/qwen3.5-2b/L8/qk100`): units are in lower case (an MLP neuron is `n`), and
+blocks in capitals (a sparse model's experts as `N17`, and heads by the weights they own: a softmax layer's Q heads and KV
+heads, a Gated DeltaNet's V heads and QK heads). Earlier addresses
 (`mlp344`, `MLP17`, `a371`, `q100`, `h14`, `e17`, `/attn`, `/query`) become the new ones.
 
 The readings come from the neuron-lens analysis (weight lenses, top firings, steering checks), with

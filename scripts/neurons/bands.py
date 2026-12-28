@@ -10,7 +10,7 @@ layers, and motor layers (from where a write often names the next word). A model
 that model's plan (neuron-lens's ``arch.sibling``: a base its post-trained model's, OLMo 3's other checkpoints OLMo 3 7B
 Instruct's, Olmo Hybrid's Olmo Hybrid 7B Instruct DPO's), which neuron-lens's ``depth.json`` lists under its own name.
 The plan also says which read the site lights on each side: the input read the card shows, the R-lens write read at
-every depth, and a head's OV read by its plan's head line (the builder's ``neuron_lit``, ``head_header``).
+every depth, and a head's OV read by its plan's head line (the builder's ``headers.py``).
 
 This writes ``src/lib/depth.json``: for every model with a build (``src/lib/catalog.json``), the ones in
 ``ladder.json`` and any named, its plan, its bands, and per band the spans of the numbers its words cite, from

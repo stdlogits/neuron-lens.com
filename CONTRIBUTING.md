@@ -14,7 +14,7 @@ touch the catalog's build. The e2e specs (`npm run test:e2e`) bring their own sm
 To see real units, build the catalog from neuron-lens's public Hub release, a dataset for each family
 (such as [`stdlogits/neuron-lens-qwen3`](https://huggingface.co/datasets/stdlogits/neuron-lens-qwen3)):
 `scripts/neurons/fetch.py <model>` downloads a model's folder and its `tokenizer.json`, and
-`scripts/neurons/build-neuron-catalog.py` builds it.
+`scripts/neurons/build` builds it.
 `NEURON_LAYERS=8,21` builds only those layers. Translations are optional. Gemma 4's images and sounds
 need `scripts/neurons/media.py` first. The script's docstring and AGENTS.md ("The catalog") have the
 full steps.
@@ -31,7 +31,7 @@ CI runs `npm run check`, the build, and the e2e specs. It can't catch these:
   in a new way (another URL scheme, another origin, a worker, an inline script) works locally and
   breaks once deployed. Change `public/_headers` along with it, and say so in the pull request so the
   deployed page's console gets checked.
-- **The catalog's shape.** `src/lib/data.ts` mirrors what `scripts/neurons/build-neuron-catalog.py`
+- **The catalog's shape.** `src/lib/data.ts` mirrors what `scripts/neurons/build`
   writes. Change both together, then regenerate the mock catalog (`npm run e2e:fixtures`) so the
   specs see the new shape.
 - **Narrow phones.** Every view must fit a screen 320 px wide without scrolling sideways.

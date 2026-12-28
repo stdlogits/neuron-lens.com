@@ -2,8 +2,8 @@
 
 ## What this is
 
-The source of [neuron-lens.com](https://neuron-lens.com): the Neuron Lens explorer of the MLP neurons, OV neurons,
-QK neurons and attention heads of Qwen3 from 0.6B to 14B and Qwen3.5 from 0.8B to 9B (post-trained and base), their mixtures of
+The source of [neuron-lens.com](https://neuron-lens.com): the Neuron Lens explorer of the MLP neurons, attention's
+OV, K, Q and QK neurons and the heads of Qwen3 from 0.6B to 14B and Qwen3.5 from 0.8B to 9B (post-trained and base), their mixtures of
 experts Qwen3-30B-A3B and Qwen3.5-35B-A3B, Gemma 4 12B (base and IT), OLMo 3 7B's and Olmo Hybrid 7B's checkpoints, Olmicro from 275M to 2.7B
 (base) and Pythia from 14M to 6.9B (`src/lib/catalog.json` names each build; every model but Pythia and the mixtures of
 experts carries labels, the Qwen bases and OLMo 3's and Olmo Hybrid's other checkpoints a sibling's),
@@ -66,21 +66,22 @@ It left [drowse.ai](https://drowse.ai) (`stdlogits/drowse.ai`), which now redire
 Addresses: `/`, `/<model>`, `/<model>/L<layer>`, `/<model>/L<layer>/n<neuron>`, `/<model>/heads`,
 `/<model>/L<layer>/heads`, `/<model>/L<layer>/Q<head>` or `/V<head>` (and the levels past them, below: "Units past
 neurons and heads"), `/about`, `/guide`, `/credits`. In an address and an ID, a **unit** is in lower case: `n` for an
-MLP neuron (`L8n344`), `ov` for an OV neuron (`L3ov17`) and `qk` for a QK neuron (`L7qk440`). A **block**, which owns the
+MLP neuron (`L8n344`), `ov` for an OV neuron (`L3ov17`), `k` and `q` for a K and a Q neuron
+(`L20k300`, `L20q300`) and `qk` for a QK neuron (`L7qk440`). A **block**, which owns the
 weights its units are channels of, is in capitals (a9's call, 2026-12-18): an expert is `N`, for the neurons `n` it holds
 (`L24N17`; `n` and `N` are Luna's call, 2026-12-23), and a head is named by the weights it owns. A softmax
 attention layer's head (a query head) is a Q head (`L20Q17`), a Gated DeltaNet layer's head (a value head, owning its
 value, write strength, decay, gate and output) a V head (`L21V19`), a DeltaNet key head (owning the query and key its
-V heads share) a QK head (`L21QK9`). So `/L24/n17` is MLP neuron 17 and `/L24/N17` expert 17, `/L21/qk9` is QK neuron 9
+V heads share) a QK head (`L21QK9`), and the key and value head a softmax layer's Q heads share a KV head (`L20KV2`). So `/L24/n17` is MLP neuron 17 and `/L24/N17` expert 17, `/L21/qk9` is QK neuron 9
 and `/L21/QK9` QK head 9, and matching is case-sensitive. The catalog's folders and columns, and
 the tools' `mlp_neuron`, keep `mlp`. A head's letter is its layer's kind (`deltaNetAt` in `models.ts`: a layer is a DeltaNet's where it has QK neurons), and the other letter names nothing there: Qwen3.5, Olmicro
-and Olmo Hybrid mix the two. `KV<k>` (a softmax layer's shared key and value head) and lower-case `k<k>` are kept free
-for K neurons, not built. An MLP neuron's `mlp<k>` and an expert's `MLP<k>` (2026-12-18 to 23), 3.x's `a<k>`, `q<k>`,
+and Olmo Hybrid mix the two. An MLP neuron's `mlp<k>` and an expert's `MLP<k>` (2026-12-18 to 23), 3.x's `a<k>`, `q<k>`,
 `/attn` and `/query`, and 3.x's and 4.0's `h<k>` (a head, Q or V by its layer) and `e<k>` (an expert) still read, rewritten
 to them: `parse` reads both and `href` writes the new, and the worker answers an old address with a 301 to its new one, but
 for `mlp<k>` (below, "What the site says about itself"). So
-lower-case `q440` is still the old QK neuron, and `Q17` the new Q head. A key head had no address before; its strip's
-name (`L13k7`) was never one. A unit's address with `?graph` opens its connections full screen, and with `?card` is its link card alone (below, "What the site says about itself"). The worker also answers `/mcp` (the MCP server), `/mcp/server-card`, `/.well-known/ai-catalog.json` and `/.well-known/api-catalog`. Anything else is the missing page, which says what is wrong with it (below, "The missing page"), answered with a 404. Bare addresses are Qwen3-8B.
+`q440` is a Q neuron in a softmax layer and still the old QK neuron in a DeltaNet layer, which has no Q neurons, and `Q17`
+the Q head. A key head had no address before; its strip's
+name (`L13k7`) was never one. A unit's address with `?graph` opens its connections full screen, and with `?card` is its link card alone (below, "What the site says about itself"). The worker also answers `/mcp` (the MCP server), `/mcp/server-card`, `/.well-known/ai-catalog.json` and `/.well-known/api-catalog`. Anything else is the missing page, which says what is wrong with it (below, "The missing page"), answered with a 404. A bare address is Qwen3.5-9B's (`DEFAULT_MODEL`), and one of drowse.ai's old queries that names no model Qwen3-8B's, the only model its page had.
 
 ## Design
 
@@ -93,7 +94,8 @@ bump; a piece copied into the site to change it would split the site from every 
 surface. This repository's `DESIGN.md` lists what the site
 draws for itself.
 
-The site follows Logprob exactly: flat and borderless, the depth tint as the one accent and only as fill, Wix
+The site follows Logprob exactly: flat and borderless, the depth tint as the one accent and only as fill (on its second ramp, yellow, for a synthetic
+neuron: "Units past neurons and heads"), Wix
 Madefor only with tabular numbers, motion on one curve through its actions and `Swap`/`MorphText`, show
 rather than tell (no explanatory paragraphs or provenance in the explorer; tips and the About page
 hold the words). The only credit in the explorer is "Labels by Claude Haiku 5.5" (on a borrower, "…, written for
@@ -104,7 +106,7 @@ baskets under a bar that stays in reach, in this order: Weights (every read the 
 beyond what it reads), Stream (what the residual holds where it fires, which never reached the labeller) and
 Firings (its images and sounds, its firings, what it does in real text, what the model says next there,
 how often and how hard).
-A head has the same three: Weights holds its QK and OV reads with how it attends and copies, Stream what its own output says where it fires, and Firings also what it attends to and its attention pattern.
+A head has the same three: Weights holds its QK and OV reads with how it attends and copies, Stream what the residual holds where it fires and looks, and Firings also what it attends to and its attention pattern.
 A head's QK diagonal, a token at the query seeking an earlier copy of itself, is read twice: with the query through the S-lens
 (the token it holds: duplicate-token heads) and through the R-lens (the token it is about to say: copy suppression's lookup).
 Each model trusts the first up to a layer and the second from the next (`self` in the builder's profile, from neuron-lens findings §10 and §15).
@@ -122,7 +124,7 @@ Left is always what comes in and right what goes out. Beside them the rail holds
 directed graph at true depth, and its strongest links in words. The graph opens at Near (only the units most
 of its flow passes through); Far and All follow it further. Wired to, driven by and fires with are
 three relations and stay three views (findings §12) on every kind of neuron and on heads; on a head, both Driven by and Wired to
-split over its three inputs (Value, Query, Key), with Wired to shown once the model's build carries head weight edges.
+split over its three inputs (Value, Query, Key).
 Each view but Fires with also shows the unit's siblings, beside it in its own row (a9's idea, 2026-11-17): units of its layer (heads for
 a head) that share both what feeds it and what it feeds in that view's relation. They are a kind of node, like what is above and below it,
 and not a fourth relation, so Wired to and Driven by each have their own. `siblings` in `trace.ts` reads them from the unit's first parents'
@@ -140,10 +142,9 @@ call, 2026-12-01). Where every family's rows fit as Logprob's pills they are pil
 phone), all three stand as rows of one width and height, family and size as the system's menu and the training row as
 a segmented pill across the row (`Picker.svelte`). About's depth figure picks among the labelled ones as the pills do. Another model keeps the place (a9's call): the same layer and neuron or
 head number, clipped to its shape and never matched to a similar unit, in the scope it was in where the other model has
-it, and the side being read. Where the other model has only heads, an OV or QK neuron goes to its own (the head it is
-a channel of, or the first head that reads its key head), and a QK head's own address stays one. A head chosen on an
-ungated model keeps its number in a gated one's Heads scope; with none chosen, the Attention tab's All there is its OV
-neurons. The one exception is a pruning
+it, and the side being read. Every model has OV neurons, so one keeps its number too. A softmax layer has K and Q neurons where a Gated DeltaNet's has QK
+ones: a kind the other model lacks at that layer gives way to the one in its place (`standIn` in `units.ts`), at its first
+unit, since a number means nothing across the two, and a KV or QK head's own address stays one, by its number. The one exception is a pruning
 (neuron-lens findings §20): Qwen3-4B and Qwen3-0.6B were pruned from Qwen3-8B and Qwen3-1.7B, and Qwen3.5-4B and
 Qwen3.5-0.8B from Qwen3.5-9B and Qwen3.5-2B, so between a pruned model and
 its parent, post-trained or base, an MLP neuron goes to its traced counterpart, provisional or not, and to the same number only
@@ -157,11 +158,13 @@ and search over its own evidence (a9's call: the two are empirically close enoug
 italic wherever they show, as lent (Logprob's `lent`; a9's call). Its build stays
 unlabelled; `src/lib/data.ts`'s loaders merge the lender's build into it (titles, scores and confidences in the rows,
 graph records and details; the easiest list, the scores texture, the terms and the word index), so nothing above them
-knows, and a borrower's graph reads two records a node. Its OV neurons and QK neurons are the exception:
-their loaders read the model's own build, which carries the label tables the pipeline copied from the sibling
-(`fetch.py` always takes them).
-An unlabelled model (a size whose labels aren't released yet, and its base) draws every unit faint, and its search finds
-heads, tokens and addresses only (a9's calls).
+knows, and a borrower's graph reads two records a node. Synthetic neurons are the exception
+(`lenderOf`): each model's are fitted apart, so a base's `L8q40` and its post-trained model's are different directions, and
+the base's show their own labels or none.
+Whatever isn't labelled yet (a whole model, or K and Q neurons in a labelled one) goes by the tokens its top firings land on,
+and the atlas shades it by how far those firings agree, up to half as strong as a labelled unit, so its clearest units show
+without passing for named ones (`atlas/levels.ts`). Of these the search indexes the heads, and the K and Q neurons that fire
+on a token.
 Phone widths down to 320 px must not scroll sideways.
 Spacing between blocks takes one of the site's three steps (`src/styles/site.css`; DESIGN.md), on every page alike
 (Luna's call, 2026-12-01): `--space-group` between a group's rows (a picker's, a field and its hint, a label and its
@@ -242,7 +245,7 @@ does (`viewAt`, which mirrors `parse` in `src/lib/router.svelte.ts`): one that n
 goes out with a 404 that is kept nowhere (at a picture's address it would come with a picture's `Cache-Control`, and
 Cloudflare go on saying so for four hours after a deploy had brought the picture), but for `/` with a query and `/neurons` and `/neuron-lens` (drowse.ai's old links, which the
 router reads). An address in an earlier form that names a view in its new one (`a<k>`, `q<k>`, `h<k>`, `e<k>` or `MLP<k>` after
-a layer, or a model's or layer's `/attn` or `/query`; `h<k>` to `Q<k>` or `V<k>` by its layer) is answered, for every
+a layer, a DeltaNet's alone for `q<k>`, or a model's or layer's `/attn` or `/query`; `h<k>` to `Q<k>` or `V<k>` by its layer) is answered, for every
 reader and method, with a 301 to that form (`renamed` in
 `unfurl.js`; its query kept, cached a day so the names can still change), and one that names nothing keeps its 404; a
 card's address in an old form is read as the new. An MLP neuron's `mlp<k>` is answered as `n<k>` is, with `n<k>` for its
@@ -252,23 +255,19 @@ still had that kept would go round in a circle. Under `/.well-known/` it answers
 nothing rewritten but preloads in its head of what the explorer reads first (`first`: the build's manifest, and the
 index, vocabulary and heads index once this isolate holds the manifest). For anyone else it writes a model's page
 (`modelWords`: its shape, its depth bands, its layers and the units the labeller was surest of), a layer's
-(`layerWords`: its band, and its most legible MLP neurons or its heads with their labels) or a unit's (`describe`), and
+(`layerWords`: its band, and its most legible units of the kind asked for, or its heads, with their labels) or a unit's (`describe`), and
 rewrites the page's `<title>` (as the explorer sets it), its description, robots, `og:title`, `og:description`, its
-canonical link and `#app`'s summary. It reads a unit from the catalog as the explorer does (an MLP neuron's two sides in
-its layer's `mlp/L<layer>/graph.bin` (or `graph-1.bin`, where it is split) and its detail in the units pack; a head's record and its layer's `heads/L<layer>.json`;
-an OV neuron's or a QK neuron's two records' headers in its layer's `ov/` or `qk/` `graph.bin`, whose
-record width it learns from the file's size, and its detail in that folder's units pack, from the model's own build, as
-`data.ts` reads them). An OV neuron's and a QK neuron's words are its three faces (a QK neuron's its query,
-its key and its write, a9's call of 2026-12-14) with one firing (a QK neuron's its query's, the read's top writer
-marked) and its other side; its picture is the site's card, since `LinkCard.svelte` draws only MLP neurons and heads. A
+canonical link and `#app`'s summary. It reads a unit of any kind as the explorer does
+(`scripts/site/reader.js`): its signs' records in its layer's `links.bin` and its detail in a `units` pack, with the
+explorer's own parser and numbering (`data.ts`, `units.ts`), bundled in, so the two can't come to read them differently. A
+unit's words (`scripts/site/words.js`) are its faces, one firing (a QK neuron's its query's, the read's top writer marked) and
+its other side; its colour is the explorer's, yellow for a synthetic neuron. A
 unit's page also gets its last `theme-color` (the one `meta.ts` writes for Discord's bar), and its words are, within
 the 70 and 350 bytes Discord shows, the model, layer and band, what it fires on with one firing, what it makes the
 model say, its other side and the labels' credit, and its layer's colour on the depth ramp in Logprob's light tokens.
 A neuron is described on the side the explorer opens it on, and a base model's unit with its post-trained model's
 labels. The picture is the unit's own card (next paragraph). If the catalog is slow (2.5 s), changed or missing, the
-page goes out untouched; it returns what `env.ASSETS.fetch` gives it, so `_headers` still applies. It gives up if
-`graph.bin` isn't the size its record widths expect, so it changes with the builder's `WIRE` and `HEAD_WIRE` and with
-`src/lib/data.ts`. On the Workers Free plan it has 100,000 requests a day and 10 ms of CPU a request; the Pages
+page goes out untouched; it returns what `env.ASSETS.fetch` gives it, so `_headers` still applies. On the Workers Free plan it has 100,000 requests a day and 10 ms of CPU a request; the Pages
 project is set to fail open, so past the allowance a page is served without its words.
 
 A shared link to a unit also carries the unit's own picture since 2026-11-23 (Luna's call), where the
@@ -323,11 +322,12 @@ MLP neurons and of its heads (any unit is found by its id, in any case, in its n
 only case tells two apart it returns both: `qk9` in a DeltaNet layer is QK neuron 9 and QK head 9, whose `kind` is
 `qk_head`, and `n17` in a sparse layer MLP neuron 17 and expert 17, `expert`; MCP 2.1.0,
 and an MLP neuron's id is `L8n344` and an expert's `L24N17` from 2.2.0), and a unit's reads, which need the model's vocabulary, are left
-to the explorer. `get_unit` reads every kind but experts and tokens (`kind`: `mlp_neuron`, `head`, `ov_neuron`,
-`qk_neuron`; 3.x's `neuron`, `attention_neuron` and `query_neuron` are refused with the kinds named, MCP 2.0.0), an OV
-neuron's and a QK neuron's without their connections, each id in its new form (a head's `headKind` is `Q head` or
-`V head`; a V head and a QK neuron name their QK head, `keyHeadId`); `get_layer` lists MLP neurons (`mlpNeurons`) or heads, and
-`list_models` counts each kind (`mlpNeuronsPerLayer`, `mlpNeurons`, `heads`, `ovNeurons`, `qkNeurons`). Its Server
+to the explorer. `get_unit` reads every kind but tokens (`kind`:
+`mlp_neuron`, `head`, `ov_neuron`, `k_neuron`, `q_neuron`, `qk_neuron`, `expert`; 3.x's `neuron`, `attention_neuron` and
+`query_neuron` are refused with the kinds named), each with its connections and its id in its new form, and says of a
+synthetic neuron that it is one (`synthetic: true`) and how well its direction is found again (`stability`); `get_layer`
+lists a layer's units of any kind, and `list_models` counts each. MCP 3.0.0 gave every kind the one shape of answer
+(`src/lib/agent-answers.ts`, which the page's tools share). Its Server
 Card is at `/mcp/server-card`, named by `/.well-known/ai-catalog.json`, where the Server Card extension's discovery
 puts them (it advises against a card under `/.well-known/`, which some scanners, Cloudflare's Agent Readiness among
 them, still look for); the server's name is `com.neuron-lens/neuron-lens`, and its version `MCP_VERSION` in
@@ -452,7 +452,8 @@ script's docstring has the full invocation):
    dataset into `.neuron-lens/hub/<model>` (gitignored), skipping files already here as the Hub holds them. A model
    labelled on its own is fetched with `--labels`; one the pipeline gave its sibling's labels (`labelled_on`: a base
    model, OLMo 3's and Olmo Hybrid's other checkpoints) is built without them and lends its sibling's (`labelsFrom`, below),
-   but for its OV and QK neurons' tables, which come either way.
+   but for its attention neurons' tables, which come either way. With them come `layers.parquet` and `manifest.json`, which
+   say what the model is.
 1. `scripts/neurons/translate.py` machine-translates non-English tokens, label terms, example contexts
    and media captions with Claude Haiku 5.5 on the Batch API (`collect`, `pilot`, `submit --cap`,
    `results`, then `fill` for what Haiku skipped). Each run keeps its state in its own folder,
@@ -480,28 +481,23 @@ script's docstring has the full invocation):
    so it goes stale whenever a catalog's `media/*_docs.parquet` change. The builder (3) reads it from its output
    folder, so a build into a fresh folder needs `media.py`'s output (`media/credits.json`, `media/<modality>/hosted.json`
    and the packs) there first, or its media documents list nothing as shown.
-3. `scripts/neurons/build-neuron-catalog.py <catalog> <tokenizer.json> catalog
-   <translations.jsonl,...>` writes every neuron and head into `catalog/<model>/`, given every
-   translation run under `.neuron-lens/` (a term or a context means the same whichever model's run translated it,
-   so every run reaches every model that shows the item; a run's contexts sit in the detail files, so a new one
-   means rebuilding every model). The
-   model's profile (geometry, the reads that fail on it, its QK switch) sits at the top of the builder, and
-   its reading plan and bands in `src/lib/depth.json`, which `scripts/neurons/bands.py <neuron-lens data/summary>
-   [<model>]` copies from neuron-lens's `depth.json` (which follows changed plans only after `python -m neuron_lens.arch`
-   reruns there) for every model with a build, with the spans of the census's and steering's numbers each band's words
-   cite in `models.ts`. Every model but Qwen3-8B and Gemma 4 12B takes the rest of its profile from `ladder.json`, which the same
-   run writes (its QK switch is the 8B's at the same relative depth), after neuron-lens's catalog queue has run its
-   reads-at-firings and steering checks. A change to a plan changes which reads are lit, so every build it covers
-   needs rebuilding. It is
-   labelled once its release record lists labels of both sides (`labelled` in `ladder.json`). A profile's `size` is always the parameter count,
-   `base` whether the model was only pretrained (every Olmicro and Pythia, OLMo 3's 1025 release and Olmo Hybrid 7B, a Qwen3 -Base), and `stage`
-   its training stage where a family names them (OLMo 3: Base, Instruct and Think, each SFT, DPO and final; Olmo Hybrid: Base,
-   Instruct SFT and DPO, Think SFT), all from
-   its Hub id (`model_identity` in `bands.py`); the picker's third row reads them (`kindOf` in `models.ts`). Where gated
-   layers differ in width (Olmicro's attention layers have half the channels of its DeltaNet layers; Olmo Hybrid's softmax
-   layers, ungated, have none), `attnLayers` lists
-   each layer's OV neurons, counted from the fetched `ov_neurons/acts`, and `attn` is the widest. A layer's count
-   comes from `attnAt` and the model's from `attnTotal` (`models.ts`); `attn` times the layers overcounts there.
+3. `scripts/neurons/build <catalog> <tokenizer.json> catalog <translations.jsonl,...>` (its `__main__.py` has the `uv`
+   line; it needs `tokenizers` 1.0 or later) writes every unit into `catalog/<model>/`, in the format
+   `scripts/catalog/FORMAT.md` sets out, given every translation run under `.neuron-lens/` (a term or a context means the same
+   whichever model's run translated it, so every run reaches every model that shows the item; a run's contexts sit in the
+   detail files, so a new one means rebuilding every model). It reads neuron-lens v4.0's tables and refuses another version's.
+   First `scripts/neurons/bands.py <neuron-lens data/summary> [<model>]` writes what it goes by: each model's reading plan
+   and bands (`src/lib/depth.json`, copied from neuron-lens's `depth.json`, which follows changed plans only after
+   `python -m neuron_lens.arch` reruns there), with the spans of the census's and steering's numbers each band's words cite in
+   `models.ts`; and its profile (`src/lib/ladder.json`), read from the fetched catalog's `layers.parquet` and `manifest.json`: a
+   letter a layer (`layers`) and what a layer of that letter holds (`shapes`: its attention, each kind of attention neuron as
+   [heads, channels a head], and which kinds are `synthetic`). The site numbers units by that profile and the builder checks
+   it against the tables, so the two can't count differently. A change to a plan changes which reads are lit, so every build
+   it covers needs rebuilding. A model is labelled once its release record lists labels of both sides (`labelled`). A
+   profile's `size` is always the parameter count, `base` whether the model was only pretrained (every Olmicro and Pythia,
+   OLMo 3's 1025 release and Olmo Hybrid 7B, a Qwen3 -Base), and `stage` its training stage where a family names them (OLMo 3:
+   Base, Instruct and Think, each SFT, DPO and final; Olmo Hybrid: Base, Instruct SFT and DPO, Think SFT), all from its Hub id
+   (`model_identity` in `bands.py`); the picker's third row reads them (`kindOf` in `models.ts`).
    `NEURON_LAYERS=8,21` builds a subset for development.
 4. `scripts/catalog/upload.sh <model>` puts the build on R2 and names it in `src/lib/catalog.json`;
    commit that, deploy, then prune the build it replaced (below, "On R2"). A build too big for this machine (the mixtures of
@@ -514,10 +510,9 @@ script's docstring has the full invocation):
 5. The pruned pairs' links, once, apart from any model's build: `scripts/neurons/lineage.py <catalog>...
    catalog/lineage` turns the `lineage` tables of the eight models in pruned pairs (Qwen3-4B, 0.6B, 8B, 1.7B; Qwen3.5-4B,
    0.8B, 9B, 2B), each read from the first catalog folder holding it (a neuron-lens catalog, or the tables downloaded
-   from the families' Hub datasets, `<model>/{mlp_neurons,ov_neurons,qk_neurons}/lineage/`), into `catalog/lineage/<model>.bin`, a 4-byte record per MLP neuron (the other
-   model's MLP neuron and how it is known), and `<model>.ov.bin` and `<model>.qk.bin` the same for OV and QK
-   neurons where their twin tables exist (each layer as wide as `ladder.json` says, which it checks; a kind the model's
-   build doesn't carry yet, as the Qwen3.5-0.8B's and 2B's QK neurons, is skipped until a rerun), read by range
+   from the families' Hub datasets, `<model>/{mlp_neurons,ov_neurons,qk_neurons}/lineage/`), into
+   `catalog/lineage/<model>/<site>.bin`, a 4-byte record per neuron (the other model's neuron and how it is known; each layer
+   as wide as `ladder.json` says, which it checks, and blank where the kind is synthetic), read by range
    (`loadLineage` in `data.ts`, which reads nothing for a kind the build lacks); a base reads its post-trained model's file
    (`models.ts`: `prunedFrom`, `prunedInto`, `traced`). A rerun writes the same bytes for the pairs that didn't change, so
    their objects on R2 stay as they are. `scripts/catalog/upload.sh lineage` puts it on R2 as a build of its own (`lineage/<build>.json`) and
@@ -527,24 +522,16 @@ script's docstring has the full invocation):
 Labels come from neuron-lens's `scripts/10_labels.py`, per model. The builder also works without them:
 titles then fall back to a unit's media label or its peak tokens.
 
-Each layer's MLP neurons are two kinds of file in `mlp/L<layer>/`, both read by HTTP range. `graph.bin` holds a fixed-width
-record per pole (`WIRE` in the builder, 992 bytes; 1376 where the model has OV neurons, 288 more with
-experts and 192 more with QK neurons): its title, where its detail is, and its 16 strongest
-links per relation (including head weight edges), ids and half-floats, so a pole's record costs one small request and the graph can follow
-links as far as it likes. A layer whose records outgrow an R2 object (wrangler's 300 MiB; Qwen3.5-35B-A3B's are 438 MB)
-is split by sign, `graph.bin` the + poles and `graph-1.bin` the − poles, and the index says so (`graphParts`); the
-explorer, the unfurler and the MCP server read either. `units-<pack>.bin` holds each MLP neuron's detail as deflated JSON, end to end, in
-packs of at most 20 MiB. The builder writes JSON that refuses NaN, which a browser can't parse: a list a model pads
-(a mixture of experts' drivers end in −1 and NaN) is cut at its padding. The builder inverts every `sources` table for what each pole and head drives (the
-catalog lists only what drives a unit). `heads/graph.bin` holds a record per head (`HEAD_WIRE`, 1772 bytes; 2156 with OV neurons, 480 more with
-experts and 96 more with QK neurons): what drives it through its value, its query and its key, what fires with it, what it drives, and its direct
-weight edges per channel. OV neurons have records of their own (`ATTN_WIRE`, 96 bytes more with experts and 288
-with QK neurons), and so do experts (`EXPERT_WIRE`, 1670 bytes) and QK neurons (`QUERY_WIRE`, 1382 bytes, in
-`qk/L<l>/graph.bin`; OV neurons' in `ov/L<l>/`). A record's expert links come after its own, and its QK neuron links after those. Some widths
-coincide (a head's 2252 is both OV neurons with QK neurons and no OV neurons with experts), so
-`data.ts` reads a record by the index's `experts` and `query` and not by its width alone.
-The graph's walk (`trace.ts`) goes by the finest units a build has (a layer's OV neurons in place of its heads,
-an expert's MLP neurons in place of the expert), and settles a layer before the next, so it reads ahead: what already clears the floor
+`scripts/catalog/FORMAT.md` is the format: what each file holds, byte by byte. Every kind of unit is stored the same way, under
+its own folder (`mlp`, `ov`, `qk`, `k`, `q`, `head`, `expert`, neuron-lens's names for them): a layer's `rows.json` lists its
+units, `links.bin` holds a fixed-width record per sign (its title, where its detail is, and its strongest links per relation, so
+a sign's record costs one small request and the graph can follow links as far as it likes), and `units-<pack>.bin` its detail
+as deflated JSON. Until format 5 each kind had files, records and loaders of its own (`graph.bin` in five widths, two of
+which coincided). A record says how many links of each relation it holds and links name units by one number across the model,
+so a relation or a kind can be added without a new width. A layer whose records outgrow an R2 object (wrangler's 300 MiB) is split by
+sign. The builder writes JSON that refuses NaN, which a browser can't parse.
+The graph's walk (`trace.ts`) goes by neurons (a head's part in anything is its OV neurons', an expert's its MLP
+neurons'), and settles a layer before the next, so it reads ahead: what already clears the floor
 a few layers on is asked for at once, as a read that waits behind any needed now (`range` in `data.ts`) and
 moves up when it is. The graph comes out the same; All settles in about a third of the time. A walk that ends drops the reads it asked
 ahead for (`dropAhead`). A long visit stays light: `data.ts` keeps only the most recent records, details, layers and
@@ -571,31 +558,23 @@ with a blank chip where each token will stand; whatever needs a unit's tokens (t
 The search reads the word index (`search/`, `write_search` in the builder): `words.json` lists every word a unit is found
 by, as `stem()` keys it, sorted and front-coded, with how many units each has and how it shows; it loads whole on the
 search's first hover or focus (0.6–1.2 MB gzipped). `p<NN>.bin` packs (4 MiB) hold each word's postings, a uint32 each
-(the unit's id, whether the word is in its title, the word's weight, and two bits for what the unit is: an MLP neuron's pole,
-a head, an OV neuron's pole or an expert; bit 29 alone marks a QK neuron's pole), a word's best first, so a search reads only the head of a long list by
-range (the engine's `EXACT` and `NEAR`). A labelled model indexes every MLP neuron's and OV neuron's pole by its
-label words and every expert by its labels', and its most legible MLP neurons' poles and its heads by all their words
-(reads, peaks, translations); an unlabelled one, its heads. A result without a title in the index (an MLP neuron outside the
-most legible, an OV neuron, an expert) gets its title from its graph record as it shows. The same field finds kept
+(the unit's number, the word's weight, and whether the word is in its title), a word's best first, so a search reads only the head of a long list by
+range (the engine's `EXACT` and `NEAR`). Every labelled neuron is indexed by its label words, and the most legible MLP
+neurons, the heads and the experts by all their words (reads, peaks, translations); of what isn't labelled, the heads, and the
+K and Q neurons that fire on a token. A result without a title in the index gets it from its record as it shows. The same field finds kept
 tokens by their text (`findTokens`), lit in the tokens' field. An MLP neuron's ID needs its L or its n (`L8 344`, `8n344`; the old `8mlp344` too) and a
 head's its letter, so a bare number
 (`3.14`) is searched as a word; a unit's address pasted whole opens in the model it names, case and all (`parseRefs` in
-`data.ts`). A typed ID is read in any case, and where only case tells two apart the search lists both, the one the case
+`units.ts`). A typed ID is read in any case, and where only case tells two apart the search lists both, the one the case
 typed names first (Enter opens it): `L21 qk9` in a DeltaNet layer is QK neuron 9 and QK head 9 (a QK head's
-row opens its address), and `L24 n17` in a sparse layer MLP neuron 17 and expert 17. `q<k>` is a Q head in a softmax layer and
-the old QK neuron in a DeltaNet layer, `h<k>` a head either way and `e<k>` an expert; `k` reads as nothing. The graph's
+row opens its address), and `L24 n17` in a sparse layer MLP neuron 17 and expert 17. `L20 q17` in a softmax layer is
+Q neuron 17 and Q head 17 the same way. `q<k>` is the old QK neuron in a DeltaNet layer, `h<k>` a head either way and `e<k>` an expert. The graph's
 Find reads IDs the same way.
 
 The types in `src/lib/data.ts` mirror the builder's output, so a change to one is a change to both, and the e2e mock
 catalog (`node e2e/fixtures/build.mjs`) needs regenerating after it, or the specs go on testing the old shape.
 
-A build's folders name the kinds as the addresses do: `mlp/`, `ov/` (and `ov/scores.json`) and `qk/` (and
-`qk/scores.json`), with `heads/`, `experts/`, `tokens/` and `search/` beside them, and the lineage build's
-`<model>.bin`, `<model>.ov.bin` and `<model>.qk.bin` (2026-12-18; 3.x's builds had `neurons/`, `attn/`, `query/` and
-`.attn.bin`/`.query.bin`, which the loaders no longer read, so every model's build is from after the rename). The
-formats inside keep 3.x's names, since no reader outside the site sees them: `data.ts`'s `Unit` (`"neurons"`, `"attn"`,
-`"query"`), the index's `neuronsPerLayer`, `neurons`, `attn` and `query`, `ladder.json`'s `attn`, `attnLayers`,
-`query` and `queryLayers`, the records' relation names and the code's identifiers. The reading plan's last S-lens
+The reading plan's last S-lens
 depth for an OV neuron's value is `ov_s_last` in `depth.json` (neuron-lens's `arch.Plan.ov_s_last`; the builder
 refuses a `depth.json` still holding 3.x's `attn_s_last`). The builder's `stem()`
 keys the word index and the variants a unit agrees on; the explorer computes the same keys with
@@ -603,36 +582,46 @@ Logprob's `stem()`, so the two must stay the same.
 
 ### Units past neurons and heads
 
-The units form a hierarchy, experts : MLP neurons :: heads : OV neurons, and a Gated DeltaNet's key heads hold its
-QK neurons. The main units are MLP neurons and OV neurons, heads only where a model's attention has no gate
-(a9's call). The toolbar has three tabs, MLP, Attention and Tokens (named for the sublayer, so Attention keeps its name
-through the OV/QK rename: it holds a model's heads, OV neurons and QK neurons), and beside them the tab's scopes:
+`src/lib/units.ts` is the one list of the kinds: each one's name, letters, tab, block, inputs and faces, how many a layer has, its
+number across the model and its colour. The explorer, the worker and the tools all read it, so a kind is added there.
+
+The units form a hierarchy. An expert holds MLP neurons; a head holds what it carries, its OV neurons; and what finds a
+position is held by whichever block owns those weights. In softmax attention that is two kinds of neuron: a **Q neuron** is a
+direction of a head's queries (what a position looks for) and a **K neuron** one of a KV head's keys (what a position can be found
+by). In a Gated DeltaNet it is one: a **QK neuron** is a slot of a QK head's memory, whose key writes it and whose query reads it.
+So a layer has K, Q and OV neurons or QK and OV neurons, never all four, and a QK neuron's two sides are its key side and its
+query side, never "K neuron" and "Q neuron".
+
+A DeltaNet's channels are the model's own, and so are a gated head's output channels. Softmax attention mixes its keys and
+queries freely, and an ungated head its output, so their neurons are **synthetic**: directions fitted to the layer's activations
+(neuron-lens's `ica` bases), each with a `stability` that says how surely a fit to half of the text finds it again.
+`ladder.json`'s `synthetic` lists them per kind of layer, and wherever one is drawn it is yellow (Luna's call, 2026-12-27;
+DESIGN.md), its bar carrying the tag "Synthetic". Every head's channels are neurons this way, so what a head does is said by
+its neurons in every model.
+
+The toolbar has three tabs, MLP, Attention and Tokens (named for the sublayer), and beside them the tab's scopes:
 
 | Tab | Scopes | All |
 | --- | --- | --- |
 | MLP | All · Experts (a sparse model) | every MLP neuron |
-| Attention | All · Heads (a gated model) | each layer's finest: its QK neurons above its OV neurons, or its heads where it has neither; an ungated model's heads |
+| Attention | All · Heads | each layer's K, Q and OV neurons, or its QK and OV neurons, a band a kind |
 | Tokens | All | every kept token (models whose release has `tokens/reads.parquet`) |
 
 - **All** draws every unit of each layer as a field of cells in index order, each as strong as the labeller was sure
-  of it (MLP neurons from `scores.json`, OV neurons from `ov/scores.json`); j/k step through the layer most
-  legible first. There is no list of the most legible (a9's call); `index.json`'s easiest MLP neurons remain for the
-  search, the sitemap and the worker's words. On a gated model's Attention tab it draws each layer's finest units (a9's
-  idea, 2026-12-13), as the graph's walk goes by them: a DeltaNet layer's QK neurons (from `qk/scores.json`) in a
-  band above its OV neurons, cells of one size across the atlas, a full attention layer leaving that band empty,
-  and a layer with neither (Olmo Hybrid's softmax attention) its heads as bars. j/k step through the kind open, and
-  scrubbing across a full attention layer from a QK neuron lands on its OV neurons and comes back to QK
-  neurons on the next DeltaNet layer. A head at a layer without OV neurons is drawn by both scopes, so its
-  address keeps the scope the viewer was in (opened afresh, Heads). The OV neurons stand at the same height in
-  every layer (a9's pick over drawing each layer from its top).
+  of it (`<site>/scores.json`); j/k step through the layer most legible first. There is no list of the most legible (a9's
+  call); `index.json`'s easiest MLP neurons remain for the search, the sitemap and the worker's words. On the Attention tab
+  each kind has a band, in the order a layer runs them (what finds a position over what it carries), at the same height in
+  every layer (a9's pick over drawing each layer from its top), and every cell is one size across the atlas. K and Q have a band
+  each and QK neurons one of their own, so in a model that mixes the two attentions a layer leaves the other's bands empty.
+  Beside the tabs the kinds are listed with their marks, to pick one (`atlas/Kinds.svelte`). Scrubbing from a K or Q neuron across
+  a DeltaNet layer lands on its QK neurons, and the other way about, and comes back to the kind it set out from.
 - **Experts and Heads.** The second scope draws a sparse model's experts (a field) or a gated model's heads (bars).
   Choosing one opens a field of its units under the atlas, square cells of one size (64 to a row on a wide screen, so
   a head of 256 channels stands twice as tall as one of 128), each as strong as its legibility, in index order.
   Pointing at a cell names it; a click opens it, shown in its expert or head (`?expert`, `?head`), where j/k step within
-  it. Switching scope keeps an MLP neuron or OV neuron open; the strip shows in this scope only. A DeltaNet head (a V
-  head) gets a second strip under its own, its QK head's QK neurons ("L21V19 holds 128 OV neurons", then "L21QK9 holds
-  128 QK neurons · read by L21V18, L21V19": several V heads share one QK head on Qwen3.5, and the strip names every
-  one that reads it).
+  it. Switching scope keeps a neuron open; the strips show in this scope only. A softmax head opens its Q neurons, its OV
+  neurons and its KV head's K neurons; a V head its OV neurons and its QK head's QK neurons ("L21QK9 holds 128 QK neurons ·
+  read by L21V18, L21V19": heads share a KV or a QK head, and the strip names every one that reads it).
 - **Coming back to a tab** opens it where it was left (its unit and scope, kept outside the address as the side being
   read is: `left` in `lens.svelte.ts`), while the layer is still the one it was left at, or coming from or going to the
   tokens, which have no layer. At another layer a tab opens at its All there, as it does the first time.
@@ -651,27 +640,27 @@ through the OV/QK rename: it holds a model's heads, OV neurons and QK neurons), 
 
   Its bar says how often it fires and is chosen, and its weight. An MLP neuron's bar names its expert, and links to it.
 - **An OV neuron** is `/<model>/L<l>/ov<n>` (3.x's `a<n>`), with `n = head · width + channel` (`?head` shows it in its head);
-  the level, the Attention tab's All, is `/<model>/ov` or `/<model>/L<l>/ov` (3.x's `attn`). Its page is laid out like an MLP neuron's (its two signs, the stream
+  the level is `/<model>/ov` or `/<model>/L<l>/ov`. Its page is laid out like an MLP neuron's (its two signs, the stream
   at its firings, its contexts), with a gated head's three columns (a9's call, 2026-12-13): Fires on, what opens its gate
   (read at its own token); Attends to, what its value carries (read at the tokens its head looks at: where it looks is its
-  head's choice, what it picks up there its own); Writes, its write. Each face is the labeller's label (`attends` since
-  the attention relabel of 2026-12-14); a model labelled before it has no attends label, and that face shows the tokens
-  its value looked at most (`sources`), else its value read's, never lent. Its bar names its head (a link) and channel, and
-  whether the layer is DeltaNet or full attention. A gated head's page shows its gates (the memory gates, and the
-  output gate's shared direction) beside QK and OV, and a DeltaNet head's Weights end with the QK neurons its reads of
-  its memory go through most ("Reads its memory through": its OV neurons' firings split exactly over its key
-  head's channels, each one's mean share).
+  head's choice, what it picks up there its own); Writes, its write. An ungated head's have no gate, so their weights
+  begin at Attends to, with how surely the direction is found again. Until a kind is labelled its faces show the tokens
+  that evidence names. A gated head's page shows its gates beside QK and OV, and every head's Weights end with
+  the neurons its firings were read through: a softmax head's Q neurons (Looks with) and K neurons (Finds by), a DeltaNet
+  head's QK neurons (Reads its memory through), each one's mean share.
+- **A K or a Q neuron** is `/<model>/L<l>/k<n>` or `/<model>/L<l>/q<n>`, with `n = KV head · width + channel` or
+  `n = Q head · width + channel`, and shares one page (`unit/MatchUnit.svelte`), each the other's other half. Its faces are Fires on
+  (read at its own token), then what it matched there: a Q neuron Looks for, a K neuron is Found by; and Writes, what its
+  matches bring. Its Weights hold its read, its direction (stability, and how far it follows position) and the
+  neurons of the other kind it matches; its Firings the other end of each firing, marked ⟪ ⟫, and the ones it met in real
+  text. The two lists are different claims: `pairs` is what the weights would match, `matches` what they did. A **KV head** has
+  no page of its own: `/<model>/L<l>/KV<k>` opens its K neurons in it, its first shown, as `QK<k>` opens a QK head's.
 - **A QK neuron** (findings §34) is `/<model>/L<l>/qk<n>` (3.x's `q<n>`), with `n = key head · width + channel` (`?head` shows it in
-  its key head); the level, the Attention tab's All with its QK neurons listed, is `/<model>/qk` or
-  `/<model>/L<l>/qk` (3.x's `query`; a full attention layer's OV neurons stand in). Its key head, a **QK head**, has no
+  its key head); the level is `/<model>/qk` or `/<model>/L<l>/qk` (3.x's `query`). Its key head, a **QK head**, has no
   page of its own: its address `/<model>/L<l>/QK<k>` opens its QK neurons in it, its first shown (`/qk<k·width>?head`,
   as a layer's address shows its first unit), and stays that address until another is chosen (`keyHead` on the
-  route). The router needs the width before the index loads, so it is `queryWidth` in `ladder.json` (128, or 96 on
-  Olmo Hybrid; `bands.py` reads it from the fetched `qk_neurons/reads`' `channel` column). `KV<k>` and lower-case `k<k>`
-  are kept free for a softmax attention's K neurons, if they are built: neuron-lens reserves Q and K neurons for a
-  softmax split, so a QK neuron's two sides are its key side and its query side, never "K neuron" and "Q neuron". It is a slot of a DeltaNet layer's memory: its key writes the slot and its query
-  reads it, so each sign has two sides, its key side (`k`) and its query side (`q`). Its mark is the OV neuron's tile
-  turned a quarter, a rounded diamond. Its page:
+  route). Its key writes the slot and its query reads it, so each sign has two sides, its key side (`k`) and its query
+  side (`q`). Its page:
   - faces: an OV neuron's three columns (a9's call, 2026-12-14), the poles as tabs: Fires on, its query (read
     at its own token, as a gate is); Attends to, its key (what the read picks up from the positions before, as a value
     is); Writes, what reading the slot writes. Unlabelled, its query's peaks, the tokens its key holds and its read's
@@ -697,115 +686,50 @@ through the OV/QK rename: it holds a model's heads, OV neurons and QK neurons), 
   - its unembedding row read back ("Said after", `read_S`);
   - each with a Distinctive switch for the `_z` lists;
   - every token in those lists links to its own page.
-- **Connections.** OV neurons are a third kind of unit: pole and head records list the OV neurons they
-  are driven by, are wired to and drive. An OV neuron's own record lists its links through its value and through
-  its gate. Experts are a fourth: pole, head and OV neuron records list the experts they are wired from, are
-  wired to and drive, each named with the input it reaches (output or router). An expert's record lists what drives its
-  output and its router in context and by weight, what it is wired to, and what fires with it; nothing lists an expert
-  as what drives a unit in context (its MLP neurons do), so it has no Drives, and its graph in context has nothing below it.
-  Every kind of unit has its graph, with its inputs to switch between (a head's Value/Query/Key, an OV neuron's
-  Value/Gate, an expert's Output/Router). The walk (`trace.ts`) goes by the finest units the build has: where a layer's
-  heads have OV neurons it follows those in place of the heads, in every record that lists both (in context
-  all do; by weight an MLP neuron's and an OV neuron's), and it never steps through an expert, following its MLP neurons
-  instead. A path down into an OV neuron's gate ends there, as one into a head's query or key does. OV
-  neurons are dots in their layer's attention row; an expert is an oblong in its MLP row. The lists beside the graph
-  drop heads the same way, and keep the experts a unit is wired to, with the input each is reached through. QK
-  neurons are a fifth: pole, head and OV neuron records list the QK neurons they are wired to (into their key
-  or query row) and drive, and an OV neuron's the QK neurons its firings are read through. A QK neuron's
-  own record lists what drives and is wired into each side (Key/Query) and the OV neurons its reads feed. A
-  DeltaNet layer's graph has a third row, its QK neurons above its OV neurons. In context (a9's idea,
-  2026-12-13) a path goes through them: input → QK neuron → OV neuron → output beside the value's input →
-  OV neuron → output, since the read is its query × its keys × its values and splits exactly over its slots. Each
-  factor gets an equal share (integrated gradients from zero): an OV neuron there passes a third of its flow to its
-  value and two thirds to its slots, and a slot half of its part to its key and half to its query (`spread` in
-  `trace.ts`). By weight a slot wires to nothing, and a path into its key or query ends there.
+- **Connections.** Every kind of unit has its graph and its lists, with its inputs to switch between (a head's
+  Value/Query/Key, an OV neuron's Value/Gate, a QK neuron's Key/Query, an expert's Output/Router; the rest have one). A
+  neuron's links name neurons and experts, never heads: a head's part in anything is its OV neurons', and listing both would
+  count it twice. The walk (`trace.ts`) goes by neurons, so it never steps through a head or an expert, which are only ever the
+  unit it starts from. An attention layer's graph has a row for its keys and queries above its OV neurons' (K, Q or QK
+  neurons), as the layer runs them. In context (a9's idea, 2026-12-13) a path goes through both: input → K, Q or QK neuron → OV
+  neuron → output, beside the value's input → OV neuron → output, since a firing is its queries × its keys × its values.
+  Each factor gets an equal share (integrated gradients from zero): an OV neuron passes a third of its flow to its value, a
+  third to its keys and a third to its queries, to its K and its Q neurons, or both to its slots, each of which gives half to
+  its key and half to its query (`spread` in `trace.ts`). By weight a K, Q or QK neuron wires to nothing below it, and a path into one
+  ends there, as one into a head's query or key does. Nothing lists an expert as what drives a unit in context (its MLP
+  neurons do), so it has no Drives.
 
 ### What a build reads
 
-Paths are relative to the model's folder in `stdlogits/neuron-lens-<family>`. Since 2026-12-18 the folders name the
-three kinds of neuron, `mlp_neurons/`, `ov_neurons/` and `qk_neurons/` (3.x's `neurons/`, `attn_neurons/` and
-`query_neurons/`), and every list of units names its kind in its columns (`driven_mlp_*`, `in_ov_*`, `out_qk_*`,
-`mlp_share`; neuron-lens's rename spec, `renamed()`); the builder reads only these. Lists of heads (`*_head_*`) and
-experts (`*_expert_*`), `heads_share`, `emb_share` and the key columns are as they were.
+Paths are relative to the model's folder in `stdlogits/neuron-lens-<family>`. The builder reads neuron-lens v4.0's tables
+alone (its `manifest.json` says which it is), under the names neuron-lens gives them; neuron-lens's
+`neuron_lens/data/catalog.py`, `graph.py` and `metadata.py` say what each column is, and `scripts/neurons/build` which it takes. In short:
 
-- **MLP neurons and heads**: `mlp_neurons/<table>/L<l>.parquet` and `heads/<table>.parquet`, the penultimate R-lens in
-  every `_R` read; an MLP neuron's lists are `driven_mlp_*`, `with_mlp_*`, `in_mlp_*` and `out_mlp_*`. Where a model has
-  OV neurons the builder also reads:
-  - MLP neuron `sources`: `driven_ov_{layer,neuron,pole,share}`;
-  - MLP neuron `edges`: `in_ov_*`, plus `v_out_ov_*` and `g_out_ov_*`;
-  - head `sources`: `{v,q,k}_driven_ov_*`;
-  - `heads/reads`: the `gate_*` reads.
-- **OV neurons**: `ov_neurons/{reads,acts,drivers,firings,sources,edges}/L<l>.parquet`, row for row in the
-  order MLP neurons use (the + poles, then the − poles).
-  - `reads`: `neuron, pole, head, channel, vocab_skew, vocab_kurt, gate_shared, cos_write_value, cos_write_gate`, plus
-    `{value,gate,write}_{S,R}{,_z}_{ids,val}`;
-  - `acts`: an MLP neuron's columns (`act_top`, `rate*`, `pos_share`, `peak_tokens`, `next_tokens`, `contexts`, the modes);
-  - `drivers`: `drivers_{ids,val}`;
-  - `firings`: the stream reads `{before,attn}_{R,S}{,_z}` and `pred{,_z}`;
-  - `sources`, for each of `v` and `g`:
-    - `{v,g}_driven_mlp_*`, `{v,g}_driven_head_*` and `{v,g}_driven_ov_*`;
-    - `{v,g}_{mlp,heads,emb}_share`;
-    - `{v,g}_with_mlp_*`;
-  - `edges`: `{v,g}_in_mlp_*`, `{v,g}_in_ov_*` and `out_mlp_*`.
-
-  Which reads are lit follows `attn_gate_last` in neuron-lens's reading plan (`depth.json`). `value_S` and the write
-  are lit at every depth, and `gate_S` is lit through `attn_gate_last`.
-- **QK neurons** (a Gated DeltaNet): `qk_neurons/{reads,acts,drivers,firings,sources,edges}/L<l>.parquet`, row
-  for row in the order MLP neurons use, each column but the unit's (`layer, neuron, pole, head, channel`) under `k_`
-  (its key side) or `q_` (its query side). A model's QK neurons are complete once `edges` is up.
-  - `reads`: `{k,q}_read_{S,R}{,_z}_{ids,val}`, `{k,q}_{lag,tap}` (its convolution's largest tap) and `cos_key_query`;
-  - `acts`: an MLP neuron's columns per side, with `{k,q}_top_gate` (the key's β, the query's own size);
-  - `drivers`: `{k,q}_drivers_{ids,val}`, and `k_drivers_sum_*`, what a key a token back holds;
-  - `firings`: `{k,q}_{before,attn,write}_{R,S}{,_z}`, `{k,q}_pred{,_z}` and `q_src_{R,S}{,_z}` (the stream at a read's
-    top writer);
-  - `sources`: per side `driven_mlp_*`, `driven_head_*`, `driven_ov_*`, the shares (`mlp_share`, …) and `with_mlp_*`;
-    and the read's `q_feeds_ov_*` (the OV neurons it feeds), `q_src_{pos,share,tokens,contexts}` (its top writer at
-    each firing);
-  - `edges`: `{k,q}_in_mlp_*` and `{k,q}_in_ov_*`.
-
-  Where a model has them `mlp_neurons/edges` and `ov_neurons/edges` add `{k,q}_out_qk_*`, and `ov_neurons/sources`
-  `driven_qk_*` (the QK neurons an OV neuron's firings are read through, which also give a DeltaNet head
-  its memory list). `queryLayers` in a profile counts each layer's from the fetched `qk_neurons/acts` (`bands.py`).
+- `layers.parquet` says, layer by layer, how many of each kind there are and in how many blocks, and whether their basis is
+  the model's own channels or fitted (`ica`); `bands.py` turns it into the profile.
+- **Neurons**: `<site>_neurons/<table>/L<l>.parquet` for `mlp`, `ov`, `qk`, `k` and `q`, the same tables for each, row for row (the
+  + poles, then the − poles): `reads` (its weights through the lenses), `acts` (where and how hard it fires, its contexts),
+  `drivers`, `firings` (the stream where it fires, and the other position its firing turns on). A QK neuron's columns are
+  under `k_` and `q_`. A model's images and sounds are `mlp_neurons/{image,audio}`.
+- **Heads and experts**: `heads/<table>.parquet` and `experts/<table>.parquet`, a row a unit.
+- **Connections**: `graph/L<dst>.parquet`, one long table for every kind of unit, a row a link under its destination's layer
+  (`context_driven`, `context_with`, `context_through`, `context_feed`, `context_match`, `weight`, `bilinear_M`); the builder turns it
+  round to each unit at both ends.
 - **Tokens**: `tokens/reads.parquet`, with `token`, `count`, `write_R{,_z}_ids` and `read_S{,_z}_ids`; and the model's
   tokenizer (`tokenizer.json`).
-- **Experts** (a sparse model): `experts/{acts,reads}.parquet`, and where they exist `experts/{drivers,firings,sources,
-  edges,labels}.parquet`, a row per routed expert in (`layer`, `expert`) order. An expert's activation is its output's
-  norm.
-  - `acts`: `routed`, `routed_{dclm,zh,code,chat}` (the share the router sends it), `rate`, `rate_{…}` (the share
-    where it fires: past a quarter of `out_top`), `weight`, `out_top`, `out_max`, `peak_tokens`, `next_tokens`,
-    `contexts`, `cur_mode`, `next_mode`, and `mean_cg`, whose list size is the expert's width in MLP neurons;
-  - `reads`: `router_{S,R}{,_z}_{ids,val}` (the router's row less the experts' mean row), `ov_{R,S}{,_neg}{,_z}_{ids,val}`,
-    and `ov_{R,S}_copy`;
-  - `drivers`: `drivers_{ids,val}` (where its output is largest) and `routes_{ids,val}` (where the router weighs it most);
-  - `firings`: `n_firings`, `{before,out,mlp}_{R,S}{,_z}_{ids,val}` and `pred{,_z}_{ids,val}`;
-  - `sources`: per input, `o` its output and `r` its router: `{o,r}_{mlp,heads,emb}_share`, `{o,r}_driven_mlp_*`,
-    `{o,r}_driven_head_*`, `{o,r}_driven_ov_*` (a gated model); and `with_mlp_*`;
-  - `edges`: `{o,r}_in_mlp_*`, `{o,r}_in_head_*`, `{o,r}_in_expert_*`, `out_mlp_*`, `{v,q,k}_out_head_*`,
-    `{o,r}_out_expert_*`; an expert list is `<side>_layer`, `<side>` (the expert), `<side>_push`, as a head list is;
-  - `labels`: `fires`, `routed`, `writes`, each with `_conf`, and `labelled_on`.
-
-  With experts, `mlp_neurons/edges` adds `in_expert_*` and `{o,r}_out_expert_*`, and `heads/edges` `{v,q,k}_in_expert_*`
-  and `{o,r}_out_expert_*`. The shared expert has no row, so it has no unit; its MLP neurons are listed after the routed
-  experts' in each layer.
-- **Labels**: `mlp_neurons/labels/L<l>.parquet`, `heads/labels.parquet`, `ov_neurons/labels/L<l>.parquet` and
-  `qk_neurons/labels/L<l>.parquet` (`key`, `query`, `writes`), row for row as the unit's other tables: `fires` and
-  `writes` (a head's `attends` too, an expert's `routed`), each with its `_conf`, and `labelled_on`; no `note`. A unit
-  the labeller left has empty labels and NaN confidences, and shows its tokens as an unlabelled model's units do. With
-  them an OV neuron's titles are its labels, its legibility goes to `ov/scores.json` and its label words to
-  the word index, as an MLP neuron's do; a QK neuron's title is key → query, its legibility goes to `qk/scores.json`
-  and its label words to the word index (bit 29).
+- **Labels**: `<site>_neurons/labels/L<l>.parquet`, `heads/labels.parquet` and `experts/labels.parquet`, row for row as the
+  unit's other tables: `fires`, `attends` (an expert's `routed`) and `writes`, each with its `_conf`, and `labelled_on`. A
+  unit the labeller left has empty labels and NaN confidences, and shows its tokens as an unlabelled one does. A kind with no
+  labels is built unlabelled whatever the others have, so K and Q neurons can go up before they are labelled.
 
 ### Not yet
 
-- **Qwen3.5-35B-A3B's QK neurons' labels.** Every other model with QK neurons has them (the Qwen3.5 bases,
-  Olmo Hybrid's other checkpoints, their sibling's); the mixture of experts is unlabelled, so its QK neurons show
-  their tokens.
-- **Agents and pages, for experts and tokens.** The unfurl worker, the MCP and WebMCP tools and About describe
-  OV neurons and QK neurons (since 2026-12-14) but not experts or tokens; `llms.md` describes OV
-  neurons, QK neurons and tokens (not experts) and gives their addresses. The worker answers 200 for an expert's and
-  a token's address (as the router reads them) but has no words for them, nor for a layer's OV neurons or QK
-  neurons: crawlers and link previews get those pages as they are. No OV neuron or QK neuron has a link card
-  of its own, and none asks to be indexed.
+- **The refit.** No model has a v4.0 catalog yet, and the site reads format 5 alone, so `catalog.json`'s builds (format 4) can't
+  be shown by this code: it is deployed once refitted builds are on R2. The e2e mock and the profiles were made from
+  v4.0-shaped tables reshaped from the 3.x releases, with K and Q neurons from neuron-lens's pilots or stand-ins; `bands.py` and
+  `e2e/fixtures/build.mjs` are rerun on the real ones.
+- **Agents and pages, for tokens.** The worker answers 200 for a token's address, a KV or QK head's and a model's list of a
+  kind, as the router reads them, but has no words for them: crawlers and link previews get those pages as they are.
 - **Gemma 4 12B IT's images and sounds** are held: its media tables were measured in a raw prompt the IT doesn't
   engage with, and may be measured again in its chat template. Until then the release holds none (no media tables,
   optimised inputs or media lenses under `gemma-4-12b-it/`, no media summaries or configs in its record), so
@@ -869,7 +793,7 @@ e2e specs on every push to `main` and every pull request to it, with its actions
 - `npm run check` (svelte-check) must be clean.
 - `npm run test:e2e` runs the specs in `e2e/` against the dev server on port 5195, with every `/data`
   request answered from `e2e/fixtures/catalog` (`e2e/fixtures/catalog.mjs`, which also makes up
-  `scores.json`, answers range requests and blanks the `graph.bin` records of units the mock doesn't keep, and refuses
+  each kind's `scores.json` and the rows and `links.bin` records of units the mock doesn't keep, answers range requests, and refuses
   as R2 does a record past a file's end, with a 416, and a layer a model hasn't, with a 404). The mock's media bytes are made up, not the collections'.
   Specs test the address and the shell through roles and names. A local `.env.local` with `VITE_CATALOG=live` (for
   developing against R2 without a local catalog) would point the spec server at R2 too. `VITE_CATALOG=local npm run

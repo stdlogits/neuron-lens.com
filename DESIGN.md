@@ -31,6 +31,23 @@ What the site draws for itself, in Logprob:
 - The depth ramp per model (`depthColor`, `src/lib/models.ts`), which the explorer sets as `--tint`
   for the current layer, and its depth bands. A read other than the one its depth's label cards rest on is quiet
   (the whole read at reduced opacity, full again when pointed at or focused) and comes last.
+- Yellow for synthetic neurons. Logprob has a second ramp for a second kind of thing (`--deep2` brass to `--late2` pale gold),
+  and here the second kind is a neuron that was fitted to the model's activations and is no channel of its own: K and Q
+  neurons, and an ungated head's OV neurons. Depth still runs along the ramp, so a colour says both what a unit is and how deep
+  it sits. `tintAt` (`src/lib/units.ts`) is the one place that decides it, and everything that draws a unit asks it: its cell and
+  strip, its page, mark, row, tip, node and links, its search result, its link card, and the colour Discord gives its preview.
+  A part takes its colour from what it shows, so a rail still showing a yellow neuron's connections stays yellow while the page
+  beside it has gone on to a violet one. As Logprob asks, the two ramps are never mixed: the tint glides as depth
+  changes, and between ramps it leaves and arrives as content does (`src/explorer/accent.ts`; halfway from violet to yellow
+  is a grey on neither). The site's own mark, pages and social card keep the first ramp.
+- The marks of the kinds (`src/explorer/UnitMark.svelte`, and the graph's in `graph/layout.ts`). The MLP's are round and
+  attention's cornered at a quarter of the shorter side, as Logprob's tile is. An MLP neuron is a dot; an OV neuron a tile of the dot's
+  area; a QK neuron that tile turned a quarter, a rounded diamond, its corner easing from 12% at 5 px to 25% from 10 px up, so a
+  small one stays crisp and a large one reads as a tile's relative. A QK neuron is one channel of a DeltaNet's keys and
+  queries alike, so its diamond is whole; softmax attention's keys and queries are fitted a side each, so a K neuron is the
+  diamond's top half (▲) and a Q neuron its bottom half (▼), and only the two together make a match. A half is cut from a
+  diamond a little larger than a QK neuron's, so it weighs as much beside one. A head is a slab, an expert a pill and a
+  token a cross (×). Shape says the kind and colour whether it is synthetic, so an ungated head's OV neuron is a yellow tile.
 - The mark (`public/favicon.svg`), described in Logprob's DESIGN.md.
 - The social card (`public/card.webp`), which is not one of Logprob's painted cards: a still from the title slide of a
   Standard Logits talk, every one of Qwen3.5-2B's neurons as a light on the dark paper, placed along a river and
@@ -94,12 +111,12 @@ What the site draws for itself, in Logprob:
   last view's height to the next one's. A change back before the last view has given way keeps it and drops the view
   that was never shown. Under reduced motion one view replaces the other at once.
 - The search (`src/explorer/Search.svelte`, matching in `search/engine.ts`), as wide as the atlas under it. A word finds
-  every pole whose labels hold it (an MLP, OV or QK neuron's), and the easiest MLP neurons' poles and the heads by all their words; an ID (or a unit's pasted address) opens its unit, and
+  every pole whose labels hold it, of any kind of neuron, and the easiest MLP neurons' poles and the heads by all their words; an ID (or a unit's pasted address) opens its unit, and
   "L8" or "layer 8" its layer. Each word counts: units matching every word come first, and a title holding the whole
   phrase rises; a quoted phrase must be in the title. A word with nothing close is matched within a typo or two (≈), and
-  a query that finds nothing offers what it might mean. Each result shows its layer's depth colour, the query marked in
-  its title in the tint's wash (with the browser's highlights, so the title stays a `LabelText`), what it matched, and
-  a track of where it sits in depth; chips narrow it to a kind (MLP neurons, OV neurons, QK neurons, heads, experts, tokens), and it shows ten at a time. Every match lights
+  a query that finds nothing offers what it might mean. Each result shows its own colour, the query marked in
+  its title in that colour's wash (with the browser's highlights, so the title stays a `LabelText`), what it matched, and
+  a track of where it sits in depth; chips narrow it to a kind (each kind of neuron, heads, experts, tokens), and it shows ten at a time. Every match lights
   on the atlas; the one arrowed to or pointed at is picked out there too. An empty field shows the recent searches (this
   browser only). ⌘/ctrl-click or a middle click opens a result in a new tab; a press outside puts the results away.
   Random (or r) opens a curated MLP neuron or a head at random. The button stands beside the examples only where it fits on
@@ -112,22 +129,22 @@ What the site draws for itself, in Logprob:
   a change of what is lit (a search) spreads out from the best match's layer, 10 ms a layer, at most 300 ms;
   a bar pointed at or looked at never waits, and moving into another model's units never sweeps. A result looked at for 180 ms starts loading its unit, so it opens ready.
   Reduced motion keeps the fades and drops the glides.
-- QK neurons (findings §34), the slots of a Gated DeltaNet's memory. Their mark (`src/explorer/UnitMark.svelte`) is
-  the OV neuron's tile turned a quarter, a rounded diamond, its corner easing from 12% at 5 px to 25% from 10 px
-  up, so a small one stays crisp and a large one reads as a tile's relative. In the atlas the Attention tab's All draws each
-  layer's finest units: a DeltaNet layer's QK neurons as a field above its OV neurons, 4 px apart, every
-  cell one size; a full attention layer leaves the QK neurons' band empty (paper, no wash; its tip says why), and a
-  layer with neither draws its heads as bars; a
-  DeltaNet head's strip of OV neurons ("L21V19 holds 128 OV neurons") has a second strip under it, its QK head's QK
-  neurons, named "L21QK9 holds 128 QK neurons · read by L21V18, L21V19". Blocks are named in capitals (an
-  expert N, and a head by the weights it owns: a Q head, a V head, a QK head) and units in lower case (an MLP neuron n, an
-  OV neuron ov, a QK neuron qk), so a name's letters say which it is. Each strip's name sits beside
-  the mark of the units it holds (an expert's MLP neurons a dot, a head's OV neurons a tile, a QK head's QK
-  neurons a diamond), as close as the rail's lists set a name to its mark. A QK neuron's faces are an OV neuron's three columns: Fires on (its
-  query), Attends to (its key) and Writes. Its baskets keep that order, Fires on and Attends to, each column's tip naming
-  its side, and Stream adds Writes; the columns stack under 600 px of the unit's width. A read's contexts mark where it read (⟦ ⟧, the hit's tint) and where the slot was written (⟪ ⟫, the
-  lighter tint), keyed "read here" and "written there", with how far back and its share in meta type under each. A
-  DeltaNet layer's graph holds its QK neurons in a third row, above its OV neurons.
+- Attention's neurons in the atlas (`Atlas.svelte`, `atlas/Kinds.svelte`). The Attention tab's All draws each layer's neurons as
+  a band a kind, in the order the layer runs them: what finds a position (K over Q, as their marks' halves stand, or a
+  DeltaNet's QK neurons) over what it carries (OV), 4 px apart, every cell one size. A model with both attentions gives each its
+  own bands, and a layer leaves the other's empty (paper, no wash; its tip says why). The kinds stand beside the tabs with their
+  marks, the open one in ink, as a legend that also picks; a mark whose ramp changes with the layer crossfades and one that only
+  deepens glides.
+- The strips under the atlas (`Members.svelte`): a head opens its neurons kind by kind, then the KV or QK head it shares, each
+  named beside its units' mark and in their colour ("L20Q17 holds 128 Q neurons", "L21QK9 holds 128 QK neurons · read by
+  L21V18, L21V19"). Blocks are named in capitals (an expert N, and a head by the weights it owns: a Q head, a V head, a KV head, a
+  QK head) and units in lower case (n, ov, k, q, qk), so a name's letters say which it is.
+- An attention neuron's page. Every kind has the three columns an OV neuron has, in one order, so a reader learns them once:
+  Fires on (its own token); the other position its firing turns on, named by what that is to the kind (an OV or QK neuron Attends to, a Q
+  neuron Looks for, a K neuron is Found by); and Writes. Its baskets keep that order, and Stream adds Writes; the columns
+  stack under 600 px of the unit's width. Its contexts mark both positions, where it fired (⟦ ⟧, the hit's tint) and the other
+  (⟪ ⟫, the lighter tint), keyed in words, with how far apart they are and the share in meta type under each. A synthetic
+  neuron's bar says so once, as a tag, and its Weights say how surely its direction is found again.
 - The unit and its connections by the width the explorer has (`Explorer.svelte`'s panes, container queries on the
   explorer, not the screen). Under 736 px (a phone, a narrow window, a tablet upright) one column: the unit first, its
   number, band and labels in the first screen under the atlas, then its baskets, then its connections, which the
@@ -162,15 +179,14 @@ What the site draws for itself, in Logprob:
   the list, previous, next and its link together on the next; its tags' dots hang in the gaps between them, so a tag
   that wraps never opens its line with one. The rail's switches (which connections, which input) span it in equal
   parts, How far and full screen sharing the last row.
-- The connections graph (`src/explorer/graph/`): a band per layer down the page, a dot per neuron side
-  and a bar per head, both in the depth colour of their layer. A link is as heavy as its
-  flow, in the depth colour of its source, or grey and dashed where it pushes against: the one hue is depth.
+- The connections graph (`src/explorer/graph/`): a band per layer down the page, each unit its kind's mark in its own
+  colour (`tintAt`). An attention layer has two rows, its K, Q or QK neurons over its OV neurons. A link is as heavy as its
+  flow, in the colour of its source, or grey and dashed where it pushes against. A key names the kinds it draws.
   A head is a node like a neuron, with links both ways. On a head's own page, what feeds it is what feeds the input chosen
   (Value, Query or Key). A path through any other head goes by its value, and a path into a head's query or key stops there,
-  because what those set is where the head looks. In context a Gated DeltaNet's QK neurons are on the path (a9's idea):
-  its OV neuron's read is its query × its keys × its values, so a third of what passes through one goes by what it
-  carries and two thirds through the slots it read, input → QK neuron → OV neuron → output, and a slot passes
-  half of its part to its key and half to its query. The unit's own row, which no link reaches, holds its siblings, split
+  because what those set is where the head looks. In context attention's keys and queries are on the path (a9's idea):
+  an OV neuron's read is its queries × its keys × its values, so a third of what passes through one goes by what it
+  carries and two thirds by the K and Q neurons, or the slots, that found it: input → K, Q or QK neuron → OV neuron → output. The unit's own row, which no link reaches, holds its siblings, split
   evenly to its left and right, each on the side nearer what it shares: smaller marks, linked only to the parents and
   children they share with it, and lighting those and the unit's own links to them when pointed at. The rail lists them
   under Siblings, each with how many of the unit's sources (↑) and of what it feeds (↓) it shares. The rail shows only the layers the graph reaches, as far apart as
