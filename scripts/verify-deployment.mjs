@@ -184,25 +184,27 @@ export async function checkHtml(origin, rules, buildDir) {
   // An address that names no view is the missing page with a 404, and nothing else is served under /.well-known/; the
   // drowse.ai links the router still reads answer 200, and the Guide is the build's own page.
   // (An address in a form since renamed that names nothing is missing as it is, not moved first. A block's letters are
-  // read in their case, and a head's must be its layer's kind: Q at a softmax layer, V at a DeltaNet layer.)
+  // read in their case, and a unit's must be of a kind its layer has: K and Q neurons, Q and KV heads at a softmax layer,
+  // QK neurons, V and QK heads at a DeltaNet layer.)
   for (const path of ["/qwen3-8b/L8/n99999", "/qwen3-8b/L8/mlp99999", "/qwen3-8b/L99", "/gemma-4-12b/L3/x", "/airflow", "/Qwen3-8B/L8/n344", "/.well-known/mcp.json",
-    "/qwen3-8b/L8/ov0", "/qwen3-8b/L8/a0", "/qwen3-8b/ov", "/qwen3-8b/attn", "/qwen3-8b/L8/qk0", "/qwen3-8b/experts", "/qwen3-8b/tokens/x",
-    "/qwen3.5-2b/L0/Q0", "/qwen3.5-2b/L3/V0", "/qwen3-8b/L20/V17", "/qwen3-8b/L20/q17", "/qwen3-8b/L20/h99", "/qwen3-8b/L20/Q99", "/qwen3-8b/L8/N0", "/qwen3-8b/L8/MLP0",
+    "/qwen3-8b/L8/ov4096", "/qwen3-8b/L20/k1024", "/qwen3-8b/L20/q4096", "/qwen3-8b/L20/KV8", "/qwen3-8b/qk", "/qwen3-8b/L8/qk0", "/qwen3-8b/experts", "/qwen3-8b/tokens/x",
+    "/qwen3.5-2b/L0/Q0", "/qwen3.5-2b/L3/V0", "/qwen3.5-2b/L0/KV0", "/qwen3.5-2b/L0/k5", "/qwen3-8b/L20/V17", "/qwen3-8b/L20/h99", "/qwen3-8b/L20/Q99", "/qwen3-8b/L8/N0", "/qwen3-8b/L8/MLP0",
     "/qwen3-8b/L8/QK0", "/qwen3.5-2b/L3/QK0", "/qwen3.5-2b/L0/QK16", "/qwen3-30b-a3b/L24/Mlp17", "/qwen3-30b-a3b/L24/e999"]) {
     const response = await get(origin, path);
     assert.equal(response.status, 404, `${path}: HTTP ${response.status}, not 404`);
     await response.body?.cancel();
   }
-  // So do the levels the router reads that the worker has no words for: tokens, OV and QK neurons, and experts.
+  // Every view the router reads answers 200: each kind of unit, its lists, and the tokens, which the worker has no words for.
   for (const path of ["/neurons?model=qwen3-8b&layer=8&neuron=344", "/?model=gemma-4-12b", "/qwen3-8b/tokens", "/qwen3-8b/tokens/9625",
+    "/qwen3-8b/k", "/qwen3-8b/L20/q", "/qwen3-8b/L20/k17", "/qwen3-8b/L20/q17", "/qwen3-8b/L20/KV7", "/qwen3-8b/L8/ov700", "/qwen3.5-2b/L3/q440",
     "/qwen3.5-2b/ov", "/qwen3.5-2b/L10/ov", "/qwen3.5-2b/L10/ov371", "/olmicro-275m-base/qk", "/olmicro-275m-base/L7/qk440",
     "/qwen3-30b-a3b/experts", "/qwen3-30b-a3b/L24/N17", "/qwen3.5-35b-a3b/L20/N200", "/qwen3-8b/L8/mlp344", "/qwen3-30b-a3b/L24/mlp17", "/olmicro-275m-base/L7/QK3", "/qwen3-8b/L20/Q17", "/qwen3.5-2b/L0/V3"]) {
     const response = await get(origin, path);
     assert.equal(response.status, 200, `${path}: HTTP ${response.status}, though the router reads it`);
     await response.body?.cancel();
   }
-  // An address in a form since renamed (an OV neuron's a<k>, a QK neuron's q<k>, a head's h<k>, an expert's
-  // MLP<k> and e<k>, the levels attn and query) is moved for good to its name now, its query kept, before the page is read
+  // An address in a form since renamed (an OV neuron's a<k>, a QK neuron's q<k> where its layer has no Q neurons, a head's
+  // h<k>, an expert's MLP<k> and e<k>, the levels attn and query) is moved for good to its name now, its query kept, before the page is read
   // (unfurl.js, renamed); a HEAD too. A head's letter is its layer's kind: Q at a softmax layer, V at a DeltaNet layer.
   for (const [path, now] of [["/qwen3-30b-a3b/L24/MLP17", "/qwen3-30b-a3b/L24/N17"],
     ["/qwen3.5-2b/attn", "/qwen3.5-2b/ov"], ["/qwen3.5-2b/L10/attn", "/qwen3.5-2b/L10/ov"], ["/qwen3.5-2b/L10/a371?head", "/qwen3.5-2b/L10/ov371?head"],
@@ -355,6 +357,7 @@ export async function checkAssets(origin, rules, html, buildDir) {
 
 // `catalog` (imported above as the explorer imports it, src/lib/data.ts) is the site's own record of where its catalog is.
 const IMMUTABLE = "public, max-age=31536000, immutable";
+const FORMAT = 5;
 /** A catalog file as the site fetches it: across origins, from the page at `site`. */
 const getData = (site, path, headers = {}) => get(catalog.origin, path, { Origin: site, ...headers });
 const builds = { ...catalog.builds, ...(catalog.lineage ? { lineage: catalog.lineage } : {}) };
@@ -434,9 +437,14 @@ export async function checkData(site, rules) {
     assertDataHeaders(response, site, path);
     const index = await response.json();
     assert.equal(index.id, model, `${path} names model ${index.id}`);
+    assert.equal(index.format, FORMAT, `${path} is in format ${index.format}: the site reads ${FORMAT} (scripts/catalog/FORMAT.md)`);
+    // Each kind of unit the model's profile gives it, in the layers it gives it to.
+    const { shape } = MODELS[model];
+    for (const site of Object.keys(shape[0].units).filter((site) => shape.some((layer) => layer.units[site]))) {
+      assert.deepEqual(index.sites[site]?.layers.map((layer) => layer?.units ?? 0), shape.map((layer) => layer.units[site]), `${path}: its ${site} units by layer`);
+    }
     // An unlabelled model curates no neurons: its layers list them all.
-    assert.ok(Array.isArray(index.neurons) && (index.neurons.length > 0 || index.labelled === false), `${path} lists no neurons`);
-    assert.ok(index.layerMeta?.length === index.layers, `${path} has ${index.layerMeta?.length} of its ${index.layers} layers`);
+    assert.ok(index.sites.mlp.easiest.length > 0 || index.labelled === false, `${path} lists no neurons`);
   }
   // The pruned pairs' neuron links (scripts/neurons/lineage.py), a build of their own: the index, and a record of each file by range.
   if (catalog.lineage) {
@@ -445,9 +453,8 @@ export async function checkData(site, rules) {
     assert.equal(response.status, 200, `${catalog.origin}${path}: HTTP ${response.status}`);
     assertDataHeaders(response, site, path);
     const { record, models } = await response.json();
-    // Each model's MLP neurons, and its OV and QK neurons where the build holds them (under the index's keys attn and
-    // query, in <model>.ov.bin and <model>.qk.bin).
-    const files = Object.entries(models).flatMap(([model, entry]) => [`${model}.bin`, ...[["attn", "ov"], ["query", "qk"]].filter(([key]) => key in entry).map(([, kind]) => `${model}.${kind}.bin`)]);
+    // A file for each kind of a model's neurons that keeps its indices.
+    const files = Object.entries(models).flatMap(([model, { sites }]) => Object.keys(sites).map((site) => `${model}/${site}.bin`));
     for (const name of files) {
       const file = await dataPath(site, "lineage", name);
       const part = await getData(site, file, { Range: `bytes=0-${record - 1}` });
@@ -459,7 +466,7 @@ export async function checkData(site, rules) {
   // The edge keeps a file with the headers of the answer that filled its cache, so CORS must be on
   // every answer, asked with an Origin or not: R2 does that when the bucket's CORS allows any origin.
   // Twice with no Origin, the second from the edge's cache, each must carry it.
-  const cached = await dataPath(site, "qwen3-8b", "heads/graph.bin");
+  const cached = await dataPath(site, "qwen3-8b", "head/L08/links.bin");
   for (let i = 0; i < 2; i += 1) {
     const response = await get(catalog.origin, cached, { Range: "bytes=0-15" });
     await response.body?.cancel();
@@ -515,27 +522,27 @@ export async function checkMediaRanges(site) {
   }
 }
 
-/** An MLP neuron as the explorer reads it: its record from graph.bin, then its detail from the units pack that record names; and a head's record. */
-export async function checkGraphRanges(site) {
+/** A unit of each kind as the explorer reads it: its record from links.bin, then its detail from the pack that names. */
+export async function checkUnitRanges(origin) {
   const read = async (path, offset, length) => {
-    const response = await getData(site, path, { Range: `bytes=${offset}-${offset + length - 1}` });
+    const response = await getData(origin, path, { Range: `bytes=${offset}-${offset + length - 1}` });
     assert.equal(response.status, 206, `${path}: HTTP ${response.status} to a Range request, expected 206`);
     assert.match(response.headers.get("content-range") ?? "", new RegExp(`^bytes ${offset}-${offset + length - 1}/\\d+$`), `${path}: Content-Range`);
     const bytes = Buffer.from(await response.arrayBuffer());
     assert.equal(bytes.length, length, `${path}: ${bytes.length} bytes for a range of ${length}`);
-    assertDataHeaders(response, site, path);
+    assertDataHeaders(response, origin, path);
     return bytes;
   };
-  for (const [model, layer, neuron, head] of [["qwen3-8b", 8, 344, 8 * 32 + 3], ["gemma-4-12b", 33, 12225, 33 * 16 + 5]]) {
-    const { wire, headWire } = await (await getData(site, await dataPath(site, model, "index.json"))).json();
-    const folder = `mlp/L${String(layer).padStart(2, "0")}`;
-    const record = await read(await dataPath(site, model, `${folder}/graph.bin`), neuron * wire, wire);
-    const [pack, offset, length] = [record[2], record.readUInt32LE(4), record.readUInt32LE(8)];
-    assert.ok(length > 0, `${model} L${layer}n${neuron}: its record names no detail`);
-    const detail = JSON.parse(inflateSync(await read(await dataPath(site, model, `${folder}/units-${String(pack).padStart(2, "0")}.bin`), offset, length)).toString("utf8"));
-    assert.equal(detail.n, neuron, `${model} L${layer}n${neuron}: its record leads to MLP neuron ${detail.n}`);
-    const firstSource = (await read(await dataPath(site, model, "heads/graph.bin"), head * headWire, headWire)).readUInt32LE(128);
-    assert.notEqual(firstSource, 0xffffffff, `${model} head ${head}: its record names no source`);
+  for (const [model, site, layer, unit] of [["qwen3-8b", "mlp", 8, 344], ["qwen3-8b", "k", 20, 17], ["qwen3-8b", "q", 20, 17], ["qwen3-8b", "ov", 8, 700], ["qwen3-8b", "head", 20, 17],
+    ["gemma-4-12b", "mlp", 33, 12225], ["qwen3.5-2b", "qk", 0, 5]]) {
+    const { sites } = await (await getData(origin, await dataPath(origin, model, "index.json"))).json();
+    const folder = `${site}/L${String(layer).padStart(2, "0")}`, { record: width } = sites[site].layers[layer], name = `${model} L${layer} ${site} ${unit}`;
+    const record = await read(await dataPath(origin, model, `${folder}/links.bin`), unit * width, width);
+    const [pack, offset, length] = [record.readUInt16LE(2), record.readUInt32LE(4), record.readUInt32LE(8)];
+    assert.ok(length > 0, `${name}: its record names no detail`);
+    const detail = JSON.parse(inflateSync(await read(await dataPath(origin, model, `${folder}/units-${String(pack).padStart(2, "0")}.bin`), offset, length)).toString("utf8"));
+    assert.equal(detail.unit, unit, `${name}: its record leads to unit ${detail.unit}`);
+    assert.ok(record[12] > 0, `${name}: its record names no connection`);
   }
 }
 
@@ -685,7 +692,7 @@ async function main() {
       ["the catalog on R2: its builds, CORS, missing files", () => checkData(opts.origin, rules)],
       ["the MCP server, its Server Card, the AI Catalog and the API catalog", () => checkMcp(opts.origin)],
       ...(MEDIA ? [["media packs by range", () => checkMediaRanges(opts.origin)]] : []),
-      ["neurons by range", () => checkGraphRanges(opts.origin)],
+      ["a unit of each kind by range", () => checkUnitRanges(opts.origin)],
     );
   }
   if (opts.browser) steps.push([`browser smoke: ${MEDIA ? "images, a sound, " : ""}a unit's card, no CSP violation`, () => browserSmoke(opts.origin)]);

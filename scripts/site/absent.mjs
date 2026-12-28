@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Picks the missing page's 404 neurons (src/pages/missing/Absent.svelte): 404 of Qwen3-8B's MLP neurons whose own label
 // names an absence (not found, missing, nonexistent, vanished, null, empty, lacking), found as the site's search finds
-// them, through the word index of the build src/lib/catalog.json names, and read from their graph records. The words
+// them, through the word index of the build src/lib/catalog.json names, and read from their records. The words
 // most about a missing page go first (notfound, http404, nonexistent…), then the broader ones (missing, absent,
 // vanish…) a dozen at a time each, until there are 404; a label that holds such a word without being about absence
 // (C's void, "gone" as grammar, a shape that is hollow) is passed over. Writes src/pages/missing/absent.json, each
@@ -19,8 +19,8 @@ const MODEL = "qwen3-8b", MLP = 12288, COUNT = 404;
 const build = catalog.builds[MODEL];
 const manifest = await (await fetch(`${catalog.origin}/${MODEL}/${build}.json`)).json();
 const url = (path) => `${catalog.origin}/o/${manifest[path]}`;
-/** A pole's graph record's width in this build (the builder's WIRE). */
-const { wire: WIRE } = await (await fetch(url("index.json"))).json();
+/** The layers' records (scripts/catalog/FORMAT.md, links.bin): how long one is. */
+const { layers: LAYERS } = (await (await fetch(url("index.json"))).json()).sites.mlp;
 const pad = (n) => String(n).padStart(2, "0");
 async function range(path, offset, length) {
   const response = await fetch(url(path), { headers: { Range: `bytes=${offset}-${offset + length - 1}` } });
@@ -38,22 +38,23 @@ for (let p = 0; p < file.packs.length; p += 1) {
   let at = 0;
   for (let k = file.packs[p]; k < (file.packs[p + 1] ?? forms.length); k += 1) { pack[k] = p; offset[k] = at; at += 4 * file.counts[k]; }
 }
-/** A word's first n postings: the poles whose title holds it (POSTING in data.ts), best first. */
+/** A word's first n postings: the MLP neurons' signs whose title holds it (POSTING in data.ts), best first. */
 async function postings(word, n) {
   const k = forms.indexOf(word);
   if (k < 0) return [];
   const m = Math.min(n, file.counts[k]), bytes = await range(`search/p${pad(pack[k])}.bin`, offset[k], 4 * m);
-  return [...new Uint32Array(bytes.buffer, 0, m)].filter((v) => !(v & (1 << 22)) && v & (1 << 23)).map((v) => v & ((1 << 22) - 1));
+  return [...new Uint32Array(bytes.buffer, 0, m)].filter((v) => v & (1 << 28)).map((v) => v & (2 ** 24 - 1)).filter((id) => id < LAYERS.length * 2 * MLP);
 }
-/** A pole's title from its graph record (WIRE in the builder: the title at bytes 18 to 128). */
+/** A sign's title from its record, at bytes 16 to 126. */
 const titles = new Map();
 async function pole(id) {
   if (!titles.has(id)) {
     const layer = Math.floor(id / (2 * MLP)), slot = id % (2 * MLP);
-    const bytes = await range(`mlp/L${pad(layer)}/graph.bin`, slot * WIRE, WIRE);
-    let end = 18;
-    while (end < 128 && bytes[end]) end += 1;
-    titles.set(id, { layer, neuron: slot % MLP, side: slot >= MLP ? 1 : 0, title: new TextDecoder().decode(bytes.subarray(18, end)) });
+    const { record, split } = LAYERS[layer], apart = split && slot >= MLP;
+    const bytes = await range(`mlp/L${pad(layer)}/links${apart ? "-1" : ""}.bin`, (slot - (apart ? MLP : 0)) * record, record);
+    let end = 16;
+    while (end < 126 && bytes[end]) end += 1;
+    titles.set(id, { layer, neuron: slot % MLP, side: slot >= MLP ? 1 : 0, title: new TextDecoder().decode(bytes.subarray(16, end)) });
   }
   return titles.get(id);
 }

@@ -4,23 +4,20 @@ smaller model has a parent and one of the larger a child.
 
     python3 scripts/neurons/lineage.py <catalog> [<catalog> ...] catalog/lineage
 
-It reads the ``lineage`` tables (neuron-lens's ``scripts/checks/lineage.py table``) of the eight post-trained models,
-each from the first catalog folder that holds the model (a neuron-lens catalog, or a folder the Hub's tables were
-downloaded into, ``<model>/mlp_neurons/lineage/L<l>.parquet``), and writes for each model ``<model>.bin`` (its MLP
-neurons), ``<model>.ov.bin`` and ``<model>.qk.bin`` (its OV and QK neurons, where the release has their tables, from
-``ov_neurons/lineage/`` and ``qk_neurons/lineage/``), with ``index.json`` (each model's side, its MLP neurons' layers
-and width, and each other kind's units by layer under its internal key, ``attn`` or ``query``, with the status
-counts). A file holds a record per unit, layer by layer, of ``RECORD`` bytes: the other model's unit
-(uint16 little-endian, ``NONE`` where there is none) and its status (``STATUS``'s index, a byte), then a spare byte. A
-layer holds as many records as the model has units there (``src/lib/ladder.json``'s profile, checked here), so the
-explorer finds a unit's record from its shape alone (``loadLineage`` in ``src/lib/data.ts``). The pruned models'
-records name a parent, their parents' a child. A pole maps to the same pole, and a base model has its post-trained
-model's file, since post-training keeps the indices (``src/lib/models.ts`` pairs them). ``scripts/catalog/upload.sh
-lineage`` puts the folder on R2 as a build of its own and names it in ``src/lib/catalog.json``'s ``lineage``, so no
-model's build changes with it.
+It reads the ``lineage`` tables (neuron-lens's ``scripts/checks/lineage.py --parts table``) of the eight post-trained
+models, each from the first catalog folder that holds the model (a neuron-lens catalog, or a folder the Hub's tables were
+downloaded into), and writes a file a model and kind of neuron, ``<model>/<site>.bin``, where the release has the kind's
+tables, with ``index.json``: the pairs, each model's side of its pair and its kinds, and the status counts. A file holds a
+record per neuron, layer by layer, of ``RECORD`` bytes: the other model's neuron (uint16 little-endian, ``NONE`` where
+there is none) and its status (``STATUS``'s index, a byte), then a spare byte. A layer holds as many records as the model
+has neurons of the kind there (``src/lib/ladder.json``'s profile, checked here), so the explorer finds one from its shape
+alone (``loadLineage`` in ``src/lib/data.ts``); a layer whose neurons are synthetic, each model's fitted apart, holds blank ones.
+The pruned models' records name a parent, their parents' a child. A pole maps to the same pole, and a base model has its
+post-trained model's file, since post-training keeps the indices (``src/lib/models.ts`` pairs them).
+``scripts/catalog/upload.sh lineage`` puts the folder on R2 as a build of its own and names it in
+``src/lib/catalog.json``'s ``lineage``, so no model's build changes with it.
 """
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -30,45 +27,32 @@ PAIRS = {"qwen3-4b": "qwen3-8b", "qwen3-0.6b": "qwen3-1.7b",  # pruned model: it
          "qwen3.5-4b": "qwen3.5-9b", "qwen3.5-0.8b": "qwen3.5-2b"}
 STATUS = ("", "identified", "supported", "provisional", "near-silent", "cut")
 RECORD, NONE = 4, 0xFFFF
-# A kind of unit (by its key in index.json, as src/lib/data.ts names it): its tables' folder and its file's suffix.
-KINDS = {"neurons": ("mlp_neurons", ""), "attn": ("ov_neurons", ".ov"), "query": ("qk_neurons", ".qk")}
 LADDER = json.loads((Path(__file__).resolve().parents[2] / "src/lib/ladder.json").read_text())
 
 
-def widths(model: str, kind: str, layers: int) -> list[int] | None:
-    """Each layer's units of a kind as the explorer counts them (``attnAt``, ``queryAt``), or None where the ladder
-    doesn't profile the model (Qwen3-8B's profile is the builder's own): its MLP neurons are then checked against
-    themselves, layer by layer."""
-    p = LADDER.get(model)
-    if p is None:
-        return None
-    if kind == "neurons":
-        return [p["mlp"]] * layers
-    if kind == "attn":
-        return p.get("attnLayers") or [p.get("attn", 0)] * layers
-    return p.get("queryLayers") or [0] * layers
+def widths(model: str, site: str) -> list[tuple[int, bool]]:
+    """Each layer's neurons of a kind, and whether they are synthetic."""
+    profile = LADDER[model]
+    if site == "mlp":
+        return [(profile["mlp"], False)] * len(profile["layers"])
+    at = [profile["shapes"][letter] for letter in profile["layers"]]
+    return [(shape[site][0] * shape[site][1] if site in shape else 0, site in shape.get("synthetic", ())) for shape in at]
 
 
-def records(folder: Path, side: str, expect: list[int] | None) -> tuple[bytes, dict, list[int]]:
-    """A kind's file: each unit's ``side`` (parent or child) and its status, with the status counts and each layer's
-    units. A layer without a table holds none."""
-    tables = {int(re.fullmatch(r"L(\d+)\.parquet", path.name)[1]): path for path in folder.glob("L*.parquet")}
-    layers = len(expect) if expect else max(tables) + 1
-    out, counts, sizes = bytearray(), {}, []
-    for layer in range(layers):
-        if layer not in tables:
-            sizes.append(0)
-            continue
-        t = pq.read_table(tables[layer], columns=[f"{side}_neuron", f"{side}_status", "pole"])
-        plus = t.filter(t.column("pole").to_numpy() > 0)  # both poles of a unit share its counterpart
-        units, statuses = plus.column(f"{side}_neuron").to_pylist(), plus.column(f"{side}_status").to_pylist()
-        sizes.append(len(units))
-        for n, s in zip(units, statuses):
-            out += (NONE if n < 0 else n).to_bytes(2, "little") + bytes([STATUS.index(s), 0])
-            counts[s] = counts.get(s, 0) + 1
-    want = expect or [sizes[0]] * layers
-    assert sizes == want, f"{folder}: {sizes} units by layer, the explorer expects {want}"
-    return bytes(out), counts, sizes
+def records(folder: Path, side: str, expect: list[tuple[int, bool]]) -> tuple[bytes, dict]:
+    """A kind's file: each neuron's ``side`` (parent or child) and its status, with the status counts."""
+    out, counts = bytearray(), {}
+    for layer, (n, synthetic) in enumerate(expect):
+        if synthetic:
+            out += (NONE.to_bytes(2, "little") + bytes(2)) * n
+        elif n:
+            t = pq.read_table(folder / f"L{layer:02d}.parquet", columns=[f"{side}_unit", f"{side}_status", "pole"])
+            plus = t.filter(t.column("pole").to_numpy() > 0)  # both poles share its counterpart
+            assert plus.num_rows == n, f"{folder} L{layer}: {plus.num_rows} neurons, the explorer expects {n}"
+            for other, status in zip(plus.column(f"{side}_unit").to_pylist(), plus.column(f"{side}_status").to_pylist()):
+                out += (NONE if other < 0 else other).to_bytes(2, "little") + bytes([STATUS.index(status), 0])
+                counts[status] = counts.get(status, 0) + 1
+    return bytes(out), counts
 
 
 def main():
@@ -80,25 +64,15 @@ def main():
         for model, side in ((child, "parent"), (parent, "child")):
             home = next((c / model for c in catalogs if (c / model / "mlp_neurons" / "lineage").is_dir()), None)
             assert home, f"{model}: no lineage tables in {', '.join(map(str, catalogs))}"
-            entry = index["models"][model] = {"side": side}
-            for kind, (tables, suffix) in KINDS.items():
-                folder = home / tables / "lineage"
-                if not folder.is_dir():
-                    continue
-                layers = len(list((home / "mlp_neurons" / "lineage").glob("L*.parquet")))
-                expect = widths(model, kind, layers)
-                if expect is not None and not any(expect):  # the model's build has none of them yet: rerun once it has
-                    print(f"{model} {kind}: tables, but none in its profile; skipped")
-                    continue
-                data, counts, sizes = records(folder, side, expect)
-                (out / f"{model}{suffix}.bin").write_bytes(data)
-                if kind == "neurons":  # an MLP neuron's record is at layer × mlp + neuron
-                    entry.update(layers=len(sizes), mlp=sizes[0], counts=counts)
-                else:  # past the layers before it, each as wide as the model's profile says
-                    entry[kind] = {"layers": sizes, "counts": counts}
-                print(f"{model} {kind}: {len(sizes)} layers, {sum(sizes):,} units, {len(data) / 1e6:.2f} MB; {side}: "
-                      + ", ".join(f"{k or 'none'} {v:,}" for k, v in counts.items()))
-    (out / "index.json").write_text(json.dumps(index, indent=1) + "\n")
+            sites = {}
+            for site in ("mlp", "ov", "qk"):
+                if (folder := home / f"{site}_neurons" / "lineage").is_dir():
+                    data, sites[site] = records(folder, side, widths(model, site))
+                    (out / model).mkdir(exist_ok=True)
+                    (out / model / f"{site}.bin").write_bytes(data)
+                    print(f"{model} {site}: {len(data) // RECORD:,} neurons' {side}, {sites[site]}")
+            index["models"][model] = {"side": side, "sites": sites}
+    (out / "index.json").write_text(json.dumps(index, separators=(",", ":")))
 
 
 if __name__ == "__main__":

@@ -67,7 +67,7 @@ def check_ladder():
             blocks, width = s.get(site, (0, 0))
             assert (blocks_at(site, L), units_at(site, L)) == (blocks if width else 0, blocks * width), \
                 f"{MODEL} L{L}: ladder.json has {blocks} × {width} {site} units, the catalog {units_at(site, L)}: rerun bands.py"
-            assert fitted_at(site, L) == (site in s.get("fitted", ())), f"{MODEL} L{L}: ladder.json disagrees on whether {site} is fitted: rerun bands.py"
+            assert fitted_at(site, L) == (site in s.get("synthetic", ())), f"{MODEL} L{L}: ladder.json disagrees on whether {site} is fitted: rerun bands.py"
         assert units_at("head", L) == s["ov"][0] and units_at("mlp", L) == PROFILE["mlp"], f"{MODEL} L{L}: ladder.json's heads or MLP neurons: rerun bands.py"
         assert units_at("expert", L) == PROFILE.get("experts", (0,))[0], f"{MODEL} L{L}: ladder.json's experts: rerun bands.py"
         # A plan as old as the bands would light the wrong reads without a word.

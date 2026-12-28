@@ -9,7 +9,7 @@ import { atOf, countAt, isNeuron, polesOf } from "../../src/lib/units.ts";
 
 export const DATA = catalog.origin, BUILDS = catalog.builds;
 export const pad = (value) => String(value).padStart(2, "0");
-/** The model whose labels a model's units show (not a fitted neuron's: lenderOf), or null while it isn't labelled. */
+/** The model whose labels a model's units show (not a synthetic neuron's: lenderOf), or null while it isn't labelled. */
 export const labelsOf = (model) => (model.labelled ? model.labelsFrom ?? model.id : null);
 
 /** Each build's manifest read so far, and the JSON files (an index, a layer's rows) read from it. */

@@ -13,7 +13,8 @@ a neuron-lens v4.0 catalog and keeps its names: a unit's kind is its `site` ther
 | `head`, `expert` | a head, an expert | | |
 
 Neurons have two signs, `+` and `−` (an ungated MLP's one); heads and experts have none. Where a head has no channels
-of its own its OV neurons, and every K and Q neuron, are directions fitted to the layer's activations (`fitted`).
+of its own its OV neurons, and every K and Q neuron, are synthetic: directions fitted to the layer's activations (an ICA basis; `src/lib/ladder.json` says
+which). The site draws them in yellow.
 
 ## Files
 
@@ -75,7 +76,7 @@ A unit's score orders its layer, decides which search results come first, and is
 `scores.json` keeps it a byte a unit (255 · (score / `top`)^0.8, base64 a layer) and says what it is `by`:
 
 - `labels`: the labeller's confidence, the surest of a sign's labels and a third of each other.
-- `firings`: before labels, how far a sign's top firings agree (the share of the 64 on their four commonest tokens). A fitted
+- `firings`: before labels, how far a sign's top firings agree (the share of the 64 on their four commonest tokens). A synthetic
   unit's is times its `stability`, since a direction that a fit to half of the text doesn't find again says little.
 
 A unit with two signs scores its better one and a quarter of the other.
@@ -93,7 +94,7 @@ Records of one length per file (`record`), in the numbering's order, so an id fi
 | 12 | u8 | link groups |
 | 13 | u8 | inputs with shares |
 | 16 | 110 bytes | its title, UTF-8, zero-padded |
-| 128 | 3 × f16 an input | the share of that input from MLP neurons, attention and the embedding (NaN for an input it lacks, as a fitted OV neuron has no gate) |
+| 128 | 3 × f16 an input | the share of that input from MLP neurons, attention and the embedding (NaN for an input it lacks, as a synthetic OV neuron has no gate) |
 | then | u8, u8 a group | the group's relation (its place in `relations`) and how many links it has |
 | then, on a multiple of 4 | u32, f16, f16 a link | the other unit's number (24 bits) and, over it, the input the link arrives through (3 bits: read, v, g, k, q, o, r); its value; its second value, or NaN |
 
@@ -118,7 +119,7 @@ anything is its OV neurons', and listing both would count it twice.
 
 ```jsonc
 { "unit": 300,
-  "fit": { "live": true, "stability": 0.95, "kurtosis": 1.6, "rotary": true },   // fitted units
+  "fit": { "live": true, "stability": 0.95, "kurtosis": 1.6, "rotary": true },   // synthetic units
   "poles": [ {
     "pole": 1, "score": 0.42, "silent": false, "detector": null,
     "labels": { "fires": ["…", 0.6], "attends": ["…", 0.5], "writes": ["…", 0.4] },

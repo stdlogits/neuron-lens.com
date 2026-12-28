@@ -11,7 +11,7 @@
 import SITE from "virtual:site";
 import { linksOf, lenderOf, titled } from "../../src/lib/data.ts";
 import { DEFAULT_MODEL, MODELS, MODEL_ORDER, bandOf, hubHomes } from "../../src/lib/models.ts";
-import { ATTENTION_SITES, SITE as KIND, SITES, atOf, blockId, blockOf, blocksAt, countAt, deltaNetAt, fittedAt, isNeuron, nameAt, totalOf, unitId } from "../../src/lib/units.ts";
+import { ATTENTION_SITES, SITE as KIND, SITES, atOf, blockId, blockOf, blocksAt, countAt, deltaNetAt, syntheticAt, isNeuron, nameAt, totalOf, unitId } from "../../src/lib/units.ts";
 import { indexOf, labelsOf, readBlocks, readEasiest, readRows, readTitle, readUnit } from "./reader.js";
 
 const WIRED = 1200;                   // ms for the names of what a unit is wired to, after which its words go without them
@@ -72,8 +72,10 @@ function firing(context, mark = BRACKETS) {
 }
 
 /** A layer's place on the depth ramp, as the explorer colours it (depthColor, src/lib/models.ts), in Logprob's light
- *  tokens so it reads on a light or a dark chat: --deep #6a4fe0 to --late #0b87ad, mixed in oklch. */
-function depthColour(layer, layers) {
+ *  tokens so it reads on a light or a dark chat: --deep to --late mixed in oklch, or for a synthetic neuron the second
+ *  ramp, --deep2 to --late2. */
+const RAMPS = [["#6a4fe0", "#0b87ad"], ["#ad7c0e", "#bea32b"]];
+function depthColour(layer, layers, synthetic) {
   const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), gamma = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
   const oklch = (hex) => {
     const [r, g, b] = [1, 3, 5].map((i) => linear(parseInt(hex.slice(i, i + 2), 16) / 255));
@@ -81,7 +83,7 @@ function depthColour(layer, layers) {
     const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
     return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, Math.hypot(A, B), Math.atan2(B, A)];
   };
-  const deep = oklch("#6a4fe0"), late = oklch("#0b87ad"), t = layers > 1 ? layer / (layers - 1) : 0;
+  const [deep, late] = RAMPS[Number(synthetic)].map(oklch), t = layers > 1 ? layer / (layers - 1) : 0;
   const [L, C, H] = deep.map((v, i) => v + (late[i] - v) * t), a = C * Math.cos(H), b = C * Math.sin(H);
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
   const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
@@ -171,7 +173,7 @@ export async function unitWords({ id, model, layer, site, index }, signal) {
     // A search result's lines: what its labels say, without the example or its other side; a unit with no labels to say
     // that is described by where it is and what it has instead.
     summary: cut(snippetOf(lines, name, model), SNIPPET),
-    accent: depthColour(layer, model.layers),
+    accent: depthColour(layer, model.layers, syntheticAt(model, site, layer)),
     alt: `${SITE.name}: ${name} of ${model.name}, ${what}, ${silent ? "with the tokens its weights read" : site === "head" || site === "expert" ? "with the tokens it writes" : isMatch(site) ? "with the tokens it fires on and those it matches" : "with the tokens it fires on and those it makes the model say"}, and its layer lit in the model's atlas.`,
     // For Discord's embed: where it is, what it is, its lines, its connections, the small print, and where its buttons go.
     embed: {
@@ -226,12 +228,14 @@ function snippetOf(lines, name, model) {
  *  longest, an MLP neuron's such as L31n11007 of Olmo Hybrid 7B Instruct SFT, leaves its label 10 bytes). */
 const unitTitle = (name, what, modelName) => `${name} · ${cut(what, Math.max(10, PAGE_TITLE - `${name} ·  · ${modelName} · ${SITE.name}`.length))} · ${modelName} · ${SITE.name}`;
 
-/** Who labelled a model's units, in a sentence; `bare` names the kinds it has no labels for yet. */
-function labelling(model, bare) {
-  const name = esc(model.name), but = bare.length ? ` Its ${listOf(bare.map((site) => KIND[site].plural))} aren't labelled yet.` : "";
+/** Who labelled a model's units, in a sentence; `bare` names the kinds it has no labels for yet, `they` a page's own
+ *  units, which it has. */
+function labelling(model, bare, they = false) {
+  const name = esc(model.name), yet = bare.length ? listOf(bare.map((site) => KIND[site].plural)) : "";
   if (!model.labelled) return `${name} isn't labelled yet: the explorer lists every neuron of each layer with its evidence.`;
-  if (model.labelsFrom) return `${name} is shown with the labels Claude Haiku 5.5 wrote for ${link(modelPath(model.labelsFrom), MODELS[model.labelsFrom].name)}, over its own evidence.${but}`;
-  return `${bare.length ? "Its other units are" : `Every neuron and head of ${name} is`} labelled by Claude Haiku 5.5 from the evidence the explorer shows beside ${bare.length ? "each" : "it"}.${but}`;
+  if (model.labelsFrom) return `${name} is shown with the labels Claude Haiku 5.5 wrote for ${link(modelPath(model.labelsFrom), MODELS[model.labelsFrom].name)}, over its own evidence.${yet && !they ? ` Its ${yet} aren't labelled yet.` : ""}`;
+  const by = "labelled by Claude Haiku 5.5 from the evidence the explorer shows beside each";
+  return they ? `They are ${by}.` : yet ? `Its units are ${by}, but for its ${yet}, which aren't yet.` : `Every neuron and head of ${name} is ${by.replace(/each$/, "it")}.`;
 }
 const listOf = (words) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0]);
 /** The kinds of a model's units its build has no labels for. */
@@ -246,11 +250,11 @@ const plusMinus = ({ plus, minus }) => [plus && `+ ${esc(plus)}`, minus && `− 
 function introOf(id, model, site, layer, index) {
   const within = KIND[site].block ? blockOf(model, site, layer, index) : null, name = within && blockId(model, KIND[site].block, layer, within.block);
   const held = within && `channel ${within.channel} of ${nameOfBlock(model, KIND[site].block, layer)} ${link(pathFor(id, name), name)}`;
-  const fitted = fittedAt(model, site, layer) ? ", a direction fitted to the layer's activations, the model having no channels of its own there" : "";
+  const synthetic = syntheticAt(model, site, layer) ? ", synthetic: a direction fitted to the layer's activations, the model having no channels of its own there" : "";
   if (site === "head") return deltaNetAt(model, layer) ? "a value head of the layer's Gated DeltaNet" : "a query head of the layer's softmax attention";
   if (site === "expert") return "one of the experts the layer's router chooses among for each token";
   if (site === "mlp") return `${esc(lower(bandOf(model, layer).summary)).replace(/\.$/, "")}${held ? `. It is ${held}` : ""}`;
-  return `${held}, ${{ ov: "part of what the head carries", qk: "a slot of the layer's memory that its key side writes and its query side reads", k: "part of what a position can be found by", q: "part of what a position looks for" }[site]}${fitted}`;
+  return `${held}, ${{ ov: "part of what the head carries", qk: "a slot of the layer's memory that its key side writes and its query side reads", k: "part of what a position can be found by", q: "part of what a position looks for" }[site]}${synthetic}`;
 }
 const nameOfBlock = (model, block, layer) => (block === "expert" ? "expert" : block === "head" ? nameAt(model, "head", layer) : `${block.toUpperCase()} head`);
 
@@ -320,7 +324,7 @@ export async function layerWords({ id, model, layer, site }, signal) {
     page: [
       crumbs(id, model, layer, site),
       `<h1>${esc(model.name)}, layer ${layer}: ${what}</h1>`,
-      `<p>${esc(lead)} ${model.labelled && bare.includes(site) ? `The ${KIND[site].plural} aren't labelled yet: the explorer lists each with its evidence.` : labelling(model, bare)}</p>`,
+      `<p>${esc(lead)} ${model.labelled && bare.includes(site) ? `The ${KIND[site].plural} aren't labelled yet: the explorer lists each with its evidence.` : labelling(model, bare, true)}</p>`,
       !blocks && items.length ? `<h2>The ${KIND[site].plural} the labeller was surest of</h2>` : "",
       items.length ? `<ul>${items.join("")}</ul>` : "",
       `<p>${near}</p>`,

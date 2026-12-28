@@ -27,7 +27,7 @@ Output, under ``<out dir>/media/``:
 - ``<modality>/hosted.json``: document -> [pack, offset, length];
 - ``credits.json``: each shown source's name, licence and credit, for the page.
 
-``build-neuron-catalog.py`` folds ``hosted.json`` into the media document files: run it after.
+The builder (``scripts/neurons/build``) folds ``hosted.json`` into the media document files: run it after.
 Collections not listed here (ImageNet, AudioSet's YouTube clips, CelebA and others whose terms don't
 allow redistribution) are shown by their labels and linked to their source.
 """

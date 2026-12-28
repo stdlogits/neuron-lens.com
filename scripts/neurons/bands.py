@@ -16,22 +16,28 @@ This writes ``src/lib/depth.json``: for every model with a build (``src/lib/cata
 ``ladder.json`` and any named, its plan, its bands, and per band the spans of the numbers its words cite, from
 neuron-lens's census and steering checks: the share of firing poles whose in·S, in·R or out·R names the firing or the
 next token, net of chance (``reads_at_firings_<model>.json``), and the median r between out·R and what steering at 1×
-does (``causal_lens_<model>.json``). It also rewrites the profiles in ``src/lib/ladder.json`` (every model but
-Qwen3-8B and Gemma 4 12B, with any named), whose words are made from their numbers: identity (size, base, stage),
-geometry and whether it is labelled
-(``release_<model>.json``: labels of both sides among its released configs), and the one depth no check of its own
-measures yet, which takes Qwen3-8B's at the same relative depth: the last layer whose QK diagonal reads the query
-through the S-lens (§10, the 8B's L20). ``--unlabelled`` marks every profile unlabelled whatever its record says: the
-3.0 builds before 3.0's labels, whose records still list the 2.x labels the release carries.
+does (``causal_lens_<model>.json``).
+
+It also writes ``src/lib/ladder.json``, each model's profile, for every model whose catalog is here
+(``.neuron-lens/hub/<model>``, by ``fetch.py``): its identity from its Hub name, and its shape from the catalog's own
+``layers.parquet`` and ``manifest.json``, so the site numbers units as the tables hold them. A model whose catalog isn't here
+keeps the profile it has. ``layers`` gives each layer a letter, and ``shapes`` says what a layer of that letter holds:
+its attention (``deltanet`` or ``softmax``, and whether it sees only a ``window``), each kind of attention neuron as [heads,
+channels a head], and which of those are ``synthetic`` (fitted to its activations, neuron-lens's ``ica`` bases). ``self`` is the one depth no check of a model's own measures yet, and
+takes Qwen3-8B's at the same relative depth: the last layer whose QK diagonal reads the query through the S-lens (§10,
+the 8B's L20). ``--unlabelled`` marks the profiles it writes unlabelled whatever their catalogs hold.
 """
 import json
+import string
 import sys
 from pathlib import Path
 
+import pyarrow.parquet as pq
+
 ROOT = Path(__file__).resolve().parents[2]
 DEPTH, LADDER, CATALOG = ROOT / "src/lib/depth.json", ROOT / "src/lib/ladder.json", ROOT / "src/lib/catalog.json"
+HUB = ROOT / ".neuron-lens/hub"
 SELF_8B, LAYERS_8B = 20, 36
-OWN_PROFILE = {"qwen3-8b", "gemma-4-12b"}  # profiles written out in the builder and models.ts
 
 
 def numbers(summary: Path, model: str) -> dict:
@@ -86,10 +92,8 @@ def fallback_depth(layers: int) -> dict:
 
 def depth(summary: Path, model: str, plans: dict) -> dict:
     # A model's entry (its own plan or its label sibling's), else its post-trained model's, else quarters.
-    entry = plans.get(model) or plans.get(model.removesuffix("-base"))
-    if not entry:
-        entry = fallback_depth(json.loads((summary / f"release_{model}.json").read_text())["layers"])
     nums = numbers(summary, model)
+    entry = plans.get(model) or plans.get(model.removesuffix("-base")) or fallback_depth(len(nums["write_r"]))
     assert len(nums["write_r"]) == entry["plan"]["layers"], f"{model}: summaries and plan disagree on its layers"
     return {"plan": entry["plan"], "bands": [{"key": b["role"], "first": b["first"], "last": b["last"],
                                               **{k: span(v, b["first"], b["last"]) for k, v in nums.items()}}
@@ -127,90 +131,59 @@ def model_identity(hub: str) -> tuple[str, str, str, bool, str | None]:
     raise ValueError(f"unknown model family for {hub}")
 
 
-def attn_counts(model: str, layers: int) -> list[int]:
-    """Each layer's OV neurons, from the fetched ``ov_neurons/acts`` (``fetch.py``), if they are here: none in a
-    layer without a table (an ungated layer: Olmo Hybrid's softmax attention)."""
-    shards = {int(s.stem[1:]): s for s in (ROOT / ".neuron-lens/hub" / model / "ov_neurons/acts").glob("L*.parquet")}
-    if not shards:
-        return []
-    import pyarrow.parquet as pq  # only for a gated model fetched here
-    return [pq.read_metadata(shards[L]).num_rows // 2 if L in shards else 0 for L in range(layers)]
+def shape_of(row: dict) -> dict:
+    """What a layer holds, from its row of ``layers.parquet``: its attention, and each kind's heads and channels."""
+    out = {"attention": "deltanet" if row["deltanet"] else "softmax", **({"window": True} if row["sliding_window"] else {})}
+    for site, heads in (("ov", "q_heads"), ("qk", "kv_heads"), ("k", "kv_heads"), ("q", "q_heads")):
+        if row[f"{site}_width"]:
+            out[site] = [row[heads], row[f"{site}_width"] // row[heads]]
+    synthetic = [site for site, basis in (("ov", "ov_basis_kind"), ("k", "kq_basis_kind"), ("q", "kq_basis_kind")) if site in out and row[basis] == "ica"]
+    return out | ({"synthetic": synthetic} if synthetic else {})
 
 
-def query_counts(model: str, layers: int) -> list[int]:
-    """Each layer's QK neurons (findings §34: a Gated DeltaNet's key heads' channels), from the fetched
-    ``qk_neurons/acts``, if they are here: none in a full attention layer."""
-    shards = {int(s.stem[1:]): s for s in (ROOT / ".neuron-lens/hub" / model / "qk_neurons/acts").glob("L*.parquet")}
-    if not shards:
-        return []
-    import pyarrow.parquet as pq
-    return [pq.read_metadata(shards[L]).num_rows // 2 if L in shards else 0 for L in range(layers)]
+def shapes_of(rows: list[dict]) -> tuple[str, dict]:
+    """A letter a layer, and what each letter's layers hold: d a DeltaNet layer, w one that sees a window, s any other,
+    and the next letter free where layers of one sort differ in shape."""
+    letters, shapes = "", {}
+    for row in rows:
+        shape = shape_of(row)
+        letter = next((a for a, held in shapes.items() if held == shape), None)
+        if letter is None:
+            sort = "d" if row["deltanet"] else "w" if row["sliding_window"] else "s"
+            letter = next(a for a in sort + string.ascii_lowercase if a not in shapes)
+            shapes[letter] = shape
+        letters += letter
+    return letters, shapes
 
 
-def query_width(model: str) -> int | None:
-    """QK neurons to a key head (a DeltaNet key head's channels), from the fetched ``qk_neurons/reads``' ``channel``
-    column, if they are here: the explorer counts a layer's key heads (QK heads) with it."""
-    shards = sorted((ROOT / ".neuron-lens/hub" / model / "qk_neurons/reads").glob("L*.parquet"))
-    if not shards:
-        return None
-    import pyarrow.parquet as pq
-    channels = pq.read_table(shards[0], columns=["channel"]).column("channel").to_pylist()
-    return max(channels) + 1
-
-
-def ladder(summary: Path, model: str, plan: dict, unlabelled: bool = False, old: dict | None = None) -> dict:
-    """The model's profile, for ``src/lib/ladder.json`` (``old``: the profile it replaces)."""
-    facts = json.loads((summary / f"release_{model}.json").read_text())
-    name, family, size, base, stage = model_identity(facts["model"])
-    layers, mlp, heads = facts["layers"], facts["mlp_neurons"], facts["heads"]  # the MLP's width, "neurons" before the rename
-    assert layers == plan["layers"], f"{model}: release and plan disagree on its layers"
-    configs = {c[0]: c[3] for c in facts.get("configs", [])}
-    # The release's viewer configs are named by its folders (`<model>-mlp-neurons-<table>`, `-ov-neurons-`,
-    # `-qk-neurons-`); a record from before they were renamed would read as a model with none, so it is refused.
-    stale = [c for c in configs if c.startswith((f"{model}-neurons-", f"{model}-attn-neurons-", f"{model}-query-neurons-"))]
-    assert not stale, f"{model}: release_{model}.json predates the MLP/OV/QK folders ({stale[0]}): refresh it (12_release.py --hub-facts)"
-    acts_rows = configs.get(f"{model}-mlp-neurons-acts")
-    poles = acts_rows // (layers * mlp) if acts_rows else 2
-    assert poles in (1, 2), f"{model}: unexpected poles count {poles}"
-    out = {
-        "name": name, "hub": facts["model"], "family": family, "size": size,
-        "base": base, "layers": layers, "mlp": mlp, "heads": heads,
-        "labelled": not unlabelled and {f"{model}-mlp-neurons-labels", f"{model}-heads-labels"} <= set(configs),
-        "self": round(SELF_8B / (LAYERS_8B - 1) * (layers - 1)),
+def ladder(model: str, plan: dict, unlabelled: bool = False) -> dict:
+    """The model's profile, for ``src/lib/ladder.json``, from its fetched catalog."""
+    rows = pq.read_table(HUB / model / "layers.parquet").to_pylist()
+    manifest = json.loads((HUB / model / "manifest.json").read_text())
+    tables = manifest["tables"]
+    name, family, size, base, stage = model_identity(manifest["model"])
+    assert len(rows) == plan["layers"], f"{model}: its catalog and plan disagree on its layers"
+    letters, shapes = shapes_of(rows)
+    first, sparse = rows[0], next((row for row in rows if row["n_experts"]), None)
+    media = [m for m in ("image", "audio") if f"media/{m}_docs.parquet" in tables]
+    return {
+        "name": name, "hub": manifest["model"], "family": family, "size": size, "base": base, **({"stage": stage} if stage else {}),
+        "labelled": not unlabelled and {"mlp_neurons/labels/*.parquet", "heads/labels.parquet"} <= set(tables),
+        "self": round(SELF_8B / (LAYERS_8B - 1) * (len(rows) - 1)), "mlp": first["mlp_width"],
+        **({"poles": 1} if first["n_poles_mlp"] == 1 else {}), **({"experts": [sparse["n_experts"], sparse["expert_width"]]} if sparse else {}),
+        **({"media": media} if media else {}), "layers": letters, "shapes": shapes,
     }
-    if stage:
-        out["stage"] = stage
-    if facts.get("total_heads") and facts["total_heads"] != layers * heads:
-        out["totalHeads"] = facts["total_heads"]
-    if facts.get("experts") and facts.get("expert_width"):
-        out["experts"] = facts["experts"]
-        out["expertWidth"] = facts["expert_width"]
-    if poles != 2:
-        out["poles"] = poles
-    # OV neurons (findings §31): every gated layer of a gated-attention model has them. Where layers differ in
-    # width (Olmicro's DeltaNet layers have twice its global layers'; Olmo Hybrid's softmax layers, ungated, have none),
-    # the profile's count is the widest layer's, the grid the catalog numbers poles on, and `attnLayers` each layer's
-    # own: read off the fetched tables (a row per pole), which the release record doesn't list. Where they aren't
-    # here (a fetch cache cleared), the counts the profile already has stand.
-    if attn_rows := configs.get(f"{model}-ov-neurons-acts"):
-        counts = attn_counts(model, layers) or (old or {}).get("attnLayers") or []
-        out["attn"] = max(counts) if counts else attn_rows // (2 * layers)
-        if counts and len(set(counts)) > 1:
-            out["attnLayers"] = counts
-    # QK neurons (findings §34), in a Gated DeltaNet's DeltaNet layers only: `query` the widest layer's (the grid
-    # their poles are numbered on) and `queryLayers` each layer's, 0 at a full attention layer. Read off the fetched
-    # tables as OV neurons' are; where those aren't here, the counts the profile already has stand.
-    if q_counts := query_counts(model, layers) or (old or {}).get("queryLayers") or []:
-        out["query"] = max(q_counts)
-        out["queryLayers"] = q_counts
-        # A key head's width (QK neurons to a QK head), which the explorer counts each layer's QK heads by.
-        if width := query_width(model) or (old or {}).get("queryWidth"):
-            out["queryWidth"] = width
-    if family == "Gemma 4":
-        out["global"] = list(range(5, layers, 6))
-        if (summary / f"media_tables_{model}.json").exists() or f"{model}-mlp-neurons-image" in configs:
-            out["media"] = ["image", "audio"]
-    return out
+
+
+def laid_out(rungs: dict) -> str:
+    """``ladder.json``'s text: a model's profile on a line, then each of its shapes on its own."""
+    line = lambda value: json.dumps(value, ensure_ascii=False)
+    out = []
+    for model, profile in rungs.items():
+        facts = line({k: v for k, v in profile.items() if k != "shapes"})[1:-1]
+        shapes = ",\n".join(f"   {line(letter)}: {line(shape)}" for letter, shape in profile["shapes"].items())
+        out.append(f' {line(model)}: {{\n  {facts},\n  "shapes": {{\n{shapes}\n  }}\n }}')
+    return "{\n" + ",\n".join(out) + "\n}\n"
 
 
 FAMILY_ORDER = {"Qwen3.5": 0, "Qwen3": 1, "Olmicro": 2, "Olmo Hybrid": 3, "OLMo 3": 4, "Gemma 4": 5, "Pythia": 6}  # the site's (models.ts)
@@ -220,17 +193,17 @@ def main():
     unlabelled = "--unlabelled" in sys.argv
     summary, named = Path(sys.argv[1]).expanduser(), [m for m in sys.argv[2:] if m != "--unlabelled"]
     plans = json.loads((summary / "depth.json").read_text())
-    old_ladder = json.loads(LADDER.read_text()) if LADDER.exists() else {}
-    built = json.loads(CATALOG.read_text())["builds"]
-    models = sorted({*built, *old_ladder, *named, *OWN_PROFILE})
+    profiles = json.loads(LADDER.read_text())
+    models = sorted({*json.loads(CATALOG.read_text())["builds"], *profiles, *named})
     out = {m: depth(summary, m, plans) for m in models}
     DEPTH.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
     for m, d in out.items():
         print(f"{m}: " + ", ".join(f"{b['key']} L{b['first']}-{b['last']}" for b in d["bands"]))
-    rungs = {m: ladder(summary, m, out[m]["plan"], unlabelled, old_ladder.get(m)) for m in sorted({*old_ladder, *named} - OWN_PROFILE)}
-    LADDER.write_text(json.dumps(dict(sorted(rungs.items(), key=lambda kv: (FAMILY_ORDER.get(kv[1]["family"], 99), kv[1]["base"], size_key(kv[1]["size"]), STAGE_ORDER.get(kv[1].get("stage"), 0)))),
-                                 indent=1, ensure_ascii=False) + "\n")
-    print(f"{DEPTH.relative_to(ROOT)}: {len(out)} models; {LADDER.relative_to(ROOT)}: {len(rungs)}")
+    here = [m for m in models if (HUB / m / "layers.parquet").exists()]
+    rungs = profiles | {m: ladder(m, out[m]["plan"], unlabelled) for m in here}
+    order = lambda p: (FAMILY_ORDER.get(p["family"], 99), p["base"], size_key(p["size"]), STAGE_ORDER.get(p.get("stage"), 0))
+    LADDER.write_text(laid_out(dict(sorted(rungs.items(), key=lambda kv: order(kv[1])))))
+    print(f"{DEPTH.relative_to(ROOT)}: {len(out)} models; {LADDER.relative_to(ROOT)}: {len(rungs)}, {len(here)} from the catalogs here")
 
 
 if __name__ == "__main__":

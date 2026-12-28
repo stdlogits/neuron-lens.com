@@ -2,7 +2,7 @@
 
 From the repository root:
 
-    uv run --no-project --with anthropic --with pyarrow --with torch --with tokenizers python -I \
+    uv run --no-project --with anthropic --with pyarrow --with "tokenizers>=1" python -I \
         scripts/neurons/translate.py <stage> --catalog <catalog dir> --tokenizer <tokenizer.json> [--work <dir>]
 
 Three kinds of item, collected from one or more neuron-lens catalogs (``--catalog``: local folders, or
@@ -12,14 +12,14 @@ Three kinds of item, collected from one or more neuron-lens catalogs (``--catalo
 - ``term``: every kept vocabulary token that is (or may be) a word from another language, and every
   non-Latin-script run quoted in a Haiku label (every kind of unit's). Translated to a short English
   meaning, a romanization and a language code.
-- ``context``: every top-firing snippet the explorer shows (``CONTEXTS``: MLP neurons', heads', experts',
-  OV neurons' and QK neurons') with non-ASCII letters or several non-English function words.
+- ``context``: every top-firing snippet the explorer shows, of every kind of unit (``context_files``), with
+  non-ASCII letters or several non-English function words.
   Translated whole, keeping the ``⟦ ⟧`` and ``⟪ ⟫`` markers on the matching English words.
 - ``caption``: Gemma 4's image and sound captions and transcripts in other languages (FLEURS, MLS).
 
 ``--parts`` picks what ``collect`` gathers (``vocab,contexts,captions,labels``, and ``again``: every context an
 earlier run answered unusably), so a model's labels can be translated in their own run once they exist, and
-``--units`` which kinds of unit it reads (``mlp,heads,experts,ov,qk``); ``--known`` names other runs' ``items.jsonl``,
+``--units`` which kinds of unit it reads (``mlp,ov,qk,k,q,head,expert``); ``--known`` names other runs' ``items.jsonl``,
 whose items are skipped but for those every answer to was unusable (the source echoed back, or a
 context's markers lost: ``usable``, as the builder judges), which are asked again; an item a run's
 translations hold usably is skipped whichever run collected it. Each run keeps its state in its own
@@ -41,7 +41,7 @@ Stages (state under ``--work``; nothing is sent to the API without an explicit s
   with non-Latin letters and no translation, plus the failed requests' items), in smaller requests
   that ask for every item. Haiku at low effort sometimes answers a long list only in part.
 
-The builder (``build-neuron-catalog.py``) reads every run's ``translations.jsonl``. The API key comes from
+The builder (``scripts/neurons/build``) reads every run's ``translations.jsonl``. The API key comes from
 ``ANTHROPIC_API_KEY`` or ``~/.config/anthropic/api_key``.
 """
 import argparse
@@ -61,7 +61,6 @@ PER_REQUEST = {"term": 120, "context": 24, "caption": 24}
 FILL_PER_REQUEST = {"term": 40, "context": 8, "caption": 8}
 MAX_TOKENS = {"term": 6000, "context": 6000, "caption": 6000}
 BATCH_REQUESTS = 50_000
-MIN_COUNT = 5  # the catalog's kept tokens: seen 5+ times in the activation corpora
 
 TERM_SYSTEM = """You translate pieces of text into English for an interpretability explorer. Each \
 item is a token from a language model's tokenizer or a short term quoted in a description of a neuron. A \
@@ -211,30 +210,33 @@ class Source:
         return [t.column(c).to_pylist() for c in columns]
 
 
-UNITS = {"mlp": "mlp_neurons", "heads": "heads", "experts": "experts", "ov": "ov_neurons", "qk": "qk_neurons"}  # --units: each kind's folder
-LABEL_TABLES = {"mlp": "mlp_neurons/labels/L*.parquet", "heads": "heads/labels.parquet", "experts": "experts/labels.parquet",
-                "ov": "ov_neurons/labels/L*.parquet", "qk": "qk_neurons/labels/L*.parquet"}
+UNITS = {"mlp": "mlp_neurons", "ov": "ov_neurons", "qk": "qk_neurons", "k": "k_neurons", "q": "q_neurons",  # --units: each kind's folder
+         "head": "heads", "expert": "experts"}
 
 
-def context_files(src: Source, units: set[str]) -> list[tuple[str, str]]:
-    """(file, column) for every list of top contexts the explorer shows of these kinds of unit (``--units``), as the
-    builder picks them: an MLP neuron's, a head's and an expert's own; an OV neuron's as its head looked at them
-    (``sources``' ``src_contexts``) where its sources ran with it; a QK neuron's key's own, and its read's with its
-    top writer marked (``q_src_contexts``) where they ran."""
-    out = [(f, "contexts") for kind, name in (("mlp", "mlp_neurons/acts/L*.parquet"), ("heads", "heads/acts.parquet"),
-                                              ("experts", "experts/acts.parquet")) if kind in units for f in src.glob(name)]
-    for f in src.glob("ov_neurons/acts/L*.parquet") if "ov" in units else ():
-        alt = f.replace("/acts/", "/sources/")
-        out.append((alt, "src_contexts") if "src_contexts" in src.columns(alt) else (f, "contexts"))
-    for f in src.glob("qk_neurons/acts/L*.parquet") if "qk" in units else ():
-        alt = f.replace("/acts/", "/sources/")
-        out.append((f, "k_contexts"))
-        out.append((alt, "q_src_contexts") if "q_src_contexts" in src.columns(alt) else (f, "q_contexts"))
+def tables(src: Source, site: str, table: str) -> list[str]:
+    """A kind's files of a table: one of a model's heads or experts, one a layer of its neurons."""
+    return src.glob(f"{UNITS[site]}/{table}.parquet" if site in ("head", "expert") else f"{UNITS[site]}/{table}/L*.parquet")
+
+
+def context_files(src: Source, units: set[str]) -> list[tuple[str, str, str | None]]:
+    """(file, column, side) for every list of top contexts the explorer shows of these kinds of unit, as the builder picks
+    them: a unit's own, or where its firings kept them the ones with the other position marked (where an OV neuron or a QK
+    neuron's query looked, what a K or Q neuron matched). A QK neuron's key side shows its own."""
+    out = []
+    for site in units:
+        other = {"ov": "src_contexts", "qk": "src_contexts", "k": "match_contexts", "q": "match_contexts"}.get(site)
+        for f in tables(src, site, "acts"):
+            firings = f.replace("/acts/", "/firings/")
+            marked = other and other in src.columns(firings)
+            if site == "qk":
+                out.append((f, "contexts", "k"))
+            out.append((firings if marked else f, other if marked else "contexts", "q" if site == "qk" else None))
     return out
 
 
 def label_files(src: Source, units: set[str]) -> list[str]:
-    return [f for kind, name in LABEL_TABLES.items() if kind in units for f in src.glob(name)]
+    return [f for site in units for f in tables(src, site, "labels")]
 
 
 _SOURCES: dict[str, "Source"] = {}
@@ -247,14 +249,10 @@ def source(spec: str) -> "Source":
     return _SOURCES[spec]
 
 
-def read_contexts(job: tuple[str, str, str]) -> set[str]:
-    spec, f, col = job
-    found = set()
-    for s in source(spec).read(f, [col])[0]:
-        for c in (s or "").split(" ‖ "):
-            if c and foreign_context(c):
-                found.add(c)
-    return found
+def read_contexts(job: tuple[str, str, str, str | None]) -> set[str]:
+    spec, f, col, side = job
+    rows, *sides = source(spec).read(f, [col, *(["side"] if side else [])])
+    return {c for i, row in enumerate(rows) if not side or sides[0][i] == side for c in row or () if c and foreign_context(c)}
 
 
 def read_labels(job: tuple[str, str]) -> set[str]:
@@ -269,7 +267,7 @@ def read_labels(job: tuple[str, str]) -> set[str]:
 
 
 def usable(r: dict) -> bool:
-    """Whether the builder shows a translation (build-neuron-catalog.py's rules): not English after all, not the
+    """Whether the builder shows a translation (its ``words.py``'s rules): not English after all, not the
     source echoed back (whole, or keeping half its letters of other scripts), not a note in place of a term's meaning,
     and a context's markers kept."""
     if r.get("lang") == "en" or r["en"].casefold() == r["s"].strip().casefold():
@@ -311,13 +309,9 @@ def collect(args) -> None:
 
     terms, contexts, captions = set(), set(), set()
     if "vocab" in parts:
-        import torch
         from tokenizers import Tokenizer
-        tok = Tokenizer.from_file(args.tokenizer)
-        counts = torch.load(args.token_counts, weights_only=False)["counts"]
-        for i in range(min(tok.get_vocab_size(), len(counts))):
-            if counts[i] < MIN_COUNT:
-                continue
+        tok, src = Tokenizer.from_file(args.tokenizer).compile(), source(specs[0])
+        for i in src.read(f"{src.root}/tokens/reads.parquet", ["token"])[0]:
             s = tok.decode([i])
             if "�" in s or not s.strip():
                 continue
@@ -330,7 +324,7 @@ def collect(args) -> None:
         for spec in specs:
             src = source(spec)
             if "contexts" in parts:
-                for found in pool.map(read_contexts, [(spec, f, col) for f, col in context_files(src, units)]):
+                for found in pool.map(read_contexts, [(spec, *job) for job in context_files(src, units)]):
                     contexts |= found
             if "labels" in parts:
                 for found in pool.map(read_labels, [(spec, f) for f in label_files(src, units)]):
@@ -620,12 +614,11 @@ def main() -> None:
     ap.add_argument("stage", choices=("collect", "pilot", "submit", "status", "results", "retry", "fill"))
     ap.add_argument("--catalog", default=str(Path.home() / "Work/neuron-lens/data/catalog/qwen3-8b"),
                     help="a catalog folder or hub:<model>; collect takes several, comma-separated")
-    ap.add_argument("--token-counts", help="default: neuron-lens's token counts for the catalog's model")
     ap.add_argument("--tokenizer")
     ap.add_argument("--work", help="default: .neuron-lens/<model> in the repository")
     ap.add_argument("--parts", default="vocab,contexts,captions,labels",
                     help="what collect gathers; with again, also every context earlier runs (--known) answered unusably")
-    ap.add_argument("--units", default=",".join(UNITS), help="the kinds of unit whose contexts and labels collect reads (mlp,heads,experts,ov,qk)")
+    ap.add_argument("--units", default=",".join(UNITS), help="the kinds of unit whose contexts and labels collect reads")
     ap.add_argument("--known", default="", help="comma-separated items.jsonl of earlier runs, whose items are skipped but for those every answer to was unusable")
     ap.add_argument("--n", type=int, default=12, help="pilot requests per kind")
     ap.add_argument("--jobs", type=int, default=8, help="files collect reads at once, each in a process of its own")
@@ -635,9 +628,6 @@ def main() -> None:
     if "," in args.catalog and not args.work:
         raise SystemExit("a run over several catalogs needs its own --work folder")
     args.work = args.work or str(Path(__file__).resolve().parents[2] / ".neuron-lens" / model)
-    if not args.token_counts and not args.catalog.startswith("hub:"):  # the vocabulary's counts, from a local catalog
-        data = Path(args.catalog.split(",")[0]).parents[1]
-        args.token_counts = str(data / ("token_counts.pt" if model == "qwen3-8b" else f"token_counts-{model}.pt"))
     {"collect": collect, "pilot": pilot, "submit": submit, "status": status, "results": results, "retry": retry, "fill": fill}[args.stage](args)
 
 
