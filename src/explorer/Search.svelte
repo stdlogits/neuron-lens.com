@@ -458,6 +458,7 @@
     const re = pattern;
     const node = list;
     void rows;
+    void titles;
     if (typeof CSS === "undefined" || !("highlights" in CSS)) return;
     const highlights = (CSS as unknown as { highlights: Map<string, unknown> }).highlights;
     const Made = (window as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
@@ -564,7 +565,7 @@
                   aria-selected={i === active}
                   tabindex="-1"
                   style:--i={i % SHOWN}
-                  style:--c={row.kind === "unit" ? tintAt(lens.model, row.r.kind, row.r.kind === "token" ? lens.layer : row.r.layer) : row.kind === "layer" ? depthColor(lens.model, row.layer) : undefined}
+                  style:--tint={row.kind === "unit" ? tintAt(lens.model, row.r.kind, row.r.kind === "token" ? lens.layer : row.r.layer) : row.kind === "layer" ? depthColor(lens.model, row.layer) : undefined}
                   onmousedown={(event) => event.preventDefault()}
                   onpointermove={() => (active = i)}
                   onclick={(event) => pick(row, event)}
@@ -581,7 +582,7 @@
                     <span class="depth" aria-hidden="true" style:--at={row.layer / Math.max(1, last)}><i></i></span>
                   {:else}
                     {@const r = row.r}
-                    <span class="id"><UnitMark site={kindOf(r)} color="var(--c)" />{nameOf(r)}{#if r.side !== 2}{" "}<span class="sign" aria-label={r.side === 0 ? "plus side" : "minus side"}>{r.side === 0 ? "+" : "−"}</span>{/if}</span>
+                    <span class="id"><UnitMark site={kindOf(r)} color="var(--tint)" />{nameOf(r)}{#if r.side !== 2}{" "}<span class="sign" aria-label={r.side === 0 ? "plus side" : "minus side"}>{r.side === 0 ? "+" : "−"}</span>{/if}</span>
                     {@const title = titleOf(r)}
                     {#if r.kind === "token"}
                       <span class="title"><Token token={title} /></span>
@@ -722,7 +723,7 @@
   .option:active { scale: 0.99; transition: scale var(--fast) var(--ease), color var(--fast) var(--ease); }
   .id { display: inline-flex; align-items: center; gap: var(--s2); color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; white-space: nowrap; transition: color var(--fast) var(--ease); }
   .option[aria-selected="true"] .id { color: var(--ink); }
-  .swatch { flex: none; width: 10px; height: 6px; border-radius: 2px; background: var(--c); }
+  .swatch { flex: none; width: 10px; height: 6px; border-radius: 2px; background: var(--tint); }
   .sign { color: var(--ink3); font-family: var(--display); font-weight: 600; }
   .title { min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
   .title :global(.label-text) { overflow-wrap: normal; }
@@ -733,12 +734,12 @@
   /* Depth: the model's layers as a track, this one's place on it in its colour. */
   .depth { position: relative; height: 4px; border-radius: 2px; background: var(--wash2); }
   .depth.none { background: none; }
-  .depth i { position: absolute; top: -1px; left: calc(var(--at) * (100% - 8px)); width: 8px; height: 6px; border-radius: 2px; background: var(--c); }
+  .depth i { position: absolute; top: -1px; left: calc(var(--at) * (100% - 8px)); width: 8px; height: 6px; border-radius: 2px; background: var(--tint); }
   .foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s1) var(--s3) var(--s2); color: var(--ink3); font: var(--type-meta); font-weight: 400; }
   .more { height: 28px; padding: 0 var(--s3); border: 0; border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font: var(--type-meta); cursor: pointer; transition: scale var(--fast) var(--ease), background-color var(--fast) var(--ease); }
   .more:active { scale: 0.97; }
   .none { margin: 0; padding: var(--s1) var(--s3) var(--s3); color: var(--ink3); font: var(--type-small); }
-  /* The query in the titles: the tint's wash, as a selection is. */
+  /* The query in the titles: a wash of the row's own colour, as a selection is of the page's. */
   :global(::highlight(search-terms)) { background-color: color-mix(in oklch, var(--tint) 26%, transparent); color: var(--ink); }
 
   /* Random keeps to the right of the examples, and only where it fits beside them: on a line of its own (a phone, or a

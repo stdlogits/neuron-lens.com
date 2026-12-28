@@ -6,7 +6,7 @@
   import { linksOf, loadWire, rolesOf } from "../lib/data";
   import { router } from "../lib/router.svelte";
   import { SITE_NAME } from "../lib/site";
-  import { idOf, isNeuron, type Kind } from "../lib/units";
+  import { SITE, idOf, isNeuron } from "../lib/units";
   import { primaryTokens } from "./unit/evidence";
 
   // A unit as its link card, 1200 × 630 and nothing else on the page: its pill and the site's name, its label, what it
@@ -65,9 +65,11 @@
   const role = $derived(rolesOf(lens.detail?.head?.roles ?? 0)[0]?.name ?? "");
   /** What it fires on: the tokens of its top firings; a near-silent neuron has none, so what its weights read. */
   const ins = $derived(!pole || lens.kind === "head" ? [] : distinct(silent ? primaryTokens(pole.reads, "read_") : pole.peaks.map(([token]) => token)));
-  /** What it makes the model say; a K, Q or QK neuron writes only through what it matches, so what it turns on instead. */
-  const OUTS: Partial<Record<Kind, string>> = { head: "Writes", expert: "Writes", ov: "Writes", k: "Found from", q: "Finds", qk: "Written by" };
-  const outs = $derived(distinct(!pole || silent ? [] : lens.kind === "k" || lens.kind === "q" || lens.kind === "qk" ? (pole.elsewhere?.tokens ?? []).map(([token]) => token)
+  /** What it makes the model say; a K, Q or QK neuron writes only through what it matches, so what it turns on instead,
+   * by the name its page has for it. */
+  const matching = $derived(lens.kind === "k" || lens.kind === "q" || lens.kind === "qk");
+  const outsName = $derived(!lens.site || lens.site === "mlp" ? "Makes the model say" : SITE[lens.site].faces[matching ? 1 : 2][1]);
+  const outs = $derived(distinct(!pole || silent ? [] : matching ? (pole.elsewhere?.tokens ?? []).map(([token]) => token)
     : primaryTokens(pole.reads, lens.kind === "head" || lens.kind === "expert" ? "ov_" : "write_")));
   function distinct(tokens: string[]) {
     const seen = new Set<string>();
@@ -323,7 +325,7 @@
         {#if (ins.length || role) && outs.length}<span class="arrow">→</span>{/if}
         {#if outs.length}
           <span class="read">
-            <span class="cap">{OUTS[lens.kind] ?? "Makes the model say"}</span>
+            <span class="cap">{outsName}</span>
             <span class="group">{#each outs.slice(0, most.outs) as token, i (i)}<span class="tok" class:marked={i === 0}>{token.trim() || "␣"}</span>{/each}</span>
           </span>
         {/if}
