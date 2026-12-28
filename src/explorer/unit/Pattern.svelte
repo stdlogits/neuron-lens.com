@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { PATTERN_NAMES, PATTERN_THRESHOLDS, type HeadDetail } from "../../lib/data";
+  import { PATTERN_NAMES, PATTERN_THRESHOLDS, type HeadFacts } from "../../lib/data";
 
   // Where a head looks, as five tiny bars: attention to the first position, the token before and
   // itself, and its induction and duplicate-token scores. Those past the catalog's threshold are in ink.
-  let { pattern }: { pattern: HeadDetail["pattern"] } = $props();
+  let { pattern }: { pattern: HeadFacts["pattern"] } = $props();
 
   const TIPS = [
     "The first token",

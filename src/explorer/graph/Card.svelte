@@ -1,7 +1,7 @@
 <script module lang="ts">
   /** A unit tapped in the graph: what its tip would say, and where it leads. */
-  import type { Kind } from "./trace";
-  export interface Picked { key: string; kind: Kind; name: string; title: string; lent?: boolean; sub?: string; href: string; color: string }
+  import type { Site } from "../../lib/units";
+  export interface Picked { key: string; site: Site; name: string; title: string; lent?: boolean; sub?: string; href: string; color: string }
 </script>
 
 <script lang="ts">
@@ -47,7 +47,7 @@
   <Swap key={picked.key}>
     <div class="body">
       <div class="head">
-        <span class="name meta"><UnitMark kind={picked.kind} color={picked.color} />{picked.name}</span>
+        <span class="name meta"><UnitMark site={picked.site} color={picked.color} />{picked.name}</span>
         <IconButton icon="close" label="Close" onclick={close} />
       </div>
       {#if picked.title}<p class="title"><LabelText text={picked.title} lent={picked.lent} /></p>{/if}

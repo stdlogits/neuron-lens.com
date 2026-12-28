@@ -1,15 +1,16 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { reducedMotion } from "@stdlogits/logprob";
-  import { MODELS, depthColor, headLetter, headsAt, type ModelId } from "../../lib/models";
-  import { loadHeadIndex, type HeadRow } from "../../lib/data";
-  import { headTitle } from "../../explorer/search/engine";
+  import { MODELS, depthColor, type ModelId } from "../../lib/models";
+  import { loadBlocks, type BlockRow } from "../../lib/data";
+  import { countAt, headLetter } from "../../lib/units";
+  import { headTitle } from "../../explorer/lens.svelte";
   import { STILL, ride } from "./motion";
   import { roll, type RollMode } from "./roll";
   import Readout from "./Readout.svelte";
 
   // Head: a head at or past the layer's heads. The layer's heads, a column each of where it attends (its share on the
-  // first token, the previous one and itself, and its induction and duplicate-token scores, heads/index.json), then the
+  // first token, the previous one and itself, and its induction and duplicate-token scores, head/rows.json), then the
   // heads the address asks for past them. On one clock the thumb rides across the heads, lighting and naming each,
   // slows into the last, holds, and glides on through columns that arrive empty, landing on the head asked.
   let { id, layer, asked }: { id: ModelId; layer: number; asked: number } = $props();
@@ -18,7 +19,7 @@
   const ROWS = ["First token", "Previous", "Itself", "Induction", "Duplicate"];
   type Spot = { head: number } | { gap: true };
   const model = $derived(MODELS[id]);
-  const real = $derived(headsAt(model, layer));
+  const real = $derived(countAt(model, "head", layer));
   // A head's letter is its layer's: Q in a softmax layer, V in a DeltaNet layer.
   const letter = $derived(headLetter(model, layer));
   const spots: Spot[] = $derived.by(() => {
@@ -30,7 +31,7 @@
   const last = $derived(spots.length - 1);
   const headOf = (k: number) => { const spot = spots[k]; return "gap" in spot ? asked : spot.head; };
 
-  let heads = $state.raw<(HeadRow | undefined)[]>([]);
+  let heads = $state.raw<(BlockRow | undefined)[]>([]);
   // While its data loads the page waits where its run starts, on the first head; at rest (and under reduced motion)
   // the thumb sits on the head asked, the last spot. A key block remounts the page for another address.
   const start = untrack(() => (reducedMotion() ? last : 0));
@@ -85,10 +86,10 @@
 
   onMount(() => {
     let live = true;
-    loadHeadIndex(id).then((rows) => {
+    loadBlocks(id, "head").then((rows) => {
       if (!live) return;
-      const out: (HeadRow | undefined)[] = [];
-      for (const r of rows) if (r[0] === layer) out[r[1]] = r;
+      const out: (BlockRow | undefined)[] = [];
+      for (const r of rows) if (r.layer === layer) out[r.unit] = r;
       heads = out;
       // Two frames on, so the ride doesn't start in the frame its data was parsed in.
       requestAnimationFrame(() => requestAnimationFrame(() => { if (live) play(); }));
@@ -108,7 +109,7 @@
         {:else if spot.head >= real}
           <span class="hc ghost" class:on={i <= pos + 0.5}>{#each ROWS as name (name)}<i></i>{/each}</span>
         {:else}
-          <span class="hc" class:dim={i > pos + 0.5}>{#each heads[spot.head]?.[11] ?? [0, 0, 0, 0, 0] as v, r (r)}<i style:opacity={FAINT + (1 - FAINT) * Math.min(1, v)}></i>{/each}</span>
+          <span class="hc" class:dim={i > pos + 0.5}>{#each heads[spot.head]?.pattern ?? [0, 0, 0, 0, 0] as v, r (r)}<i style:opacity={FAINT + (1 - FAINT) * Math.min(1, v)}></i>{/each}</span>
         {/if}
       {/each}
     </div>

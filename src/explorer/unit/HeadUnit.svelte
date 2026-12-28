@@ -1,83 +1,42 @@
 <script lang="ts">
-  import type { ModelInfo } from "../../lib/models";
-  import { Context, stem } from "@stdlogits/logprob";
   import HeadMedia from "../media/HeadMedia.svelte";
-  import Basket from "./Basket.svelte";
-  import ContextKeys from "./ContextKeys.svelte";
-  import BasketBar from "./BasketBar.svelte";
-  import Faces from "./Faces.svelte";
+  import Column from "./Column.svelte";
+  import Columns from "./Columns.svelte";
+  import Contexts from "./Contexts.svelte";
   import Group from "./Group.svelte";
   import HeadColumns from "./HeadColumns.svelte";
   import HeadFigures from "./HeadFigures.svelte";
-  import HeadRealText from "./HeadRealText.svelte";
-  import HeadStream from "./HeadStream.svelte";
-  import RealTextGrid from "./RealTextGrid.svelte";
-  import type { HeadDetail } from "../../lib/data";
-  import { WEIGHTS_BASKET, headAgreement, primaryTokens, tokenCell } from "./evidence";
+  import Links from "./Links.svelte";
+  import RealText from "./RealText.svelte";
+  import UnitPage from "./UnitPage.svelte";
+  import type { Detail } from "../../lib/data";
+  import type { ModelInfo } from "../../lib/models";
+  import { countAt } from "../../lib/units";
 
-  // An attention head, in the neuron's shape: one row of labels (what it fires on, what it attends
-  // to, what it writes), then its evidence in the same three baskets. Weights: what the lenses read
-  // of its QK and OV maps. Stream: what its output says where it fires. Firings: where it fires and
-  // what it looks at there, how it handles images and sound, how often and how hard.
-  let { head, model, labelled, groupSize, layer }: { head: HeadDetail; model: ModelInfo; labelled: boolean; groupSize: number; layer?: number } = $props();
-
-  // The labeller may leave a head unlabelled: its tokens stand in, as an unlabelled model's do.
-  const named = $derived(labelled && !!(head.label.fires || head.label.attends || head.label.writes));
-  const rows = $derived([{
-    sign: "",
-    name: "Labels",
-    // Unlabelled, its peak query tokens, the keys it attends to most and its OV map's primary read stand in.
-    cells: named
-      ? [{ label: head.label.fires, confidence: head.label.fc }, { label: head.label.attends, confidence: head.label.ac }, { label: head.label.writes, confidence: head.label.wc }]
-      : [tokenCell(head.peaks.map(([token]) => token)), tokenCell(head.keys.map(([token]) => token)), tokenCell(primaryTokens(head.reads, "ov_"))],
-  }]);
-  const agree = $derived(headAgreement(head));
-  const written = $derived(head.outRz.map(([token, count]) => ({ token, count, flags: agree.has(stem(token)) ? 1 : 0 })));
-
-  const FIRINGS = "In real text";
-  const STREAM = "Where it fires";
-  const hasStream = $derived(written.length > 0 || (head.stream?.length ?? 0) > 0);
-  const baskets = $derived([
-    { value: "weights", label: "Weights", hint: WEIGHTS_BASKET },
-    ...(hasStream ? [{ value: "stream", label: "Stream", hint: STREAM }] : []),
-    { value: "firings", label: "Firings", hint: FIRINGS },
-  ]);
+  // An attention head, in the neuron's shape with one row of labels: what the lenses read of its QK and OV maps, then where
+  // it fires and what it looks at there, how it handles images and sound, how often and how hard, and the neurons its own
+  // firings were read through (a softmax head's Q and K neurons, the slots of a DeltaNet head's memory).
+  let { detail, model }: { detail: Detail; model: ModelInfo } = $props();
+  const head = $derived(detail.head!);
+  const memory = $derived(countAt(model, "qk", detail.layer) > 0);
 </script>
 
-<div class="unit" data-link-scope>
-  <Faces columns={["Fires on", "Attends to", "Writes"]} {rows} {model} labelled={named} />
-  <BasketBar {baskets} />
-
-  <div class="stack">
-    <Basket id="weights" title="Weights" tip={WEIGHTS_BASKET}>
-      <HeadColumns {head} {groupSize} measured={false} {layer} />
-    </Basket>
-
-    {#if hasStream}
-      <Basket id="stream" title="Stream" tip={STREAM}>
-        {#if head.stream?.length}
-          <HeadStream reads={head.stream} {written} {agree} firings={head.firings} />
+<UnitPage {detail} {model}>
+  {#snippet weights()}<HeadColumns {detail} {model} />{/snippet}
+  {#snippet firings(pole)}
+    <HeadMedia {head} />
+    <Contexts side={pole} site="head" />
+    <RealText {detail} {pole} />
+    {#if pole.wire?.links.through?.length}
+      <Columns count={2} gutter={false} named>
+        {#if memory}
+          <Column title="Reads its memory through"><Group title="QK neurons" tip="Its channels' firings split over its key head's QK neurons, exactly: each one's mean share"><Links wire={pole.wire} relation="through" {model} /></Group></Column>
         {:else}
-          <Group title="Pushes the model to say" tip="Its output" items={written} />
+          <Column title="Looks with"><Group title="Q neurons" tip="Its channels' firings split over its own Q neurons: each one's mean share"><Links wire={pole.wire} relation="through" site="q" {model} /></Group></Column>
+          <Column title="Finds by"><Group title="K neurons" tip="Its channels' firings split over its KV head's K neurons: each one's mean share"><Links wire={pole.wire} relation="through" site="k" {model} /></Group></Column>
         {/if}
-      </Basket>
+      </Columns>
     {/if}
-
-    <Basket id="firings" title="Firings" tip={FIRINGS}>
-      <HeadMedia {head} />
-      <div class="fires">
-        <ContextKeys hit="Its output peaked" src="Looked at most" />
-        {#each head.contexts as context, i (i)}<Context {context} {i} />{:else}<p class="meta none">No firings recorded</p>{/each}
-      </div>
-      <RealTextGrid><HeadRealText {head} /></RealTextGrid>
-      <HeadFigures {head} {groupSize} weights={false} />
-    </Basket>
-  </div>
-</div>
-
-<style>
-  .unit { display: grid; gap: var(--space-item); min-width: 0; }
-  .stack { display: grid; gap: var(--space-section); min-width: 0; }
-  .fires { display: grid; gap: var(--space-item); min-width: 0; }
-  .none { font-weight: 400; }
-</style>
+    <HeadFigures {detail} {model} />
+  {/snippet}
+</UnitPage>

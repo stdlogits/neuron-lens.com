@@ -4,11 +4,12 @@
 // association layers, through the R-lens, which there often names a concept associated with what it fires on; workspace
 // layers; and motor layers, from where what a neuron writes often reads as the next word. A model's plan cuts all of
 // them or skips one (Gemma 4 has no sensory band, Qwen3-1.7B no workspace band). The builder lights each read by the same
-// plan. The other Qwen3 sizes' shapes are in ladder.json (bands.py, which also says whether one is labelled). The
-// explorer lists the models with a build on R2 (catalog.json).
+// plan. Every model's profile is in ladder.json (bands.py): who it is, whether it is labelled, and its layers' shapes, a
+// letter a layer. The explorer lists the models with a build on R2 (catalog.json).
 import catalog from "./catalog.json" with { type: "json" };
 import depth from "./depth.json" with { type: "json" };
 import ladder from "./ladder.json" with { type: "json" };
+import type { Kind, NeuronSite, Site } from "./units";
 
 export type ModelId = string;
 export type Modality = "image" | "audio";
@@ -30,6 +31,19 @@ export interface BandInfo {
   writes: BandRead;
 }
 
+/** One layer: its attention's kind, and how many units of each kind it has and how many blocks hold them (heads, KV or QK
+ * heads, experts; a dense MLP's neurons are in none). */
+export interface LayerShape {
+  attention: "softmax" | "deltanet";
+  /** Attends within a window, in a model whose other layers see the whole text. */
+  window: boolean;
+  units: Record<Site, number>;
+  blocks: Record<Site, number>;
+  /** Neurons that are directions fitted to its activations (an ICA basis), where the model has no channels of its own:
+   * every K and Q neuron, and an ungated head's OV neurons. */
+  fitted: readonly NeuronSite[];
+}
+
 export interface ModelInfo {
   id: ModelId;
   name: string;
@@ -49,40 +63,25 @@ export interface ModelInfo {
   labelled: boolean;
   /** A model shown with its labelled sibling's labels, ratings, easiest and search (lib/data.ts), its own evidence
    * otherwise: the two are close enough that the labels hold (a9's call; neuron-lens findings §32). The sibling is
-   * neuron-lens's (10_labels' inherit): a base model's post-trained model, OLMo 3 7B Instruct for OLMo 3's base and
+   * neuron-lens's (its labeller's inherit): a base model's post-trained model, OLMo 3 7B Instruct for OLMo 3's base and
    * other checkpoints, and Olmo Hybrid 7B Instruct DPO for Olmo Hybrid's. */
   labelsFrom?: ModelId;
   layers: number;
+  /** Each layer's units (units.ts countAt, blocksAt and the rest read it). */
+  shape: readonly LayerShape[];
+  /** A layer's MLP neurons, the same in every layer. */
   mlp: number;
-  heads: number;
-  /** Actual total heads when layers vary in head count (Qwen3.5 DeltaNet vs full attention); defaults to layers * heads. */
-  totalHeads?: number;
-  /** For sparse MoE layers: routed expert count and neurons per routed expert (any neurons past experts * expertWidth belong to the shared expert). */
-  experts?: number;
-  expertWidth?: number;
-  /** OV neurons to a layer, where attention is gated (Qwen3.5, Olmicro, Olmo Hybrid's DeltaNet layers; findings
-   * §31): its heads' output channels as units. Where layers differ in width, the widest layer's (the grid poles are
-   * numbered on), and `attnLayers` each layer's own (Olmicro's global layers have half its DeltaNet layers'; Olmo
-   * Hybrid's softmax layers, ungated, have none). */
-  attn?: number;
-  attnLayers?: number[];
-  /** QK neurons (findings §34): a Gated DeltaNet's key heads' channels, each a slot of its memory, in its DeltaNet
-   * layers only. The widest layer's count (the grid poles are numbered on), and each layer's own, 0 at a full attention
-   * layer. Set only once the model's build has them. */
-  query?: number;
-  queryLayers?: number[];
-  /** QK neurons to a key head (a QK head's channels: 128 in Qwen3.5 and Olmicro, 96 in Olmo Hybrid), which counts a
-   * DeltaNet layer's QK heads. */
-  queryWidth?: number;
-  /** Poles per neuron: two for a gated MLP (SwiGLU, GEGLU), one for an ungated MLP (Pythia's GELU). */
+  /** A sparse model's routed experts to a layer and the neurons each holds (any past those belong to the shared expert). */
+  experts?: { count: number; width: number };
+  /** Poles per MLP neuron: two for a gated MLP (SwiGLU, GEGLU), one for an ungated MLP (Pythia's GELU). */
   poles: 1 | 2;
   bands: BandInfo[];
-  /** Every sixth layer of Gemma 4 attends globally; the others within a window. */
+  /** Layers that see the whole text, in a model whose others attend within a window. */
   globalLayers: number[];
   media: Modality[];
   examples: string[];
-  /** Where each level opens: its starting layer (tokens have none). */
-  start: { neurons: number; heads: number; attn: number; query: number; experts: number; tokens: number };
+  /** Where each kind opens: its starting layer (tokens have none). */
+  start: Record<Kind, number>;
   /** The two labels a head's card in the layer strip shows: the ones that held up when checked blind. */
   headCard: ["fires" | "attends" | "writes", "fires" | "attends" | "writes"];
   /** The model this one was pruned from (neuron-lens findings §20), with the same layers and heads, and each neuron
@@ -154,60 +153,47 @@ const DEPTH = depth as Record<ModelId, { bands: DepthBand[] }>;
 /** A model's bands, from neuron-lens's reading plan, in words. */
 const bandsOf = (id: ModelId): BandInfo[] => DEPTH[id].bands.map((b) => ({ key: b.key, first: b.first, last: b.last, ...BAND_WORDS[b.key](b) }));
 
-export const MODELS: Record<ModelId, ModelInfo> = {
-  "qwen3-8b": {
-    id: "qwen3-8b",
-    name: "Qwen3-8B",
-    family: "Qwen3", size: "8B", base: false, hub: "Qwen/Qwen3-8B", labelled: true,
-    layers: 36,
-    mlp: 12288,
-    heads: 32,
-    poles: 2,
-    bands: bandsOf("qwen3-8b"),
-    globalLayers: [],
-    media: [],
-    examples: ["owl", "Bible", "she", "money", "圣经", "L20Q17"],
-    start: { neurons: 8, heads: 20, attn: 20, query: 20, experts: 8, tokens: 0 },
-    headCard: ["attends", "writes"],
-  },
-  "gemma-4-12b": {
-    id: "gemma-4-12b",
-    name: "Gemma 4 12B",
-    family: "Gemma 4", size: "12B", base: true, hub: "google/gemma-4-12B", labelled: true,
-    layers: 48,
-    mlp: 15360,
-    heads: 16,
-    poles: 2,
-    bands: bandsOf("gemma-4-12b"),
-    globalLayers: [5, 11, 17, 23, 29, 35, 41, 47],
-    media: ["image", "audio"],
-    examples: ["panda", "mosque", "Arabic", "rain", "熊猫", "L28Q6"],
-    start: { neurons: 23, heads: 28, attn: 28, query: 28, experts: 23, tokens: 0 },
-    headCard: ["fires", "attends"],
-  },
+/** A model's profile in ladder.json (bands.py): `layers` a letter a layer, and `shapes` what each letter stands for, a
+ * kind's blocks and the units each holds. */
+interface Shape { attention: LayerShape["attention"]; window?: true; ov: number[]; qk?: number[]; k?: number[]; q?: number[]; fitted?: NeuronSite[] }
+interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size: string; base: boolean; stage?: string; labelled: boolean; self: number; mlp: number; poles?: 1; experts?: number[]; media?: Modality[]; layers: string; shapes: Record<string, Shape> }
+
+function shapeOf(m: Ladder): LayerShape[] {
+  const [experts, width] = m.experts ?? [0, 0];
+  const byLetter = Object.fromEntries(Object.entries(m.shapes).map(([letter, shape]): [string, LayerShape] => {
+    const units = { mlp: m.mlp, ov: 0, qk: 0, k: 0, q: 0, head: shape.ov[0], expert: experts };
+    // A sparse layer's neurons past its routed experts' are one more block's, the shared expert.
+    const blocks = { mlp: experts && experts + Number(m.mlp > experts * width), ov: 0, qk: 0, k: 0, q: 0, head: 0, expert: 0 };
+    for (const site of ["ov", "qk", "k", "q"] as const) { const [n, w] = shape[site] ?? [0, 0]; blocks[site] = n; units[site] = n * w; }
+    return [letter, { attention: shape.attention, window: !!shape.window, units, blocks, fitted: shape.fitted ?? [] }];
+  }));
+  return [...m.layers].map((letter) => byLetter[letter]);
+}
+
+/** Words to try and a home layer for the two models read first, by hand. */
+const BY_HAND: Partial<Record<ModelId, { examples: string[]; mlp: number; attention: number }>> = {
+  "qwen3-8b": { examples: ["owl", "Bible", "she", "money", "圣经", "L20Q17"], mlp: 8, attention: 20 },
+  "gemma-4-12b": { examples: ["panda", "mosque", "Arabic", "rain", "熊猫", "L28Q6"], mlp: 23, attention: 28 },
 };
 
-/** A model's profile in ladder.json (bands.py). */
-interface Ladder { name: string; hub: string; family: ModelInfo["family"]; size: string; base: boolean; stage?: string; labelled: boolean; layers: number; mlp: number; heads: number; totalHeads?: number; attn?: number; attnLayers?: number[]; query?: number; queryLayers?: number[]; queryWidth?: number; experts?: number; expertWidth?: number; self: number; poles?: 1 | 2; global?: number[]; media?: Modality[] }
-
-function fromLadder(id: ModelId, m: Ladder): ModelInfo {
-  const at = (share: number) => Math.round(share * (m.layers - 1));
-  // QK neurons open at the DeltaNet layer nearest the heads' start (a full attention layer has none).
-  const memory = (layer: number) => {
-    for (let d = 0; m.queryLayers && d < m.layers; d += 1) for (const l of [layer - d, layer + d]) if (m.queryLayers[l]) return l;
-    return layer;
+function modelOf(id: ModelId, m: Ladder): ModelInfo {
+  const shape = shapeOf(m), layers = shape.length, own = BY_HAND[id];
+  const mlp = own?.mlp ?? Math.round((8 / 35) * (layers - 1)), attention = own?.attention ?? Math.round((20 / 35) * (layers - 1));
+  // A kind some layers lack (a DeltaNet's QK neurons, a softmax layer's K and Q) opens at the nearest layer that has it.
+  const nearest = (site: Site) => {
+    for (let d = 0; d < layers; d += 1) for (const l of [attention - d, attention + d]) if (shape[l]?.units[site]) return l;
+    return attention;
   };
   return {
     id, name: m.name, family: m.family, size: m.size, base: m.base, ...(m.stage ? { stage: m.stage } : {}), hub: m.hub, labelled: m.labelled,
-    layers: m.layers, mlp: m.mlp, heads: m.heads, ...(m.totalHeads ? { totalHeads: m.totalHeads } : {}), ...(m.attn ? { attn: m.attn } : {}), ...(m.attnLayers ? { attnLayers: m.attnLayers } : {}),
-    ...(m.query && m.queryLayers ? { query: m.query, queryLayers: m.queryLayers, ...(m.queryWidth ? { queryWidth: m.queryWidth } : {}) } : {}),
-    ...(m.experts && m.expertWidth ? { experts: m.experts, expertWidth: m.expertWidth } : {}), poles: m.poles ?? 2, bands: bandsOf(id),
-    globalLayers: m.global ?? [], media: m.media ?? [], examples: [],
-    start: { neurons: at(8 / 35), heads: at(20 / 35), attn: at(20 / 35), query: memory(at(20 / 35)), experts: at(8 / 35), tokens: 0 },
+    layers, shape, mlp: m.mlp, ...(m.experts ? { experts: { count: m.experts[0], width: m.experts[1] } } : {}), poles: m.poles ?? 2, bands: bandsOf(id),
+    globalLayers: shape.some((layer) => layer.window) ? shape.flatMap((layer, l) => (layer.window ? [] : [l])) : [],
+    media: m.media ?? [], examples: own?.examples ?? [],
+    start: { mlp, expert: mlp, head: attention, ov: attention, qk: nearest("qk"), k: nearest("k"), q: nearest("q"), token: 0 },
     headCard: m.family === "Gemma 4" ? ["fires", "attends"] : ["attends", "writes"],
   };
 }
-for (const [id, m] of Object.entries(ladder as Record<string, Ladder>)) MODELS[id] ??= fromLadder(id, m);
+export const MODELS: Record<ModelId, ModelInfo> = Object.fromEntries(Object.entries(ladder as Record<string, Ladder>).map(([id, m]) => [id, modelOf(id, m)]));
 /** The labelled model whose labels this one shows (neuron-lens's 10_labels `sibling`). Gemma 4 12B and its IT are each
  * labelled on their own, as every Olmicro is (a family of base models). A borrower's own labels tables, its sibling's copied row for row, aren't read: lending keeps
  * whose labels they are in view. */
@@ -252,8 +238,6 @@ const sizeOf = (model: ModelInfo) => parseSize(model.size);
 export const kindOf = (model: ModelInfo) => model.stage ?? (model.base ? "Base" : "Post-trained");
 /** The order the third row lists them in: post-trained before base (the Qwen3 pairs), a family's stages as trained. */
 export const kindRank = (model: ModelInfo) => (model.stage ? STAGE_ORDER[model.stage] ?? 99 : model.base ? 1 : 0);
-/** Total heads across all layers (equals layers * heads unless head count varies by layer). */
-export const totalHeads = (model: ModelInfo) => model.totalHeads ?? model.layers * model.heads;
 /** The models with a build up, by family, then base after post-trained, then size. */
 export const MODEL_ORDER: ModelId[] = Object.keys(catalog.builds).filter((id) => id in MODELS).sort((a, b) => {
   const [x, y] = [MODELS[a], MODELS[b]];
@@ -291,28 +275,6 @@ export const hubHomes = (family: ModelInfo["family"]) => ({
   catalog: `https://huggingface.co/datasets/stdlogits/neuron-lens-${HUB_NAME[family]}`,
   lenses: `https://huggingface.co/stdlogits/rs-lenses-${HUB_NAME[family]}`,
 });
-
-/** A layer's OV neurons, and the model's in all. */
-export const attnAt = (model: ModelInfo, layer: number) => model.attnLayers?.[layer] ?? model.attn ?? 0;
-export const attnTotal = (model: ModelInfo) => model.attnLayers?.reduce((sum, n) => sum + n, 0) ?? model.layers * (model.attn ?? 0);
-/** A layer's QK neurons (none at a full attention layer, or in a model without them), and the model's in all. */
-export const queryAt = (model: ModelInfo, layer: number) => model.queryLayers?.[layer] ?? 0;
-export const queryTotal = (model: ModelInfo) => model.queryLayers?.reduce((sum, n) => sum + n, 0) ?? 0;
-/** Whether a layer is a Gated DeltaNet's (it has a memory, and so QK neurons), not softmax attention. Its heads are V
- * heads (value heads: each owns its v, β, decay, gate and o) and its key heads QK heads; a softmax layer's heads are
- * Q heads (query heads). */
-export const deltaNetAt = (model: ModelInfo, layer: number) => queryAt(model, layer) > 0;
-/** A layer's heads. Where layers differ (Qwen3.5), `heads` is a DeltaNet layer's, and a full attention layer has what is
- * left of the total, shared among its kind. */
-export function headsAt(model: ModelInfo, layer: number) {
-  if (!model.totalHeads || deltaNetAt(model, layer)) return model.heads;
-  const delta = model.queryLayers?.filter((width) => width > 0).length ?? 0;
-  return (model.totalHeads - delta * model.heads) / (model.layers - delta);
-}
-/** A head's letter in its ID and address: V in a DeltaNet layer, Q in a softmax layer. */
-export const headLetter = (model: ModelInfo, layer: number) => (deltaNetAt(model, layer) ? "V" : "Q");
-/** A DeltaNet layer's key heads (QK heads), each holding `queryWidth` QK neurons; none elsewhere. */
-export const keyHeadsAt = (model: ModelInfo, layer: number) => (model.queryWidth ? Math.floor(queryAt(model, layer) / model.queryWidth) : 0);
 
 export const isModelId = (value: string | null): value is ModelId => value !== null && MODEL_ORDER.includes(value);
 

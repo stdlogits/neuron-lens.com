@@ -3,11 +3,12 @@
   import { IconButton, MorphText, Switch, fadeIn } from "@stdlogits/logprob";
   import { useLens } from "../lens.svelte";
   import { waiting } from "../hold.svelte";
-  import { attnId, formatCount, headId, neuronId, percent, queryId, rolesOf } from "../../lib/data";
+  import { formatCount, percent, rolesOf } from "../../lib/data";
   import { reading, setDistinctive } from "../../lib/reading.svelte";
   import { setTranslate, translation } from "../../lib/translate.svelte";
   import { keys } from "../../lib/keys.svelte";
-  import { bandRange, deltaNetAt, headLetter } from "../../lib/models";
+  import { bandRange } from "../../lib/models";
+  import { SITE, blockName, blocksAt, deltaNetAt, fittedAt, isNeuron, nameAt, unitId } from "../../lib/units";
   import { flagsOf, neuronTags } from "./evidence";
 
   // The top of the unit: its ID over its depth and tags, then the tools: English, where it sits in
@@ -18,77 +19,59 @@
    * the last one, still under it, has gone faint (a long wait). */
   let { known, faint }: { known: boolean; faint: boolean } = $props();
 
-  const noun = $derived(lens.unit === "heads" ? `${headLetter(lens.model, lens.layer)} head` : lens.unit === "attn" ? "OV neuron" : lens.unit === "query" ? "QK neuron" : lens.unit === "experts" ? "expert" : "MLP neuron");
-  /** A tag: its words and tip, and where it goes when it names a unit above this one (its head, its expert). */
+  const noun = $derived(lens.site ? nameAt(lens.model, lens.site, lens.layer) : "token");
+  /** A tag: its words and tip, and where it goes when it names a block this unit is in (its head, its expert). */
   interface Tag { label: string; tip: string; href?: string }
+  const capital = (text: string) => text.replace(/^[a-z]/, (c) => c.toUpperCase());
+  const headIds = (heads: number[]) => heads.map((head) => unitId(lens.model, "head", lens.layer, head)).join(", ");
+  /** What kind of attention a layer has, where a model has both. */
+  const mixed = $derived(new Set(lens.model.shape.map((layer) => layer.attention)).size > 1);
+  /** The block a neuron is a channel of. A sparse layer's shared expert has no page, and a KV or QK head's opens its
+   * neurons in it. */
+  const placeTag = $derived.by<Tag[]>(() => {
+    const { place, model, layer } = lens;
+    if (!place) return [];
+    const at = `Channel ${place.channel} of ${place.width}`;
+    if (place.kind === "expert" && place.block === (model.experts?.count ?? 0)) return [{ label: `Shared expert, channel ${place.channel}`, tip: `Always on; channel ${place.channel} of ${place.width}` }];
+    return [{ label: `${capital(blockName(model, place.kind, layer))} ${place.block}, channel ${place.channel}`, tip: place.readers.length ? `${at}, read by ${headIds(place.readers)}` : at, href: lens.blockHref(place.kind, layer, place.block) }];
+  });
   const tags = $derived.by<Tag[]>(() => {
-    if (lens.unit === "experts") {
-      const expert = lens.expertDetail;
+    const { site, model, layer, detail } = lens;
+    if (site === "expert") {
+      const expert = detail?.expert;
       return expert ? [
-        { label: `Fires on ${percent(expert.act.rate)} of tokens`, tip: "Output past a quarter of its peak" },
-        { label: `Chosen for ${percent(expert.act.routed)}`, tip: "Routed share" },
-        { label: `Weight ${expert.act.weight.toFixed(2)}`, tip: "Mean routing weight" },
+        { label: `Fires on ${percent(detail.poles[0].act.rate)} of tokens`, tip: "Output past a quarter of its peak" },
+        { label: `Chosen for ${percent(expert.routed)}`, tip: "Routed share" },
+        { label: `Weight ${expert.weight.toFixed(2)}`, tip: "Mean routing weight" },
       ] : [];
     }
-    if (lens.unit === "attn") {
-      const place = lens.attnPlace;
+    if (!site) return [];
+    // A borrower's listed rows carry its sibling's flags (lib/data.ts): its tags, which are measurements and not labels,
+    // come from its own detail. So do any neuron's whose detail is in before its layer's rows are (the same flags, read
+    // from a few kB in place of the layer's megabyte).
+    if (site === "mlp") return [...placeTag, ...neuronTags(model.labelsFrom || !lens.selectedRow ? (detail ? flagsOf(detail) : 0) : lens.selectedRow.flags)];
+    const attention: Tag[] = [
+      ...(deltaNetAt(model, layer) ? [{ label: "DeltaNet", tip: "Linear attention with memory" }] : mixed ? [{ label: "Full attention", tip: "Softmax attention, over the whole text" }] : []),
+      ...(lens.globalLayer ? [{ label: "Global attention", tip: "Sees the whole text" }] : []),
+    ];
+    if (site === "head") {
+      const key = lens.keyHead, others = key?.readers.filter((head) => head !== lens.selected) ?? [];
       return [
-        ...(place ? [{ label: `${headLetter(lens.model, lens.layer)} head ${place.head}, channel ${place.channel}`, tip: `Channel ${place.channel} of ${place.width}`,
-          href: lens.unitHref("heads", lens.layer, place.head) }] : []),
-        ...(lens.attnHeadDelta === null ? [] : [lens.attnHeadDelta
-          ? { label: "DeltaNet", tip: "Linear attention with memory" }
-          : { label: "Full attention", tip: "Gated" }]),
-      ];
-    }
-    if (lens.unit === "query") {
-      // Its key head, a QK head (whose own address opens its QK neurons; the first V head reading it shows it whole) and
-      // channel; that it is a DeltaNet's; and where its convolution reads each side, on the pole shown.
-      const place = lens.queryPlace, pole = lens.queryDetail?.poles[lens.side];
-      const readers = place ? place.readers.map((h) => headId(lens.model, lens.layer, h)).join(", ") : "";
-      return [
-        ...(place ? [{ label: `QK head ${place.key}, channel ${place.channel}`, tip: `Channel ${place.channel} of ${place.width}, read by ${readers}`,
-          href: lens.unitHref("heads", lens.layer, place.readers[0]) }] : []),
-        { label: "DeltaNet", tip: "Linear attention with memory" },
-        ...(pole ? [{ label: `Key ${pole.k.lag === 0 ? "at its token" : `${pole.k.lag} back`}, query ${pole.q.lag === 0 ? "at its token" : `${pole.q.lag} back`}`, tip: "Its convolution's largest tap, each side" }] : []),
-      ];
-    }
-    if (lens.unit === "heads") {
-      const row = lens.selectedHeadRow;
-      const roles = row ? rolesOf(row[9]).map((role) => ({ label: role.short, tip: role.describe })) : [];
-      const kvTag = (() => {
-        if (lens.selectedKv === null || lens.groupSize <= 1) return [];
-        const others = lens.kvPeers.filter((h) => h !== lens.selected);
-        const shared = others.length === lens.headRows.length - 1
-          ? `all ${others.length} other heads in this layer`
-          : others.map((h) => headId(lens.model, lens.layer, h)).join(", ");
+        ...attention,
         // A V head's keys and queries are its QK head's; a Q head's keys and values its KV head's.
-        return [{ label: `${deltaNetAt(lens.model, lens.layer) ? "QK" : "KV"} head ${lens.selectedKv}`, tip: `Shared with ${shared}` }];
-      })();
-      const headTags = [
-        ...(lens.globalLayer ? [{ label: "Global attention", tip: "Sees the whole text" }] : []),
-        ...(lens.isDeltaNetHead ? [{ label: "DeltaNet", tip: "Linear attention with memory" }] : []),
-        ...kvTag,
+        ...(key && others.length ? [{ label: `${blockName(model, key.block, layer)} ${key.index}`, href: lens.blockHref(key.block, layer, key.index),
+          tip: `Shared with ${others.length === blocksAt(model, "ov", layer) - 1 ? `all ${others.length} other heads in this layer` : headIds(others)}` }] : []),
+        ...rolesOf(lens.selectedBlock?.roles ?? 0).map((role) => ({ label: role.short, tip: role.describe })),
       ];
-      return [...headTags, ...roles];
     }
-    // A borrower's listed rows carry its sibling's flags (lib/data.ts): its tags, which are
-    // measurements and not labels, come from its own detail. So do any neuron's whose detail is in before its
-    // layer's rows are (the same flags, read from a few kB in place of the layer's megabyte).
-    const nTags = lens.model.labelsFrom || !lens.selectedNeuronRow
-      ? (lens.neuronDetail ? neuronTags(flagsOf(lens.neuronDetail)) : [])
-      : neuronTags(lens.selectedNeuronRow[5]);
-    const expert = lens.selectedExpert;
-    if (expert?.kind === "routed") {
-      const hasPage = lens.index?.id === lens.modelId && !!lens.index.experts;
-      return [{ label: `Expert ${expert.expert}, channel ${expert.local}`, tip: `Channel ${expert.local} of ${expert.width}`,
-        ...(hasPage ? { href: lens.unitHref("experts", lens.layer, expert.expert) } : {}) }, ...nTags];
-    }
-    if (expert?.kind === "shared") {
-      return [{ label: `Shared expert, channel ${expert.local}`, tip: `Always on; channel ${expert.local} of ${expert.width}` }, ...nTags];
-    }
-    return lens.isSharedNeuron
-      ? [{ label: "Shared expert", tip: "Always on" }, ...nTags]
-      : nTags;
+    const pole = detail?.poles[lens.side], lag = (n = 0) => (n === 0 ? "at its token" : `${n} back`);
+    return [
+      ...placeTag,
+      ...(fittedAt(model, site, layer) ? [{ label: "Fitted", tip: `A direction fitted to its head's ${site === "ov" ? "output" : site === "k" ? "keys" : "queries"}: the model has no channel of its own here` }] : []),
+      // A K, Q or QK neuron's own kind says which attention it is in.
+      ...(site === "ov" ? attention : attention.filter(({ label }) => label === "Global attention")),
+      ...(site === "qk" && pole?.key ? [{ label: `Key ${lag(pole.key.lag)}, query ${lag(pole.lag)}`, tip: "Its convolution's largest tap, each side" }] : []),
+    ];
   });
   // Across a pruning (neuron-lens findings §20): a pruned model's unit names its parent, a parent's its child or that it
   // was cut. Heads stayed one-for-one in the same layers and indices, and so did their OV and QK neurons.
@@ -97,15 +80,9 @@
     if (!place) return null;
     const [child, parent] = place.role === "parent" ? [lens.model.name, place.model.name] : [place.model.name, lens.model.name];
     const pruned = `${child} was pruned from ${parent}.`;
-    if (place.unit === "heads" && place.head !== null) {
-      const id = headId(lens.model, lens.layer, place.head);
-      const tip = pruned;
-      return place.role === "parent"
-        ? { text: `From ${place.model.name} `, id, href: place.href, go: null, tip }
-        : { text: `Kept in ${place.model.name} as `, id, href: place.href, go: null, tip };
-    }
+    const id = place.neuron === null ? "" : unitId(place.model, place.kind, lens.layer, place.neuron);
+    if (place.kind === "head") return { text: place.role === "parent" ? `From ${place.model.name} ` : `Kept in ${place.model.name} as `, id, href: place.href, go: null, tip: pruned };
     const sure = place.status === "identified";
-    const id = place.neuron === null ? "" : (place.unit === "attn" ? attnId : place.unit === "query" ? queryId : neuronId)(lens.layer, place.neuron);
     if (place.status === "cut") return { text: `Cut from ${place.model.name}`, tip: pruned };
     if (place.status === "near-silent") {
       return place.role === "parent"
@@ -113,7 +90,7 @@
         : { text: `Kept in ${place.model.name} or cut`, tip: `${pruned} Not traced one by one.` };
     }
     const tip = sure ? pruned : `${pruned} Matched by weights alone.`;
-    const go = place.unit === "neurons" ? ([place.model.id, place.neuron] as const) : null;
+    const go = [place.model.id, place.neuron] as const;
     return place.role === "parent"
       ? { text: `${sure ? "From" : "Likely from"} ${place.model.name} `, id, href: place.href, go, tip }
       : { text: `${sure ? "Kept" : "Likely kept"} in ${place.model.name} as `, id, href: place.href, go, tip };
@@ -129,7 +106,7 @@
   // between the bar's rows, under a unit that is still the last one.
   let lastBand = untrack(() => lens.band);
   const shownBand = $derived.by(() => (tagsKnown ? (lastBand = lens.band) : lastBand));
-  const lineageKnown = $derived(tagsKnown && (lens.selected === null || !["neurons", "attn", "query"].includes(lens.unit) || !(lens.model.prunedFrom ?? lens.model.prunedInto) || lens.lineage?.key === lens.neuronKey));
+  const lineageKnown = $derived(tagsKnown && (lens.selected === null || !isNeuron(lens.kind) || !(lens.model.prunedFrom ?? lens.model.prunedInto) || lens.lineage?.key === lens.unitKey));
   let lastLineage: typeof lineage = null;
   const shownLineage = $derived.by(() => (lineageKnown ? (lastLineage = lineage) : lastLineage));
   const lineageWait = waiting(() => !lineageKnown);
@@ -174,19 +151,21 @@
     <Switch checked={translation.on} onchange={setTranslate} label="English" hint="Translate other languages" />
     <span class="gap" aria-hidden="true"></span>
     {#if where}<span class="meta where" class:last={!lens.order.length && whereWait.long} data-tip={keys.on ? "j, k to step" : undefined}><span aria-hidden="true"><MorphText text={where} /></span>{#if lens.order.length}<span class="sr-only">{lens.position + 1} of {lens.order.length}</span>{/if}</span>{/if}
-    <IconButton icon="up" label={`Previous ${noun}`} href={prev === null ? undefined : lens.unitHref(lens.unit, lens.layer, prev)} replace disabled={prev === null} />
-    <IconButton icon="down" label={`Next ${noun}`} href={next === null ? undefined : lens.unitHref(lens.unit, lens.layer, next)} replace disabled={next === null} />
+    <IconButton icon="up" label={`Previous ${noun}`} href={prev === null ? undefined : lens.unitHref(lens.kind, lens.layer, prev)} replace disabled={prev === null} />
+    <IconButton icon="down" label={`Next ${noun}`} href={next === null ? undefined : lens.unitHref(lens.kind, lens.layer, next)} replace disabled={next === null} />
     <IconButton icon={copied ? "check" : "link"} label={copied ? "Link copied" : "Copy link"} onclick={copy} />
   </div>
 </header>
 
 <style>
-  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-item); min-width: 0; }
-  .name { display: grid; gap: var(--s1); min-width: 0; }
+  /* The tools stand on the title's line and the tags have the whole width under both, so a kind with more to say of itself
+     (a QK neuron's steps back) moves nothing. */
+  .bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s1) var(--space-item); min-width: 0; }
+  .name { display: contents; }
   h2 { font: var(--type-heading); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; transition: opacity var(--glide) var(--ease); }
   /* Each tag's dot hangs in the gap before it, so a tag that wraps to the start of a line leaves its dot clipped off
      at the edge (4 px in, clear of a focus ring) rather than opening the line with it. */
-  .tags { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s4); clip-path: inset(-6px -6px -6px -4px); }
+  .tags { grid-area: 2 / 1 / auto / -1; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s4); clip-path: inset(-6px -6px -6px -4px); }
   /* A tag's words and its link share one inline span: a flex item's trailing space would collapse ("asL12n1954"). */
   .tag { position: relative; display: inline-flex; cursor: help; transition: opacity var(--glide) var(--ease); }
   /* The last unit's, once this one's have been long in coming. */
@@ -198,13 +177,13 @@
   .tag.up { cursor: pointer; }
   .lineage a, .up a { text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; transition: color var(--fast) var(--ease), text-decoration-color var(--fast) var(--ease); }
   @media (hover: hover) { .lineage a:hover, .up a:hover { color: var(--ink); text-decoration-color: var(--ink3); } }
-  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+  .tools { grid-area: 1 / 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
   .gap { width: var(--s2); }
   .where { margin-right: var(--s1); transition: opacity var(--glide) var(--ease); }
   /* Narrow, the switches take a row and the place in the list, previous, next and the link the next, together, rather
      than the link wrapping onto a row of its own. */
   @container unit (max-width: 600px) {
-    .tools { flex: 1 1 100%; row-gap: 0; }
+    .tools { grid-area: 3 / 1 / auto / -1; row-gap: 0; margin-top: calc(var(--space-item) - var(--s1)); }
     .gap { flex-basis: 100%; width: auto; height: 0; }
     .where { margin-right: auto; }
   }

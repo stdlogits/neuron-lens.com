@@ -2,9 +2,12 @@
   import Part from "../Part.svelte";
   import UnitLink from "./UnitLink.svelte";
   import { Token } from "@stdlogits/logprob";
-  import { headId, headline, loadChannelLabels, loadHeadLayer, loadNeuron, neuronId, type AttnLabel, type LensToken, type QueryLabel } from "../../lib/data";
-  import { MODELS, MODEL_ORDER, depthColor, headLetter } from "../../lib/models";
-  import { GROUPS, MATHS, ORDINALS, OWL } from "./specimens";
+  import { headline, loadLabels, type Labels, type LensToken } from "../../lib/data";
+  import { MODELS, MODEL_ORDER, depthColor } from "../../lib/models";
+  import { ATTENTION_SITES, SITE, hasSite, unitId, type NeuronSite } from "../../lib/units";
+  import { oneOfEach, readsFrom } from "../../explorer/unit/evidence";
+  import Mark from "../../explorer/UnitMark.svelte";
+  import { GROUPS, MATHS, ORDINALS, OWL, read } from "./specimens";
 
   // Two real units over five tokens, drawn in order of depth, each in its own depth's colour: an
   // illustration, since the neuron is Qwen3-8B's and the head Gemma 4 12B's. A stream rises from each
@@ -13,7 +16,7 @@
   // wide as its attention (to "owl" and "hawk", the pair it groups) but never wider than a stream, each
   // shading from the stream it leaves into the head's colour, and what it writes colours both's stream.
   // Beneath, the two units under the explorer's column names: what each fires on and (the head) attends
-  // to in the drawing, and what each writes, measured (the head) or read from its weights (the neuron).
+  // to in the drawing, and what each writes, read from its weights.
   // Pointing at a part of either lights up its part of the drawing.
   const TOKENS = ["the", "owl", "and", "hawk", "both"];
   const FIRED = 1;
@@ -29,28 +32,34 @@
   const headTint = depthColor(gemma, GROUPS.layer);
   const neuronTint = depthColor(qwen, OWL.layer);
 
-  // Finer units, where the catalog has its specimens' model: a gated head's channels, and the slots of a Gated
-  // DeltaNet layer's memory. Each is shown by its three labels, read without the vocabulary its reads need.
-  const gated = MODELS[MATHS.model];
-  const finer = MODEL_ORDER.includes(MATHS.model) && (gated.attn ?? 0) > 0 && !!gated.queryLayers;
-  const families = new Intl.ListFormat("en").format([...new Set(MODEL_ORDER.map((id) => MODELS[id]).filter((m) => m.queryLayers).map((m) => m.family))]);
-  let gate = $state<AttnLabel | null>(null);
-  let slot = $state<QueryLabel | null>(null);
+  // Attention's own neurons: every kind the listed models have, then two of them by their labels, where the catalog has
+  // the specimens' model, read without the vocabulary their reads need.
+  const listed = MODEL_ORDER.map((id) => MODELS[id]);
+  const FINER: Partial<Record<NeuronSite, string>> = {
+    q: "what a token looks for",
+    k: "what a token can be found by",
+    qk: "a slot of a memory: one token's key writes it, a later token's query reads it",
+    ov: "what is carried from there, and what it writes",
+  };
+  const finer = (["q", "k", "qk", "ov"] as const).filter((site) => ATTENTION_SITES.includes(site) && listed.some((m) => hasSite(m, site)));
+  const own = MODELS[MATHS.model];
+  const specimens = MODEL_ORDER.includes(MATHS.model) && hasSite(own, "qk");
+  const named = (has: (m: (typeof listed)[number]) => boolean) => new Intl.ListFormat("en").format([...new Set(listed.filter(has).map((m) => m.family))]);
+  const memories = named((m) => hasSite(m, "qk"));
+  const gated = named((m) => m.shape.some((layer) => layer.units.ov > 0 && !layer.fitted.includes("ov")));
+  let gate = $state<Labels | null>(null);
+  let slot = $state<Labels | null>(null);
 
   let copies = $state<LensToken[]>([]);
   let writes = $state<LensToken[]>([]);
   function load() {
-    if (finer) {
-      loadChannelLabels(MATHS.model, "attn", MATHS.layer, MATHS.a).then((labels) => { gate = (labels?.[0] as AttnLabel) ?? null; }, () => undefined);
-      loadChannelLabels(ORDINALS.model, "query", ORDINALS.layer, ORDINALS.q).then((labels) => { slot = (labels?.[0] as QueryLabel) ?? null; }, () => undefined);
+    if (specimens) {
+      loadLabels(MATHS.model, "ov", MATHS.layer, MATHS.unit).then((labels) => { gate = labels?.[0] ?? null; }, () => undefined);
+      loadLabels(ORDINALS.model, "qk", ORDINALS.layer, ORDINALS.unit).then((labels) => { slot = labels?.[0] ?? null; }, () => undefined);
     }
-    loadHeadLayer(GROUPS.model, GROUPS.layer).then((heads) => {
-      copies = headline(heads.find((h) => h.h === GROUPS.h)?.outRz ?? [], 5);
-    }, () => undefined);
-    loadNeuron(OWL.model, OWL.layer, OWL.n).then((detail) => {
-      const side = detail?.poles.find((p) => p.pole === 1);
-      writes = headline(side?.reads.find((r) => r.col === "write_R")?.tokens ?? [], 5);
-    }, () => undefined);
+    const first = (reads: Parameters<typeof oneOfEach>[0]) => headline(oneOfEach(reads, false)[0]?.tokens ?? [], 5);
+    read(GROUPS).then(({ poles }) => { copies = first(readsFrom(poles[0].reads, "ov_R", "ov_S")); }, () => undefined);
+    read(OWL).then(({ poles }) => { writes = first(readsFrom(poles[0].reads, "write_R")); }, () => undefined);
   }
 
   // The drawing's geometry, in pixels of its own width.
@@ -141,7 +150,8 @@
     <p>An <b>MLP neuron</b> works on one token at a time: when the token's stream points a certain way, it fires and contributes its own direction.</p>
     {#if pruned.length}<p>{new Intl.ListFormat("en").format(pruned.map(([child, parent]) => `${child.name} was cut down from ${parent.name}`))}, keeping every head and some of the MLP neurons, the quietest cut first. A neuron's page names the one it came from, or what became of it, and switching between the two models goes there.</p>{/if}
     <p>This is an illustration of both of them on five tokens. This is just an example: the MLP neuron is from {qwen.name} and the head is from {gemma.name}.</p>
-    {#if finer}<p>{families} have finer units as well. Their heads' output is gated channel by channel, so each channel is a unit, an <b>OV neuron</b>. Most of their layers also trade attention for a memory (a Gated DeltaNet) in which each key head (a QK head, which owns the query and key its value heads share) keeps a slot per channel: one token's key writes the slot and a later token's query reads it back. Each slot is a unit too, a <b>QK neuron</b>. A block, which owns weights, is named in capitals (an expert N, a softmax layer's Q heads, a DeltaNet's V heads and QK heads), and a unit in lower case (n, ov and qk).</p>{/if}
+    <p>Attention has neurons too, inside its heads. A <b>Q neuron</b> is something a token looks for and a <b>K neuron</b> something a token can be found by: a head looks where the two match. An <b>OV neuron</b> is something it carries from there.{#if memories}{" "}Most layers of {memories} keep a memory in attention's place (a Gated DeltaNet), whose slots are its <b>QK neurons</b>.{/if}</p>
+    <p>{#if gated}The heads of {gated} gate their output channel by channel, so each channel is an OV neuron as it stands.{" "}{/if}Elsewhere attention mixes its channels freely, so no one channel means anything: we fitted the directions its activations prefer, and a neuron found that way is marked <b>Fitted</b>.</p>
   {/snippet}
   <div class="spec">
     <figure
@@ -181,14 +191,14 @@
         <a
           class="node neuron"
           class:quiet={quiet("neuron")}
-          href="/{OWL.model}/L{OWL.layer}/n{OWL.n}"
+          href="/{OWL.model}/L{OWL.layer}/n{OWL.unit}"
           tabindex="-1"
           aria-hidden="true"
           style:left="{g.neuron.x}px"
           style:top="{g.neuron.y}px"
           style:width="{g.neuron.w}px"
           style:height="{g.neuron.h}px"
-          data-tip-title={neuronId(OWL.layer, OWL.n)}
+          data-tip-title={unitId(qwen, "mlp", OWL.layer, OWL.unit)}
           data-tip="Fires on “owl”"
           onpointerenter={() => (focus = "neuron")}
           onpointerleave={() => (focus = null)}
@@ -196,14 +206,14 @@
         <a
           class="node head"
           class:quiet={quiet("head")}
-          href="/{GROUPS.model}/L{GROUPS.layer}/{headLetter(MODELS[GROUPS.model], GROUPS.layer)}{GROUPS.h}"
+          href="/{GROUPS.model}/{unitId(gemma, "head", GROUPS.layer, GROUPS.unit).replace(/^L(\d+)/, "L$1/")}"
           tabindex="-1"
           aria-hidden="true"
           style:left="{g.head.x}px"
           style:top="{g.head.y}px"
           style:width="{g.head.w}px"
           style:height="{g.head.h}px"
-          data-tip-title={headId(MODELS[GROUPS.model], GROUPS.layer, GROUPS.h)}
+          data-tip-title={unitId(gemma, "head", GROUPS.layer, GROUPS.unit)}
           data-tip="At “both”, looks back at the pair it groups"
           onpointerenter={() => (focus = "head")}
           onpointerleave={() => (focus = null)}
@@ -235,12 +245,12 @@
             {/each}
           </dl>
           {#if kind.kind === "head"}
-            <UnitLink model={GROUPS.model} layer={GROUPS.layer} head={GROUPS.h} />
+            <UnitLink at={GROUPS} />
             <p class="says"><span class="verb">Fires on</span><span class="toks"><Token token=" both" /></span></p>
             <p class="says"><span class="verb">Attends to</span><span class="toks"><Token token=" owl" /><Token token=" hawk" i={1} /></span></p>
             <p class="says"><span class="verb">Writes</span><span class="toks">{#each copies as [token, count, flags], i (i)}<Token {token} {count} {flags} {i} />{/each}</span></p>
           {:else}
-            <UnitLink model={OWL.model} layer={OWL.layer} neuron={OWL.n} />
+            <UnitLink at={OWL} />
             <p class="says"><span class="verb">Fires on</span><span class="toks"><Token token=" owl" /></span></p>
             <p class="says"><span class="verb">Writes</span><span class="toks">{#each writes as [token, count, flags], i (i)}<Token {token} {count} {flags} {i} />{/each}</span></p>
           {/if}
@@ -248,29 +258,37 @@
       {/each}
     </div>
 
-    {#if finer}
+    <div class="finer">
+      <h3>A head's own neurons</h3>
+      <dl>
+        {#each finer as site (site)}
+          <div class="term"><dt><Mark {site} color={headTint} />{SITE[site].name}</dt><dd>{FINER[site]}</dd></div>
+        {/each}
+      </dl>
+    </div>
+    {#if specimens}
       <div class="pair" data-link-scope>
-        <div class="kind" style:--tint={depthColor(gated, MATHS.layer)} role="group" aria-label="OV neurons">
-          <h3>OV neurons split a gated head by channel</h3>
+        <div class="kind" style:--tint={depthColor(own, MATHS.layer)} role="group" aria-label="OV neurons">
+          <h3>OV neurons split what a head carries</h3>
           <dl>
             <div class="term"><dt><i class="mark dot" aria-hidden="true"></i>Gate</dt><dd>what opens it, at its own token</dd></div>
             <div class="term"><dt><i class="mark ribbon" aria-hidden="true"></i>Value</dt><dd>what it carries from where its head looks</dd></div>
           </dl>
-          <UnitLink model={MATHS.model} layer={MATHS.layer} attn={MATHS.a} />
-          <p class="says"><span class="verb">Fires on</span><span class="label">{gate?.fires ?? ""}</span></p>
-          <p class="says"><span class="verb">Attends to</span><span class="label">{gate?.attends ?? ""}</span></p>
-          <p class="says"><span class="verb">Writes</span><span class="label">{gate?.writes ?? ""}</span></p>
+          <UnitLink at={MATHS} />
+          <p class="says"><span class="verb">Fires on</span><span class="label">{gate?.fires?.[0] ?? ""}</span></p>
+          <p class="says"><span class="verb">Attends to</span><span class="label">{gate?.attends?.[0] ?? ""}</span></p>
+          <p class="says"><span class="verb">Writes</span><span class="label">{gate?.writes?.[0] ?? ""}</span></p>
         </div>
-        <div class="kind" style:--tint={depthColor(gated, ORDINALS.layer)} role="group" aria-label="QK neurons">
+        <div class="kind" style:--tint={depthColor(own, ORDINALS.layer)} role="group" aria-label="QK neurons">
           <h3>QK neurons are the slots of a memory</h3>
           <dl>
             <div class="term"><dt><i class="mark stream" aria-hidden="true"></i>Key</dt><dd>writes the slot</dd></div>
             <div class="term"><dt><i class="mark ribbon" aria-hidden="true"></i>Query</dt><dd>reads it back, later in the text</dd></div>
           </dl>
-          <UnitLink model={ORDINALS.model} layer={ORDINALS.layer} query={ORDINALS.q} />
-          <p class="says"><span class="verb">Fires on</span><span class="label">{slot?.query ?? ""}</span></p>
-          <p class="says"><span class="verb">Attends to</span><span class="label">{slot?.key ?? ""}</span></p>
-          <p class="says"><span class="verb">Writes</span><span class="label">{slot?.writes ?? ""}</span></p>
+          <UnitLink at={ORDINALS} />
+          <p class="says"><span class="verb">Fires on</span><span class="label">{slot?.fires?.[0] ?? ""}</span></p>
+          <p class="says"><span class="verb">Attends to</span><span class="label">{slot?.attends?.[0] ?? ""}</span></p>
+          <p class="says"><span class="verb">Writes</span><span class="label">{slot?.writes?.[0] ?? ""}</span></p>
         </div>
       </div>
     {/if}
@@ -325,6 +343,8 @@
   @media (prefers-reduced-motion: reduce) { :global(.rv-in) :is(.lane, .bead, .node, .write, .ribbon, .copy) { animation: none; } }
 
   /* ---------- the two kinds of unit, each with its real specimen */
+  .finer { display: grid; justify-items: start; gap: var(--s3); min-width: 0; }
+  .finer dt { color: var(--ink); }
   .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-item) var(--s7); }
   .kind { display: grid; align-content: start; justify-items: start; gap: var(--s3); min-width: 0; }
   h3 { font: var(--type-label); }

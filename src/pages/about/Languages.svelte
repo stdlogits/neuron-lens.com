@@ -2,16 +2,16 @@
   import Part from "../Part.svelte";
   import UnitLink from "./UnitLink.svelte";
   import { Context, LabelText, Swap, Switch, Token } from "@stdlogits/logprob";
-  import { headline, loadNeuron, type Pole } from "../../lib/data";
+  import { headline, type Pole } from "../../lib/data";
   import { MODELS, depthColor } from "../../lib/models";
   import { setTranslate, translation } from "../../lib/translate.svelte";
-  import { OWL } from "./specimens";
+  import { OWL, read } from "./specimens";
 
   // Other languages, live: the owl neuron's other side reads rot and rust in Chinese as much as in
   // English. The switch is the explorer's own, so what is chosen here carries over.
   let pole = $state<Pole | null>(null);
   let failed = $state(false);
-  const load = () => loadNeuron(OWL.model, OWL.layer, OWL.n).then((d) => { pole = d?.poles.find((p) => p.pole === -1) ?? null; failed = !pole; }, () => (failed = true));
+  const load = () => read(OWL).then(({ poles }) => { pole = poles[1]; }, () => (failed = true));
 
   const context = $derived(pole?.contexts.find((c) => c[1]) ?? null);
   const tokens = $derived(pole ? headline(pole.reads.find((r) => r.col === "write_R")?.tokens ?? [], 8) : []);
@@ -23,13 +23,13 @@
   {/snippet}
   <div class="spec">
     <div class="top">
-      <UnitLink model={OWL.model} layer={OWL.layer} neuron={OWL.n} />
+      <UnitLink at={OWL} />
       <Switch checked={translation.on} onchange={setTranslate} label="English" />
     </div>
     <Swap key={pole !== null}>
       {#if pole}
         <div class="body" data-link-scope>
-          <p class="title"><span class="head">Writes</span><span class="sign" aria-hidden="true">−</span><span class="sr-only">Minus side. </span><LabelText text={pole.label.writes} interactive /></p>
+          <p class="title"><span class="head">Writes</span><span class="sign" aria-hidden="true">−</span><span class="sr-only">Minus side. </span><LabelText text={pole.labels.writes?.[0] ?? ""} interactive /></p>
           {#if context}<Context {context} />{/if}
           <div class="toks">{#each tokens as [token, count, flags], i (i)}<Token {token} {count} {flags} {i} />{/each}</div>
         </div>

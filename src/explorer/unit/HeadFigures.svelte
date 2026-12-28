@@ -1,27 +1,27 @@
 <script lang="ts">
   import Facts from "./Facts.svelte";
+  import Figures from "./Figures.svelte";
   import Group from "./Group.svelte";
   import Pattern from "./Pattern.svelte";
-  import type { HeadDetail } from "../../lib/data";
-  import { ATTENDING, COPYING, headAttending, headCopying, headStrength, oftenFacts } from "./evidence";
+  import type { Detail } from "../../lib/data";
+  import type { ModelInfo } from "../../lib/models";
+  import { sharedAt } from "../../lib/units";
+  import { ATTENDING, COPYING, headAttending, headCopying } from "./evidence";
 
-  // A head's figures in one row: how often and how hard it fires, where it looks, how it attends and
-  // how much it copies. The About page draws them all; a head's Firings basket stops at where it
-  // looks (`weights` false), and its Weights basket has the other two under their columns.
-  let { head, groupSize, weights = true }: { head: HeadDetail; groupSize: number; weights?: boolean } = $props();
+  // A head's figures in one row: how often and how hard it fires, where it looks, and on the About page (`weights`) how it
+  // attends and how much it copies, which its own page has under its weights.
+  let { detail, model, weights = false }: { detail: Detail; model: ModelInfo; weights?: boolean } = $props();
+  const head = $derived(detail.head!);
 </script>
 
-<div class="figures">
-  <Group title="How often" tip="Share of tokens"><Facts facts={oftenFacts(head.act)} /></Group>
-  <Group title="How hard" tip="Output size"><Facts facts={headStrength(head)} /></Group>
+<Figures side={detail.poles[0]} site="head">
   <div class="pattern"><Group title="Pattern" tip="Known patterns"><Pattern pattern={head.pattern} /></Group></div>
   {#if weights}
-    <Group title="How it attends" tip={ATTENDING}><Facts facts={headAttending(head, groupSize)} /></Group>
+    <Group title="How it attends" tip={ATTENDING}><Facts facts={headAttending(head, sharedAt(model, detail.layer))} /></Group>
     <Group title="Copying" tip={COPYING}><Facts facts={headCopying(head)} /></Group>
   {/if}
-</div>
+</Figures>
 
 <style>
-  .figures { display: flex; flex-wrap: wrap; align-items: start; gap: var(--space-item) var(--s7); min-width: 0; }
   .pattern { flex: 0 1 240px; min-width: 200px; }
 </style>

@@ -1,13 +1,9 @@
-<script lang="ts" module>
-  export interface FaceRow { sign: string; name: string; cells: { label: string; confidence?: number; lent?: boolean }[]; tip?: string }
-
-</script>
-
 <script lang="ts">
   import { glide } from "@stdlogits/logprob";
   import LabelCell from "./LabelCell.svelte";
   import { useLens } from "../lens.svelte";
   import { MODELS, type ModelInfo } from "../../lib/models";
+  import type { FaceRow } from "./evidence";
 
   // The faces table: a sign column, then one column per label ("Fires on", "Writes"; heads add
   // "Attends to"). A neuron's two sides are tabs, the chosen one on a wash that glides between them;

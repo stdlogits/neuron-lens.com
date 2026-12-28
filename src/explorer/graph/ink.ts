@@ -28,8 +28,9 @@ export interface View { k: number; tx: number; ty: number }
 /** A title's glass: its box and corner radius in graph coordinates, and how visible the title is (0–1). */
 export interface Frost { x: number; y: number; w: number; h: number; r: number; alpha: number }
 /** A mark, centred at x, y, with its corner radius, as the glass sees it behind a title. */
-/** A mark as the glass sees it: `turn`, a QK neuron's diamond, is a square of side w/√2 turned 45° in its box. */
-export interface Mark { x: number; y: number; w: number; h: number; r: number; alpha: number; color: string; turn?: boolean }
+/** A mark as the glass sees it: `turn`, a diamond, is a square of side w/√2 turned 45° in its box, whole (a QK neuron) or
+ * its upper (a K neuron) or lower half (a Q neuron), which fills a box half as tall. */
+export interface Mark { x: number; y: number; w: number; h: number; r: number; alpha: number; color: string; turn?: "whole" | "upper" | "lower" }
 
 /** The glass: Logprob's tip, `paper` at 72% over what is behind it, blurred 20 px and saturated 1.6. A browser
  * blurs a backdrop within the element's own box, so what is behind a title fades to a haze of its own colours
@@ -298,12 +299,21 @@ export class Ink {
       behind.beginPath();
       if (m.turn) {
         behind.save();
-        behind.translate(m.x, m.y);
+        // A half is a window, its box, on the diamond standing on it.
+        if (m.turn !== "whole") {
+          behind.rect(m.x - m.w / 2, m.y - m.h / 2, m.w, m.h);
+          behind.clip();
+          behind.beginPath();
+        }
+        behind.translate(m.x, m.y + (m.turn === "whole" ? 0 : m.turn === "upper" ? m.h / 2 : -m.h / 2));
         behind.rotate(Math.PI / 4);
-        const side = Math.min(m.w, m.h) / Math.SQRT2;
+        const side = m.w / Math.SQRT2;
         behind.roundRect(-side / 2, -side / 2, side, side, m.r);
+        behind.fill();
         behind.restore();
-      } else behind.roundRect(m.x - m.w / 2, m.y - m.h / 2, m.w, m.h, m.r);
+        continue;
+      }
+      behind.roundRect(m.x - m.w / 2, m.y - m.h / 2, m.w, m.h, m.r);
       behind.fill();
     }
     behind.globalAlpha = 1;

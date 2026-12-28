@@ -1,20 +1,21 @@
 <script lang="ts">
   import { Icon } from "@stdlogits/logprob";
-  import { MODELS, bandOf, type ModelId } from "../../lib/models";
-  import { attnId, headId, neuronId, queryId } from "../../lib/data";
+  import { MODELS, bandOf } from "../../lib/models";
+  import { unitId } from "../../lib/units";
+  import type { Specimen } from "./specimens";
 
   // A specimen's name, which opens it in the explorer: its ID in the display face, then the model
   // and the depth it sits at.
-  let { model, layer, neuron, head, attn, query }: { model: ModelId; layer: number; neuron?: number; head?: number; attn?: number; query?: number } = $props();
+  let { at }: { at: Specimen } = $props();
 
-  const info = $derived(MODELS[model]);
-  const id = $derived(head !== undefined ? headId(info, layer, head) : attn !== undefined ? attnId(layer, attn) : query !== undefined ? queryId(layer, query) : neuronId(layer, neuron ?? 0));
-  const href = $derived(`/${model}/${id.replace(/^L(\d+)/, "L$1/")}`);
+  const info = $derived(MODELS[at.model]);
+  const id = $derived(unitId(info, at.site, at.layer, at.unit));
+  const href = $derived(`/${at.model}/${id.replace(/^L(\d+)/, "L$1/")}`);
 </script>
 
 <a class="unit" {href}>
   <span class="id">{id}</span>
-  <span class="where">{info.name} · {bandOf(info, layer).name}</span>
+  <span class="where">{info.name} · {bandOf(info, at.layer).name}</span>
   <span class="go" aria-hidden="true"><Icon name="right" size={14} /></span>
 </a>
 

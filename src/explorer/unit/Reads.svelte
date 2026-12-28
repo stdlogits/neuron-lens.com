@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Meter, MorphText, Swap, Token, stem } from "@stdlogits/logprob";
-  import { LENSES, type LensRead } from "../../lib/data";
+  import type { LensRead } from "../../lib/data";
   import { family, nth, readTip } from "./evidence";
   import { fit } from "./fit";
 
@@ -28,7 +28,7 @@
   {#each ordered as read (family(read.col))}
     <div class="read" class:quiet={quiet(read)}>
       <div class="rh">
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class="name" tabindex="0" data-tip={readTip(read) + (quiet(read) ? " Weak at this depth." : "")}><MorphText text={LENSES[read.col].name} numbers={false} /></span>
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class="name" tabindex="0" data-tip={readTip(read) + (quiet(read) ? " Weak at this depth." : "")}><MorphText text={read.lens.name} numbers={false} /></span>
         <Meter value={read.pct / 100} label={`${nth(read.pct)} percentile of ${scope}`} />
       </div>
       <div use:fit>

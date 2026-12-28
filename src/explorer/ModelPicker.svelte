@@ -4,6 +4,7 @@
   import { useLens } from "./lens.svelte";
   import { FAMILY_HOME, MODELS, MODEL_ORDER, kindOf, kindRank, parseSize, type ModelId, type ModelInfo } from "../lib/models";
   import { formatCount } from "../lib/data";
+  import { ATTENTION_SITES, totalOf } from "../lib/units";
 
   // The model, in three rows, the same for every model: its family, its size, and how far it was trained (post-trained
   // or base, or a family's named stage). Where all three fit as Logprob's pills they are pills, a row with one option
@@ -13,9 +14,9 @@
   const lens = useLens();
 
   const listed = MODEL_ORDER.map((id) => MODELS[id]);
-  // Its units a layer: neurons and OV neurons (or heads, where its attention has no gate).
-  const shape = ({ layers, mlp, heads, attn, media }: ModelInfo) =>
-    `${layers} layers of ${formatCount(mlp)} MLP neurons and ${attn ? `${formatCount(attn)} OV neurons` : `${heads} heads`}${media.length ? ", with images and sound" : ""}`;
+  // Its neurons: a layer's MLP's (each layer has as many), and every layer's attention's.
+  const shape = (model: ModelInfo) =>
+    `${model.layers} layers of ${formatCount(model.mlp)} MLP neurons, ${formatCount(ATTENTION_SITES.reduce((sum, site) => sum + totalOf(model, site), 0))} attention neurons${model.media.length ? ", with images and sound" : ""}`;
   const KIND_HINTS: Record<string, string> = {
     "Post-trained": "Trained to chat",
     Base: "Pretrained only",

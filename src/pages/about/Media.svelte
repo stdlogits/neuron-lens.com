@@ -2,11 +2,11 @@
   import Part from "../Part.svelte";
   import UnitLink from "./UnitLink.svelte";
   import { Icon, LabelText, Swap, Token } from "@stdlogits/logprob";
-  import { headline, loadIndex, loadMediaDoc, loadNeuron, mediaUrl, releaseMedia, type MediaDoc, type Pole } from "../../lib/data";
+  import { headline, loadIndex, loadMediaDoc, mediaUrl, releaseMedia, type MediaDoc, type Pole } from "../../lib/data";
   import { MODELS, depthColor, type Modality } from "../../lib/models";
   import { playOnly, sourceName } from "../../lib/media";
   import { translation } from "../../lib/translate.svelte";
-  import { APPLE } from "./specimens";
+  import { APPLE, read } from "./specimens";
 
   // One neuron of Gemma 4 met three ways: the word Apple in text, apples in the images it fires on
   // most, and apples in the sounds. Images and sounds this site may show are drawn; the rest are
@@ -29,9 +29,8 @@
 
   async function load() {
     try {
-      const [detail, index] = await Promise.all([loadNeuron(APPLE.model, APPLE.layer, APPLE.n), loadIndex(APPLE.model)]);
-      const side = detail?.poles.find((p) => p.pole === 1) ?? null;
-      if (!side) { failed = true; return; }
+      const [detail, index] = await Promise.all([read(APPLE), loadIndex(APPLE.model)]);
+      const side = detail.poles[0];
       const docs = (modality: Modality) => Promise.all((side.media?.[modality]?.top ?? []).map(async ([doc]): Promise<Item | null> => {
         const info = await loadMediaDoc(APPLE.model, modality, doc, index.docBlock).catch(() => null);
         return info ? { doc, info, url: null } : null;
@@ -100,11 +99,11 @@
     <p>Many of its MLP neurons reliably fire on the same concept across mediums. This one fires on not just the word apple, but also images of apples and speech recordings of the word.</p>
   {/snippet}
   <div class="spec">
-    <UnitLink model={APPLE.model} layer={APPLE.layer} neuron={APPLE.n} />
+    <UnitLink at={APPLE} />
     <Swap key={pole !== null}>
       {#if pole}
         <div class="body">
-          <p class="title"><span class="sign" aria-hidden="true">+</span><span class="sr-only">Plus side. </span><LabelText text={pole.label.fires} interactive /></p>
+          <p class="title"><span class="sign" aria-hidden="true">+</span><span class="sr-only">Plus side. </span><LabelText text={pole.labels.fires?.[0] ?? ""} interactive /></p>
 
           {#if image}
             <div class="block">

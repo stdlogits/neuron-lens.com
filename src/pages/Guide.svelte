@@ -22,10 +22,10 @@
 
 base = "hf://datasets/stdlogits/neuron-lens-qwen3/qwen3-8b"
 labels = pd.read_parquet(f"{base}/mlp_neurons/labels/L08.parquet")
-labels.query("neuron == 344 and pole == 1")[["fires", "fires_conf", "writes", "writes_conf"]]`;
+labels.query("unit == 344 and pole == 1")[["fires", "fires_conf", "writes", "writes_conf"]]`;
   const FIT = `uv pip install -e .
-python scripts/02_fit.py --lens R --model Qwen/Qwen3-8B --docs 1000 --device cuda
-python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cuda`;
+python scripts/pipeline/fit_lenses.py --lens R --model Qwen/Qwen3-8B --docs 1000 --device cuda
+python scripts/pipeline/fit_lenses.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cuda`;
   const CITE = `@software{neuron_lens_2026,
   title  = {neuron-lens: every MLP neuron and attention head of open language models},
   author = {a9lim and treetown},
@@ -47,7 +47,7 @@ python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cud
 
   <Part id="one-unit" title="Find out what a neuron does">
     {#snippet caption()}
-      <p>Every neuron and head of {COVERAGE} has an address. Open one, and its labels come first, then the evidence they were written from.</p>
+      <p>Every neuron and head of {COVERAGE} has an address. Open one, and its labels come first, then the evidence they were written from; a unit not labelled yet has the tokens it fires on in their place.</p>
     {/snippet}
     <ol class="steps">
       <li>Open the unit. <a class="prose-link" href="/qwen3-8b/L8/n344">/qwen3-8b/L8/n344</a> is MLP neuron 344 of layer 8 in Qwen3-8B, and <a class="prose-link" href="/qwen3-8b/L20/Q17">/qwen3-8b/L20/Q17</a> Q head 17 of layer 20. An ID typed into the explorer's search, such as L8n344, opens it too.</li>
@@ -56,13 +56,14 @@ python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cud
       <li>Note its depth band, beside its number. It says which read to trust at that depth; <a class="prose-link" href="/about">About</a> explains each.</li>
     </ol>
     <p>A neuron in these models has two sides, + and −, which often mean different things. The explorer opens the clearer one.</p>
+    <p>Attention has neurons of its own. A Q neuron is something a token looks for, a K neuron something a token can be found by, and an OV neuron what a head carries back; each page lists the K neurons a Q neuron matches, or the other way round, and the OV neurons read through them. Those marked <b>Fitted</b> are directions found in the head's activations, since its own channels mean nothing one at a time. Check its Stability before relying on one: how well a fit to only half of the text finds the same direction.</p>
   </Part>
 
   <Part id="search" title="Find the units behind an idea">
     {#snippet caption()}
       <p>The search reads every label, every read and every token a unit fires on, in any language.</p>
     {/snippet}
-    <p>Type a word or a phrase, such as owl, Bible, 圣经 or she, and the units it describes come back best first: MLP neurons, OV neurons, QK neurons, heads, experts, and tokens by their text.</p>
+    <p>Type a word or a phrase, such as owl, Bible, 圣经 or she, and the units it describes come back best first: MLP neurons, attention's OV, K, Q and QK neurons, heads, experts, and tokens by their text.</p>
     <p>Behaviours are found the same way. Search refusal, an assistant's identity or a language, then read each unit's firings before relying on its label.</p>
   </Part>
 
@@ -122,7 +123,7 @@ python scripts/02_fit.py --lens S --model Qwen/Qwen3-8B --docs 1000 --device cud
     </ul>
     <p>For another model built like the ones catalogued (Qwen3, dense or mixture-of-experts, Qwen3.5, Olmicro, Olmo Hybrid, OLMo 3, Gemma 4 and Pythia, training checkpoints included), fit both lenses:</p>
     <pre class="code" aria-label="Shell: fit the R-lens and the S-lens for a model">{FIT}</pre>
-    <p>A lens has no training objective: it is an average of exact linearizations over 1,000 documents, about three hours per lens for an 8B model on one H100. The rest of the pipeline reads every unit's activations, exact drivers, weights and firings in a few hours on one GPU, and <b>scripts/10_labels.py</b> labels every neuron and head with Claude Haiku 5.5 on the Batch API, about $53 for Qwen3-8B, from a card holding the reads that model's reading plan trusts at that depth and the unit's top firings. The labels were checked blind (<a class="prose-link" href="{FINDINGS}/labels.md#13-labels-from-the-evidence" rel="external noreferrer">§13</a>). A Mac runs everything but the fits and the GPU passes. The <a class="prose-link" href={REPO} rel="external noreferrer">README</a> lists each stage with its cost; a new architecture needs its geometry described in the package (neuron_lens/arch.py).</p>
+    <p>A lens has no training objective: it is an average of exact linearizations over 1,000 documents, about three hours per lens for an 8B model on one H100. The rest of the pipeline reads every unit's activations, exact drivers, weights and firings in a few hours on one GPU, and <b>scripts/pipeline/labels.py</b> labels the neurons and heads with Claude Haiku 5.5 on the Batch API, about $34 for Qwen3-8B, from a card holding the reads that model's reading plan trusts at that depth and the unit's top firings. The labels were checked blind (<a class="prose-link" href="{FINDINGS}/labels.md#13-labels-from-the-evidence" rel="external noreferrer">§13</a>). A Mac runs everything but the fits and the GPU passes. The <a class="prose-link" href={REPO} rel="external noreferrer">README</a> lists each stage with its cost; a new architecture needs its geometry described in the package (neuron_lens/arch.py).</p>
   </Part>
 
   <Part id="cite" title="Contribute, report a label, cite">

@@ -37,12 +37,12 @@
   const shade = (i: number) => byId?.shade[i] ?? NaN;
   const shown = (raw: string) => { const p = tokenParts(raw); return `${p.lead ? "·" : ""}${p.text}`; };
   const tip = (i: number) => ({ title: `t${i}`, body: shown(words!.list[i] ?? ""), sub: `Seen ${formatCount(byId!.count[i])} times` });
-  const open = (i: number, step: boolean) => go(lens.unitHref("tokens", 0, i), { replace: step });
+  const open = (i: number, step: boolean) => go(lens.unitHref("token", 0, i), { replace: step });
 </script>
 
 {#if ready && byId}
   <div class="tokens" in:fadeIn>
-    <PixelField n={byId.n} strength={shade} color="var(--tint)" selected={lens.unit === "tokens" ? lens.route.index : null} tall={TALL} {tip} {open}
+    <PixelField n={byId.n} strength={shade} color="var(--tint)" selected={lens.kind === "token" ? lens.route.index : null} tall={TALL} {tip} {open}
       {lit} label="Every kept token, by id" />
   </div>
 {:else}

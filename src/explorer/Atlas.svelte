@@ -1,117 +1,106 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import Scale from "./atlas/Scale.svelte";
-  import { anyMatch, matchKey, useLens } from "./lens.svelte";
-  import { ALL_ROWS, FAINT, byteStrengths, field, queryStrengths, strength } from "./atlas/levels";
+  import { anyMatch, headTitle, matchKey, useLens } from "./lens.svelte";
+  import { ALL_ROWS, FAINT, byteStrengths, stack, strength } from "./atlas/levels";
   import { FAST, GLIDE, IN, TIP_DELAY, ease, fadeOut, glide, hideTip, reducedMotion, showTip, type TipContent } from "@stdlogits/logprob";
-  import {
-    EXPERT_ROW, attnId, attnPoleId, expertId, formatCount, headId, keyHeadId, loadAttnRows, loadAttnWire, loadLayerIndex, loadPoleWire, loadQueryRows, loadQueryWire, neuronId, poleId, queryId,
-    queryPoleId, type ExpertRow, type HeadRow, type IndexRow, type Unit,
-  } from "../lib/data";
-  import { attnAt, depthColor, queryAt, type ModelId, type ModelInfo } from "../lib/models";
+  import { formatCount, loadRows, loadWire, percent, type BlockRow, type Row } from "../lib/data";
+  import { depthColor, type ModelId, type ModelInfo } from "../lib/models";
+  import { NEURON_SITES, SITE, attentionAt, blockId, blockOf, countAt, idOf, isNeuron, polesOf, unitId, type Kind, type NeuronSite, type Site } from "../lib/units";
   import { theme } from "../lib/theme";
 
   // The map of every layer, a column a layer. All draws every neuron of a layer as a field of cells in index order on a
-  // canvas, each as strong as the labeller was sure of it (`atlas/levels.ts`). On the Attention tab of a gated model it
-  // draws each layer's finest units (a9's idea, 2026-12-13): its OV neurons as a field, a Gated DeltaNet layer's
-  // QK neurons as a field above them (findings §34: the slots of its memory, as strong as the labeller was sure of
-  // each), and a layer with neither (Olmo Hybrid's softmax attention) its
-  // heads as bars. Experts are a field too, a cell each in expert order, as strong as the labeller was sure of it. An unlabelled model's are all faint. Heads are short bars, the surest at the top. Click a unit to open it, a column to open its layer; press and drag to scrub through layers. As
-  // a slider: ←/→ layer, ↑/↓ unit, Enter opens.
+  // canvas, each as strong as the labeller was sure of it (`atlas/levels.ts`): the MLP tab a layer's MLP neurons, the
+  // Attention tab its attention's in the order it runs them, what it matches by (K over Q neurons, or a DeltaNet layer's
+  // QK neurons) over what it carries (OV neurons), which starts at one height in every layer. Experts are a field too, a
+  // cell each in expert order. A kind not labelled yet draws by how far its firings agree, at half strength. Heads are short bars, in head order. Click a unit to
+  // open it, a column to open its layer; press and drag to scrub through layers. As a slider: ←/→ layer, ↑/↓ unit, Enter
+  // opens.
   const lens = useLens();
 
   // The plot's top and bottom padding (--s2) and the gap between bars, in px, for pointing.
   const PAD = 8;
   const GAP = 2;
 
-  // ---------- what the bars stand for
+  // ---------- what the plot draws
 
-  type Mode = "heads" | "all" | "easiest" | "experts" | "attn";
-  /** The kind of unit a mode's bars stand for (the Attention tab's All, `attn`, draws three kinds: its own). */
-  const UNIT_OF: Record<Mode, Unit> = { heads: "heads", all: "neurons", easiest: "neurons", experts: "experts", attn: "attn" };
-  /** The modes drawn as a field of cells, a unit each in index order: every neuron or OV neuron (and QK neuron)
-   * of a layer, or its experts. */
-  const isField = (m: Mode) => m === "all" || m === "experts" || m === "attn";
+  /** Fields (every MLP neuron, attention neuron or expert a cell) or bars (heads, or the easiest MLP neurons). */
+  type Mode = "mlp" | "attention" | "expert" | "head" | "easiest";
+  const isField = (m: Mode) => m === "mlp" || m === "attention" || m === "expert";
+  /** The kind of unit a mode's bars stand for. */
+  const BARS: Record<"head" | "easiest", Site> = { head: "head", easiest: "mlp" };
+  /** The kinds a layer's column stacks in a mode, top to bottom. */
+  const kindsAt = (m: Mode, model: ModelInfo, L: number): Site[] => (m === "attention" ? attentionAt(model, L) : m === "mlp" || m === "expert" ? (countAt(model, m, L) ? [m] : []) : []);
   /** A unit of the plot, and its kind. */
-  interface Hit { kind: Unit; index: number }
+  interface Hit { kind: Site; index: number }
   /** A bar: its unit, its opacity and its labels (for the tip). */
   interface Bar { unit: number; o: number; body?: string; sub?: string }
   /** What the plot draws: one model's units in one mode, and the place it marks (the selected unit's slot in its column). */
-  interface View { modelId: ModelId; model: ModelInfo; mode: Mode; ready: boolean; columns: Bar[][]; rows: number; layer: number; kind: Unit; unit: number | null; slot: number }
+  interface View { modelId: ModelId; model: ModelInfo; mode: Mode; ready: boolean; columns: Bar[][]; rows: number; layer: number; kind: Kind; unit: number | null; slot: number }
 
   const last = $derived(lens.model.layers - 1);
   const indexReady = $derived(lens.index?.id === lens.modelId);
-  const headsReady = $derived(lens.heads?.length === lens.totals.heads);
-  /** All: each confidence byte's strength, once every layer's scores and the model's top score are in. */
-  const byteStrength = $derived<Float32Array | null>(lens.scores?.length === lens.model.layers && indexReady ? byteStrengths(lens.index!.neurons.reduce((top, row) => Math.max(top, row[4]), 0)) : null);
-  const attnScores = $derived(lens.attnScores?.model === lens.modelId ? lens.attnScores.scores : null);
-  const attnStrength = $derived<Float32Array | null>(attnScores ? byteStrengths(attnScores.top) : null);
-  const queryScores = $derived(lens.queryScores?.model === lens.modelId ? lens.queryScores.scores : null);
-  const queryStrength = $derived<Float32Array | null>(queryScores ? queryStrengths(queryScores.top, queryScores.by) : null);
+  const heads = $derived(lens.blockRows("head"));
+  const experts = $derived(lens.blockRows("expert"));
+  /** Each kind of neuron the tab draws, once its scores are in: every layer's bytes, and what a byte draws as. */
+  const shades = $derived.by(() => {
+    const out: Partial<Record<NeuronSite, { layers: Uint8Array[]; table: Float32Array }>> = {};
+    for (const site of lens.fields) {
+      const scores = lens.scoresOf(site);
+      if (scores) out[site] = { layers: scores.layers, table: byteStrengths(lens.model, site, scores) };
+    }
+    return out;
+  });
+  const shaded = $derived(lens.fields.length > 0 && lens.fields.every((site) => shades[site]));
   /** The mode asked for, whether its units are in, and whether they failed (so there is nothing to wait for). */
+  const want = $derived<Mode>(lens.tab === "attention" ? (lens.grouped ? "head" : "attention") : lens.grouped ? "expert" : "mlp");
   // (All waits for the layer's rows too, which place its selected unit.)
-  const expertsReady = $derived(lens.experts?.model === lens.modelId);
-  const want = $derived<Mode>(lens.tab === "heads" ? (lens.grouped || !lens.model.attn ? "heads" : "attn") : lens.grouped ? "experts" : "all");
-  /** A gated model with layers that have no OV neurons, whose heads its All draws. */
-  const headless = (model: ModelInfo) => !!model.attn && Array.from({ length: model.layers }, (_, L) => L).some((L) => !attnAt(model, L));
-  /** The Attention tab's All: every OV neuron's shade, every QK neuron's (a DeltaNet model), and the heads of
-   * a layer with neither. */
-  const attnReady = $derived(attnStrength !== null && (!lens.model.query || queryStrength !== null) && (!headless(lens.model) || headsReady));
-  const wanted = $derived(want === "heads" ? headsReady : want === "experts" ? expertsReady
-    : want === "all" ? byteStrength !== null && lens.selected !== null : attnReady && lens.selected !== null);
-  const failed = $derived(lens.failed || (want === "heads" ? lens.failures.includes(lens.headIndexKey) : want === "experts" ? lens.failures.includes(lens.expertIndexKey)
-    : want === "all" ? lens.failures.some((key) => key === lens.scoresKey || key === lens.rowsKey)
-    : lens.failures.some((key) => key === lens.attnScoresKey || key === lens.attnRowsKey || (!!lens.model.query && key === lens.queryScoresKey))));
-  // All shows the neurons the labeller was surest of as bars until every layer's scores are in. On most connections those
-  // come a moment later, so the bars stand in only once the field has been waited for a while (or won't come at all):
-  // else one plot began to arrive and gave way to another at once.
+  const wanted = $derived(want === "head" ? heads !== null : want === "expert" ? experts !== null : shaded && lens.selected !== null);
+  const failed = $derived(lens.failed || (want === "head" || want === "expert" ? lens.blocksLost(want)
+    : lens.fields.some(lens.scoresLost) || (isNeuron(lens.kind) && lens.rowsLost(lens.kind))));
+  // The MLP tab's All shows the neurons the labeller was surest of as bars until every layer's scores are in. On most
+  // connections those come a moment later, so the bars stand in only once the field has been waited for a while (or won't
+  // come at all): else one plot began to arrive and gave way to another at once.
   const PATIENCE = 400;
-  const mode = $derived<Mode>(want === "all" && !byteStrength ? "easiest" : want);
+  const mode = $derived<Mode>(want === "mlp" && !shaded ? "easiest" : want);
   let waited = $state(false);
   $effect(() => {
     if (mode !== "easiest" || !indexReady || waited) return;
     const timer = setTimeout(() => (waited = true), PATIENCE);
     return () => clearTimeout(timer);
   });
-  const ready = $derived(mode === "heads" ? headsReady : mode === "experts" ? expertsReady : mode === "attn" ? attnReady : mode === "all" || (indexReady && (waited || failed)));
+  const ready = $derived(mode === "head" ? heads !== null : mode === "expert" ? experts !== null : mode === "easiest" ? indexReady && (waited || failed) : shaded);
 
-  function byLayer<T extends IndexRow | HeadRow>(rows: T[], col: number, asc = false): T[][] {
+  /** Rows by layer, in the order given. */
+  function byLayer<T extends { layer: number }>(rows: T[]): T[][] {
     const out: T[][] = Array.from({ length: lens.model.layers }, () => []);
-    for (const row of rows) out[row[0]]?.push(row);
-    for (const column of out) column.sort((a, b) => asc ? (a[col] as number) - (b[col] as number) : (b[col] as number) - (a[col] as number));
+    for (const row of rows) out[row.layer]?.push(row);
     return out;
   }
-  const neuronColumns = $derived(byLayer(indexReady ? lens.index!.neurons : [], 4));
-  const headColumns = $derived(byLayer(headsReady ? lens.heads! : [], 1, true));
-  const expertColumns = $derived(byLayer(expertsReady ? lens.experts!.rows as unknown as IndexRow[] : [], 1, true) as unknown as ExpertRow[][]);
-  /** An expert's strength: how sure the labeller was of it, as a head's; faint before labels, as every unit of an
-   * unlabelled model is (its tip still says how often the router chooses it). */
-  const expertsLabelled = $derived(expertsReady && lens.experts!.rows.some((row) => row[EXPERT_ROW.score] > 0));
-  const expertStrength = (row: ExpertRow) => strength("head", row[EXPERT_ROW.score] || 0);
+  const easiest = $derived(byLayer([...(indexReady ? lens.index!.sites.mlp?.easiest ?? [] : [])].sort((a, b) => b.score - a.score)));
+  const headColumns = $derived(byLayer(heads ?? []));
+  const expertColumns = $derived(byLayer(experts ?? []));
+  const shadeOf = (row: BlockRow) => strength(lens.model, row.site, row.score || 0, lens.labelled(row.site));
 
   // A search narrows the map: what it finds keeps its place at full strength, everything else fades.
-  const matches = $derived(want === "heads" ? lens.matches.heads : want === "attn" ? lens.matches.attn
-    : want === "experts" ? lens.matches.experts : lens.matches.neurons);
-  /** Whether a search lights anything the plot draws (the Attention tab's All draws three kinds). */
-  const searching = $derived(want === "attn" ? lens.matches.attn.size + lens.matches.query.size + lens.matches.heads.size > 0 : matches.size > 0);
+  const matches = $derived(lens.matches.units);
+  /** The kinds the plot draws, and whether a search lights any of them. */
+  const drawn = $derived<Site[]>(want === "head" || want === "expert" ? [want] : lens.fields);
+  const searching = $derived(drawn.some((site) => matches[site].size > 0));
   function opacity(s: number, matched: boolean) {
     if (searching) return matched ? 1 : FAINT;
     return FAINT + (1 - FAINT) * s;
   }
 
-  // A field names a unit from its layer's full index (neurons', OV neurons' or QK neurons'), loaded the first
-  // time it's wanted.
-  type Kind = "neurons" | "attn" | "query";
-  let known = $state.raw<Record<string, IndexRow[]>>({});
+  // A field names a neuron from its layer's rows, loaded the first time they're wanted.
+  let known = $state.raw<Record<string, Row[]>>({});
   const asked = new Set<string>();
   // A layer's rows are megabytes: the last few layers looked at are kept (and the current one), the rest read again if asked.
   const KNOWN = 8;
   let order: string[] = [];
-  const keep = (kind: Kind, layer: number, rows: IndexRow[]) => {
-    const byIndex: IndexRow[] = [];
-    for (const row of rows) byIndex[row[1]] = row;
-    const key = `${kind}:${layer}`, current = `${kind}:${lens.layer}`;
-    const next = { ...known, [key]: byIndex };
+  const keep = (site: NeuronSite, layer: number, rows: Row[]) => {
+    const key = `${site}:${layer}`, current = `${site}:${lens.layer}`;
+    const next = { ...known, [key]: rows };
     order = [...order.filter((k) => k !== key), key];
     while (order.length > KNOWN) {
       const old = order.find((k) => k !== current)!;
@@ -124,19 +113,19 @@
   /** Layers whose rows didn't load: a unit there is named by its own records, or by its ID alone. */
   const lost = new Set<string>();
   const again = (layer: number) => { if (pointed?.layer === layer) point(pointed.layer, pointed.slot, pointed.along, pointed.x, pointed.y, true); };
-  function peek(kind: Kind, layer: number) {
-    const model = lens.modelId;
-    if (known[`${kind}:${layer}`] || asked.has(`${model}:${kind}:${layer}`)) return;
-    asked.add(`${model}:${kind}:${layer}`);
-    (kind === "attn" ? loadAttnRows : kind === "query" ? loadQueryRows : loadLayerIndex)(model, layer).then((rows) => {
+  function peek(site: NeuronSite, layer: number) {
+    const model = lens.modelId, key = `${site}:${layer}`;
+    if (known[key] || asked.has(`${model}:${key}`)) return;
+    asked.add(`${model}:${key}`);
+    loadRows(model, site, layer).then((rows) => {
       if (lens.modelId !== model) return;
-      lost.delete(`${kind}:${layer}`);
-      keep(kind, layer, rows);
+      lost.delete(key);
+      keep(site, layer, rows);
       again(layer);
     }, () => {
-      asked.delete(`${model}:${kind}:${layer}`);
+      asked.delete(`${model}:${key}`);
       if (lens.modelId !== model) return;
-      lost.add(`${kind}:${layer}`);
+      lost.add(key);
       again(layer);
     });
   }
@@ -148,27 +137,24 @@
   /** A unit's two labels by its own records, while its layer's rows are on their way: null once asked and until in
    * (or where they can't be had). */
   const lone = new Map<string, [string, string] | null>();
-  function own(kind: Kind, layer: number, unit: number) {
-    const model = lens.modelId, key = `${kind}:${layer}:${unit}`;
-    if (known[`${kind}:${layer}`] || lone.has(key)) return;
+  function own(site: NeuronSite, layer: number, unit: number) {
+    const { modelId, model } = lens, key = `${site}:${layer}:${unit}`;
+    if (known[`${site}:${layer}`] || lone.has(key)) return;
     if (lone.size > 256) lone.clear();
     lone.set(key, null);
-    const per = (of: "attn" | "query") => (lens.index?.id === model ? lens.index[of === "attn" ? "ov" : "qk"]?.perLayer : undefined) ?? lens.model[of] ?? 1;
-    const side = (sign: 1 | -1) => kind === "attn" ? loadAttnWire(model, attnPoleId(per("attn"), layer, unit, sign), true)
-      : kind === "query" ? loadQueryWire(model, queryPoleId(per("query"), layer, unit, sign), true) : loadPoleWire(model, poleId(lens.model.mlp, layer, unit, sign), true);
-    // A neuron with one side has one record.
-    Promise.all(kind === "neurons" && lens.model.poles === 1 ? [side(1)] : [side(1), side(-1)]).then(([plus, minus]) => {
-      if (lens.modelId !== model) return;
+    const signs = polesOf(model, site) === 1 ? [1] : [1, -1];
+    Promise.all(signs.map((sign) => loadWire(modelId, idOf(model, site, layer, unit, sign), true))).then(([plus, minus]) => {
+      if (lens.modelId !== modelId) return;
       lone.set(key, [plus.title, minus?.title ?? ""]);
-      if (pointed?.unit === unit && pointed.kind === kind) again(layer);
+      if (pointed?.unit === unit && pointed.kind === site) again(layer);
     }, () => {});
   }
   /** A field's unit's two labels: its layer's rows', its own records', or (null) still on their way. */
-  function labelsOf(kind: Kind, layer: number, unit: number): [string | undefined, string | undefined] | null {
-    const rows = known[`${kind}:${layer}`];
-    if (rows) return [rows[unit]?.[2], rows[unit]?.[3]];
-    peek(kind, layer);
-    return lone.get(`${kind}:${layer}:${unit}`) ?? (lost.has(`${kind}:${layer}`) ? [undefined, undefined] : null);
+  function labelsOf(site: NeuronSite, layer: number, unit: number): [string | undefined, string | undefined] | null {
+    const rows = known[`${site}:${layer}`];
+    if (rows) return [rows[unit]?.plus, rows[unit]?.minus];
+    peek(site, layer);
+    return lone.get(`${site}:${layer}:${unit}`) ?? (lost.has(`${site}:${layer}`) ? [undefined, undefined] : null);
   }
   $effect(() => {
     void lens.modelId;
@@ -176,20 +162,14 @@
   });
   // The current layer's rows, which the lens loads anyway.
   $effect(() => {
-    const rows = lens.layerRows;
-    if (rows?.model === lens.modelId && !untrack(() => known[`neurons:${rows.layer}`])) untrack(() => keep("neurons", rows.layer, rows.rows));
-  });
-  $effect(() => {
-    const rows = lens.attnRows;
-    if (rows?.model === lens.modelId && !untrack(() => known[`attn:${rows.layer}`])) untrack(() => keep("attn", rows.layer, rows.rows));
-  });
-  $effect(() => {
-    const rows = lens.queryRows;
-    if (rows?.model === lens.modelId && !untrack(() => known[`query:${rows.layer}`])) untrack(() => keep("query", rows.layer, rows.rows));
+    for (const site of NEURON_SITES) {
+      const rows = lens.rowsOf(site);
+      if (rows && !untrack(() => known[`${site}:${lens.layer}`])) untrack(() => keep(site, lens.layer, rows));
+    }
   });
 
-  /** The plot's height in bars: the length most columns share. A column the catalog gives a unit more (Qwen3-8B's
-   * L8 keeps the site's own owl among its most legible) packs its bars a little closer rather than standing taller. */
+  /** The plot's height in bars: the length most columns share. A column the catalog gives a unit more packs its bars a
+   * little closer rather than standing taller. */
   function usual(columns: Bar[][]): number {
     const seen = new Map<number, number>();
     for (const column of columns) seen.set(column.length, (seen.get(column.length) ?? 0) + 1);
@@ -200,31 +180,33 @@
     return longest - best <= 2 ? Math.max(1, best) : longest;
   }
 
-  const formatShare = (share: number) => (share >= 0.1 ? `${Math.round(share * 100)}%` : share >= 0.001 ? `${(share * 100).toFixed(1)}%` : `1 in ${formatCount(Math.round(1 / share))}`);
+  const formatShare = (share: number) => (share >= 0.1 ? percent(share) : share >= 0.001 ? `${(share * 100).toFixed(1)}%` : `1 in ${formatCount(Math.round(1 / share))}`);
 
   /** What there is to draw now, from what has loaded. */
   const fresh = $derived.by<View>(() => {
+    const { model, modelId, layer, kind } = lens;
     let columns: Bar[][] = [];
-    if (ready && mode === "heads") columns = headColumns.map((column) => column.map((row) => ({ unit: row[1], o: opacity(strength("head", row[10]), matches.has(matchKey(row[0], row[1]))), body: row[3], sub: row[4] })));
-    else if (ready && mode === "easiest") columns = neuronColumns.map((column) => column.map((row) => ({ unit: row[1], o: opacity(strength("neuron", row[4]), matches.has(matchKey(row[0], row[1]))), body: row[2], sub: row[3] })));
-    // The Attention tab's All: the heads of a layer with neither OV neurons nor QK neurons.
-    else if (ready && mode === "attn") columns = headColumns.map((column, L) => attnAt(lens.model, L) ? [] : column.map((row) => ({ unit: row[1], o: opacity(strength("head", row[10]), lens.matches.heads.has(matchKey(row[0], row[1]))), body: row[3], sub: row[4] })));
-    // A unit shown in its head or expert marks that head's or expert's bar (a QK neuron in its key head, the head that
-    // stands for the key head).
-    const unit = lens.group && UNIT_OF[mode] !== lens.unit ? lens.group.head ?? lens.group.index : lens.selected;
-    const barred = !isField(mode) || (mode === "attn" && lens.unit === "heads");
-    const slot = unit === null || !barred ? -1 : columns[lens.layer]?.findIndex((item) => item.unit === unit) ?? -1;
+    if (ready && mode === "head") columns = headColumns.map((column) => column.map((row) => ({
+      unit: row.unit, o: opacity(shadeOf(row), matches.head.has(matchKey(row.layer, row.unit))),
+      body: row.labels.fires?.[0] || headTitle(row, model), sub: row.labels.attends?.[0],
+    })));
+    else if (ready && mode === "easiest") columns = easiest.map((column) => column.map((row) => ({
+      unit: row.unit, o: opacity(strength(model, "mlp", row.score, true), matches.mlp.has(matchKey(row.layer, row.unit))), body: row.plus, sub: row.minus,
+    })));
+    // A neuron shown in its head or expert marks that head or expert (a K or QK neuron, the first head reading it).
+    const unit = lens.grouped ? lens.marked : lens.selected;
+    const slot = unit === null || isField(mode) ? -1 : columns[layer]?.findIndex((item) => item.unit === unit) ?? -1;
     // With nothing to draw yet (a first load, before the index or the heads are in; an unlabelled model, which has no
     // easiest bars to show while its field loads) the plot stands at the height it will have, rather than growing
     // under the reader when they arrive: All's is the field's, which its easiest bars share, and the heads' is a
     // layer's heads.
-    const rows = isField(mode) || want === "all" ? ALL_ROWS : columns.some((column) => column.length) ? usual(columns) : lens.model.heads;
-    return { modelId: lens.modelId, model: lens.model, mode, ready, columns, rows, layer: lens.layer, kind: lens.unit, unit, slot };
+    const rows = want !== "head" ? ALL_ROWS : columns.some((column) => column.length) ? usual(columns) : Math.max(...model.shape.map((at) => at.units.head));
+    return { modelId, model, mode, ready, columns, rows, layer, kind: lens.grouped ? want as Site : kind, unit, slot };
   });
 
   // Another model, or another mode, keeps the plot as it is until its units are in, so the bars move from
   // the old into the new rather than emptying between them. (A mode that draws the same model's units the same
-  // way doesn't wait: All mode shows the easiest neurons while its scores load.)
+  // way doesn't wait: the easiest neurons show while All's scores load.)
   let kept: View | null = null;
   const view = $derived.by<View>(() => {
     const next = fresh;
@@ -251,59 +233,28 @@
     return n > view.rows ? (view.rows * pitch - GAP - bar) / (n - 1) : pitch;
   };
 
-  // ---------- All mode: every neuron a cell, in neuron order, across the bars' width of its column
-
+  // The fields: every unit a cell, in index order, across the bars' width of its layer's column.
   const share = $derived(narrow ? 0.7 : 0.62);
-  /** Cells to a layer: its neurons, OV neurons or experts. */
-  const perLayer = $derived(view.mode === "experts" ? view.model.experts ?? 0 : view.mode === "attn" ? view.model.attn ?? 0 : view.model.mlp);
-  const grid = $derived(field(perLayer, (width / count) * share, height - PAD * 2));
+  /** The mode the fields are laid out for: while All's is still to come, the one a tap already opens units of. */
+  const laid = $derived(view.mode === "easiest" ? "mlp" as const : view.mode);
+  const plan = $derived(stack(layers.map((L) => kindsAt(laid, view.model, L).map((site) => ({ site, n: countAt(view.model, site, L) }))), (width / count) * share, height - PAD * 2));
   const left = (L: number) => (L + (1 - share) / 2) * (width / count);
-  /** A neuron's cell, in px from the plot's corner. */
-  const cell = (L: number, i: number) => ({ x: left(L) + (i % grid.g) * grid.cw, y: PAD + Math.floor(i / grid.g) * grid.ch });
-  // The Attention tab's All: a DeltaNet layer's QK neurons above its OV neurons, every cell of one size across
-  // the atlas, a small gap between the two kinds. The OV neurons stand in one band at the same height in every
-  // layer, a full attention layer leaving the QK neurons' band empty (a9's pick, 2026-12-13, over each layer drawn
-  // from its top).
-  const BAND_GAP = 4;
-  const memory = $derived(view.mode === "attn" && (view.model.query ?? 0) > 0);
-  const bands = $derived.by(() => {
-    const q = memory ? view.model.query ?? 0 : 0;
-    const h = height - PAD * 2 - (q ? BAND_GAP : 0);
-    const { g, cw } = field(q + (view.model.attn ?? 0), (width / count) * share, h);
-    const top = Math.ceil(q / g);
-    return { g, cw, ch: h / (top + Math.ceil((view.model.attn ?? 0) / g)), top };
-  });
-  /** How far below the plot's padding the OV neurons start: below the QK neurons' band and the gap. */
-  const attnTop = $derived(bands.top ? bands.top * bands.ch + BAND_GAP : 0);
-  /** A unit's cell in the Attention tab's All, in px from the plot's corner. */
-  const cellOf = (kind: Unit, L: number, i: number) => ({ x: left(L) + (i % bands.g) * bands.cw, y: PAD + (kind === "query" ? 0 : attnTop) + Math.floor(i / bands.g) * bands.ch });
-  /** A field's cell size. */
-  const cellSize = $derived(view.mode === "attn" ? { cw: bands.cw, ch: bands.ch } : { cw: grid.cw, ch: grid.ch });
-  /** A unit's cell centre, in either kind of field. */
-  const centre = (kind: Unit, L: number, i: number) => {
-    const at = view.mode === "attn" ? cellOf(kind, L, i) : cell(L, i);
-    return { x: at.x + cellSize.cw / 2, y: at.y + cellSize.ch / 2 };
-  };
-  /** How many units of a kind a layer has in the Attention tab's All. */
-  const countOf = (kind: Unit, L: number) => (kind === "query" ? queryAt(view.model, L) : kind === "attn" ? attnAt(view.model, L) : 0);
-  /** A full attention layer's empty band, where a DeltaNet layer has its QK neurons. */
-  const noMemory = (L: number, y: number) => memory && !queryAt(view.model, L) && y >= PAD && y < PAD + bands.top * bands.ch;
+  /** A unit's cell centre, in px from the plot's corner, or null where the field has none. */
+  function centre(kind: Kind, L: number, i: number) {
+    const band = plan.layers[L]?.find(({ site }) => site === kind);
+    if (!band || i < 0 || i >= band.n || width === 0) return null;
+    return { x: left(L) + ((i % plan.g) + 0.5) * plan.cw, y: PAD + band.y + (Math.floor(i / plan.g) + 0.5) * plan.ch };
+  }
   /** The unit whose cell holds a point of the plot, if any. Across its column's width (as a bar is), the nearest
    * cell of the row: the field fills only the middle of a column, and a point beside it is no less on that row. */
   function cellAt(L: number, x: number, y: number): Hit | null {
-    if (view.mode === "attn") {
-      const { g, cw, ch } = bands;
-      const cx = Math.max(0, Math.min(g - 1, Math.floor((x - left(L)) / cw)));
-      const top = attnTop;
-      const kind: Unit = y < PAD + top - BAND_GAP / 2 ? "query" : "attn";
-      if (kind === "query" && !queryAt(view.model, L)) return null;
-      const i = Math.max(0, Math.floor((y - PAD - (kind === "query" ? 0 : top)) / ch)) * g + cx;
-      return i < countOf(kind, L) ? { kind, index: i } : null;
+    const { g, cw, ch } = plan;
+    const cx = Math.max(0, Math.min(g - 1, Math.floor((x - left(L)) / cw)));
+    for (const { site, n, y: top } of plan.layers[L] ?? []) {
+      const cy = Math.floor((y - PAD - top) / ch), i = cy * g + cx;
+      if (cy >= 0 && i < n) return { kind: site, index: i };
     }
-    const cx = Math.max(0, Math.min(grid.g - 1, Math.floor((x - left(L)) / grid.cw)));
-    const cy = Math.max(0, Math.floor((y - PAD) / grid.ch));
-    const i = cy * grid.g + cx;
-    return i < perLayer ? { kind: UNIT_OF[view.mode], index: i } : null;
+    return null;
   }
 
   /** A field's canvases, one a layer. */
@@ -331,42 +282,37 @@
     return [r, g, b];
   }
 
-  // Each neuron's opacity, as the bars': lit by a search; a cell takes the brightest neuron that falls in it.
+  // Each unit's opacity, as the bars': lit by a search; a pixel takes the brightest unit that falls in it.
   $effect(() => {
     if (!isField(view.mode) || holding || !sheet || !probe || width === 0) return;
-    if (view.mode === "all" ? !byteStrength || !lens.scores : view.mode === "attn" ? !attnStrength || !attnScores || (memory && (!queryStrength || !queryScores))
-      : !expertsReady) return;
+    if (view.mode === "expert" ? !experts : !shaded) return;
     void theme.mode;
     const scale = dpr;
     const H = Math.round(height * scale);
-    /** A search's matches of a kind, by layer. */
-    const byLayer = (keys: Set<string>) => {
-      const out = new Map<number, Set<number>>();
-      for (const key of keys) {
-        const [L, i] = key.split(":").map(Number);
-        if (!out.has(L)) out.set(L, new Set());
-        out.get(L)!.add(i);
-      }
-      return out;
-    };
-    const hits = byLayer(view.mode === "attn" ? lens.matches.attn : matches);
-    const queryHits = view.mode === "attn" ? byLayer(lens.matches.query) : null;
     // A sparse model's field is five million cells: everything a cell needs is read here, once, and nothing in the
     // loops below reads the page's state (a read a cell held the page for half a second).
-    /** A table of strengths as pixel alphas, for cells no search lights. */
-    const alphas = (strengths: ArrayLike<number>) => Uint8Array.from(strengths, (s) => Math.round(255 * opacity(s, false)));
-    const found = searching;
+    const { mode } = view, model = view.model, { g, cw, ch, layers: bands } = plan, found = searching;
+    /** A search's matches of each kind the plot draws, by layer. */
+    const hits = new Map<string, Set<number>>();
+    for (const site of drawn) for (const key of matches[site]) {
+      const [L, i] = key.split(":"), at = `${site}${L}`;
+      if (!hits.has(at)) hits.set(at, new Set());
+      hits.get(at)!.add(Number(i));
+    }
+    /** Each kind's strengths as pixel alphas, for cells no search lights. */
+    const alphas = Object.fromEntries(Object.entries(shades).map(([site, { table }]) => [site, Uint8Array.from(table, (s) => Math.round(255 * opacity(s, false)))]));
     /** Each cell's alpha: its byte's, or full where a search lights it. */
-    const shade = (bytes: Uint8Array, table: Uint8Array, lit: Set<number> | undefined) => {
-      const out = new Uint8Array(bytes.length);
+    const cellsOf = (site: Site, L: number): Uint8Array => {
+      const lit = found ? hits.get(`${site}${L}`) : undefined;
+      if (mode === "expert") return Uint8Array.from(expertColumns[L] ?? [], (row, i) => Math.round(255 * opacity(shadeOf(row), lit?.has(i) ?? false)));
+      const bytes = shades[site as NeuronSite]!.layers[L] ?? new Uint8Array(), table = alphas[site], out = new Uint8Array(bytes.length);
       for (let i = 0; i < out.length; i += 1) out[i] = table[bytes[i]];
-      if (found && lit) for (const i of lit) if (i < out.length) out[i] = 255;
+      if (lit) for (const i of lit) if (i < out.length) out[i] = 255;
       return out;
     };
-    /** Cells down from y0, a row of them across the spans of pixels `xs`, each ch tall, the i-th at alpha `cells[i]` (a
-     *  pixel taking its brightest cell). */
-    const paint = ({ data: px, width: W }: ImageData, cells: Uint8Array, xs: number[], y0: number, ch: number, [r, gr, b]: [number, number, number]) => {
-      const g = xs.length - 1;
+    /** Cells down from y0, a row of them across the spans of pixels `xs`, the i-th at alpha `cells[i]` (a pixel taking
+     *  its brightest cell). */
+    const paint = ({ data: px, width: W }: ImageData, cells: Uint8Array, xs: number[], y0: number, [r, gr, b]: [number, number, number]) => {
       for (let cy = 0, i = 0; i < cells.length; cy += 1) {
         const ya = Math.floor((y0 + cy * ch) * scale);
         const yb = Math.min(H, Math.max(ya + 1, Math.floor((y0 + (cy + 1) * ch) * scale)));
@@ -387,33 +333,15 @@
         }
       }
     };
-    const { mode, model } = view;
-    const none = new Uint8Array();
-    const byteAlpha = mode === "all" ? alphas(byteStrength!) : null;
-    const attnAlpha = mode === "attn" ? alphas(attnStrength!) : null;
-    const queryAlpha = mode === "attn" && memory ? alphas(queryStrength!) : null;
-    const scores = mode === "all" ? lens.scores! : null;
-    const { g, cw, ch } = mode === "attn" ? bands : grid;
-    const under = mode === "attn" ? attnTop : 0;
     // A canvas starts and ends on whole CSS pixels where those are whole pixels of the screen (a browser may round it to
     // them, and blur its cells), else on the screen's own.
     const grain = Number.isInteger(scale) ? scale : 1;
     for (const L of layers) {
-      // Every unit's opacity is its legibility's, faint before labels. A full attention layer has no QK neurons (no
-      // bytes).
       const color = rgb(depthColor(model, L));
       const start = Math.floor((left(L) * scale) / grain) * grain;
       const xs = Array.from({ length: g + 1 }, (_, cx) => Math.floor((left(L) + cx * cw) * scale) - start);
       const image = new ImageData(Math.ceil(Math.max(xs[g], xs[g - 1] + 1) / grain) * grain, H);
-      if (mode === "attn") {
-        if (queryAlpha) paint(image, shade(queryScores!.layers[L] ?? none, queryAlpha, queryHits!.get(L)), xs, PAD, ch, color);
-        paint(image, shade(attnScores!.layers[L] ?? none, attnAlpha!, hits.get(L)), xs, PAD + under, ch, color);
-      } else if (mode === "all") {
-        paint(image, shade(scores![L], byteAlpha!, hits.get(L)), xs, PAD, ch, color);
-      } else {
-        const lit = hits.get(L);
-        paint(image, Uint8Array.from(expertColumns[L] ?? [], (row, i) => Math.round(255 * opacity(expertStrength(row), lit?.has(i) ?? false))), xs, PAD, ch, color);
-      }
+      for (const { site, y } of bands[L]) paint(image, cellsOf(site, L), xs, PAD + y, color);
       const canvas = sheet.children[L] as HTMLCanvasElement;
       canvas.width = image.width;
       canvas.height = H;
@@ -458,23 +386,13 @@
   // The search result being looked at: its bar lifted and its column washed, or in All mode a dot on its cell.
   const peeked = $derived.by(() => {
     const p = lens.peek;
-    const drawn = view.mode === "attn" ? p?.unit === "attn" || p?.unit === "query" || p?.unit === "heads" : p?.unit === lens.unit;
-    if (!p || !drawn || !view.ready || holding) return null;
-    if (isField(view.mode) && p.unit !== "heads") {
-      const n = view.mode === "attn" ? countOf(p.unit, p.layer) : perLayer;
-      if (p.index < 0 || p.index >= n || width === 0) return { layer: p.layer, slot: -1, spot: null };
-      return { layer: p.layer, slot: -1, spot: centre(p.unit, p.layer, p.index) };
-    }
-    const slot = view.columns[p.layer]?.findIndex((item) => item.unit === p.index) ?? -1;
-    return { layer: p.layer, slot, spot: null };
+    if (!p || !view.ready || holding || !(isField(view.mode) ? kindsAt(view.mode, view.model, p.layer) : [BARS[view.mode as "head" | "easiest"]]).includes(p.kind as Site)) return null;
+    if (isField(view.mode)) return { layer: p.layer, slot: -1, spot: centre(p.kind, p.layer, p.index) };
+    return { layer: p.layer, slot: view.columns[p.layer]?.findIndex((item) => item.unit === p.index) ?? -1, spot: null };
   });
 
   /** A field: the selected unit's cell, marked by an ink dot ringed in paper, as the strip under the atlas marks its own. */
-  const pin = $derived.by(() => {
-    if (!isField(view.mode) || view.unit === null || width === 0 || view.slot >= 0) return null;
-    if (view.unit >= (view.mode === "attn" ? countOf(view.kind, view.layer) : perLayer)) return null;
-    return centre(view.kind, view.layer, view.unit);
-  });
+  const pin = $derived(isField(view.mode) && view.unit !== null ? centre(view.kind, view.layer, view.unit) : null);
 
   // ---------- motion: the page's first plot arrives column by column, from the left (where easiest bars stood in for
   // All's field, it arrives over them, each layer's bars giving way as its cells come). After it, the bars move into
@@ -484,7 +402,7 @@
   let arrived = $state(false);
   const arriving = $derived(!arrived && (isField(view.mode) || view.columns.some((column) => column.length > 0)));
   /** The easiest bars, while All's field is still to come. */
-  const standIn = $derived(want === "all" && view.mode === "easiest" && !failed);
+  const standIn = $derived(want === "mlp" && view.mode === "easiest" && !failed);
   // It has arrived once nothing in it moves, however late a busy page let it start: cut short, it popped in.
   $effect(() => {
     if (!arriving || standIn || !area) return;
@@ -536,7 +454,7 @@
   let area = $state<HTMLDivElement>();
   /** The column under a mouse, washed. */
   let hover = $state<number | null>(null);
-  let pointed: { layer: number; slot: number; along: number; x: number; y: number; unit: number; kind: Unit; since: number } | null = null;
+  let pointed: { layer: number; slot: number; along: number; x: number; y: number; unit: number; kind: Site; since: number } | null = null;
   let resting = 0;
   /** The pointed bar, lifted to full strength so the tip's subject is plain. */
   let lit = $state<{ layer: number; slot: number } | null>(null);
@@ -568,57 +486,34 @@
   /** The unit under a point; none while the plot still shows the last model's or mode's. */
   function unitAt(L: number, slot: number | null, x: number, y: number): Hit | null {
     if (holding) return null;
-    // The Attention tab's All draws a layer without OV neurons as its heads' bars.
-    if (view.mode === "attn" && view.columns[L]?.length) return slot === null ? null : { kind: "heads", index: view.columns[L][slot].unit };
     // An unlabelled model's field draws nothing until its scores are in; a tap there still means the neuron under it.
-    if (isField(view.mode) || (want === "all" && !view.columns[L]?.length)) return y < height ? cellAt(L, x, y) : null;
+    if (isField(view.mode) || (want === "mlp" && !view.columns[L]?.length)) return y < height ? cellAt(L, x, y) : null;
     const item = slot === null ? undefined : view.columns[L]?.[slot];
-    return item ? { kind: UNIT_OF[view.mode], index: item.unit } : null;
+    return item ? { kind: BARS[view.mode as "head" | "easiest"], index: item.unit } : null;
   }
 
   /** A unit's ID over its labels, in italic where they were written for a sibling (labelsFrom); null while a field's
    * unit's labels are still on their way. */
   function content(L: number, slot: number, { kind, index: unit }: Hit): TipContent | null {
-    const lent = view.model.labelsFrom ? "both" : undefined;
-    if (kind === "experts") {
+    const { model } = view, lent = model.labelsFrom ? "both" as const : undefined, id = unitId(model, kind, L, unit);
+    if (kind === "expert") {
       const row = expertColumns[L]?.[unit];
-      if (!row) return { title: expertId(L, unit) };
-      return expertsLabelled
-        ? { title: expertId(L, unit), body: row[EXPERT_ROW.title] || undefined, sub: row[EXPERT_ROW.chosenFor] || undefined }
-        : { title: expertId(L, unit), body: row[EXPERT_ROW.title] || undefined, sub: `Chosen for ${formatShare(row[EXPERT_ROW.routed])} of tokens` };
+      return row ? { title: id, body: row.labels.fires?.[0] || row.title || undefined, sub: row.labels.routed?.[0] || `Chosen for ${formatShare(row.routed!)} of tokens` } : { title: id };
     }
-    if (kind === "query") {
-      // Its ID with its place in the layer's QK heads (the field reads a QK head's channels, then the next's), and its
-      // poles' titles as an OV neuron's (unlabelled: what its key holds → where its query reads).
-      const labels = labelsOf("query", L, unit);
-      if (!labels) return null;
-      const width = lens.queryShapeAt(L).width;
-      const place = width ? ` · ${keyHeadId(L, Math.floor(unit / width))}, channel ${unit % width}` : "";
-      return { title: `${queryId(L, unit)}${place}`, body: labels[0] || undefined, sub: labels[1] || undefined };
+    if (!isField(view.mode)) {
+      const item = view.columns[L]?.[slot];
+      return { title: id, body: item?.body, sub: item?.sub, lent };
     }
-    if (kind === "attn" || (kind === "neurons" && view.mode === "all")) {
-      const labels = labelsOf(kind, L, unit);
-      if (!labels) return null;
-      return { title: (kind === "attn" ? attnId : neuronId)(L, unit), body: labels[0] || undefined, sub: labels[1] || undefined, lent: kind === "attn" ? undefined : lent };
-    }
-    const item = view.columns[L]?.[slot];
-    return { title: kind === "heads" ? headId(lens.model, L, unit) : neuronId(L, unit), body: item?.body, sub: item?.sub, lent };
+    const labels = labelsOf(kind as NeuronSite, L, unit);
+    if (!labels) return null;
+    // An attention neuron's ID with its place among the layer's heads: a field reads one head's channels, then the next's.
+    const own = kind === "mlp" ? null : blockOf(model, kind, L, unit), block = SITE[kind].block;
+    return { title: own && block ? `${id} · ${blockId(model, block, L, own.block)}, channel ${own.channel}` : id, body: labels[0] || undefined, sub: labels[1] || undefined, lent };
   }
 
-  const fieldWidth = $derived((width / count) * share);
   /** Name the unit under the pointer in the tip, which glides from bar to bar (or cell to cell). */
   function point(L: number, slot: number | null, along: number, x: number, y: number, refresh = false) {
     const hit = unitAt(L, slot, x, y);
-    if (hit === null && noMemory(L, y) && !holding) {
-      // A full attention layer's empty band, named once until the pointer leaves it (unit −1: the layer itself).
-      if (!refresh && pointed?.unit === -1 && pointed.layer === L) return;
-      pointed = { layer: L, slot: -1, along, x, y, unit: -1, kind: "query", since: performance.now() };
-      lit = null;
-      spotted = null;
-      const box = area!.getBoundingClientRect();
-      showTip(new DOMRect(box.left + left(L), box.top + PAD, fieldWidth, bands.top * bands.ch), { title: `Layer ${L}`, body: "Full attention: no memory, no QK neurons" }, { wait: true });
-      return;
-    }
     if (hit === null) { unpoint(); return; }
     if (!refresh && pointed?.unit === hit.index && pointed.kind === hit.kind && pointed.layer === L) return;
     const since = refresh && pointed ? pointed.since : performance.now();
@@ -626,8 +521,8 @@
     const box = area!.getBoundingClientRect();
     const column = box.width / count;
     let rect: DOMRect;
-    if (isField(view.mode) && hit.kind !== "heads") {
-      spotted = centre(hit.kind, L, hit.index);
+    if (isField(view.mode)) {
+      spotted = centre(hit.kind, L, hit.index)!;
       rect = new DOMRect(box.left + spotted.x - 3, box.top + spotted.y - 3, 6, 6);
     } else {
       if (lit?.layer !== L || lit.slot !== slot) lit = { layer: L, slot: slot! };
@@ -640,7 +535,7 @@
       // Its labels are on their way: no tip yet (and not the last unit's), and once the pointer has rested here, its
       // own records are asked for.
       hideTip();
-      if (!refresh) { const [kind, unit] = [hit.kind as Kind, hit.index]; resting = window.setTimeout(() => own(kind, L, unit), REST); }
+      if (!refresh) { const { kind, index } = hit; resting = window.setTimeout(() => own(kind as NeuronSite, L, index), REST); }
       return;
     }
     // The first waits for the pointer to rest, as every tip does; once one shows, the rest follow the pointer at once.
@@ -710,14 +605,13 @@
       goLayer(Math.max(0, Math.min(last, to[event.key])));
     }
     else if (event.key === "ArrowUp" || event.key === "ArrowDown") lens.step(event.key === "ArrowUp" ? -1 : 1);
-    else if (event.key === "Enter" && lens.selected !== null) lens.open(lens.unit, L, lens.selected);
+    else if (event.key === "Enter" && lens.selected !== null) lens.open(lens.kind, L, lens.selected);
     else return;
     event.preventDefault();
     unpoint();
   }
 
-  const NOUN: Record<Unit, string> = { heads: "head", attn: "OV neuron", query: "QK neuron", experts: "expert", neurons: "MLP neuron", tokens: "token" };
-  const valueText = $derived(`Layer ${lens.layer}, ${lens.band.name}${lens.selected === null ? "" : `, ${NOUN[lens.unit]} ${lens.selected}`}`);
+  const valueText = $derived(`Layer ${lens.layer}, ${lens.band.name}${lens.selected === null ? "" : `, ${lens.site ? SITE[lens.site].name : "token"} ${lens.selected}`}`);
 </script>
 
 <div
@@ -753,8 +647,8 @@
         {#if isField(view.mode)}
           <div class="field" bind:this={sheet} aria-hidden="true">{#each layers as L (L)}<canvas style:--L={L}></canvas>{/each}</div>
         {/if}
-        <!-- Bars: heads, the easiest neurons while All's field loads, or beside a field the heads of a layer it has none of. -->
-        {#if !isField(view.mode) || view.columns.some((column) => column.length)}
+        <!-- Bars: heads, or the easiest neurons while All's field loads. -->
+        {#if !isField(view.mode)}
           {#each view.columns as column, L (L)}
             <div class="stack" style:--c={depthColor(view.model, L)} style:--L={L} style:--sweep={sweepOf(L)} style:--gap={column.length > view.rows ? `${pitchOf(L) - bar}px` : undefined} out:fadeOut>
               {#each column as item, i (i)}
@@ -771,7 +665,7 @@
     {#if peeked?.spot && !spotted}<span class="spot" style:transform="translate({peeked.spot.x}px, {peeked.spot.y}px)"></span>{/if}
     <span class="probe" bind:this={probe} aria-hidden="true"></span>
   </div>
-  <Scale model={view.model} layer={view.layer} {hover} {width} dots={view.mode === "heads"} />
+  <Scale model={view.model} layer={view.layer} {hover} {width} dots={view.mode === "head"} />
 </div>
 
 <style>
@@ -858,7 +752,7 @@
   .narrow .stack i { width: 70%; border-radius: 1px; }
   .narrow .stack i.sel { width: 100%; }
 
-  /* All mode: every neuron a cell, a layer a canvas. */
+  /* A field: every unit a cell, a layer a canvas. */
   .field canvas { position: absolute; top: 0; }
   /* The pointed unit: a small ink dot over its cell; the selected one's is ringed in paper so it holds on a dense
      field, and glides as the selection moves. */

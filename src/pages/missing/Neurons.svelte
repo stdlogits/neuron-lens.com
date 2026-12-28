@@ -2,36 +2,39 @@
   import { onMount, untrack } from "svelte";
   import { GLIDE, reducedMotion } from "@stdlogits/logprob";
   import { MODELS, depthColor, type ModelId } from "../../lib/models";
-  import { loadIndex, loadScores, type IndexRow } from "../../lib/data";
-  import { byteStrengths, FAINT } from "../../explorer/atlas/levels";
+  import { loadIndex, loadRows, loadScores, type Row } from "../../lib/data";
+  import { SITE, countAt, unitId, type NeuronSite } from "../../lib/units";
+  import { ALL_ROWS, byteStrengths, FAINT } from "../../explorer/atlas/levels";
   import { STILL, ride, tween } from "./motion";
   import { roll, type RollMode } from "./roll";
   import { dropDigit } from "./place";
   import { palette, surface } from "./paint";
   import Readout from "./Readout.svelte";
 
-  // Neuron: an MLP neuron at or past the layer's width. The layer's every neuron as a cell, in neuron order down each
+  // Neuron: a neuron of any kind at or past the layer's count of them. The layer's every neuron as a cell, in neuron order down each
   // column, shaded as the explorer's All view shades it (how sure the labeller was, scores.json); then the width the
   // layer doesn't have, in the wash, out to the number asked. On one clock an ink playhead crosses the layer, lighting
   // every neuron it passes while the number counts with it and the easiest neurons are named as it reaches them; it
   // slows into the last neuron, holds, and runs on across the empty width to the number asked.
-  let { id, layer, asked }: { id: ModelId; layer: number; asked: number } = $props();
+  let { id, site, layer, asked }: { id: ModelId; site: NeuronSite; layer: number; asked: number } = $props();
 
   const PAD = 2, DIM = 0.14;
   const model = $derived(MODELS[id]);
-  const width = $derived(model.mlp);
+  const width = $derived(countAt(model, site, layer));
   const typo = $derived(dropDigit(asked, width));
+  const { letters, name } = $derived(SITE[site]);
+  const pathOf = (n: number) => `/${id}/L${layer}/${letters}${n}`;
   const count = (n: number) => n.toLocaleString("en-US");
 
-  let named = $state.raw<IndexRow[]>([]);
+  let named = $state.raw<Row[]>([]);
   // While its data loads the page waits where its run starts, at neuron 0; at rest (and under reduced motion) the ring
   // sits on the number asked. A key block remounts the page for another address.
   let at = $state(untrack(() => (reducedMotion() ? asked : 0)));
-  let label = $state.raw<IndexRow | undefined>(undefined);
+  let label = $state.raw<Row | undefined>(undefined);
   let quiet = $state(false);
   let mode = $state<RollMode>("auto");
   let ticks = $state({ end: 0, last: 0, middle: true });
-  const side = $derived(label && label[7] > label[6] ? 1 : 0);
+  const side = $derived(label && label.minusConf > label.plusConf ? 1 : 0);
 
   let canvas: HTMLCanvasElement;
   let hit: HTMLAnchorElement;
@@ -59,9 +62,9 @@
     ticks = { end: PAD + R, last: PAD + span, middle: span - R > 90 && R > 60 };
   }
   /** The last of the easiest neurons at or before neuron n. */
-  function before(n: number): IndexRow | undefined {
-    let lo = 0, hi = named.length - 1, best: IndexRow | undefined;
-    while (lo <= hi) { const mid = (lo + hi) >> 1; if (named[mid][1] <= n) { best = named[mid]; lo = mid + 1; } else hi = mid - 1; }
+  function before(n: number): Row | undefined {
+    let lo = 0, hi = named.length - 1, best: Row | undefined;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (named[mid].unit <= n) { best = named[mid]; lo = mid + 1; } else hi = mid - 1; }
     return best ?? named[0];
   }
 
@@ -74,13 +77,13 @@
     if (x > PAD + R + 4 || !named.length) { at = asked; paint(); return; }
     // The nearest named neuron, so the name under the field is always the one marked.
     let best = named[0], near = Infinity;
-    for (const r of named) { const d = (xOf(r[1]) - x) ** 2 + (yOf(r[1]) - y) ** 2; if (d < near) { near = d; best = r; } }
+    for (const r of named) { const d = (xOf(r.unit) - x) ** 2 + (yOf(r.unit) - y) ** 2; if (d < near) { near = d; best = r; } }
     label = best;
-    at = best[1];
+    at = best.unit;
     paint();
   }
   function key(event: KeyboardEvent) {
-    const stops = [...named.map((r) => r[1]), asked], here = stops.indexOf(at);
+    const stops = [...named.map((r) => r.unit), asked], here = stops.indexOf(at);
     // As any slider: right and up raise, left and down lower.
     const up = event.key === "ArrowRight" || event.key === "ArrowUp", down = event.key === "ArrowLeft" || event.key === "ArrowDown";
     const to = up ? here + 1 : down ? (here < 0 ? stops.length - 1 : here - 1) : event.key === "Home" ? 0 : event.key === "End" ? stops.length - 1 : null;
@@ -190,11 +193,14 @@
       hit.style.transform = `translate(${x}px, ${y}px)`;
     }, resized);
     paint = surf.paint;
-    Promise.all([loadIndex(id), loadScores(id)]).then(([index, scores]) => {
+    // The clearest of them: the index lists the MLP's, and a layer of attention's is read whole.
+    const easiest = site === "mlp" ? loadIndex(id).then((index) => (index.sites.mlp?.easiest ?? []).filter((row) => row.layer === layer))
+      : loadRows(id, site, layer).then((rows) => [...rows].sort((a, b) => b.score - a.score).slice(0, ALL_ROWS));
+    Promise.all([easiest, loadScores(id, site)]).then(([rows, scores]) => {
       if (!live) return;
-      const strength = byteStrengths(index.neurons.reduce((most, r) => Math.max(most, r[4]), 0));
-      cells = Float32Array.from(scores[layer] ?? [], (b) => strength[b]);
-      named = index.neurons.filter((r) => r[0] === layer).sort((a, b) => a[1] - b[1]);
+      const strength = byteStrengths(model, site, scores);
+      cells = Float32Array.from(scores.layers[layer] ?? [], (b) => strength[b]);
+      named = [...rows].sort((a, b) => a.unit - b.unit);
       label = named[named.length - 1];
       if (surf.at.w) measure(surf.at.w, surf.at.h);
       paint();
@@ -209,24 +215,24 @@
   <div>
     <div class="strip" role="slider" tabindex="0" aria-label="Neuron of layer {layer}" aria-valuemin={0} aria-valuemax={asked} aria-valuenow={at} aria-valuetext={at < width ? `Neuron ${at}` : `Neuron ${at}, which layer ${layer} doesn’t have`} onpointermove={pointed} onpointerdown={pointed} onpointerleave={(event) => { if (event.pointerType !== "touch") { hit.hidden = true; at = asked; paint(); } }} onkeydown={key}>
       <canvas bind:this={canvas}></canvas>
-      <a class="hit" bind:this={hit} href={label ? `/${id}/L${layer}/n${label[1]}` : `/${id}/L${layer}`} tabindex="-1" aria-hidden="true" hidden></a>
+      <a class="hit" bind:this={hit} href={label ? pathOf(label.unit) : `/${id}/L${layer}`} tabindex="-1" aria-hidden="true" hidden></a>
     </div>
     <p class="ticks" aria-hidden="true">
-      <span style:left="{PAD}px">n0</span>
-      {#if ticks.middle}<span class="end" style:left="{ticks.end}px">n{width - 1}</span>{/if}
-      <span class="end" style:left="{ticks.last}px">n{asked}</span>
+      <span style:left="{PAD}px">{letters}0</span>
+      {#if ticks.middle}<span class="end" style:left="{ticks.end}px">{letters}{width - 1}</span>{/if}
+      <span class="end" style:left="{ticks.last}px">{letters}{asked}</span>
     </p>
   </div>
   {#if label}
-    <Readout id="L{layer}n{label[1]} {side ? '−' : '+'}" label={side ? label[3] : label[2]} href="/{id}/L{layer}/n{label[1]}" lent={!!model.labelsFrom} {quiet} />
+    <Readout id="{unitId(model, site, layer, label.unit)} {side ? '−' : '+'}" label={side ? label.minus : label.plus} href={pathOf(label.unit)} lent={!!model.labelsFrom} {quiet} />
   {/if}
   <div class="ms-text">
     <!-- Named for the neuron asked, whatever the slot counts through on its way there or is pointed at. -->
-    <h1 aria-label="There is no MLP neuron {count(asked)}">There is no MLP neuron <span class="ms-slot" class:none={at >= width} aria-hidden="true"><span use:roll={{ text: count(at), mode }}></span></span></h1>
+    <h1 aria-label="There is no {name} {count(asked)}">There is no {name} <span class="ms-slot" class:none={at >= width} aria-hidden="true"><span use:roll={{ text: count(at), mode }}></span></span></h1>
     <p class="ms-say">Layer {layer} of {model.name} has {count(width)}, numbered 0 to {count(width - 1)}.</p>
     <nav class="ms-ways" aria-label="Ways back">
-      <a class="pg-go" href="/{id}/L{layer}/n{width - 1}">Open L{layer}n{width - 1}</a>
-      {#if typo !== null && typo !== width - 1}<a class="prose-link" href="/{id}/L{layer}/n{typo}">Or L{layer}n{typo}</a>{:else}<a class="prose-link" href="/">Open the explorer</a>{/if}
+      <a class="pg-go" href={pathOf(width - 1)}>Open {unitId(model, site, layer, width - 1)}</a>
+      {#if typo !== null && typo !== width - 1}<a class="prose-link" href={pathOf(typo)}>Or {unitId(model, site, layer, typo)}</a>{:else}<a class="prose-link" href="/">Open the explorer</a>{/if}
     </nav>
   </div>
 </section>

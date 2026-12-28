@@ -2,9 +2,9 @@
   import Part from "../Part.svelte";
   import UnitLink from "./UnitLink.svelte";
   import { Icon, Token } from "@stdlogits/logprob";
-  import { headline, loadHeadLayer, loadNeuron, type LensRead, type LensToken, type ReadColumn } from "../../lib/data";
+  import { headline, type LensRead, type LensToken } from "../../lib/data";
   import { MODELS, depthColor, hubHomes } from "../../lib/models";
-  import { BRITISH, OWL } from "./specimens";
+  import { BRITISH, OWL, read as detailOf } from "./specimens";
 
   // The lens family on the model's depth: a lens turns a direction inside the model into a ranking of
   // tokens, looking back to the input (K-lens, then the S-lens) or forward to the output (logit lens,
@@ -38,19 +38,15 @@
   let failed = $state(false);
 
   // Each half through each lens: the first of its reads this depth lists.
-  const read = (reads: LensRead[], cols: ReadColumn[]) => headline(reads.find((r) => cols.includes(r.col))?.tokens ?? [], 6);
+  const read = (reads: LensRead[], cols: string[]) => headline(reads.find((r) => cols.includes(r.col))?.tokens ?? [], 6);
   function load() {
-    loadNeuron(OWL.model, OWL.layer, OWL.n).then((d) => {
-      const reads = d?.poles.find((p) => p.pole === 1)?.reads;
-      if (!reads) { failed = true; return; }
+    detailOf(OWL).then(({ poles: [{ reads }] }) => {
       neuron = [
         { half: "What it reads", cells: [read(reads, ["read_S", "read_S_z"]), read(reads, ["read_R", "read_R_z"])] },
         { half: "What it writes", cells: [read(reads, ["write_S", "write_S_z"]), read(reads, ["write_R", "write_R_z"])] },
       ];
     }, () => (failed = true));
-    loadHeadLayer(BRITISH.model, BRITISH.layer).then((list) => {
-      const reads = list.find((h) => h.h === BRITISH.h)?.reads;
-      if (!reads) { failed = true; return; }
+    detailOf(BRITISH).then(({ poles: [{ reads }] }) => {
       head = [
         { half: "Where it looks", cells: [read(reads, ["qk_S", "qk_S_z"]), null] },
         { half: "What it copies", cells: [read(reads, ["ov_S", "ov_S_z"]), read(reads, ["ov_R", "ov_R_z"])] },
@@ -58,8 +54,8 @@
     }, () => (failed = true));
   }
   const units = $derived(neuron && head ? [
-    { key: "neuron", link: { model: OWL.model, layer: OWL.layer, neuron: OWL.n }, rows: neuron },
-    { key: "head", link: { model: BRITISH.model, layer: BRITISH.layer, head: BRITISH.h }, rows: head },
+    { key: "neuron", at: OWL, rows: neuron },
+    { key: "head", at: BRITISH, rows: head },
   ] : null);
 </script>
 
@@ -88,7 +84,7 @@
       </div>
       {#if units}
         {#each units as unit (unit.key)}
-          <div class="who"><UnitLink {...unit.link} /></div>
+          <div class="who"><UnitLink at={unit.at} /></div>
           {#each unit.rows as row (row.half)}
             <p class="half">{row.half}</p>
             {#each row.cells as tokens, c (c)}

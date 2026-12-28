@@ -2,25 +2,26 @@
   import Part from "../Part.svelte";
   import UnitLink from "./UnitLink.svelte";
   import { Meter, Segmented, Swap, Token } from "@stdlogits/logprob";
-  import NeuronColumns from "../../explorer/unit/NeuronColumns.svelte";
+  import MlpColumns from "../../explorer/unit/MlpColumns.svelte";
   import HeadColumns from "../../explorer/unit/HeadColumns.svelte";
-  import { loadHeadLayer, loadNeuron, type HeadDetail, type Pole } from "../../lib/data";
+  import RealText from "../../explorer/unit/RealText.svelte";
+  import type { Detail } from "../../lib/data";
   import { MODELS, depthColor } from "../../lib/models";
-  import { GROUPS, OWL } from "./specimens";
+  import { GROUPS, OWL, read } from "./specimens";
 
   // The evidence under a unit's labels, as the explorer draws it: the owl side's two columns or the
   // groups head's three, chosen by a switch, under a key to the marks they carry.
   const qwen = MODELS[OWL.model];
   const gemma = MODELS[GROUPS.model];
-  let pole = $state<Pole | null>(null);
-  let head = $state<HeadDetail | null>(null);
+  let owl = $state<Detail | null>(null);
+  let groups = $state<Detail | null>(null);
   let failed = $state(false);
   let shown = $state<"neuron" | "head">("neuron");
   const choices = [{ value: "neuron" as const, label: "An MLP neuron" }, { value: "head" as const, label: "A head" }];
 
   function load() {
-    loadNeuron(OWL.model, OWL.layer, OWL.n).then((d) => { pole = d?.poles.find((p) => p.pole === 1) ?? null; failed ||= !pole; }, () => (failed = true));
-    loadHeadLayer(GROUPS.model, GROUPS.layer).then((list) => { head = list.find((h) => h.h === GROUPS.h) ?? null; failed ||= !head; }, () => (failed = true));
+    read(OWL).then((detail) => { owl = detail; }, () => (failed = true));
+    read(GROUPS).then((detail) => { groups = detail; }, () => (failed = true));
   }
 </script>
 
@@ -40,16 +41,16 @@
       <div><dt><Token token=" owl" value={11} /></dt><dd>how hard it makes the unit fire</dd></div>
     </dl>
     <div class="pick"><Segmented options={choices} value={shown} onchange={(value) => (shown = value)} label="Which unit" /></div>
-    <Swap key={`${shown}:${pole !== null && head !== null}`}>
-      {#if shown === "neuron" && pole}
+    <Swap key={`${shown}:${owl !== null && groups !== null}`}>
+      {#if shown === "neuron" && owl}
         <div class="pg-unit" data-link-scope style:--tint={depthColor(qwen, OWL.layer)}>
-          <UnitLink model={OWL.model} layer={OWL.layer} neuron={OWL.n} />
-          <NeuronColumns {pole} named />
+          <UnitLink at={OWL} />
+          <MlpColumns pole={owl.poles[0]} about><RealText detail={owl} pole={owl.poles[0]} only="left" /></MlpColumns>
         </div>
-      {:else if shown === "head" && head}
+      {:else if shown === "head" && groups}
         <div class="pg-unit" data-link-scope style:--tint={depthColor(gemma, GROUPS.layer)}>
-          <UnitLink model={GROUPS.model} layer={GROUPS.layer} head={GROUPS.h} />
-          <HeadColumns {head} named />
+          <UnitLink at={GROUPS} />
+          <HeadColumns detail={groups} model={gemma} about />
         </div>
       {:else}
         <div>{#if failed}<p class="meta">This specimen didn't load.</p>{:else}<span class="ghost"></span>{/if}</div>

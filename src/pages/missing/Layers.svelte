@@ -2,7 +2,7 @@
   import { onMount, untrack } from "svelte";
   import { reducedMotion } from "@stdlogits/logprob";
   import { MODELS, depthColor, type ModelId } from "../../lib/models";
-  import { loadIndex, loadScores, type IndexRow } from "../../lib/data";
+  import { loadIndex, loadScores, type Row } from "../../lib/data";
   import { byteStrengths } from "../../explorer/atlas/levels";
   import { STILL, ride } from "./motion";
   import { roll, type RollMode } from "./roll";
@@ -31,7 +31,7 @@
   const place = $derived(clip(model, [`L${asked}`, ...rest]));
 
   let ranks = $state.raw<number[][] | null>(null);
-  let surest = $state.raw<(IndexRow | undefined)[]>([]);
+  let surest = $state.raw<(Row | undefined)[]>([]);
   // While its data loads the page waits where its run starts, on the first layer; at rest (and under reduced motion)
   // the thumb sits on the layer asked, the last spot. A key block remounts the page for another address.
   const start = untrack(() => (reducedMotion() ? last : 0));
@@ -43,7 +43,7 @@
   const layer = $derived(layerOf(at));
   const floor = $derived(Math.min(layer, real - 1));
   const row = $derived(surest[floor]);
-  const side = $derived(row && row[7] > row[6] ? 1 : 0);
+  const side = $derived(row && row.minusConf > row.plusConf ? 1 : 0);
 
   let stop = () => {};
   function halt() { stop(); stop = () => {}; riding = false; quiet = false; mode = "auto"; pos = at; }
@@ -88,15 +88,14 @@
 
   onMount(() => {
     let live = true;
-    Promise.all([loadIndex(id), loadScores(id)]).then(([index, scores]) => {
+    Promise.all([loadIndex(id), loadScores(id, "mlp")]).then(([index, scores]) => {
       if (!live) return;
       // Each layer's surest neuron, and the strength of each of its neurons at fourteen evenly spaced ranks.
-      const top = index.neurons.reduce((most, r) => Math.max(most, r[4]), 0);
-      const strength = byteStrengths(top);
-      const best: (IndexRow | undefined)[] = [];
-      for (const r of index.neurons) if (!best[r[0]] || r[4] > best[r[0]]![4]) best[r[0]] = r;
+      const strength = byteStrengths(model, "mlp", scores);
+      const best: (Row | undefined)[] = [];
+      for (const r of index.sites.mlp?.easiest ?? []) if (!best[r.layer] || r.score > best[r.layer]!.score) best[r.layer] = r;
       surest = best;
-      ranks = scores.map((bytes) => {
+      ranks = scores.layers.map((bytes) => {
         const counts = new Uint32Array(256);
         for (const b of bytes) counts[b] += 1;
         const out: number[] = [];
@@ -128,7 +127,7 @@
     {/each}
   </div>
   {#if row}
-    <Readout id="L{floor}n{row[1]} {side ? '−' : '+'}" label={side ? row[3] : row[2]} href="/{id}/L{floor}/n{row[1]}" lent={!!model.labelsFrom} {quiet} />
+    <Readout id="L{floor}n{row.unit} {side ? '−' : '+'}" label={side ? row.minus : row.plus} href="/{id}/L{floor}/n{row.unit}" lent={!!model.labelsFrom} {quiet} />
   {:else}
     <Readout id="L{floor}" label="" href="/{id}/L{floor}" {quiet} />
   {/if}

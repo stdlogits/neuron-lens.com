@@ -4,13 +4,15 @@
   import Search from "./Search.svelte";
   import ModelPicker from "./ModelPicker.svelte";
   import Atlas from "./Atlas.svelte";
+  import Kinds from "./atlas/Kinds.svelte";
   import Members from "./Members.svelte";
   import Connections from "./graph/Connections.svelte";
   import UnitView from "./UnitView.svelte";
   import TokenMap from "./TokenMap.svelte";
   import TokenView from "./TokenView.svelte";
-  import { Lens, provideLens, type Scope, type Tab } from "./lens.svelte";
+  import { Lens, provideLens, type Scope } from "./lens.svelte";
   import { formatCount } from "../lib/data";
+  import type { Tab } from "../lib/units";
   import { keys as hasKeys } from "../lib/keys.svelte";
 
   // The explorer: the model and a search, then the atlas of every layer, then the chosen layer's
@@ -18,34 +20,30 @@
   const lens = new Lens();
   provideLens(lens);
 
-  // The tabs: the MLPs, attention and tokens. Beside them the tab's scopes: All, its every unit (the MLPs' neurons; on a
-  // gated model each layer's finest attention units, its QK neurons (the slots of a Gated DeltaNet's memory, findings
-  // §34) above its OV neurons, or its heads where it has neither; an ungated model's heads), and where a model has
-  // them its experts or heads, each opening its units under the atlas (Members.svelte; a DeltaNet head's key head too).
-  // Tokens, read end to end, stand outside the layers.
+  // The tabs: the MLPs, attention and tokens. Beside them the tab's scopes: All, its every neuron (attention's in the order
+  // a layer runs them: what it matches by over what it carries), and its heads, or a sparse model's experts, each opening
+  // its units under the atlas (Members.svelte). Tokens, read end to end, stand outside the layers.
   const units = $derived<{ value: Tab; label: string }[]>([
-    { value: "neurons", label: "MLP" },
-    { value: "heads", label: "Attention" },
+    { value: "mlp", label: "MLP" },
+    { value: "attention", label: "Attention" },
     ...(lens.hasTokens ? [{ value: "tokens" as const, label: "Tokens" }] : []),
   ]);
   // Until the index says how many, the count holds a four-figure count's width (figure and punctuation spaces), so the
   // toolbar doesn't rewrap when it arrives.
   const WAITING = "\u2007\u2008\u2007\u2007\u2007";
-  /** A build with experts' records: an expert's page has its connections beside it. */
-  const expertLinks = $derived(lens.index?.id === lens.modelId && !!lens.index.experts?.wire);
-  const scopes = $derived(
-    lens.tab === "tokens" ? [{ value: "all", label: "All", count: lens.totals.tokens === null ? WAITING : formatCount(lens.totals.tokens) }]
-    : lens.tab === "heads" ? (lens.model.attn
-      ? [{ value: "all", label: "All", count: formatCount(lens.totals.attnAll), hint: lens.model.query ? "OV neurons, and QK neurons above them" : undefined },
-        { value: "group", label: "Heads", count: formatCount(lens.totals.heads) }]
-      : [{ value: "all", label: "All", count: formatCount(lens.totals.heads) }])
-    : lens.model.experts
-    ? [{ value: "all", label: "All", count: formatCount(lens.totals.neurons) }, { value: "group", label: "Experts", count: formatCount(lens.totals.experts) }]
-    : [{ value: "all", label: "All", count: formatCount(lens.totals.neurons) }]);
+  const scopes = $derived.by(() => {
+    const { mlp, attention, heads, experts, tokens } = lens.totals;
+    if (lens.tab === "tokens") return [{ value: "all", label: "All", count: tokens === null ? WAITING : formatCount(tokens) }];
+    if (lens.tab === "attention") return [{ value: "all", label: "All", count: formatCount(attention) }, { value: "group", label: "Heads", count: formatCount(heads) }];
+    return [{ value: "all", label: "All", count: formatCount(mlp) }, ...(experts ? [{ value: "group", label: "Experts", count: formatCount(experts) }] : [])];
+  });
   const scopeValue = $derived(lens.scope);
   const pickScope = (value: string) => lens.setScope(value as Scope);
 
   // ---------- the layers' view and the tokens', one for the other
+  /** How wide the plots are, which a strip has to know before it opens (Members.svelte). */
+  let across = $state(0);
+
   // The layers' view (the atlas and its strips, then the unit and its connections) and the tokens' (their map, then the
   // token) share nothing on screen, and each starts as washes until its first files are in: put one in the other's
   // place as the address changes and the page under the tabs went blank, then filled. So the last view stays, as it
@@ -56,12 +54,11 @@
   // wait is seldom seen. Under reduced motion one view replaces the other at once.
   const HOLD = 600;
   const EASE = "cubic-bezier(0.2, 0, 0, 1)";
-  const onTokens = $derived(lens.unit === "tokens");
+  const onTokens = $derived(lens.kind === "token");
   /** Which view, and a new one each time it changes: a view on its way out is never taken up again (as a key that came
    * back would have it), since by then it has been laid aside. */
   const view = $derived({ tokens: onTokens });
-  const unitIn = $derived(lens.unit === "heads" ? lens.headDetail : lens.unit === "attn" ? lens.attnDetail : lens.unit === "query" ? lens.queryDetail : lens.unit === "experts" ? lens.expertDetail : lens.neuronDetail);
-  const ready = $derived(lens.failed || lens.detailFailed || (onTokens ? lens.tokenIndex?.model === lens.modelId && lens.tokenDetail !== null : unitIn !== null));
+  const ready = $derived(lens.failed || lens.detailFailed || (onTokens ? lens.tokenIndex?.model === lens.modelId && lens.tokenDetail !== null : lens.detail !== null));
   let mapCell = $state<HTMLElement>(), paneCell = $state<HTMLElement>();
   let mapStage = $state<HTMLElement>(), paneStage = $state<HTMLElement>();
   /** The next view is in its place but not yet shown: the last is still over it. */
@@ -187,11 +184,12 @@
         <Segmented options={units} value={lens.tab} onchange={lens.setTab} label="Units" />
         <Tabs options={scopes} value={scopeValue} onchange={pickScope} label="Which units" />
       </div>
+      {#if lens.tab === "attention" && !lens.grouped}<Kinds />{/if}
     </div>
     <div class="cell" class:swapping bind:this={mapCell}>
       {#key view}
-        <div class="stage plots" class:veiled bind:this={mapStage} out:linger>
-          {#if view.tokens}<TokenMap />{:else}<Atlas /><Members group={lens.group} expected={lens.groupExpected} /><Members group={lens.keyGroup} expected={lens.keyGroupExpected} />{/if}
+        <div class="stage plots" class:veiled bind:this={mapStage} bind:clientWidth={across} out:linger>
+          {#if view.tokens}<TokenMap />{:else}<Atlas />{#each lens.strips as group (group.site)}<Members {group} width={across} />{/each}{/if}
         </div>
       {/key}
     </div>
@@ -201,11 +199,11 @@
     <p class="notice" role="alert">This model's catalog didn't load. <button type="button" class="prose-link" onclick={() => lens.retry()}>Try again</button></p>
   {:else}
     <!-- The unit comes first, for the keyboard and screen readers as on a phone's screen; side by side the connections stand on its left. -->
-    <!-- A token, an expert (whose links are its neurons'), or a layer with nothing on its list has no connections beside it. -->
+    <!-- A token has no connections beside it. -->
     <section class="panes cell" class:swapping id="layer" bind:this={paneCell}>
       {#key view}
-        <div class="stage cols" class:single={view.tokens || (lens.unit === "experts" && !expertLinks)} class:veiled bind:this={paneStage} out:linger>
-          {#if view.tokens}<TokenView />{:else}<UnitView />{#if lens.unit !== "experts" || expertLinks}<Connections />{/if}{/if}
+        <div class="stage cols" class:single={view.tokens} class:veiled bind:this={paneStage} out:linger>
+          {#if view.tokens}<TokenView />{:else}<UnitView /><Connections />{/if}
         </div>
       {/key}
     </section>
@@ -253,7 +251,7 @@
     .cols > :global(aside.rail) { order: -1; }
   }
   @container explorer (min-width: 1028px) { .cols { column-gap: var(--s7); } }
-  /* A token's page and an expert's have no connections beside them. */
+  /* A token's page has no connections beside it. */
   .cols.single { grid-template-columns: minmax(0, 1fr); }
   /* The layers' view and the tokens', one in the other's place (the script's swap). While one gives way, the last is
      laid over the cell (which keeps the last one's height, then glides to the next one's) and their inks are added
@@ -262,7 +260,7 @@
   .cell.swapping { isolation: isolate; overflow: clip; }
   .cell.swapping > .stage { mix-blend-mode: plus-lighter; }
   .stage { min-width: 0; transition: opacity var(--glide) var(--ease); }
-  .plots { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-item); }
+  .plots { display: flex; flex-direction: column; gap: var(--space-item); }  /* a column rather than a grid, whose rows would ignore a strip's margin (Members.svelte) */
   .stage.veiled { opacity: 0; }
   .stage:global(.last) { position: absolute; inset: 0 0 auto 0; }
   .stage:global(.gone) { opacity: 0; }

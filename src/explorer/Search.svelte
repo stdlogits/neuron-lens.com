@@ -4,20 +4,16 @@
   import { FAST, FOREIGN, GLIDE, Icon, LabelText, MorphText, Token, ease, expand, fadeIn, fadeOut, glide, reducedMotion, swell } from "@stdlogits/logprob";
   import { anyMatch, noMatches, useLens } from "./lens.svelte";
   import { go } from "../lib/router.svelte";
-  import { TOKEN_LAYER, findId, findLayer, findTokens, findWords, type Found, type Result } from "./search/engine";
-  import {
-    attnId, attnPoleId, expertId, expertKey, headId, keyHeadId, loadAttn, loadAttnWire, loadExpertWire, loadHeadLayer, loadLayerIndex, loadNeuron, loadPoleWire,
-    loadQuery, loadQueryWire, loadTokenIndex, loadVocabulary, loadWords, neuronId, parseRefs, poleId, queryId, queryPoleId, type TokenIndex, type Unit, type UnitRef, type Words,
-  } from "../lib/data";
-  import { MODELS, bandOf, depthColor } from "../lib/models";
+  import { TOKEN_LAYER, findId, findLayer, findTokens, findWords, resultOf, type Found, type Result } from "./search/engine";
+  import { loadDetail, loadRows, loadTokenIndex, loadVocabulary, loadWire, loadWords, type TokenIndex, type Words } from "../lib/data";
+  import { bandOf, depthColor } from "../lib/models";
   import UnitMark from "./UnitMark.svelte";
-  import type { Kind } from "./graph/trace";
+  import { SITE, SITES, blockId, blockName, fittedAt, idOf, isNeuron, parseRefs, unitId, widthAt, type Kind } from "../lib/units";
   import { ensureTerms, termFor, translation } from "../lib/translate.svelte";
   import { keys } from "../lib/keys.svelte";
 
-  // The search under the intro, as wide as the atlas under it: a word finds the neurons, OV neurons, QK
-  // neurons, heads and experts whose labels hold it and the kept tokens whose text does, an ID (or a unit's pasted
-  // address) opens its unit, and "L8" its layer.
+  // The search under the intro, as wide as the atlas under it: a word finds the units of every kind whose labels hold
+  // it and the kept tokens whose text does, an ID (or a unit's pasted address) opens its unit, and "L8" its layer.
   // The results open below the field as part of the same wash box, and every match lights up on the atlas
   // and in the list (lens.matches) for as long as the query has them; the one looked at (arrowed to or
   // pointed at) is picked out on the atlas too (lens.peek). Each result carries its layer's depth colour and
@@ -29,8 +25,6 @@
   // looked at for a moment starts loading its unit, so it opens with its evidence already there.
   const lens = useLens();
   const SHOWN = 10;
-  /** The mark a result's unit has in the connections graph (a token has none: it keeps the depth chip). */
-  const KIND: Record<Unit, Kind | "token"> = { neurons: "neuron", heads: "head", attn: "attn", query: "query", experts: "expert", tokens: "token" };
   const MOST = 50;
   const RECENT = 6;
   const RECENT_KEY = "neuron-lens:recent-searches";
@@ -70,7 +64,7 @@
   let pointerDown = false;
   /** How many results show, and which kind. */
   let limit = $state(SHOWN);
-  let kind = $state<"all" | Unit>("all");
+  let kind = $state<"all" | Kind>("all");
   /** The model's kept tokens and their text, for finding tokens (read with the word index). */
   let vocab = $state.raw<{ model: string; list: string[]; index: TokenIndex } | null>(null);
   let recent = $state<string[]>([]);
@@ -124,14 +118,14 @@
     const index = lens.index?.id === lens.modelId ? lens.index : null;
     const model = lens.model;
     if (!text || !index) { answer = null; return; }
-    const byId = findId(text, model, index, lens.heads);
+    const byId = findId(text, model, index, lens.blockRows("head"));
     if (byId) { answer = { text, found: byId }; return; }
     const layer = findLayer(text, model);
     if (layer !== null) { answer = { text, found: { results: [], matches: noMatches(), byId: false, terms: [], layer } }; return; }
     if (data?.model !== lens.modelId) return;
     void attempt;
     let live = true;
-    findWords(text, model, index, lens.heads, data.words, foreign ? translation.terms : null).then(
+    findWords(text, model, index, lens.blockRows("head"), data.words, foreign ? translation.terms : null).then(
       (found) => { if (live) { answer = { text, found }; if (missed === text) missed = null; } },
       () => { if (live) missed = text; },
     );
@@ -146,18 +140,18 @@
   /** The units first, then the tokens; on the tokens' own tab, the tokens first. */
   const results = $derived.by(() => {
     const units = found?.results ?? [], toks = tokens?.results ?? [];
-    return lens.unit === "tokens" ? [...toks, ...units] : [...units, ...toks];
+    return lens.kind === "token" ? [...toks, ...units] : [...units, ...toks];
   });
   /** Titles read for results outside the easiest, by model, kind, unit and side (an MLP neuron and an OV neuron of a
    * layer can share a number). */
   let titles = $state.raw<Record<string, string>>({});
-  const titleKey = (r: Result) => `${lens.modelId}:${r.unit}:${r.layer}:${r.index}:${r.side}`;
+  const titleKey = (r: Result) => `${lens.modelId}:${r.kind}:${r.layer}:${r.index}:${r.side}`;
   const titleOf = (r: Result) => r.title || titles[titleKey(r)] || "";
   /** The kinds the results hold, with how many of each, in the order the tabs have them. */
-  const KINDS: [Unit, string][] = [["neurons", "MLP neurons"], ["attn", "OV neurons"], ["query", "QK neurons"], ["heads", "Heads"], ["experts", "Experts"], ["tokens", "Tokens"]];
-  /** A result's kind among the chips: a QK head is a head. */
-  const kindOf = (r: Result): Unit => (r.keyHead ? "heads" : r.unit);
-  const kinds = $derived(KINDS.map(([unit, label]) => [unit, label, results.filter((r) => kindOf(r) === unit).length] as const).filter(([, , n]) => n > 0));
+  const KINDS: [Kind, string][] = [...SITES.map((site): [Kind, string] => [site, site === "head" || site === "expert" ? SITE[site].plural.replace(/^./, (c) => c.toUpperCase()) : SITE[site].plural]), ["token", "Tokens"]];
+  /** A result's kind among the chips: a KV or QK head is a head. */
+  const kindOf = (r: Result): Kind => (r.block ? "head" : r.kind);
+  const kinds = $derived(KINDS.map(([of, label]) => [of, label, results.filter((r) => kindOf(r) === of).length] as const).filter(([, , n]) => n > 0));
   const kept = $derived(kind === "all" ? results : results.filter((r) => kindOf(r) === kind));
   const settled = $derived((answer !== null && answer.text === asked.trim()) || lost);
   // A new query starts at the top, with every kind and the first ten.
@@ -173,23 +167,15 @@
     return out;
   });
 
-  // A title the results don't carry (a neuron outside the easiest, an OV neuron, a QK neuron, an expert): from
-  // its record.
+  // A title the results don't carry (any but a head's and the easiest MLP neurons'): from its record.
   $effect(() => {
-    const model = lens.modelId, info = lens.model;
-    const perLayer = lens.index?.id === model ? lens.index.ov?.perLayer ?? info.attn ?? 1 : info.attn ?? 1;
-    const perQuery = lens.index?.id === model ? lens.index.qk?.perLayer ?? info.query ?? 1 : info.query ?? 1;
+    const model = lens.model;
     for (const row of rows) {
-      if (row.kind !== "unit" || row.r.title || row.r.keyHead || titleKey(row.r) in titles) continue;
-      const r = row.r, sign = r.side === 1 ? -1 : 1;
-      const wire = r.unit === "neurons" ? loadPoleWire(model, poleId(info.mlp, r.layer, r.index, sign))
-        : r.unit === "attn" ? loadAttnWire(model, attnPoleId(perLayer, r.layer, r.index, sign))
-        : r.unit === "query" ? loadQueryWire(model, queryPoleId(perQuery, r.layer, r.index, sign))
-        : r.unit === "experts" ? loadExpertWire(model, expertKey(info.experts ?? 1, r.layer, r.index)) : null;
-      if (!wire) continue;
-      const key = titleKey(r);
+      if (row.kind !== "unit") continue;
+      const { r } = row, key = titleKey(r);
+      if (r.title || r.block || r.kind === "token" || key in titles) continue;
       // A record that doesn't load leaves the row's title empty ("Open"), not asked for again with every other title.
-      wire.then((w) => { titles = { ...titles, [key]: w.title }; }, () => { titles = { ...titles, [key]: "" }; });
+      loadWire(model.id, idOf(model, r.kind, r.layer, r.index, r.side === 1 ? -1 : 1)).then((w) => { titles = { ...titles, [key]: w.title }; }, () => { titles = { ...titles, [key]: "" }; });
     }
   });
 
@@ -212,10 +198,11 @@
   // The result looked at, picked out on the atlas; nothing once the panel closes.
   $effect(() => {
     const row = panel && active >= 0 ? rows[active] : undefined;
-    const next = row?.kind === "unit" ? { unit: row.r.unit, layer: row.r.layer, index: row.r.keyHead ? row.r.index * (lens.model.queryWidth ?? 0) : row.r.index } : row?.kind === "layer" ? { unit: lens.unit, layer: row.layer, index: -1 } : null;
+    const first = (r: Result) => (r.block && r.kind !== "token" ? r.index * widthAt(lens.model, r.kind, r.layer) : r.index);
+    const next = row?.kind === "unit" ? { kind: row.r.kind, layer: row.r.layer, index: first(row.r) } : row?.kind === "layer" ? { kind: lens.kind, layer: row.layer, index: -1 } : null;
     untrack(() => {
       const was = lens.peek;
-      if (was?.unit === next?.unit && was?.layer === next?.layer && was?.index === next?.index) return;
+      if (was?.kind === next?.kind && was?.layer === next?.layer && was?.index === next?.index) return;
       lens.peek = next;
     });
   });
@@ -224,14 +211,12 @@
   $effect(() => {
     const row = panel && active >= 0 ? rows[active] : undefined;
     if (row?.kind !== "unit") return;
-    const { unit, layer, index } = row.r;
+    const { kind, layer, index, block } = row.r;
     const model = lens.modelId;
+    if (kind === "token" || block) return;
     const wait = setTimeout(() => {
-      const quiet = () => {};
-      if (unit === "heads") loadHeadLayer(model, layer).catch(quiet);
-      else if (unit === "attn") loadAttn(model, layer, index).catch(quiet);
-      else if (unit === "query") loadQuery(model, layer, index).catch(quiet);
-      else if (unit === "neurons") { loadNeuron(model, layer, index).catch(quiet); loadLayerIndex(model, layer).catch(quiet); }
+      loadDetail(model, kind, layer, index).catch(() => {});
+      if (isNeuron(kind)) loadRows(model, kind, layer).catch(() => {});
     }, 180);
     return () => clearTimeout(wait);
   });
@@ -270,18 +255,9 @@
     input?.focus();
   }
 
-  function idOf(r: Result) {
-    return r.unit === "tokens" ? `t${r.index}` : r.keyHead ? keyHeadId(r.layer, r.index) : r.unit === "heads" ? headId(lens.model, r.layer, r.index)
-      : (r.unit === "attn" ? attnId : r.unit === "query" ? queryId : r.unit === "experts" ? expertId : neuronId)(r.layer, r.index);
-  }
-  // (A QK head has no page of its own: its address opens its QK neurons in it.)
-  const hrefOf = (r: Result) => (r.keyHead ? lens.keyHeadHref(r.layer, r.index) : lens.unitHref(r.unit, r.layer, r.index));
-  /** What an ID names, as a result to open. */
-  const refResult = (ref: UnitRef): Result => ({ unit: ref.unit, layer: ref.layer, index: ref.index, side: ref.unit === "heads" || ref.keyHead ? 2 : 0, title: "", matched: "", score: 1, ...(ref.keyHead ? { keyHead: true } : {}) });
-  /** The address of what an ID names in another model, pasted whole (a QK head's in that model's key head width). */
-  const refHref = (ref: UnitRef) => ref.keyHead
-    ? lens.hrefFor({ model: ref.model, unit: "query", layer: ref.layer, index: ref.index * (MODELS[ref.model ?? lens.modelId].queryWidth ?? 0), group: true, keyHead: true })
-    : lens.hrefFor({ model: ref.model, unit: ref.unit, layer: ref.layer, index: ref.index, group: false });
+  const nameOf = (r: Result) => (r.kind === "token" ? `t${r.index}` : r.block ? blockId(lens.model, r.block, r.layer, r.index) : unitId(lens.model, r.kind, r.layer, r.index));
+  // (A KV or QK head has no page of its own: its address opens its neurons in it.)
+  const hrefOf = (r: Result) => (r.block ? lens.blockHref(r.block, r.layer, r.index) : lens.unitHref(r.kind, r.layer, r.index));
 
   // ---------- recent searches: kept in this browser only, and gone without complaint where storage is off
 
@@ -322,8 +298,7 @@
   /** Open a unit, then bring its layer's panes into view. */
   function choose(r: Result) {
     remember(query);
-    if (r.keyHead) go(lens.keyHeadHref(r.layer, r.index));
-    else lens.open(r.unit, r.layer, r.index);
+    go(hrefOf(r));
     reveal();
   }
   function pick(row: Row, event?: MouseEvent) {
@@ -362,8 +337,8 @@
       // An ID opens at once, without waiting for the list; one that names two (only case tells them apart) opens the
       // first, the one the case typed names, as the list shows both.
       const ref = parseRefs(query, lens.model)[0];
-      if (ref?.model) { event.preventDefault(); remember(query); go(refHref(ref)); reveal(); return; }
-      if (ref) { event.preventDefault(); choose(refResult(ref)); return; }
+      if (ref?.model) { event.preventDefault(); remember(query); go(new URL(query.trim(), location.origin).pathname); reveal(); return; }
+      if (ref) { event.preventDefault(); choose(resultOf(ref)); return; }
       // Results still the last query's: run this one now, and choose once its results are in.
       if (query.trim() && answer?.text !== query.trim() && !lost) {
         event.preventDefault();
@@ -396,15 +371,12 @@
   /** Somewhere new: a unit at random, among the curated neurons and every head alike, never the one open now. */
   function random() {
     const index = lens.index?.id === lens.modelId ? lens.index : null;
-    const neurons = index?.neurons ?? [];
-    const heads = lens.heads ?? [];
-    const total = neurons.length + heads.length;
-    if (!total) return;
+    const pool = [...index?.sites.mlp?.easiest ?? [], ...lens.blockRows("head") ?? []];
+    if (!pool.length) return;
     for (let tries = 0; tries < 8; tries += 1) {
-      const at = Math.floor(Math.random() * total);
-      const [unit, layer, index_] = at < neurons.length ? ["neurons", neurons[at][0], neurons[at][1]] as const : ["heads", heads[at - neurons.length][0], heads[at - neurons.length][1]] as const;
-      if (unit === lens.unit && layer === lens.layer && index_ === lens.selected && tries < 7) continue;
-      lens.open(unit, layer, index_);
+      const { site, layer, unit } = pool[Math.floor(Math.random() * pool.length)];
+      if (site === lens.kind && layer === lens.layer && unit === lens.selected && tries < 7) continue;
+      lens.open(site, layer, unit);
       reveal();
       return;
     }
@@ -423,7 +395,7 @@
 
   function tryExample(text: string) {
     const ref = parseRefs(text, lens.model)[0];
-    if (ref && !ref.model) { clearTimeout(timer); query = asked = text; choose(refResult(ref)); return; }
+    if (ref && !ref.model) { clearTimeout(timer); query = asked = text; choose(resultOf(ref)); return; }
     run(text);
   }
 
@@ -579,7 +551,7 @@
             <p class="none">Loading the search…</p>
           {:else if rows.length}
             <div class="list" role="listbox" id={listId} aria-label={recentShown ? "Recent searches" : "Matches"} bind:this={list} use:glide>
-              {#each rows as row, i (row.kind === "unit" ? `${row.r.keyHead ? "key" : row.r.unit}:${row.r.layer}:${row.r.index}` : row.kind === "layer" ? `layer:${row.layer}` : `recent:${row.text}`)}
+              {#each rows as row, i (row.kind === "unit" ? `${row.r.block ?? row.r.kind}:${row.r.layer}:${row.r.index}` : row.kind === "layer" ? `layer:${row.layer}` : `recent:${row.text}`)}
                 <!-- Keys reach an option through the field (aria-activedescendant), never by focusing it. -->
                 <!-- svelte-ignore a11y_click_events_have_key_events -->
                 <div
@@ -592,7 +564,7 @@
                   aria-selected={i === active}
                   tabindex="-1"
                   style:--i={i % SHOWN}
-                  style:--c={row.kind === "unit" ? (row.r.unit === "tokens" ? "var(--tint)" : depthColor(lens.model, row.r.layer)) : row.kind === "layer" ? depthColor(lens.model, row.layer) : undefined}
+                  style:--c={row.kind === "unit" ? (row.r.kind === "token" ? "var(--tint)" : depthColor(lens.model, row.r.layer)) : row.kind === "layer" ? depthColor(lens.model, row.layer) : undefined}
                   onmousedown={(event) => event.preventDefault()}
                   onpointermove={() => (active = i)}
                   onclick={(event) => pick(row, event)}
@@ -609,14 +581,14 @@
                     <span class="depth" aria-hidden="true" style:--at={row.layer / Math.max(1, last)}><i></i></span>
                   {:else}
                     {@const r = row.r}
-                    <span class="id"><UnitMark kind={KIND[kindOf(r)]} color="var(--c)" />{idOf(r)}{#if r.side !== 2}{" "}<span class="sign" aria-label={r.side === 0 ? "plus side" : "minus side"}>{r.side === 0 ? "+" : "−"}</span>{/if}</span>
+                    <span class="id"><UnitMark site={kindOf(r)} color="var(--c)" />{nameOf(r)}{#if r.side !== 2}{" "}<span class="sign" aria-label={r.side === 0 ? "plus side" : "minus side"}>{r.side === 0 ? "+" : "−"}</span>{/if}</span>
                     {@const title = titleOf(r)}
-                    {#if r.unit === "tokens"}
+                    {#if r.kind === "token"}
                       <span class="title"><Token token={title} /></span>
                       <span class="match"></span>
                       <span class="depth none" aria-hidden="true"></span>
                     {:else}
-                      <span class="title" class:dim={!title}>{#if title}<LabelText text={title} lent={!!lens.model.labelsFrom && (r.unit === "neurons" || r.unit === "heads")} />{:else if r.keyHead}QK head{:else if r.unit === "heads" || titleKey(r) in titles}Open{:else}&nbsp;{/if}</span>
+                      <span class="title" class:dim={!title}>{#if title}<LabelText text={title} lent={!!lens.model.labelsFrom && !fittedAt(lens.model, r.kind, r.layer)} />{:else if r.block}{blockName(lens.model, r.block, r.layer)}{:else if r.kind === "head" || titleKey(r) in titles}Open{:else}&nbsp;{/if}</span>
                       <span class="match" class:fuzzy={r.fuzzy} lang={matchLang(r.matched)}>{#if r.matched}{r.fuzzy ? "≈ " : ""}{r.matched}{/if}</span>
                       <span class="depth" aria-hidden="true" style:--at={r.layer / Math.max(1, last)}><i></i></span>
                     {/if}
@@ -655,7 +627,7 @@
               {#if i}<span class="dot" aria-hidden="true">·</span>{/if}<button type="button" class="prose-link" lang={exampleLang(example)} onclick={() => tryExample(example)}>{example}</button>
             {/each}
           </p>
-          {#if randomFits}<button type="button" class="random" data-tip={keys.on ? "r" : undefined} disabled={!lens.index && !lens.heads} onclick={random} in:fadeIn>Random</button>{/if}
+          {#if randomFits}<button type="button" class="random" data-tip={keys.on ? "r" : undefined} disabled={!lens.index && !lens.blockRows("head")} onclick={random} in:fadeIn>Random</button>{/if}
         </div>
       </div>
     </div>

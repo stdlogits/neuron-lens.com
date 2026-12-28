@@ -3,41 +3,28 @@
   import UnitLink from "./UnitLink.svelte";
   import { Swap } from "@stdlogits/logprob";
   import Faces from "../../explorer/unit/Faces.svelte";
-  import { neuronTags } from "../../explorer/unit/evidence";
-  import { loadHeadIndex, loadHeadLayer, loadLayerIndex, loadNeuron, rolesOf, type HeadDetail, type NeuronDetail } from "../../lib/data";
+  import { facesOf, flagsOf, neuronTags } from "../../explorer/unit/evidence";
+  import { rolesOf, type Detail } from "../../lib/data";
   import { MODELS, depthColor } from "../../lib/models";
-  import { GROUPS, OWL } from "./specimens";
+  import { SITE } from "../../lib/units";
+  import { GROUPS, OWL, read } from "./specimens";
 
   // The top of a unit, as the explorer draws it: its ID, depth and tags, then its labels. The owl neuron's two sides are tabs, as there; the groups head has one row of three.
   const qwen = MODELS[OWL.model];
   const gemma = MODELS[GROUPS.model];
-  let neuron = $state<NeuronDetail | null>(null);
-  let head = $state<HeadDetail | null>(null);
-  let neuronTagList = $state<{ label: string; tip: string }[]>([]);
-  let headTagList = $state<{ label: string; tip: string }[]>([]);
+  let neuron = $state<Detail | null>(null);
+  let head = $state<Detail | null>(null);
   let failed = $state(false);
   let side = $state(0);
 
   function load() {
-    loadNeuron(OWL.model, OWL.layer, OWL.n).then((d) => { neuron = d; failed ||= !d; }, () => (failed = true));
-    loadHeadLayer(GROUPS.model, GROUPS.layer).then((list) => { head = list.find((h) => h.h === GROUPS.h) ?? null; failed ||= !head; }, () => (failed = true));
-    loadLayerIndex(OWL.model, OWL.layer).then((rows) => { neuronTagList = neuronTags(rows.find((r) => r[1] === OWL.n)?.[5] ?? 0); }, () => undefined);
-    loadHeadIndex(GROUPS.model).then((rows) => {
-      const row = rows.find((r) => r[0] === GROUPS.layer && r[1] === GROUPS.h);
-      headTagList = row ? rolesOf(row[9]).map((role) => ({ label: role.short, tip: role.describe })) : [];
-    }, () => undefined);
+    read(OWL).then((detail) => { neuron = detail; }, () => (failed = true));
+    read(GROUPS).then((detail) => { head = detail; }, () => (failed = true));
   }
-
-  const neuronRows = $derived(neuron ? neuron.poles.map((p) => ({
-    sign: p.pole > 0 ? "+" : "−",
-    name: p.pole > 0 ? "Positive side" : "Negative side",
-    cells: [{ label: p.label.fires, confidence: p.label.fc }, { label: p.label.writes, confidence: p.label.wc }],
-  })) : []);
-  const headRows = $derived(head ? [{
-    sign: "",
-    name: "Labels",
-    cells: [{ label: head.label.fires, confidence: head.label.fc }, { label: head.label.attends, confidence: head.label.ac }, { label: head.label.writes, confidence: head.label.wc }],
-  }] : []);
+  const units = $derived(neuron && head ? [
+    { at: OWL, model: qwen, detail: neuron, tags: neuronTags(flagsOf(neuron)) },
+    { at: GROUPS, model: gemma, detail: head, tags: rolesOf(head.head!.roles).map((role) => ({ label: role.short, tip: role.describe })) },
+  ] : null);
 </script>
 
 <Part id="labels" title="Labels" onnear={load}>
@@ -47,23 +34,18 @@
     <p>A neuron can fire in two different directions, and each side can have a separate meaning. This neuron fires on owls in one direction and on rot in the other.</p>
   {/snippet}
   <div class="spec">
-    <Swap key={neuron !== null && head !== null}>
-      {#if neuron && head}
+    <Swap key={units !== null}>
+      {#if units}
         <div class="units">
-          <div class="pg-unit" data-link-scope style:--tint={depthColor(qwen, OWL.layer)}>
-            <div class="top">
-              <UnitLink model={OWL.model} layer={OWL.layer} neuron={OWL.n} />
-              {#if neuronTagList.length}<p class="meta tags">{#each neuronTagList as tag (tag.label)}<span class="tag" data-tip={tag.tip}><span class="dot" aria-hidden="true">·</span>{tag.label}</span>{/each}</p>{/if}
+          {#each units as { at, model, detail, tags } (at.site)}
+            <div class="pg-unit" data-link-scope style:--tint={depthColor(model, at.layer)}>
+              <div class="top">
+                <UnitLink {at} />
+                {#if tags.length}<p class="meta tags">{#each tags as tag (tag.label)}<span class="tag" data-tip={tag.tip}><span class="dot" aria-hidden="true">·</span>{tag.label}</span>{/each}</p>{/if}
+              </div>
+              <Faces columns={SITE[at.site].faces.map(([, name]) => name)} rows={facesOf(detail)} bind:selected={() => (at.site === "mlp" ? side : 0), (next) => (side = next)} />
             </div>
-            <Faces columns={["Fires on", "Writes"]} rows={neuronRows} bind:selected={side} />
-          </div>
-          <div class="pg-unit" data-link-scope style:--tint={depthColor(gemma, GROUPS.layer)}>
-            <div class="top">
-              <UnitLink model={GROUPS.model} layer={GROUPS.layer} head={GROUPS.h} />
-              {#if headTagList.length}<p class="meta tags">{#each headTagList as tag (tag.label)}<span class="tag" data-tip={tag.tip}><span class="dot" aria-hidden="true">·</span>{tag.label}</span>{/each}</p>{/if}
-            </div>
-            <Faces columns={["Fires on", "Attends to", "Writes"]} rows={headRows} />
-          </div>
+          {/each}
         </div>
       {:else}
         <div class="units">{#if failed}<p class="meta">These specimens didn't load.</p>{:else}<span class="ghost"></span><span class="ghost short"></span>{/if}</div>

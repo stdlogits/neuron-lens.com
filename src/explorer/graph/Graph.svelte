@@ -2,28 +2,30 @@
   import { onDestroy, untrack } from "svelte";
   import { Icon, fadeIn, fadeOut, hideTip } from "@stdlogits/logprob";
   import { bandOf, depthColor, type ModelInfo } from "../../lib/models";
-  import { percent, type Through } from "../../lib/data";
+  import { percent } from "../../lib/data";
+  import { fittedAt, isNeuron, type Input, type Site } from "../../lib/units";
   import { Ink, OVERSCAN, type View } from "./ink";
   import { gridOf, layout, rows, spanOf, type Crop, type Layout, type Open, type Spot } from "./layout";
   import { Stage, type Look, type Seated, type Shown } from "./stage";
-  import { sharedInput, siblingTip, unitName, type Graph, type GraphEdge, type Kind, type Mode } from "./trace";
+  import { isMatch, sharedInput, siblingTip, unitName, type Graph, type GraphEdge, type Mode } from "./trace";
   import type { Picked } from "./Card.svelte";
 
   // The unit's directed graph, drawn at true depth: a band per layer down the page, so what feeds it
   // sits above it and what it feeds below. A dot is a neuron's side and a bar a head, in the depth
-  // colour of its layer and as large as the flow through it (a QK neuron a diamond, in a row above its layer's
-  // attention); a link is as heavy as its flow, grey and
+  // colour of its layer and as large as the flow through it (a QK neuron a diamond, a K and a Q neuron its halves, in a
+  // row above their layer's attention); a link is as heavy as its flow, grey and
   // dashed where it pushes against. Pointing at a unit lights what connects it to the centre. The
   // stage (stage.ts) owns where everything is and how it moves; this owns what each thing looks like.
   // The links are drawn on a canvas (ink.ts): its own, behind the marks, or the navigator's, which sits
   // outside its zoom and draws them under its view, so they stay sharp at any zoom. A touch, with no
   // hover to show a unit's tip, opens its card (onpick) where a mouse's click would go straight there.
-  let { graph, model, mode, channel = 0, href, hovered, point, height = 780, open, labels = null, labelScale = 1, axis = true, onlaid, onpick, found = null, wave = null, round = 0, surface, titles = null, ask }: {
+  let { graph, model, mode, input = "read", href, hovered, point, height = 780, open, labels = null, labelScale = 1, axis = true, onlaid, onpick, found = null, wave = null, round = 0, surface, titles = null, ask }: {
     graph: Graph;
     model: ModelInfo;
     mode: Mode;
-    channel?: Through;
-    href: (kind: Kind, layer: number, index: number) => string;
+    /** The input of the unit the view is of. */
+    input?: Input;
+    href: (site: Site, layer: number, unit: number) => string;
     hovered: string | null;
     /** The pointer has come to this unit, or left (null). */
     point: (key: string | null) => void;
@@ -54,8 +56,8 @@
   } = $props();
 
   let width = $state(0);
-  // The rail keeps every row as far from the next as a model of two rows a layer has them, so a Gated DeltaNet's third
-  // row (its QK neurons) makes it taller rather than packing its rows closer; the navigator sets its own height.
+  // The rail keeps every row as far from the next whatever a layer has of them, so the row of what finds a layer's
+  // attention its place makes it taller rather than packing its rows closer; the navigator sets its own height.
   const HEIGHT = $derived(open ? height : height * gridOf(model).count / (2 * model.layers));
   // The rail shows only the layers its graph reaches, as far apart as ever, with the same room above the first
   // row and below the last (a graph of a row or two gets a little more, evenly); the axis marks what it leaves
@@ -157,23 +159,23 @@
     return { edges, nodes };
   });
 
+  /** Whether a unit's title was written for the labelled sibling's. */
+  const lentTitle = (n: { site: Site; layer: number }) => !!model.labelsFrom && !fittedAt(model, n.site, n.layer);
   const nameOf = (n: Parameters<typeof unitName>[1]) => unitName(model, n);
   /** How it stands to the unit, under its title in the tip. */
   function standing(n: Seated): string | undefined {
     if (n.side === "focus") return undefined;
-    if (n.side === "sibling") return siblingTip(n.shares ?? [0, 0], mode, n.kind, channel);
+    if (n.side === "sibling") return siblingTip(n.shares ?? [0, 0], mode, n.site, input);
     if (mode === "with") return `Active at ${Math.round(n.flow * 5)} of its first 5 top firings`;
     if (mode !== "weights") {
       const shareOf = (part: number) => percent(Math.min(1, part), part < 0.1 ? 1 : 0);
-      if (n.side === "up") return `${shareOf(n.flow)} of ${sharedInput(focus?.kind ?? "neuron", channel)}`;
-      // A head reached through its value and its query or key has both in its flow; what it writes is the value's share
-      // alone (an OV neuron's: what it carries, apart from what opens its gate).
-      if (n.kind === "head") return n.onward > 0 ? `${shareOf(n.onward)} of what this head writes` : `${shareOf(n.flow)} of where this head looks`;
-      if (n.kind === "attn") return n.onward > 0 ? `${shareOf(n.onward)} of what this OV neuron carries` : `${shareOf(n.flow)} of what opens this OV neuron's gate`;
-      // A path into a QK neuron's key or query goes on through it into the OV neurons that read it; its flow
-      // holds what reaches either side.
-      if (n.kind === "query") return `${shareOf(n.flow)} of this QK neuron's key and query`;
-      return `${shareOf(n.flow)} of this MLP neuron's activation`;
+      if (n.side === "up") return `${shareOf(n.flow)} of ${sharedInput(focus?.site ?? "mlp", input)}`;
+      // A unit reached through its value and another of its inputs has both in its flow; what it carries is the value's
+      // share alone.
+      if (n.site === "head") return n.onward > 0 ? `${shareOf(n.onward)} of what this head writes` : `${shareOf(n.flow)} of where this head looks`;
+      if (n.site === "ov") return n.onward > 0 ? `${shareOf(n.onward)} of what this OV neuron carries` : `${shareOf(n.flow)} of what opens this OV neuron's gate`;
+      // A path into a K, Q or QK neuron goes on through it into the OV neurons it feeds.
+      return `${shareOf(n.flow)} of ${n.site === "qk" ? "this QK neuron's key and query" : sharedInput(n.site, n.site === "mlp" ? "read" : (n.site as Input), n.site === "mlp" ? "this MLP neuron's" : `this ${n.site.toUpperCase()} neuron's`)}`;
     }
     return `${n.hop === 1 ? "1 link" : `${n.hop} links`} ${n.side === "up" ? "up" : "down"}, by weight`;
   }
@@ -223,7 +225,7 @@
     if (!touch || !onpick || event.defaultPrevented) return;
     event.preventDefault();
     hideTip();
-    onpick({ key: node.key, kind: node.kind, name: nameOf(node), title: labelOf(node) ?? "", lent: !!model.labelsFrom, sub: standing(node), href: href(node.kind, node.layer, node.index), color: depthColor(model, node.layer) });
+    onpick({ key: node.key, site: node.site, name: nameOf(node), title: labelOf(node) ?? "", lent: lentTitle(node), sub: standing(node), href: href(node.site, node.layer, node.unit), color: depthColor(model, node.layer) });
   }
   const depth = $derived(rows(graph, HEIGHT, model, crop ?? undefined));
   /** The layer numbers down the left, every fifth; with the rail cropped, those it shows, and at its top a ^ for
@@ -232,7 +234,7 @@
   const ticks = $derived.by((): Tick[] => {
     if (!axis) return [];
     const every = Array.from({ length: model.layers }, (_, layer) => layer).filter((layer) => layer % 5 === 0);
-    if (!crop) return every.map((layer) => ({ key: `${layer}`, y: depth.neurons(layer), layer }));
+    if (!crop) return every.map((layer) => ({ key: `${layer}`, y: depth.mlp(layer), layer }));
     const top = depth.layerAt(crop.first);
     const bottom = depth.layerAt(crop.last);
     const edges: Tick[] = [];
@@ -240,7 +242,7 @@
     if (bottom < model.layers - 1) edges.push({ key: "down", y: depth.row(crop.last), edge: "down", count: model.layers - 1 - bottom, from: bottom + 1, to: model.layers - 1 });
     const numbers = every
       .filter((layer) => layer >= top && layer <= bottom)
-      .map((layer): Tick => ({ key: `${layer}`, y: depth.neurons(layer), layer }))
+      .map((layer): Tick => ({ key: `${layer}`, y: depth.mlp(layer), layer }))
       .filter((tick) => edges.every((edge) => Math.abs(edge.y - tick.y) >= 16));
     return [...edges, ...numbers].sort((a, b) => a.y - b.y);
   });
@@ -326,17 +328,19 @@
         class:dim={dim(node.key)}
         class:away={away(node.key)}
         class:found={found?.has(node.key)}
-        class:turned={node.kind === "query"}
+        class:turned={isMatch(node.site)}
+        class:k={node.site === "k"}
+        class:q={node.site === "q"}
         style:--wave={wave ? `${wave.get(node.key) ?? 0}ms` : undefined}
         style:--ring={round % 2 ? "ring-a" : "ring-b"}
         style:--c={depthColor(model, node.layer)}
         use:seat={node.key}
         use:hush
-        href={href(node.kind, node.layer, node.index)}
+        href={href(node.site, node.layer, node.unit)}
         tabindex={open ? undefined : -1}
         use:late={told(node)}
         data-tip={told(node) ? labelOf(node) || nameOf(node) : undefined}
-        data-tip-lent={labelOf(node) && model.labelsFrom ? "body" : undefined}
+        data-tip-lent={labelOf(node) && lentTitle(node) ? "body" : undefined}
         data-tip-title={told(node) ? nameOf(node) : undefined}
         data-tip-sub={told(node) ? standing(node) : undefined}
         aria-label={`${nameOf(node)}${node.wire?.title ? `: ${node.wire.title}` : ""}`}
@@ -347,7 +351,7 @@
         onpointerdown={pressed}
         onpointercancel={() => (touched = false)}
         onclick={(event) => clicked(event, node)}
-      ><i style:background={depthColor(model, node.layer)}></i>{#if labels?.has(node.key)}<span class="label {labels.get(node.key)}" class:lent={!!(node.wire?.title && model.labelsFrom)} use:titled={[node.key, labels.get(node.key)!]} in:fadeIn out:fadeOut>{node.wire?.title || nameOf(node)}</span>{/if}</a>
+      ><i style:background={depthColor(model, node.layer)}></i>{#if labels?.has(node.key)}<span class="label {labels.get(node.key)}" class:lent={!!node.wire?.title && lentTitle(node)} use:titled={[node.key, labels.get(node.key)!]} in:fadeIn out:fadeOut>{node.wire?.title || nameOf(node)}</span>{/if}</a>
     {/each}
   {/if}
 </div>
@@ -383,9 +387,15 @@
     border-radius: var(--r, 50%);
     transition: opacity var(--in) var(--ease), scale var(--fast) var(--ease), background-color var(--glide) var(--ease);
   }
-  /* A QK neuron's diamond: a square turned 45° inside its box, which is the diamond's (layout.ts). */
+  /* A QK neuron's diamond: a square turned 45° inside its box, which is the diamond's (layout.ts). A K neuron's box is as
+     tall as the diamond's upper half and a Q neuron's as its lower: the square hangs past it, cut at the flat side. */
   .turned i { width: 70.71%; height: 70.71%; margin: 14.64%; rotate: 45deg; }
   .turned.found::before { inset: calc(14.64% - 3px); rotate: 45deg; }
+  .turned:is(.k, .q) { --half: 29.29%; }
+  .turned:is(.k, .q) i { height: 141.42%; margin: 0; position: absolute; left: 14.64%; }
+  .turned.k i { top: var(--half); clip-path: polygon(0 0, 100% 0, 0 100%); }
+  .turned.q i { bottom: var(--half); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+  .turned.found:is(.k, .q)::before { inset: 0; rotate: none; border-radius: var(--r); }
   /* A search: what it didn't find falls away and what it found rings once, both spreading out from the middle
      of the screen (--wave); each new search rings again (--ring alternates between two names for one ring). */
   .node i { transition-delay: var(--wave, 0ms), 0ms, 0ms; }
@@ -417,6 +427,10 @@
     background: var(--paper);
     animation: appear var(--glide) var(--ease) backwards;
   }
+  /* Half a diamond's core is the half's own shape, drawn in from all three sides alike, so its rim is even. */
+  .focus.turned:is(.k, .q) i::after { width: 40%; height: 40%; border-radius: 0; }
+  .focus.turned.k i::after { inset: 17.6% auto auto 17.6%; clip-path: polygon(0 0, 100% 0, 0 100%); }
+  .focus.turned.q i::after { inset: auto 17.6% 17.6% auto; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
   .dim i { opacity: 0.25; }
   /* A title by its mark, where the navigator found room for it, one size on screen at any zoom, wrapped at
      LABEL (Navigator.svelte). Its frosted glass, the tip's, is painted on the links' canvas behind it (ink.ts),

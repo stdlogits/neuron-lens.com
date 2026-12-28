@@ -5,8 +5,9 @@
 // a new node joins beside what it connects to, so only the finished graph is seated from scratch. The
 // rail spreads each row across its width; the navigator (`open`) seats each node as far from the next as
 // its mark or the title under it needs, at its own size, with the unit at x = 0.
-import { queryAt, type ModelInfo } from "../../lib/models";
-import type { Graph, GraphNode } from "./trace";
+import type { ModelInfo } from "../../lib/models";
+import { SITE, attentionAt, isNeuron } from "../../lib/units";
+import { isMatch, type Graph, type GraphNode } from "./trace";
 
 export interface Placed extends GraphNode { x: number; y: number; w: number; h: number }
 export interface Layout {
@@ -26,32 +27,32 @@ const MIN_STEP = 12;
 // How much further the unit at the centre, with its ring, reaches toward the next row than a row's own marks do.
 const ROOM = 9;
 
-// A layer is two rows: its attention (heads and OV neurons), which writes into its stream, then its MLP (neurons
-// and experts). A Gated DeltaNet layer has a third above them: its QK neurons, the slots of its memory, which its
-// attention reads (a full attention layer has none).
-const attention = (n: GraphNode) => n.kind === "head" || n.kind === "attn";
-/** A node's row within its layer: 0 its QK neurons, 1 its attention, 2 its MLP. */
-const slotOf = (n: GraphNode) => (n.kind === "query" ? 0 : attention(n) ? 1 : 2);
+// A layer is three rows, in the order it runs: what finds where its attention looks (a softmax layer's K and Q neurons, a
+// Gated DeltaNet's QK neurons, the slots of its memory), then its attention (heads and OV neurons), which writes into its
+// stream, then its MLP (neurons and experts). One with no neurons of the first sort has two.
+const attention = (n: GraphNode) => SITE[n.site].tab === "attention";
+/** A node's row within its layer: 0 its matches, 1 its attention, 2 its MLP. */
+const slotOf = (n: GraphNode) => (isMatch(n.site) ? 0 : attention(n) ? 1 : 2);
 
 /** A model's rows down the page: how many, and where each layer's first is. */
-export interface Grid { count: number; first: number[]; query: boolean[] }
+export interface Grid { count: number; first: number[]; matched: boolean[] }
 const grids = new WeakMap<ModelInfo, Grid>();
 export function gridOf(model: ModelInfo): Grid {
   let grid = grids.get(model);
   if (grid) return grid;
   const first: number[] = [];
-  const query: boolean[] = [];
+  const matched: boolean[] = [];
   let count = 0;
   for (let layer = 0; layer < model.layers; layer += 1) {
     first.push(count);
-    query.push(queryAt(model, layer) > 0);
-    count += query[layer] ? 3 : 2;
+    matched.push(attentionAt(model, layer).some(isMatch));
+    count += matched[layer] ? 3 : 2;
   }
-  grids.set(model, (grid = { count, first, query }));
+  grids.set(model, (grid = { count, first, matched }));
   return grid;
 }
-/** A layer's row of a kind of unit (a QK neuron's falls to its attention's where the layer keeps none). */
-const rowIn = (grid: Grid, layer: number, slot: number) => (grid.first[layer] ?? 2 * layer) + Math.max(0, slot - (grid.query[layer] ? 0 : 1));
+/** A layer's row of a kind of unit (a match's falls to its attention's where the layer keeps none). */
+const rowIn = (grid: Grid, layer: number, slot: number) => (grid.first[layer] ?? 2 * layer) + Math.max(0, slot - (grid.matched[layer] ? 0 : 1));
 const rowOf = (grid: Grid, n: GraphNode) => rowIn(grid, n.layer, slotOf(n));
 
 /** How far down the page a layer's rows sit: every row the same distance from the next, except that the unit at the centre opens its own by ROOM on each side, so what is next to it stands as clear as any row does. */
@@ -65,10 +66,9 @@ export function rows(graph: Graph, height: number, model: ModelInfo, crop?: Crop
   const shift = crop ? down(crop.first) - crop.pad : 0;
   const at = (layer: number, slot: number) => down(rowIn(grid, layer, slot)) - shift;
   return {
-    neurons: (layer: number) => at(layer, 2),
-    heads: (layer: number) => at(layer, 1),
-    query: (layer: number) => at(layer, 0),
-    /** Its layer's first row: its QK neurons', or else its attention's. */
+    mlp: (layer: number) => at(layer, 2),
+    attention: (layer: number) => at(layer, 1),
+    /** Its layer's first row: its matches', or else its attention's. */
     top: (layer: number) => down(grid.first[layer] ?? 0) - shift,
     row: (row: number) => down(row) - shift,
     /** A node's row. */
@@ -90,31 +90,38 @@ export function spanOf(graph: Graph, model: ModelInfo): [number, number] | null 
   return [first, last];
 }
 
-/** A QK neuron's mark is the attention's tile turned 45°, its side this share of the dot it stands for. Its box is the
- * turned square's (the side times √2), so links reach its points and titles clear them; the square is drawn inside it. */
+/** A QK neuron's mark is the attention's tile turned 45°, its side this share of the dot it stands for; a K neuron's is
+ * that diamond's upper half and a Q neuron's its lower, as the two make up the match a QK neuron holds whole
+ * (UnitMark.svelte). A diamond's box is the turned square's (the side times √2), so links reach its points and titles
+ * clear them; the square is drawn inside it, and a half is a window on it. */
 const DIAMOND = 0.84;
+/** A half is drawn larger than the half of a diamond of its weight, to weigh as much as the marks it stands among. */
+const HALF = 1.28;
 /** Whether a node's mark is drawn turned 45°. */
-export const turned = (n: GraphNode) => n.kind === "query";
+export const turned = (n: GraphNode) => isMatch(n.site);
 /** A mark's corner radius in its box: the MLP's marks are round, the attention's square-cornered, rounded at a quarter of
- * the side as Logprob's tile is; a QK neuron's diamond rounder the larger it is (UnitMark.svelte's ease, by the dot it
+ * the side as Logprob's tile is; a diamond rounder the larger it is (UnitMark.svelte's ease, by the dot it
  * stands for), so a small one still reads as a point and a large one stays soft. */
 export function radius(n: GraphNode, w: number, h: number): number {
   if (!turned(n)) return Math.min(w, h) * (attention(n) ? 0.25 : 0.5);
-  const side = Math.min(w, h) / Math.SQRT2;
+  const side = w / Math.SQRT2;
   return side * (0.12 + 0.13 * Math.min(1, Math.max(0, (side / DIAMOND - 5) / 5)));
 }
-/** How far a turned mark's rounded point stands inside its box, above and below: where its links end. */
-export const tip = (n: GraphNode, w: number, h: number) => (turned(n) ? radius(n, w, h) * (Math.SQRT2 - 1) : 0);
+/** How far a turned mark's rounded point stands inside its box, above and below: where its links end (a half's flat side
+ * is its box's own). */
+export const tip = (n: GraphNode, w: number, h: number, end: "above" | "below" = "above") =>
+  (!turned(n) || (n.site === "k" && end === "below") || (n.site === "q" && end === "above") ? 0 : radius(n, w, h) * (Math.SQRT2 - 1));
 
 /** A node's mark: neurons are dots, OV neurons tiles and QK neurons diamonds, because there are so many of
  * them; heads and experts, which hold them, are oblong. A tile has the area of a dot of the same weight (a square looks
  * larger than the circle it holds). The unit itself is the largest of its kind. */
 function mark(n: GraphNode, top: number) {
   const weight = n.side === "focus" ? 1 : Math.sqrt(n.flow / top);
-  const oblong = n.kind === "head" || n.kind === "expert";
+  const oblong = !isNeuron(n.site);
   const dot = n.side === "focus" ? 18 : 5 + 8 * weight;
-  const w = oblong ? (n.side === "focus" ? 40 : 10 + 22 * weight) : n.kind === "attn" ? 0.91 * dot : n.kind === "query" ? DIAMOND * Math.SQRT2 * dot : dot;
-  const h = oblong ? (n.side === "focus" ? 12 : 6) : w;
+  const half = n.site === "k" || n.site === "q";
+  const w = oblong ? (n.side === "focus" ? 40 : 10 + 22 * weight) : n.site === "ov" ? 0.91 * dot : turned(n) ? DIAMOND * Math.SQRT2 * dot * (half ? HALF : 1) : dot;
+  const h = oblong ? (n.side === "focus" ? 12 : 6) : half ? w / 2 : w;
   return { w, h };
 }
 

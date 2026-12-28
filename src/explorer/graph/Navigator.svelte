@@ -8,9 +8,10 @@
   import Graph from "./Graph.svelte";
   import { OVERSCAN, type View } from "./ink";
   import { gridOf, rows, type Layout, type Open, type Placed, type Spot } from "./layout";
-  import { unitName, type Graph as GraphData, type GraphNode, type Kind, type Mode, type Reach } from "./trace";
+  import { unitName, type Graph as GraphData, type GraphNode, type Mode, type Reach } from "./trace";
   import { MODELS, bandOf, type ModelInfo } from "../../lib/models";
-  import { loadWords, type Through, type Words } from "../../lib/data";
+  import { loadWords, type Words } from "../../lib/data";
+  import { fittedAt, type Input, type Site } from "../../lib/units";
   import { findWords } from "../search/engine";
   import type { Matches } from "../lens.svelte";
 
@@ -25,21 +26,21 @@
   // view's size, under the view, so they stay sharp) are laid out at a base view, and a pan moves only the layer
   // that holds both, by a translation the compositor applies alone: nothing is painted or layered again until the
   // pan runs past what the canvas drew around the screen, or the zoom changes, which lay them out at the view anew.
-  let { graph, model, mode, modes, onmode, channel = 0, channels = [], onchannel, reach, reaches, onreach, hovered, point, href, name, title, close, titles = null, ask }: {
+  let { graph, model, mode, modes, onmode, input = "read", channels = [], oninput, reach, reaches, onreach, hovered, point, href, name, title, close, titles = null, ask }: {
     graph: GraphData;
     model: ModelInfo;
     mode: Mode;
     modes: { value: Mode; label: string; hint: string }[];
     onmode: (mode: Mode) => void;
-    channel?: Through;
-    channels?: { value: string; label: string; hint: string }[];
-    onchannel?: (channel: string) => void;
+    input?: Input;
+    channels?: { value: Input; label: string; hint: string }[];
+    oninput?: (input: Input) => void;
     reach: Reach;
     reaches: { value: Reach; label: string; hint: string }[];
     onreach: (reach: Reach) => void;
     hovered: string | null;
     point: (key: string | null) => void;
-    href: (kind: Kind, layer: number, index: number) => string;
+    href: (site: Site, layer: number, unit: number) => string;
     name: string;
     title: string;
     close: () => void;
@@ -57,10 +58,10 @@
   // inside itself (the label's overflow-wrap).
   let pen: CanvasRenderingContext2D | null = null;
   const set = new Map<string, { width: number; lines: number }>();
-  /** A base model's titles set in italic (Graph.svelte's .label.lent). */
-  const slant = $derived(model.labelsFrom ? "italic " : "");
   const PIECE = /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]|[^\s\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]+|\s+/g;
-  function setting(text: string) {
+  /** `lent`: written for a sibling, and set in italic (Graph.svelte's .label.lent). */
+  function setting(text: string, lent: boolean) {
+    const slant = lent ? "italic " : "";
     let found = set.get(slant + text);
     if (found) return found;
     pen ??= document.createElement("canvas").getContext("2d");
@@ -83,10 +84,13 @@
   }
   const nameOf = (n: GraphNode) => unitName(model, n);
   const titleOf = (n: GraphNode) => n.wire?.title || nameOf(n);
+  const lentTitle = (n: GraphNode) => !!model.labelsFrom && !fittedAt(model, n.site, n.layer) && !!n.wire?.title;
+  /** Whether the unit's own title, over the graph, was. */
+  const lentName = $derived.by(() => { const at = graph.nodes.find((n) => n.side === "focus"); return !!at && !!model.labelsFrom && !fittedAt(model, at.site, at.layer); });
   /** The zoom it opens at: the marks larger than in the rail, the titles at their own size. */
   const HOME = 1.5;
   /** A title's box on screen, padding and backing included (Graph.svelte's .label): as wide as its text on one line, the whole LABEL once it wraps. */
-  const box = (n: GraphNode) => { const { width, lines } = setting(titleOf(n)); return { w: (lines > 1 ? LABEL : width) + 10, h: lines * LINE + 2 }; };
+  const box = (n: GraphNode) => { const { width, lines } = setting(titleOf(n), lentTitle(n)); return { w: (lines > 1 ? LABEL : width) + 10, h: lines * LINE + 2 }; };
   /** Room across for each title at HOME; rows far enough apart for a two-line title under each mark at HOME. */
   const open: Open = { gap: 8 / HOME, reach: (n) => box(n).w / 2 / HOME };
   const pitch = 13 + (3 + 2 * LINE + 2 + 6) / HOME;
@@ -691,7 +695,7 @@
     const index = lens.index?.id === model.id ? lens.index : null;
     if (!searching || !text || !index || !words || wordsFor !== model.id) return;
     let live = true;
-    findWords(text, model, index, lens.heads, words, FOREIGN.test(text) ? translation.terms : null).then((f) => { if (live) wordsFound = { text, matches: f.matches }; }, () => undefined);
+    findWords(text, model, index, lens.blockRows("head"), words, FOREIGN.test(text) ? translation.terms : null).then((f) => { if (live) wordsFound = { text, matches: f.matches }; }, () => undefined);
     return () => { live = false; };
   });
   const found = $derived(searching && asked.trim() ? find(asked, graph.nodes, { model, found: wordsFound?.text === asked.trim() ? wordsFound.matches : null }) : null);
@@ -827,16 +831,16 @@
     <div class="pan" style:transform={`translate(${shown.tx - base.tx}px, ${shown.ty - base.ty}px)`}>
       <canvas class="links" bind:this={links} aria-hidden="true"></canvas>
       <div class="canvas" style:transform={`translate(${base.tx}px, ${base.ty}px) scale(${base.k})`}>
-        <Graph {graph} {model} {mode} {channel} {href} hovered={picked?.key ?? current ?? hovered} point={pointHere} {height} {open} labels={spots} {labelScale} axis={false} onlaid={laid} onpick={(next) => (picked = next)} {found} {wave} {round} {surface} {titles} {ask} />
+        <Graph {graph} {model} {mode} {input} {href} hovered={picked?.key ?? current ?? hovered} point={pointHere} {height} {open} labels={spots} {labelScale} axis={false} onlaid={laid} onpick={(next) => (picked = next)} {found} {wave} {round} {surface} {titles} {ask} />
       </div>
     </div>
     <div class="axis" aria-hidden="true">
       <!-- A pan moves the whole rule at once; only a zoom spaces it again. -->
       <div class="rule" style:transform={`translateY(${shown.ty}px)`}>
         {#each model.bands as band (band.key)}
-          <span class="band" style:top={`${depth.top(band.first) * shown.k}px`} style:height={`${(depth.neurons(band.last) - depth.top(band.first)) * shown.k}px`}><b>{band.short}</b></span>
+          <span class="band" style:top={`${depth.top(band.first) * shown.k}px`} style:height={`${(depth.mlp(band.last) - depth.top(band.first)) * shown.k}px`}><b>{band.short}</b></span>
         {/each}
-        {#each ticks as layer (layer)}<span class="tick" style:top={`${depth.neurons(layer) * shown.k}px`}>{layer}</span>{/each}
+        {#each ticks as layer (layer)}<span class="tick" style:top={`${depth.mlp(layer) * shown.k}px`}>{layer}</span>{/each}
       </div>
     </div>
   </div>
@@ -845,12 +849,12 @@
     <div class="top">
       <div class="who">
         <span class="name meta">{name}</span>
-        {#if title}<span class="title"><LabelText text={title} lent={!!model.labelsFrom} /></span>{/if}
+        {#if title}<span class="title"><LabelText text={title} lent={lentName} /></span>{/if}
       </div>
       <div class="tools">
         {#if modes.length > 1}<Segmented options={modes} value={mode} onchange={onmode} label="Which connections" />{/if}
         <!-- A QK neuron fires where it writes and where it reads, so Fires with keeps its switch. -->
-        {#if channels.length > 1 && (mode !== "with" || graph.nodes.some((n) => n.side === "focus" && n.kind === "query")) && onchannel}<Segmented options={channels} value={["value", "query", "key", "gate", "router"][channel]} onchange={onchannel} label="Which input" />{/if}
+        {#if channels.length && oninput}<Segmented options={channels} value={input} onchange={oninput} label="Which input" />{/if}
         <div class="reach" class:off={mode === "with"} inert={mode === "with"}><Tabs options={reaches} value={reach} onchange={(value: string) => onreach(value as Reach)} label="How far" /></div>
         <div class="zoom">
           <span class="step"><IconButton icon="minus" label="Zoom out" onclick={() => zoomBy(1 / 1.25)} /></span>

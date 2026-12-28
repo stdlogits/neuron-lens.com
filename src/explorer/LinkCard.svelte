@@ -3,9 +3,10 @@
   import Atlas from "./Atlas.svelte";
   import Connections from "./graph/Connections.svelte";
   import { Lens, provideLens } from "./lens.svelte";
-  import { headId, neuronId, rolesOf } from "../lib/data";
+  import { linksOf, loadWire, rolesOf } from "../lib/data";
   import { router } from "../lib/router.svelte";
   import { SITE_NAME } from "../lib/site";
+  import { idOf, isNeuron, type Kind } from "../lib/units";
   import { primaryTokens } from "./unit/evidence";
 
   // A unit as its link card, 1200 × 630 and nothing else on the page: its pill and the site's name, its label, what it
@@ -29,14 +30,23 @@
   const HEIGHT = 104;      // the atlas's strip; the plot is squashed into it
   const FACES = ["600 56px 'Wix Madefor Display'", "400 25px 'Wix Madefor Text'", "500 20px 'Wix Madefor Text'"];
 
-  const head = $derived(lens.unit === "heads");
-  const pole = $derived(lens.neuronDetail?.poles[lens.side] ?? null);
-  const row = $derived(lens.selectedNeuronRow);
+  const pole = $derived(lens.detail?.poles[lens.side] ?? null);
+  const row = $derived(lens.selectedRow);
+  /** What a K or Q neuron matches, which its card names beside what it fires on: its first partner's title. */
+  let match = $state<string | null>(null);
+  const turns = $derived(lens.kind === "k" || lens.kind === "q");
+  $effect(() => {
+    if (!turns || !pole || lens.selected === null) return;
+    const { modelId, model, kind, layer, selected } = lens;
+    void loadWire(modelId, idOf(model, kind as "k" | "q", layer, selected, pole.pole)).then((wire) => {
+      const first = linksOf(wire, "pairs")[0] ?? linksOf(wire, "matches")[0];
+      return first ? loadWire(modelId, first.id, true) : null;
+    }).then((wire) => (match = wire?.title ?? ""), () => (match = ""));
+  });
   /** Everything the words need is in: the unit's detail, whole (its tokens read), and, for a neuron, its row (which holds
    * its sides' titles). */
-  const loaded = $derived(head ? lens.headDetail !== null && !lens.headDetail.early
-    : pole !== null && !lens.neuronDetail?.early && (circuit || row !== null || lens.failures.includes(lens.rowsKey)));
-  const silent = $derived(!head && pole?.silent === true);
+  const loaded = $derived(pole !== null && !lens.detail?.early && (!turns || match !== null || circuit) && (circuit || !isNeuron(lens.kind) || row !== null || lens.rowsLost(lens.kind)));
+  const silent = $derived(pole?.silent === true);
 
   /** A label without the examples it ends on ("… (PCB, 主板)", "…: 她, herself, she"): the card sets its tokens beneath. */
   function gist(label: string) {
@@ -46,14 +56,19 @@
   }
   const title = $derived.by(() => {
     if (silent) return "Near-silent";
-    if (!lens.model.labelled) return "";
-    if (head) return gist(lens.headDetail?.label.writes || lens.headDetail?.label.attends || lens.headDetail?.label.fires || "");
-    return gist(row?.[2 + lens.side as 2 | 3] || pole?.label.fires || pole?.label.writes || "");
+    if (!pole) return "";
+    const { writes, attends, fires } = pole.labels;
+    if (!writes && !attends && !fires) return "";
+    if (lens.kind === "head") return gist(writes?.[0] || attends?.[0] || fires?.[0] || "");
+    return gist((lens.side ? row?.minus : row?.plus) || fires?.[0] || writes?.[0] || "");
   });
-  const role = $derived(head && lens.headDetail ? rolesOf(lens.headDetail.roles)[0]?.name ?? "" : "");
+  const role = $derived(rolesOf(lens.detail?.head?.roles ?? 0)[0]?.name ?? "");
   /** What it fires on: the tokens of its top firings; a near-silent neuron has none, so what its weights read. */
-  const ins = $derived(head || !pole ? [] : distinct(silent ? primaryTokens(pole.reads, "read_") : pole.peaks.map(([token]) => token)));
-  const outs = $derived(distinct(head ? primaryTokens(lens.headDetail?.reads ?? [], "ov_") : pole && !silent ? primaryTokens(pole.reads, "write_") : []));
+  const ins = $derived(!pole || lens.kind === "head" ? [] : distinct(silent ? primaryTokens(pole.reads, "read_") : pole.peaks.map(([token]) => token)));
+  /** What it makes the model say; a K, Q or QK neuron writes only through what it matches, so what it turns on instead. */
+  const OUTS: Partial<Record<Kind, string>> = { head: "Writes", expert: "Writes", ov: "Writes", k: "Found from", q: "Finds", qk: "Written by" };
+  const outs = $derived(distinct(!pole || silent ? [] : lens.kind === "k" || lens.kind === "q" || lens.kind === "qk" ? (pole.elsewhere?.tokens ?? []).map(([token]) => token)
+    : primaryTokens(pole.reads, lens.kind === "head" || lens.kind === "expert" ? "ov_" : "write_")));
   function distinct(tokens: string[]) {
     const seen = new Set<string>();
     return tokens.filter((token) => { const key = token.trim().toLowerCase(); return !seen.has(key) && seen.add(key); });
@@ -187,7 +202,7 @@
    *  layer on the scale in ink, and a little light about the links. */
   async function wire() {
     await Promise.all(FACES.map((face) => document.fonts.load(face)));
-    const graph = await settled(), figure = graph.parentElement!, key = figure.querySelector<HTMLElement>(".key");
+    const graph = await settled(), figure = graph.closest<HTMLElement>(".figure")!, key = figure.querySelector<HTMLElement>(".key");
     const room = figure.clientHeight - (key ? key.offsetHeight + 10 : 0);
     scale = Math.min(figure.clientWidth / graph.offsetWidth, room / graph.offsetHeight, 1.62);
     drop = (room - graph.offsetHeight * scale) / 2;
@@ -275,7 +290,7 @@
     <span class="term">
       <span class="alpha">{lens.model.name}</span>
       <span>{lens.selectedId}</span>
-      {#if !head && pole && lens.model.poles > 1}<span class="sign">{lens.side ? "−" : "+"}</span>{/if}
+      {#if (lens.detail?.poles.length ?? 0) > 1}<span class="sign">{lens.side ? "−" : "+"}</span>{/if}
     </span>
     <span class="wordmark">{SITE_NAME}</span>
   </header>
@@ -292,7 +307,7 @@
 <div class="card" data-card={status} class:lost={status === "failed"} style:--tint={lens.tint} bind:this={card}>
   {@render top()}
 
-  <section class="unit" aria-label={lens.selected === null ? undefined : head ? headId(lens.model, lens.layer, lens.selected) : neuronId(lens.layer, lens.selected)}>
+  <section class="unit" aria-label={lens.selectedId ?? undefined}>
     {#if loaded}
       {#if title}<h1 class="label" class:long class:lent={!!lens.model.labelsFrom && !silent} bind:this={label}>{shown}</h1>{/if}
       <div class="reads" class:big={!title} bind:this={reads}>
@@ -308,7 +323,7 @@
         {#if (ins.length || role) && outs.length}<span class="arrow">→</span>{/if}
         {#if outs.length}
           <span class="read">
-            <span class="cap">{head ? "Writes" : "Makes the model say"}</span>
+            <span class="cap">{OUTS[lens.kind] ?? "Makes the model say"}</span>
             <span class="group">{#each outs.slice(0, most.outs) as token, i (i)}<span class="tok" class:marked={i === 0}>{token.trim() || "␣"}</span>{/each}</span>
           </span>
         {/if}
@@ -374,9 +389,13 @@
   .circuit :global(.rail) { display: contents; }
   .circuit :global(.rail > .figure) { grid-column: 1; grid-row: 1 / 4; position: relative; display: block; min-height: 0; }
   .circuit :global(.figure > .tools), .circuit :global(.figure > .mix) { display: none; }
-  .circuit :global(.figure > .graph) { position: absolute; left: 0; top: var(--drop); width: 340px; transform-origin: 0 0; transform: scale(var(--k)); }
-  .circuit :global(.figure > .key) { position: absolute; left: 24px; bottom: 0; flex-wrap: nowrap; gap: 16px; font: 500 15.5px/20px var(--text); color: var(--ink3); white-space: nowrap; }
+  .circuit :global(.figure > .held) { display: contents; }
+  .circuit :global(.figure .graph) { position: absolute; left: 0; top: var(--drop); width: 340px; transform-origin: 0 0; transform: scale(var(--k)); }
+  .circuit :global(.figure > .key) { position: absolute; left: 24px; right: 0; bottom: 0; flex-wrap: wrap; gap: 4px 16px; font: 500 15.5px/20px var(--text); color: var(--ink3); white-space: nowrap; }
   .circuit :global(.figure > .key li) { gap: 7px; }
+  .circuit :global(.figure > .key .noun) { display: none; }
+  .circuit :global(.figure > .key::before) { content: ""; order: 1; flex-basis: 100%; }  /* the kinds on a line, what a link's stroke means on the next */
+  .circuit :global(.figure > .key li:has(.line)) { order: 2; }
   .circuit :global(.figure > .key .unit-mark) { --mark-scale: 1.25; }
   .circuit :global(.figure > .key .line) { width: 20px; height: 2.5px; }
   .circuit :global(.rail > .lists) { grid-column: 2; grid-row: 3; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; min-height: 0; padding-top: 18px; }

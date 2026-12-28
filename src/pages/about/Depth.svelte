@@ -2,7 +2,7 @@
   import Part from "../Part.svelte";
   import Picker from "../../explorer/Picker.svelte";
   import { Segmented, Swap, Tabs, glide } from "@stdlogits/logprob";
-  import { loadIndex, percent, type LayerMeta } from "../../lib/data";
+  import { loadIndex, percent } from "../../lib/data";
   import { MODELS, MODEL_ORDER, bandOf, bandRange, depthColor, kindOf, type ModelId, type ModelInfo } from "../../lib/models";
 
   // The depth ramp itself: one bar a layer, coloured by depth and as tall as the labeller's mean
@@ -32,12 +32,12 @@
   const choose = (key: string) => { chosen[modelId] = key; };
 
   let wanted = $state(false);
-  let layers = $state<Partial<Record<ModelId, LayerMeta[]>>>({});
+  let layers = $state<Partial<Record<ModelId, number[]>>>({});
   let failed = $state(false);
   $effect(() => {
     const id = modelId;
     if (!wanted || layers[id]) return;
-    loadIndex(id).then((index) => { layers[id] = index.layerMeta; }, () => { failed = true; });
+    loadIndex(id).then((index) => { layers[id] = index.sites.mlp!.layers.map((layer) => layer?.stats.conf ?? 0); }, () => { failed = true; });
   });
 
   const isLens = (read: string) => /lens/.test(read);
@@ -72,22 +72,21 @@
         {#if layers[modelId]}
           <div class="ramp" style:--n={model.layers} use:glide={".span.on"}>
             {#each model.bands as b (b.key)}<span class="span" class:on={b.key === band.key} style:grid-column="{b.first + 1} / {b.last + 2}"></span>{/each}
-            {#each layers[modelId] ?? [] as meta (meta.layer)}
-              {@const inBand = bandOf(model, meta.layer).key === band.key}
-              {@const conf = meta.stats?.conf ?? 0}
+            {#each layers[modelId] ?? [] as conf, layer (layer)}
+              {@const inBand = bandOf(model, layer).key === band.key}
               <a
                 class="col"
                 class:in={inBand}
-                href="/{modelId}/L{meta.layer}"
+                href="/{modelId}/L{layer}"
                 tabindex="-1"
-                style:grid-column={meta.layer + 1}
-                style:--c={depthColor(model, meta.layer)}
+                style:grid-column={layer + 1}
+                style:--c={depthColor(model, layer)}
                 style:--h={conf}
-                style:--d="{meta.layer * 16}ms"
-                aria-label="Layer {meta.layer}: the labeller {percent(conf)} sure on average"
-                data-tip-title="Layer {meta.layer}"
+                style:--d="{layer * 16}ms"
+                aria-label="Layer {layer}: the labeller {percent(conf)} sure on average"
+                data-tip-title="Layer {layer}"
                 data-tip="Mean label confidence: {percent(conf)}"
-                onpointerenter={() => choose(bandOf(model, meta.layer).key)}
+                onpointerenter={() => choose(bandOf(model, layer).key)}
               ><i></i></a>
             {/each}
           </div>

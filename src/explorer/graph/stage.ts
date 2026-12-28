@@ -161,7 +161,7 @@ const DIM = 0.25;
 const moved = new Map<object, boolean>();
 
 /** Whether a node shows the same as before: what its mark, link and tip are drawn from. Its place is the stage's. */
-const same = (a: Seated, b: Seated) => a.wire === b.wire && a.flow === b.flow && a.onward === b.onward && a.side === b.side && a.hop === b.hop && a.layer === b.layer && a.index === b.index && a.kind === b.kind && a.pole === b.pole;
+const same = (a: Seated, b: Seated) => a.wire === b.wire && a.flow === b.flow && a.onward === b.onward && a.side === b.side && a.hop === b.hop && a.layer === b.layer && a.id === b.id && a.pole === b.pole;
 
 export class Stage {
   private seats = new Map<string, Seat>();
@@ -566,7 +566,7 @@ export class Stage {
   private *marks(): Generator<Mark> {
     for (const seat of this.seats.values()) {
       if (seat.alpha <= 0) continue;
-      yield { x: seat.ax, y: seat.ay, w: seat.aw, h: seat.ah, r: radius(seat.node, seat.aw, seat.ah), turn: turned(seat.node), alpha: seat.alpha * (this.dimmed(seat.node.key) ? DIM : 1), color: this.tint(seat.node) };
+      yield { x: seat.ax, y: seat.ay, w: seat.aw, h: seat.ah, r: radius(seat.node, seat.aw, seat.ah), turn: turned(seat.node) ? (seat.node.site === "k" ? "upper" : seat.node.site === "q" ? "lower" : "whole") : undefined, alpha: seat.alpha * (this.dimmed(seat.node.key) ? DIM : 1), color: this.tint(seat.node) };
     }
   }
 
@@ -605,7 +605,7 @@ export class Stage {
     if (!a || !b) return;
     const { stroke } = strand;
     stroke.x1 = a.ax;
-    stroke.y1 = a.ay + a.ah / 2 - tip(a.node, a.aw, a.ah);
+    stroke.y1 = a.ay + a.ah / 2 - tip(a.node, a.aw, a.ah, "below");
     stroke.x2 = b.ax;
     stroke.y2 = b.ay - b.ah / 2 + tip(b.node, b.aw, b.ah);
     stroke.bend = Math.max(10, (stroke.y2 - stroke.y1) * 0.5);

@@ -2,13 +2,14 @@
 // wrong with it: a page the router can't read, a model the site doesn't have, or a layer, neuron or head past the
 // model's shape. The router decides each kind where it rejects the address; only the model's is a judgement, made here.
 import { MODEL_ORDER, type ModelId } from "./models";
+import type { NeuronSite } from "./units";
 
 export type Missing =
   | { kind: "page"; parts: string[] }
   /** The first part names no model the site has; `typed` is empty for a bare layer (/L8/n344). */
   | { kind: "model"; typed: string; rest: string[] }
   | { kind: "layer"; model: ModelId; asked: number; rest: string[] }
-  | { kind: "neuron"; model: ModelId; layer: number; asked: number }
+  | { kind: "neuron"; site: NeuronSite; model: ModelId; layer: number; asked: number }
   | { kind: "head"; model: ModelId; layer: number; asked: number };
 
 /** How many single-letter edits (a swap of two neighbours counting as one) turn a into b. */

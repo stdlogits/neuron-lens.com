@@ -29,7 +29,7 @@
   const prev = $derived(lens.stepTo(-1));
   const next = $derived(lens.stepTo(1));
   const where = $derived(place >= 0 ? `${formatCount(place + 1)} / ${formatCount(lens.order.length)}` : "");
-  const href = (item: TokenItem) => lens.unitHref("tokens", 0, item.id);
+  const href = (item: TokenItem) => lens.unitHref("token", 0, item.id);
 
   let copied = $state(false);
   let timer = 0;
@@ -57,8 +57,8 @@
       <Switch checked={translation.on} onchange={setTranslate} label="English" hint="Translate other languages" />
       <span class="gap" aria-hidden="true"></span>
       {#if where}<span class="meta where" data-tip={keys.on ? "By ID; j, k to step" : "By ID"}><span aria-hidden="true"><MorphText text={where} /></span><span class="sr-only">{place + 1} of {lens.order.length}</span></span>{/if}
-      <IconButton icon="up" label="Previous token" href={prev === null ? undefined : lens.unitHref("tokens", 0, prev)} replace disabled={prev === null} />
-      <IconButton icon="down" label="Next token" href={next === null ? undefined : lens.unitHref("tokens", 0, next)} replace disabled={next === null} />
+      <IconButton icon="up" label="Previous token" href={prev === null ? undefined : lens.unitHref("token", 0, prev)} replace disabled={prev === null} />
+      <IconButton icon="down" label="Next token" href={next === null ? undefined : lens.unitHref("token", 0, next)} replace disabled={next === null} />
       <IconButton icon={copied ? "check" : "link"} label={copied ? "Link copied" : "Copy link"} onclick={copy} />
     </div>
   </header>

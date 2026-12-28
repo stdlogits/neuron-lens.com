@@ -14,7 +14,8 @@ export type HeadLink = [layer: number, head: number, value: number];
  * verse and each kind of it; the characters that drive it hardest, those it fired on and those that came next (and how
  * many of its 64 strongest firings each), the characters its write makes likelier; and the lines it fires in (the
  * character marked ⟦ ⟧), each with its English and how hard it fired there, over its hardest. */
-export interface Neuron extends Pick<Pole, "label" | "drivers" | "peaks" | "next"> {
+export interface Neuron extends Pick<Pole, "drivers" | "peaks" | "next"> {
+  label: { fires: string; fc: number; writes: string; wc: number };
   act: { top: number; max: number; rate: number; slices: [number, number, number] };
   writes: [string, number][];
   contexts: [line: string, english: string, much: number][];

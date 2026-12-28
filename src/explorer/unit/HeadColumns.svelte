@@ -1,79 +1,47 @@
 <script lang="ts">
-  import { stem } from "@stdlogits/logprob";
+  import Column from "./Column.svelte";
+  import Columns from "./Columns.svelte";
   import Facts from "./Facts.svelte";
   import Group from "./Group.svelte";
-  import HeadRealText from "./HeadRealText.svelte";
-  import MemoryList from "./MemoryList.svelte";
   import Reads from "./Reads.svelte";
-  import type { HeadDetail } from "../../lib/data";
+  import RealText from "./RealText.svelte";
+  import type { Detail } from "../../lib/data";
+  import type { ModelInfo } from "../../lib/models";
   import { reading } from "../../lib/reading.svelte";
-  import { ATTENDING, COPYING, WEIGHTS, headAgreement, headAttending, headCopying, oneOfEach, sideReads } from "./evidence";
+  import { sharedAt } from "../../lib/units";
+  import { ATTENDING, COPYING, WEIGHTS, headAgreement, headAttending, headCopying, oneOfEach, readsFrom } from "./evidence";
 
-  // A head's evidence under its columns: under Attends to every read of where it looks, under Writes
-  // every read of what it copies. With `measured` (the About page, naming them)
-  // a Fires on column joins them and each opens with what it does in real text. Without it (the Weights
-  // basket) the two columns close on how it attends and copies, and name themselves, since they no
-  // longer line up with the three of the faces table.
-  let { head, named = false, measured = true, groupSize = 1, layer }: { head: HeadDetail; named?: boolean; measured?: boolean; groupSize?: number; layer?: number } = $props();
+  // A head's weights under its columns: under Attends to every read of where it looks, under Writes every read of what it
+  // copies, each closing on its scores, with a column before them for the gates of a head that has any (a DeltaNet's write
+  // strength and forgetting, a gated head's shared output gate). They name themselves, since they don't line up with the
+  // three of the faces table. On the About page (`about`) a Fires on column stands first and the first two open with what
+  // the head does in real text.
+  let { detail, model, about = false }: { detail: Detail; model: ModelInfo; about?: boolean } = $props();
 
-  const agree = $derived(headAgreement(head));
-  const lit = (token: string) => (agree.has(stem(token)) ? 1 : 0);
-  const shown = $derived(oneOfEach(head.reads, reading.distinctive));
-  const inputs = $derived(sideReads(shown, "input"));
-  const qkInputs = $derived(inputs.filter((r) => !r.col.startsWith("beta_") && !r.col.startsWith("decay_") && !r.col.startsWith("gate_")));
-  const gateInputs = $derived(inputs.filter((r) => r.col.startsWith("beta_") || r.col.startsWith("decay_")));
-  /** A gated head's output gate (findings §31): the direction its channels' gates share, what opens them all at once. */
-  const openInputs = $derived(inputs.filter((r) => r.col.startsWith("gate_")));
-  const outputs = $derived(sideReads(shown, "output"));
+  const pole = $derived(detail.poles[0]), head = $derived(detail.head!);
+  const agree = $derived(headAgreement(detail));
+  const of = (...starts: string[]) => oneOfEach(readsFrom(pole.reads, ...starts), reading.distinctive);
+  const [memory, gate, qk, ov] = $derived([of("beta_", "decay_"), of("gate_"), of("qk_"), of("ov_")]);
+  const gates = $derived(!about && memory.length + gate.length > 0);
+  const level = $derived(about ? 3 as const : 4 as const);
 </script>
 
-<div class="ev" class:named class:weights={!measured} class:two={!measured && !gateInputs.length && !openInputs.length}>
-  <span aria-hidden="true"></span>
-  {#if measured}
-    <div class="col">
-      <h3 class="col-head head">Fires on</h3>
-      <HeadRealText {head} input="query" />
-    </div>
-  {:else if gateInputs.length || openInputs.length}
-    <div class="col">
-      <h3 class="col-head head">Gates</h3>
-      {#if gateInputs.length}<Group title="Memory gates" tip="Memory writes and forgetting"><Reads reads={gateInputs} {agree} scope="all heads" /></Group>{/if}
-      {#if openInputs.length}<Group title="Output gate" tip="Its channels' shared gate"><Reads reads={openInputs} {agree} scope="all heads" /></Group>{/if}
-    </div>
+<Columns count={about || gates ? 3 : 2} named gutter={!about}>
+  {#if about}
+    <Column title="Fires on" {level}><RealText {detail} {pole} only="left" /></Column>
+  {:else if gates}
+    <Column title="Gates">
+      {#if memory.length}<Group title="Memory gates" tip="Memory writes and forgetting"><Reads reads={memory} {agree} scope="all heads" /></Group>{/if}
+      {#if gate.length}<Group title="Output gate" tip="Its channels' shared gate"><Reads reads={gate} {agree} scope="all heads" /></Group>{/if}
+    </Column>
   {/if}
-  <div class="col">
-    <h3 class="col-head head">Attends to</h3>
-    {#if measured}<HeadRealText {head} input="key" />{/if}
-    {#if qkInputs.length}<Group title="From its weights" tip={WEIGHTS}><Reads reads={qkInputs} {agree} scope="all heads" /></Group>{/if}
-    {#if measured && gateInputs.length}<Group title="Memory gates" tip="Memory writes and forgetting"><Reads reads={gateInputs} {agree} scope="all heads" /></Group>{/if}
-    {#if !measured}<Group title="How it attends" tip={ATTENDING}><Facts facts={headAttending(head, groupSize)} /></Group>{/if}
-    <!-- A DeltaNet head: the QK neurons (its key head's channels) its reads of its memory go through most. -->
-    {#if !measured && head.memory?.length && layer !== undefined}<Group title="Reads its memory through" tip="Its channels' firings split over its key head's QK neurons, exactly: each one's mean share"><MemoryList {head} {layer} /></Group>{/if}
-  </div>
-  <div class="col">
-    <h3 class="col-head head">Writes</h3>
-    {#if measured && head.outRz.length}
-      <Group title="In real text" tip="Its output"
-        items={head.outRz.map(([token, count]) => ({ token, count, flags: lit(token) }))} />
-    {/if}
-    {#if outputs.length}<Group title="From its weights" tip={WEIGHTS}><Reads reads={outputs} {agree} scope="all heads" /></Group>{/if}
-    {#if !measured}<Group title="Copying" tip={COPYING}><Facts facts={headCopying(head)} /></Group>{/if}
-  </div>
-</div>
-
-<style>
-  .ev { display: grid; grid-template-columns: 32px repeat(3, minmax(0, 1fr)); column-gap: var(--space-item); row-gap: var(--space-section); min-width: 0; }
-  .col { display: grid; gap: var(--space-item); align-content: start; min-width: 0; }
-  .col-head { display: none; }
-  .weights.two { grid-template-columns: 32px repeat(2, minmax(0, 1fr)); }
-  .weights .col-head { display: block; color: var(--ink); }
-  /* Without the faces table above (on the About page), the columns name themselves and need no gutter for its signs. */
-  .named { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .named > span { display: none; }
-  .named .col-head { display: block; color: var(--ink); }
-  @container unit (max-width: 600px) {
-    .ev, .ev.weights.two { grid-template-columns: minmax(0, 1fr); }
-    .ev > span { display: none; }
-    .col-head { display: block; color: var(--ink); }
-  }
-</style>
+  <Column title="Attends to" {level}>
+    {#if about}<RealText {detail} {pole} only="right" />{/if}
+    <Group title="From its weights" tip={WEIGHTS}><Reads reads={qk} {agree} scope="all heads" /></Group>
+    {#if !about}<Group title="How it attends" tip={ATTENDING}><Facts facts={headAttending(head, sharedAt(model, detail.layer))} /></Group>{/if}
+  </Column>
+  <Column title="Writes" {level}>
+    <Group title="From its weights" tip={WEIGHTS}><Reads reads={ov} {agree} scope="all heads" /></Group>
+    {#if !about}<Group title="Copying" tip={COPYING}><Facts facts={headCopying(head)} /></Group>{/if}
+  </Column>
+</Columns>

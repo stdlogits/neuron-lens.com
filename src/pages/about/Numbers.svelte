@@ -3,22 +3,17 @@
   import UnitLink from "./UnitLink.svelte";
   import { Swap } from "@stdlogits/logprob";
   import HeadFigures from "../../explorer/unit/HeadFigures.svelte";
-  import { ROLES, ROLE_CARRIES, ROLE_NAMES, loadHeadLayer, type HeadDetail } from "../../lib/data";
+  import { ROLES, ROLE_CARRIES, ROLE_NAMES, type Detail } from "../../lib/data";
   import { MODELS, depthColor } from "../../lib/models";
-  import { INDUCTION } from "./specimens";
+  import { INDUCTION, read } from "./specimens";
 
   // The last of a unit, as the explorer draws it: the induction head's figures, then every role a head
   // can be named for, its own lit (the image roles where its model's build has images).
   const model = MODELS[INDUCTION.model];
   const roles = ROLES.filter((role) => model.media.length > 0 || (role.bit !== ROLE_CARRIES && role.bit !== ROLE_NAMES));
-  let head = $state<HeadDetail | null>(null);
-  let groupSize = $state(1);
+  let detail = $state<Detail | null>(null);
   let failed = $state(false);
-  const load = () => loadHeadLayer(INDUCTION.model, INDUCTION.layer).then((list) => {
-    head = list.find((h) => h.h === INDUCTION.h) ?? null;
-    groupSize = head ? list.filter((h) => h.kv === head!.kv).length : 1;
-    failed = !head;
-  }, () => (failed = true));
+  const load = () => read(INDUCTION).then((got) => { detail = got; }, () => (failed = true));
 </script>
 
 <Part id="numbers" title="Numbers" onnear={load} tint={depthColor(model, INDUCTION.layer)}>
@@ -26,16 +21,16 @@
     <p>Finally, its numbers: how often a unit fires, in each kind of text, along with how hard.</p>
   {/snippet}
   <div class="spec">
-    <UnitLink model={INDUCTION.model} layer={INDUCTION.layer} head={INDUCTION.h} />
-    <Swap key={head !== null}>
-      {#if head}
+    <UnitLink at={INDUCTION} />
+    <Swap key={detail !== null}>
+      {#if detail}
         <div class="body">
-          <div class="pg-unit"><HeadFigures {head} {groupSize} /></div>
+          <div class="pg-unit"><HeadFigures {detail} {model} weights /></div>
           <div class="roles">
             <h3 class="head">Roles</h3>
             <ul>
               {#each roles as role (role.bit)}
-                {@const own = (head.roles & role.bit) !== 0}
+                {@const own = (detail.head!.roles & role.bit) !== 0}
                 <!-- Focusable only so the keyboard reaches its tip: it does nothing, so it isn't a button. -->
                 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
                 <li><span class="role" class:own tabindex="0" data-tip-title={role.name} data-tip={role.describe}>{role.short}{#if own}<span class="sr-only"> (this head)</span>{/if}</span></li>
