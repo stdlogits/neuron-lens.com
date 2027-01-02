@@ -73,7 +73,7 @@ def check_ladder():
         # A plan as old as the bands would light the wrong reads without a word.
         row = ROWS[L]
         if row["plan_mlp_in"]:
-            assert row["plan_mlp_in"] == ("read_S" if L <= PLAN["s_last"] else "read_R") and row["plan_head_ov"] == head_ov(L), \
+            assert row["plan_mlp_in"] == (PLAN.get("s_read", "read_S") if L <= PLAN["s_last"] else "read_R") and row["plan_head_ov"] == head_ov(L), \
                 f"{MODEL} L{L}: depth.json's reading plan is not the catalog's: rerun bands.py"
     assert len(PROFILE["layers"]) == LAYERS, f"{MODEL}: ladder.json has {len(PROFILE['layers'])} layers, the catalog {LAYERS}"
 
@@ -91,9 +91,12 @@ def attention_lens(L):
     return "S" if L == 0 or L <= (PLAN["s_last"] if last is None else last) else "R"
 
 
+GATED = any(row["gated"] for row in ROWS)
+
+
 def head_ov(L):
     """The read a head's or an expert's map is read through."""
-    return PLAN["heads_early_read"] if L <= PLAN["heads_early"] else "ov_R"
+    return "ov_R" if GATED else PLAN["heads_early_read"] if L <= PLAN["heads_early"] else "ov_R"
 
 
 # ---------- numbers: FORMAT.md, "Numbering"
